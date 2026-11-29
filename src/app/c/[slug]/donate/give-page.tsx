@@ -1,5 +1,4 @@
-// The give page's content (27/11/2026): the real page (page.tsx) and its redesign preview (app/preview/give) share it,
-// so the preview loads, checks and sends exactly as the real page does; only the form's look differs.
+// The give page's content (27/11/2026), kept apart from page.tsx so the page file holds only its title and settings.
 import { GIVING_PAUSED_MESSAGE } from "@/lib/giving-pause";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,7 +22,7 @@ import { DonateFlow } from "./donate-flow";
 
 const loadCharity = cache(loadPublicDonatable);
 
-export async function GivePage({ slug, sp, look = "boxes" }: { slug: string; sp: Record<string, string | string[] | undefined>; look?: "boxes" | "flat" }) {
+export async function GivePage({ slug, sp }: { slug: string; sp: Record<string, string | string[] | undefined> }) {
   // The phone app sends the donor here with their label already chosen (an older version's ?kind= is ignored).
   const fromApp = sp.from === "app";
   const initialLabel = cleanLabel(sp.label) ?? undefined;
@@ -81,7 +80,6 @@ export async function GivePage({ slug, sp, look = "boxes" }: { slug: string; sp:
           cardChargeAvailable={cardChargeRates() !== null}
           singleAgreementTick={platformConfig.checkout.singleAgreementTick}
           botCheckKey={botCheckSiteKey()}
-          look={look}
         />
       ) : charity.givingPaused ? (
         <Card><p role="status" className="text-sm">{GIVING_PAUSED_MESSAGE}</p></Card>

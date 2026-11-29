@@ -55,11 +55,6 @@ type Props = {
   singleAgreementTick?: boolean;
   /** Cloudflare's bot check site key, when the check is on (23/11/2026). */
   botCheckKey?: string | null;
-  /**
-   * "flat" (preview, 27/11/2026): no outer card and no lilac box round each choice; each part sits under a thin line,
-   * and the amount is bigger. Only the look changes: every field, check and message is the same.
-   */
-  look?: "boxes" | "flat";
 };
 
 const noSubscribe = () => () => {};
@@ -123,11 +118,13 @@ function offlineOrDown(e: unknown): { ok: false; message: string } {
 
 export function DonateFlow({
   slug, charityName, receiptsAvailable, s18aDetailsBy, minimumLabel, suggestedCents = [], contributionMinimumLabel, initialLabel, initialAmountCents, initialMonthly = false,
-  fromApp, campaign, account, source, impactUnit, cardChargeAvailable = false, singleAgreementTick = false, botCheckKey = null, look = "boxes",
+  fromApp, campaign, account, source, impactUnit, cardChargeAvailable = false, singleAgreementTick = false, botCheckKey = null,
 }: Props) {
-  const flat = look === "flat";
-  /** One part of the form: a lilac box, or (flat) a thin line above it. */
-  const part = (extra = "") => (flat ? `border-t border-border pt-5 ${extra}` : `rounded-control bg-honey-soft p-4 ${extra}`);
+  /**
+   * One part of the form (27/11/2026, Yehuda approved the flatter look): a thin line above it, never a lilac box round
+   * each choice. Only the total keeps its soft card.
+   */
+  const part = (extra = "") => `border-t border-border pt-5 ${extra}`;
   // The amount, the contribution and the card charge box decide the live total, worked out as the donor types.
   const [amountText, setAmountText] = useState(initialAmountCents ? centsToInput(initialAmountCents) : "");
   const [picked, setPicked] = useState<number | null>(initialAmountCents && suggestedCents.includes(initialAmountCents) ? initialAmountCents : null);
@@ -297,7 +294,7 @@ export function DonateFlow({
         ref={formRef}
         noValidate
         method="post"
-        className={flat ? "space-y-6" : "space-y-5 rounded-[1.75rem] border-2 border-border bg-surface p-5 sm:p-6"}
+        className="space-y-6"
         onSubmit={(e) => {
           e.preventDefault();
           if (!quote) {
@@ -360,7 +357,7 @@ export function DonateFlow({
         <div>
           {suggestedCents.length ? <p className="mb-1 text-sm font-semibold text-navy">Or type your own amount</p> : null}
           <div className="flex min-w-0 items-center rounded-control border-2 border-outline bg-surface px-4 focus-within:border-brand focus-within:ring-4 focus-within:ring-brand-soft has-[[aria-invalid=true]]:border-danger">
-            <span className={`font-display font-bold text-indigo ${flat ? "text-4xl" : "text-2xl"}`}>R</span>
+            <span className="font-display text-4xl font-bold text-indigo">R</span>
             <input
               id="amount"
               ref={amountRef}
@@ -384,7 +381,7 @@ export function DonateFlow({
               onBlur={(e) => {
                 if (e.currentTarget.value.trim()) setAmountTouched(true);
               }}
-              className={`min-w-0 flex-1 bg-transparent px-2 font-display font-bold text-navy outline-none ${flat ? "py-4 text-4xl" : "py-3 text-2xl"}`}
+              className="min-w-0 flex-1 bg-transparent px-2 py-4 font-display text-4xl font-bold text-navy outline-none"
             />
           </div>
         </div>
@@ -622,7 +619,7 @@ export function DonateFlow({
         <details
           open={extrasOpen || extrasNeedFixing}
           onToggle={(e) => setExtrasOpen(e.currentTarget.open)}
-          className={flat ? "group border-t border-border pt-1 open:pb-4" : "group rounded-control border-2 border-border open:pb-4"}
+          className="group border-t border-border pt-1 open:pb-4"
         >
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
             <span className="flex flex-col">
