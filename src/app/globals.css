@@ -675,3 +675,11 @@ body:has([data-chrome="landing"]) .chrome-full {
 @media (prefers-reduced-motion: reduce) {
   .ring-amount, .tap-hint { animation: none; }
 }
+
+/* The Givezy drop (src/components/landing/drop.tsx): it blinks now and then and waves; still for reduced motion. */
+.gz-art svg { display: block; width: 100%; height: auto; overflow: visible; }
+.gz-eyes { transform-box: view-box; transform-origin: 200px 252px; animation: gz-blink 5.5s infinite; }
+@keyframes gz-blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+.gz-wave { transform-box: fill-box; transform-origin: 50% 95%; animation: gz-wave 1.6s ease-in-out infinite; }
+@keyframes gz-wave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-22deg); } }
+@media (prefers-reduced-motion: reduce) { .gz-eyes, .gz-wave { animation: none !important; } }

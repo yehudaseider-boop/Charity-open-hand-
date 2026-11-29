@@ -2402,3 +2402,10 @@ Every donor screen of the app was opened in the design preview at phone size and
 - Thresholds in the runbook are placeholders, marked "Yehuda to confirm". The Vercel cost and the Rand conversion could not be verified from the build environment and are left as open questions; the Supabase figures are cited.
 - Checked only against a stand-in server written for the test. Not run against any real or test site.
 
+
+## 29/11/2026: the scroll-story playground (Yehuda: "do 3", after the Stay22 remake could not be put online)
+
+- `test.givezy.co.za/playground` is a design playground for the home page's next look: a scroll story (blue hero with the drop and floating 3D shapes, a pinned "Find a charity / Give in a few taps / Watch it grow" scene with falling coins and the drop changing pose, a panel that opens to show the real dashboard, three reasons, a connected diagram, the three trust facts, a close with a giant wordmark).
+- Built after studying how a pre-launch page Yehuda likes is paced (stay22.com, looked at 29/11/2026). Nothing is copied from it: words, shapes, characters and pictures are Givezy's own. The exact-copy remake of that site was set aside (it needed a Vercel key Yehuda chose not to give).
+- One small scroll engine (`src/app/playground/story.tsx`) sets `--p` per scene; `story.css` does the rest. No animation library. Reduced motion: nothing moves and every scene shows in turn. The drop (`src/components/landing/drop.tsx`) is drawn in SVG from the site's colour variables.
+- Not linked from anywhere, never listed by search engines, closed on givezy.co.za. If it replaces the home page, check every claim again and test on real phones first.
