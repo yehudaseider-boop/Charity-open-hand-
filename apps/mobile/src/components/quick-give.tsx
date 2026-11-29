@@ -4,10 +4,9 @@ import { gifts as sampleGifts } from "@/data/giving";
 import type { Charity } from "@/data/sample";
 import { useAccount } from "@/lib/account";
 import { SEARCH_MAX_LENGTH, useDirectory } from "@/lib/directory";
-import { matchesSearch } from "@shared/charity/search-text";
 import { GIVE_IN_APP, openGiveScreen } from "@/lib/give-entry";
 import { haptic } from "@/lib/haptics";
-import { givenBefore, savedCharities } from "@/lib/live-charities";
+import { givenBefore, savedCharities, searchCharities } from "@/lib/live-charities";
 import { useSaved } from "@/lib/saved";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { CharityImage } from "./charity-image";
@@ -44,8 +43,9 @@ export function QuickGive({ onDone }: { onDone: () => void }) {
   }
 
   const q = query.trim();
-  // The same search as Discover and the website: capitals, accents and signs between words don't matter.
-  const matches = q ? all.filter((c) => matchesSearch(q, [c.nameEn, c.cause, c.area])) : [];
+  // The same search as Discover and the website: capitals, accents and signs between words don't matter, and a
+  // cause's name lists its charities, by the start of its words only.
+  const matches = q ? searchCharities(all, q, directory.data?.causes ?? []) : [];
   const pick = (c: Charity) => {
     haptic.tap();
     if (GIVE_IN_APP) {

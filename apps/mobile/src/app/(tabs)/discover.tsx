@@ -18,10 +18,9 @@ import { SearchIcon, StarIcon } from "@/components/icons";
 import { EmptyState, ErrorState, LoadingList, LoadingNote, OfflineNote, SkeletonBlock } from "@/components/states";
 import { Text } from "@/components/text";
 import { SEARCH_MAX_LENGTH, useDirectory } from "@/lib/directory";
-import { matchesSearch } from "@shared/charity/search-text";
 import { haptic } from "@/lib/haptics";
 import { loadCausePrefs } from "@/lib/cause-prefs";
-import { causesFirst, inCause } from "@/lib/live-charities";
+import { causesFirst, inCause, searchCharities } from "@/lib/live-charities";
 import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
 import { Bubbles, People } from "@/components/people";
@@ -70,10 +69,12 @@ export default function Discover() {
 
   const results = useMemo(() => {
     const q = query.trim();
-    // Capitals, accents and signs between words don't matter, as on the website ("cafe" finds "Café").
-    const found = charities.filter((c) => inCause(c, cause) && (!q || matchesSearch(q, [c.nameEn, c.cause, c.area])));
+    // The website's search: capitals, accents and signs between words don't matter ("cafe" finds "Café"), and a
+    // cause's name lists its charities ("food"), by the start of its words only ("men" never finds "Women").
+    const inChip = charities.filter((c) => inCause(c, cause));
+    const found = q ? searchCharities(inChip, q, causes) : inChip;
     return !q && cause === "all" ? causesFirst(found, picked) : found;
-  }, [query, cause, charities, picked]);
+  }, [query, cause, charities, picked, causes]);
 
   const featured = !searching && cause === "all" ? results.find((c) => c.featured) : undefined;
   // Only say "the causes you chose, first" when at least one charity is in them.

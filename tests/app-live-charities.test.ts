@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { campaignPercent, givenBefore, imageUrl, toCampaigns, inCause, mergeSaved, savedCharities, oneLiner, toCauses, toCharity, toPhotos, toUpdates, type CharityRow } from "../apps/mobile/src/lib/live-charities";
+import { campaignPercent, givenBefore, imageUrl, toCampaigns, inCause, mergeSaved, savedCharities, oneLiner, toCauses, toCharity, toPhotos, toUpdates, searchCharities, type CharityRow } from "../apps/mobile/src/lib/live-charities";
+import type { Charity } from "../apps/mobile/src/data/sample";
 
 const base = "https://example.supabase.co";
 const row = (o: Partial<CharityRow> = {}): CharityRow => ({
@@ -88,5 +89,33 @@ describe("campaigns in the app", () => {
     expect(toCampaigns([row("a", null)], [])[0].raisedCents).toBe(0);
     expect(campaignPercent({ raisedCents: 9, targetCents: 5 })).toBe(100);
     expect(campaignPercent({ raisedCents: 9, targetCents: null })).toBe(0);
+  });
+});
+
+describe("searchCharities: the app searches like the website (29/11/2026)", () => {
+  const causes = [
+    { id: "all", label: "All" },
+    { id: "food", label: "Food and welfare" },
+    { id: "women", label: "Women" },
+  ];
+  const list = [
+    { slug: "soup", nameEn: "Soup Kitchen", cause: "Weekly meals", area: "Durban", causeId: "food" },
+    { slug: "rise", nameEn: "Rise Up", cause: "Skills for young people", area: "Soweto", causeId: "other", causeIds: ["women"] },
+    { slug: "shed", nameEn: "Men's Shed", cause: "A workshop for retired people", area: "Cape Town", causeId: "community" },
+  ] as unknown as Charity[];
+  const slugs = (typed: string) => searchCharities(list, typed, causes).map((c) => c.slug);
+
+  it("a cause's name lists its charities, by the start of its words", () => {
+    expect(slugs("welfare")).toEqual(["soup"]);
+    expect(slugs("food welfare")).toEqual(["soup"]);
+    expect(slugs("wom")).toEqual(["rise"]);
+  });
+  it("\"men\" never finds a charity only because its cause is \"Women\"", () => {
+    expect(slugs("men")).toEqual(["shed"]);
+  });
+  it("a charity's own text still counts, and \"All\" is never a cause to search for", () => {
+    expect(slugs("durban")).toEqual(["soup"]);
+    expect(slugs("all")).toEqual([]);
+    expect(slugs("   ")).toEqual([]);
   });
 });

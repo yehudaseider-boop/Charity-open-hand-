@@ -5,6 +5,7 @@
  */
 import type { Campaign, Cause, Charity, CharityPhoto, CharityUpdate } from "../data/sample";
 import { impactUnitFrom } from "@shared/charity/impact";
+import { matchesCauseName, matchesSearch } from "@shared/charity/search-text";
 
 export type CharityRow = {
   id: string;
@@ -96,6 +97,17 @@ export function toUpdates(rows: UpdateRow[], base: string): CharityUpdate[] {
 
 export function inCause(c: Charity, cause: string): boolean {
   return cause === "all" || c.causeId === cause || (c.causeIds ?? []).includes(cause);
+}
+
+/**
+ * The app's charity search, the same as the website's Find a charity (29/11/2026, Yehuda: "1"): a charity whose own
+ * text (name, one-line description, area) holds the typed words, or one in a cause whose name the typed words begin
+ * ("food" or "welfare" lists everything in "Food and welfare"). A cause is matched only by the start of its words, so
+ * "men" never names "Women". "All" is never a cause to search for. Typed text with no words in it finds nothing.
+ */
+export function searchCharities<T extends Charity>(list: readonly T[], typed: string, causes: readonly Cause[]): T[] {
+  const named = causes.filter((c) => c.id !== "all" && matchesCauseName(typed, c.label)).map((c) => c.id);
+  return list.filter((c) => matchesSearch(typed, [c.nameEn, c.cause, c.area]) || named.some((id) => inCause(c, id)));
 }
 
 /**
