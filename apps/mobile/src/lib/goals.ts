@@ -202,8 +202,9 @@ const MIN_FILL = 150;
  * (R12 000 over 12 months is R1 000 a month), a monthly goal is its own amount each month. A month
  * at or above its share is full. With no target to measure against (a share of income with no
  * income logged, or a monthly share of income, whose target changes each month), a given month is full.
+ * This month, when `currentShareCents` is given, fills against that figure instead: the one its panel shows.
  */
-export function monthTiles(goal: Goal, rows: Row[], today: Date, targetCents: number | null = null): MonthTile[] {
+export function monthTiles(goal: Goal, rows: Row[], today: Date, targetCents: number | null = null, currentShareCents?: number | null): MonthTile[] {
   const w = goalWindow(goal.period === "year" ? goal : { period: "year", year: "tax" }, today);
   const key = (d: Date) => d.getFullYear() * 12 + d.getMonth();
   const byMonth = new Map<number, number>();
@@ -219,7 +220,18 @@ export function monthTiles(goal: Goal, rows: Row[], today: Date, targetCents: nu
   for (let m = first; m <= last; m++) {
     const cents = byMonth.get(m) ?? 0;
     const given = byMonth.has(m);
-    const fill = !given ? 0 : !measurable ? 1000 : Math.max(MIN_FILL, Math.min(1000, Math.floor((cents * per * 1000) / targetCents!)));
+    // This month fills against the same figure its panel shows (`monthDetail`'s share: on a yearly goal, the
+    // catch-up figure, not the even split; code review 27/11/2026). No figure there means the goal is reached: full.
+    const againstPanel = m === now && currentShareCents !== undefined;
+    const fill = !given
+      ? 0
+      : !measurable
+        ? 1000
+        : againstPanel
+          ? currentShareCents === null
+            ? 1000
+            : Math.max(MIN_FILL, Math.min(1000, Math.floor((cents * 1000) / currentShareCents)))
+          : Math.max(MIN_FILL, Math.min(1000, Math.floor((cents * per * 1000) / targetCents!)));
     tiles.push({ key: m, label: MONTHS[m % 12].slice(0, 3), given, future: m > now, current: m === now, fill });
   }
   return tiles;

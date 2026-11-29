@@ -44,3 +44,22 @@ export function matchesSearch(typed: string, fields: readonly (string | null | u
   }
   return true;
 }
+
+/**
+ * Whether a cause's name is what the typed words name: each typed word begins a word of the name, in order ("food",
+ * "welfare", "food welfare" and "child" find "Food and welfare" or "Children"). Only the start of a word counts, so
+ * "men" never finds "Women" (code review 27/11/2026: a search for "men" listed every charity in the women's cause).
+ * A charity's own text is still matched anywhere (matchesSearch); this is only for naming a cause.
+ */
+export function matchesCauseName(typed: string, name: string): boolean {
+  const words = searchWords(typed);
+  if (words.length === 0) return false;
+  const nameWords = searchWords(name);
+  let at = 0;
+  for (const word of words) {
+    while (at < nameWords.length && !nameWords[at].startsWith(word)) at++;
+    if (at === nameWords.length) return false;
+    at++;
+  }
+  return true;
+}

@@ -188,10 +188,12 @@ export default function Giving() {
   const main = goals[0] ?? null;
   const mainProgress = main ? goalProgress(main, goalRows, income, now) : null;
   const mainPct = mainProgress?.targetCents ? Math.floor((mainProgress.givenCents * 100) / mainProgress.targetCents) : 0;
-  const tiles = main ? monthTiles(main, goalRows, now, mainProgress?.targetCents ?? null) : [];
+  const currentKey = now.getFullYear() * 12 + now.getMonth();
+  // This month's tile fills against the same figure its panel shows (code review 27/11/2026).
+  const currentShare = main && mainProgress ? monthDetail(main, goalRows, now, currentKey, mainProgress).shareCents : undefined;
+  const tiles = main ? monthTiles(main, goalRows, now, mainProgress?.targetCents ?? null, currentShare) : [];
   // The month whose panel is open: this month to start with; tapping the open month closes it.
   const [pickedMonth, setPickedMonth] = useState<number | "closed" | null>(null);
-  const currentKey = now.getFullYear() * 12 + now.getMonth();
   const openMonth = pickedMonth === "closed" ? null : (pickedMonth ?? currentKey);
   const detail = main && mainProgress && openMonth !== null && tiles.some((t) => t.key === openMonth)
     ? monthDetail(main, goalRows, now, openMonth, mainProgress)

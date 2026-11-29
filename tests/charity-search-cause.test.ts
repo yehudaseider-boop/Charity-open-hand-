@@ -47,4 +47,19 @@ describe("searching by cause", () => {
     expect(matchesSearch("welfare", ["Food and welfare"])).toBe(true);
     expect(matchesSearch("animals", ["Food and welfare"])).toBe(false);
   });
+
+  it("a cause is found by the start of its words only: \"men\" never finds \"Women\" (code review 27/11/2026)", async () => {
+    const { matchesCauseName } = await import("@/lib/charity/search-text");
+    expect(matchesCauseName("food", "Food and welfare")).toBe(true);
+    expect(matchesCauseName("welfare", "Food and welfare")).toBe(true);
+    expect(matchesCauseName("food welfare", "Food and welfare")).toBe(true);
+    expect(matchesCauseName("welfare food", "Food and welfare")).toBe(false);
+    expect(matchesCauseName("child", "Children")).toBe(true);
+    expect(matchesCauseName("Wom", "Women")).toBe(true);
+    expect(matchesCauseName("men", "Women")).toBe(false);
+    expect(matchesCauseName("men", "Women's empowerment")).toBe(false);
+    expect(matchesCauseName("are", "Health care")).toBe(false);
+    expect(matchesCauseName("sante", "Santé")).toBe(true);
+    expect(matchesCauseName("  ", "Women")).toBe(false);
+  });
 });

@@ -137,7 +137,7 @@ vi.mock("@/lib/donations/confirm", () => ({
   },
 }));
 
-const { clearReceiptHold, closeRefundedBeforeConfirm, handleDispute, handleRefund, recordPartialRefund, releaseDisputeHold, reverseDonation } = await import("@/lib/donations/reverse");
+const { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, handleDispute, handleRefund, recordPartialRefund, releaseDisputeHold, reverseDonation } = await import("@/lib/donations/reverse");
 
 const gift = (over: Partial<Donation> = {}): Donation => ({
   id: "d1", gateway_ref: "ref-1", status: "paid", amount_cents: 20_000, total_charged_cents: 20_000, refunded_cents: 0, receipt_hold: null, ...over,
@@ -447,5 +447,31 @@ describe("a part refund and receipts issued around it (review 20/11/2026)", () =
     ];
     await recordPartialRefund("d1", 5_000, "admin:entry-1", "admin-1", "test");
     expect(voided).toEqual(["before"]);
+  });
+});
+
+describe("a held split payment refunded to the donor (code review 27/11/2026)", () => {
+  it("closes one still waiting as failed, and logs one already marked failed without changing it", async () => {
+    donations = [gift({ status: "pending" })];
+    expect(await closeHeldSplit("d1", "admin-1")).toBe("done");
+    expect(donations[0].status).toBe("failed");
+    expect(audits.map((a) => a.action)).toEqual(["donation.split_closed"]);
+
+    // A monthly try the job had already marked failed: it had no button before; now it is closed, status kept.
+    audits.length = 0;
+    donations = [gift({ status: "failed" })];
+    expect(await closeHeldSplit("d1", "admin-1")).toBe("done");
+    expect(donations[0].status).toBe("failed");
+    expect(audits.map((a) => a.action)).toEqual(["donation.split_closed"]);
+  });
+
+  it("never touches a paid, refunded or charged-back gift", async () => {
+    for (const status of ["paid", "refunded", "charged_back"]) {
+      audits.length = 0;
+      donations = [gift({ status })];
+      expect(await closeHeldSplit("d1", "admin-1")).toBe("not_held");
+      expect(donations[0].status).toBe(status);
+      expect(audits).toEqual([]);
+    }
   });
 });

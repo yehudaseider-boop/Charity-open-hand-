@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth";
-import { clearReceiptHold, closeRefundedBeforeConfirm, recordPartialRefund, releaseDisputeHold, reverseDonation, sameAmountRefunds, type ReverseKind } from "@/lib/donations/reverse";
+import { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, recordPartialRefund, releaseDisputeHold, reverseDonation, sameAmountRefunds, type ReverseKind } from "@/lib/donations/reverse";
 import type { FormState } from "@/lib/form";
 import { isUuid } from "@/lib/ids";
 import { COMMA_THOUSANDS_MESSAGE, formatRand, looksLikeAmount, parseRandToCents, usesCommaThousands } from "@/lib/money";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { confirmPayment } from "@/lib/donations/confirm";
+import { splitStillHeld, SPLIT_CLOSED_ACTIONS } from "@/lib/admin/held-splits";
 
 /** A platform admin marks a paid donation refunded or charged back, after checking it in the gateway's dashboard. Logged. */
 export async function markDonation(donationId: string, kind: ReverseKind): Promise<void> {
@@ -94,8 +95,21 @@ export async function recordPartRefund(donationId: string, entry: string, _prev:
 export async function acceptSplit(donationId: string): Promise<void> {
   const viewer = await requirePlatformAdmin();
   if (!isUuid(donationId)) return;
-  const { data } = await createAdminClient().from("donations").select("gateway_ref, status").eq("id", donationId).maybeSingle();
-  if (!data?.gateway_ref || data.status !== "pending") return;
+  const db = createAdminClient();
+  const { data } = await db.from("donations").select("gateway_ref, status").eq("id", donationId).maybeSingle();
+  if (!data?.gateway_ref) return;
+  // Waiting (pending, or a monthly try already marked failed) and not closed as refunded by a person (review 27/11/2026).
+  const { count, error } = await db.from("audit_log").select("id", { count: "exact", head: true }).in("action", SPLIT_CLOSED_ACTIONS).eq("entity_id", donationId);
+  if (error) throw error;
+  if (!splitStillHeld(data.status as string, (count ?? 0) > 0)) return;
   await confirmPayment(data.gateway_ref as string, { splitCheckedBy: viewer.userId });
+  revalidatePath("/admin/payments");
+}
+
+/** A held split payment the person refunded to the donor at the provider: closed unpaid, never a declined card. Logged. */
+export async function closeSplit(donationId: string): Promise<void> {
+  const viewer = await requirePlatformAdmin();
+  if (!isUuid(donationId)) return;
+  await closeHeldSplit(donationId, viewer.userId);
   revalidatePath("/admin/payments");
 }

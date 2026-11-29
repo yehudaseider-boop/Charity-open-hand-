@@ -5,7 +5,7 @@ import { CharitySearch } from "@/components/charity-search";
 import { Bubbles } from "@/components/marketing";
 import { Splash } from "@/components/splash";
 import { causeHref, coverTone, emptyState, requestHref, resultsLine } from "@/lib/charity/browse";
-import { matchesSearch, searchWords } from "@/lib/charity/search-text";
+import { matchesCauseName, searchWords } from "@/lib/charity/search-text";
 import { charityRequestsOpen } from "@/config/app-links";
 import { initials } from "@/lib/charity/initials";
 import { loadCategories } from "@/lib/charity/queries";
@@ -75,8 +75,9 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
     : await readPublicCharities<Row>(supabase, {
         pattern: search ? searchPattern(search) : null,
         categoryId: category?.id ?? null,
-        // Causes whose name holds every typed word, in order ("food", "welfare", "food welfare"): their charities match too.
-        causeIds: search ? categories.filter((c) => matchesSearch(search, [c.name_en])).map((c) => c.id) : [],
+        // Causes whose name the typed words begin, in order ("food", "welfare", "food welfare"; never "men" for
+        // "Women"): their charities match too.
+        causeIds: search ? categories.filter((c) => matchesCauseName(search, c.name_en)).map((c) => c.id) : [],
       });
 
   // The cause of the week (picked in Admin, the same one the app shows), on the plain list only. It is a bonus: if it

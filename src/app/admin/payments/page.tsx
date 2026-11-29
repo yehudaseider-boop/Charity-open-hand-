@@ -6,11 +6,12 @@ import { monthlyHealth, staleEvents, stalePending, totalsByCharity, MONTHLY_OVER
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { refundsSoFar, type RecordedRefund } from "@/lib/admin/refunds-so-far";
+import { heldForPerson, splitStillHeld, SPLIT_CLOSED_ACTIONS, type HeldItem } from "@/lib/admin/held-splits";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RemoveButton } from "@/components/forms/remove-button";
 import { ActionForm } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
-import { acceptSplit, clearHold, closeRefundedEarly, markDonation, recordPartRefund, releaseHold } from "./actions";
+import { acceptSplit, clearHold, closeRefundedEarly, closeSplit, markDonation, recordPartRefund, releaseHold } from "./actions";
 import { givingGuardSummary } from "@/lib/donations/giving-guard";
 import { GUARD_REASON_LABEL } from "@/lib/donations/giving-guard-rules";
 
@@ -43,28 +44,40 @@ export default async function PaymentsPage() {
   const now = new Date();
   const since = new Date(now.getTime() - 30 * 24 * 3_600_000).toISOString();
 
-  const [pending, events, review, paid, monthly, holds] = await Promise.all([
+  const [pending, events, recentHeld, splitChecks, paid, monthly, holds] = await Promise.all([
     db.from("donations").select("id, created_at, total_charged_cents, charities(name_en)").eq("status", "pending").order("created_at").limit(500),
     db.from("gateway_events").select("id, gateway, event_type, received_at, payload").is("processed_at", null).order("received_at").limit(200),
     db.from("audit_log").select("id, action, created_at, entity_type, entity_id, details").in("action", HELD).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
+    // Every split check, however old: one still waiting stays listed until a person handles it (review 27/11/2026).
+    db.from("audit_log").select("id, action, created_at, entity_type, entity_id, details").eq("action", "donation.split_mismatch").order("created_at", { ascending: false }).limit(200),
     allRows((a, b) => db.from("donations").select("charity_id, amount_cents, refunded_cents, contribution_cents, charities(name_en)").eq("status", "paid").neq("gateway", "recorded").gte("paid_at", since).order("id").range(a, b)),
     allRows((a, b) => db.from("recurring_donations").select("id, status, next_charge_at, last_attempt_at, amount_cents, contribution_cents, charities(name_en)").in("status", ["active", "paused", "failed"]).order("id").range(a, b)),
     // Paid gifts kept off s18A receipts until a person has looked (an open dispute, a refund to check).
     db.from("donations").select("id, amount_cents, refunded_cents, receipt_hold, paid_at, charities(name_en)").eq("status", "paid").not("receipt_hold", "is", null).order("paid_at").limit(200),
   ]);
-  for (const r of [pending, events, review, paid, monthly, holds]) if (r.error) throw r.error;
+  for (const r of [pending, events, recentHeld, splitChecks, paid, monthly, holds]) if (r.error) throw r.error;
   // The current state of each donation a held item is about, so a handled one says so.
-  const heldDonationIds = (review.data ?? []).filter((a) => a.entity_type === "donation" && a.entity_id).map((a) => a.entity_id as string);
+  const donationIdsOf = (rows: readonly HeldItem[]) => rows.filter((a) => a.entity_type === "donation" && a.entity_id).map((a) => a.entity_id as string);
+  const candidateIds = [...new Set([...donationIdsOf((recentHeld.data ?? []) as HeldItem[]), ...donationIdsOf((splitChecks.data ?? []) as HeldItem[])])];
   const statusById = new Map<string, string>();
   const leftById = new Map<string, number>();
-  if (heldDonationIds.length) {
-    const { data: rows, error: statusError } = await db.from("donations").select("id, status, amount_cents, refunded_cents").in("id", heldDonationIds);
+  // Held split payments a person already closed as refunded to the donor (they stay "failed", so the log says so).
+  const splitClosed = new Set<string>();
+  if (candidateIds.length) {
+    const [{ data: rows, error: statusError }, { data: closedRows, error: closedError }] = await Promise.all([
+      db.from("donations").select("id, status, amount_cents, refunded_cents").in("id", candidateIds),
+      db.from("audit_log").select("entity_id").in("action", SPLIT_CLOSED_ACTIONS).in("entity_id", candidateIds),
+    ]);
     if (statusError) throw statusError;
+    if (closedError) throw closedError;
     for (const r of rows ?? []) {
       statusById.set(r.id as string, r.status as string);
       leftById.set(r.id as string, Number(r.amount_cents) - Number(r.refunded_cents ?? 0));
     }
+    for (const c of closedRows ?? []) splitClosed.add(c.entity_id as string);
   }
+  const review = { data: heldForPerson((recentHeld.data ?? []) as HeldItem[], (splitChecks.data ?? []) as HeldItem[], statusById, splitClosed) };
+  const heldDonationIds = donationIdsOf(review.data);
   // The part refunds already recorded on each gift shown here, so a person compares with the provider before typing one.
   const refundGiftIds = [...new Set([...heldDonationIds, ...(holds.data ?? []).map((r) => r.id as string)])];
   let refundLines = new Map<string, string[]>();
@@ -154,12 +167,13 @@ export default async function PaymentsPage() {
         ))}
       </Section>
 
-      <Section title="Held for a person (last 30 days)" empty="None." count={review.data?.length ?? 0}>
+      <Section title="Held for a person" empty="None." count={review.data?.length ?? 0}>
         <p className="mb-2 text-xs text-muted">
           Payments, refunds and disputes the system would not decide on its own. Check each in the gateway&apos;s dashboard. A full refund is marked
           automatically, and so is part of a gift refunded when nothing else was charged with it; for anything else, mark the donation here once
           you have checked it. Refunded and charged-back donations stop counting in the charity&apos;s totals, campaigns and s18A receipts; a part
-          refunded comes off the s18A receipt.
+          refunded comes off the s18A receipt. Items from the last 30 days are listed here; a payment still waiting for the check of where its
+          money landed stays until someone handles it.
         </p>
         {(review.data ?? []).map((a) => {
           const donationId = a.entity_type === "donation" ? (a.entity_id as string | null) : null;
@@ -205,7 +219,7 @@ export default async function PaymentsPage() {
                     <RemoveButton label="Close: nothing owed" what={`donation ${donationId.slice(0, 8)}`} confirmText="Close this payment as refunded before it was confirmed? It ends unpaid, nothing is owed, and it isn't counted as a declined card. Only do this once the gateway shows the refund." />
                   </form>
                 </div>
-              ) : donationId && status === "pending" && a.action === "donation.split_mismatch" ? (
+              ) : donationId && a.action === "donation.split_mismatch" && splitStillHeld(status, splitClosed.has(donationId)) ? (
                 // Held because the provider didn't say the money reached the charity's own account (25/11/2026): check
                 // at the provider first, then one of these two.
                 <div className="flex flex-wrap gap-3 pt-1 text-xs">
@@ -213,10 +227,12 @@ export default async function PaymentsPage() {
                   <form action={acceptSplit.bind(null, donationId)}>
                     <RemoveButton label="It reached the charity: mark paid" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this payment paid? Only do this once the payment provider shows the charity's share went into the charity's own account. The donor then gets their confirmation, and the gift counts for the charity and on its s18A receipt." />
                   </form>
-                  <form action={closeRefundedEarly.bind(null, donationId)}>
+                  <form action={closeSplit.bind(null, donationId)}>
                     <RemoveButton label="Refunded to the donor: close" what={`donation ${donationId.slice(0, 8)}`} confirmText="Close this payment unpaid? Only do this once you have refunded the donor at the payment provider. Nothing is owed, and it isn't counted as a declined card." />
                   </form>
                 </div>
+              ) : donationId && a.action === "donation.split_mismatch" && splitClosed.has(donationId) ? (
+                <p className="pt-1 text-xs text-muted">Donation {donationId.slice(0, 8)} was closed: refunded to the donor, nothing owed.</p>
               ) : donationId && status ? (
                 <p className="pt-1 text-xs text-muted">Donation {donationId.slice(0, 8)} is now {status.replace("_", " ")}.</p>
               ) : !donationId && reference ? (

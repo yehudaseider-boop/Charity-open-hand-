@@ -362,3 +362,29 @@ export async function closeRefundedBeforeConfirm(donationId: string, actorUserId
   await logAudit({ actorUserId, action: "donation.closed_refunded_before_confirm", entityType: "donation", entityId: donationId, details: { how: "closed by a platform admin: refunded before it was confirmed, nothing owed" } });
   return "done";
 }
+
+/**
+ * A payment held because the provider didn't say it went to the charity's own account (confirmPayment's split check,
+ * 25/11/2026), which a person has refunded to the donor at the provider. Closed unpaid, never as a declined card,
+ * and logged, so Admin, Payments stops showing it as waiting. A payment still waiting ends as failed (the only unpaid
+ * end the database allows); one already marked failed (a monthly try the job had counted as turned down before the
+ * provider said it went through) keeps its status, and only the log changes (code review 27/11/2026: such a payment
+ * had no button at all). A paid, refunded or charged-back gift is never touched here.
+ */
+export async function closeHeldSplit(donationId: string, actorUserId: string): Promise<"done" | "not_held"> {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("donations")
+    .update({ status: "failed", failed_at: new Date().toISOString() })
+    .eq("id", donationId)
+    .eq("status", "pending")
+    .select("id");
+  if (error) throw error;
+  if (!data?.length) {
+    const { data: now, error: readError } = await db.from("donations").select("status").eq("id", donationId).maybeSingle();
+    if (readError) throw readError;
+    if (now?.status !== "failed") return "not_held";
+  }
+  await logAudit({ actorUserId, action: "donation.split_closed", entityType: "donation", entityId: donationId, details: { how: "closed by a platform admin: refunded to the donor after the split check, nothing owed" } });
+  return "done";
+}

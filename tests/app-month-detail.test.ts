@@ -1,6 +1,6 @@
 /** The Progress month panel: what was given against the month's share, in plain words, never guilt. */
 import { describe, expect, it } from "vitest";
-import { goalProgress, type Goal } from "../apps/mobile/src/lib/goals";
+import { goalProgress, monthTiles, type Goal } from "../apps/mobile/src/lib/goals";
 import { monthDetail, type MonthRow } from "../apps/mobile/src/lib/month-detail";
 
 const d = (y: number, m: number, day: number) => new Date(y, m - 1, day);
@@ -46,5 +46,24 @@ describe("month panel", () => {
   it("never uses guilt words", () => {
     const all = Array.from({ length: 12 }, (_, i) => detail(k(2026, 3) + i).line ?? "").join(" ");
     expect(all).not.toMatch(/fell short|missed|only|less than|behind|failed/i);
+  });
+});
+
+describe("this month's tile and its panel (code review 27/11/2026)", () => {
+  const tileFor = (g: Goal, r: MonthRow[]) => {
+    const progress = goalProgress(g, r, [], today);
+    const share = monthDetail(g, r, today, k(2026, 10), progress).shareCents;
+    return monthTiles(g, r, today, progress.targetCents, share).find((t) => t.current)!;
+  };
+  it("fills against the same catch-up figure the panel shows, not the even split", () => {
+    // R860 of the panel's R2 504: about a third. Against the even split (R1 000) it would have been 86%.
+    expect(tileFor(goal(), rows).fill).toBe(Math.floor((86_000 * 1000) / 250_400));
+    // Other months are unchanged: June is still R720 of R1 000.
+    const progress = goalProgress(goal(), rows, [], today);
+    const june = monthTiles(goal(), rows, today, progress.targetCents, 250_400).find((t) => t.key === k(2026, 6))!;
+    expect(june.fill).toBe(720);
+  });
+  it("a reached goal fills this month's tile, as the panel says anything more is extra", () => {
+    expect(tileFor(goal({ fixedCents: 300_000 }), rows).fill).toBe(1000);
   });
 });
