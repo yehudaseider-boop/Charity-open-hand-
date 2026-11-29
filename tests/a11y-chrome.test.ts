@@ -38,7 +38,7 @@ describe("page chrome", () => {
 });
 
 describe("the Give button on a charity's page", () => {
-  const page = read("src/app/c/[slug]/page.tsx");
+  const page = read("src/app/c/[slug]/charity-page.tsx");
   it("has no spoken name that differs from its visible words", () => {
     const link = page.slice(page.indexOf('id="give-button"'), page.indexOf("</Link>", page.indexOf('id="give-button"')));
     expect(link).not.toContain("aria-label");

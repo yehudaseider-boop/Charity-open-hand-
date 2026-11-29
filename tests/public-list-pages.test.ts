@@ -81,7 +81,7 @@ describe("a charity's website link", () => {
   });
 
   it("the public charity page links only through it", () => {
-    const page = readFileSync(new URL("../src/app/c/[slug]/page.tsx", import.meta.url), "utf8");
+    const page = readFileSync(new URL("../src/app/c/[slug]/charity-page.tsx", import.meta.url), "utf8");
     expect(page).toContain("href={webLink(charity.website)!}");
     expect(page).not.toContain("href={charity.website}");
   });
