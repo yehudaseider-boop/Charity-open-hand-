@@ -50,16 +50,19 @@ export function DashboardShell({
     // full-bleed: the dashboard breaks out of the site's narrow column (see globals.css).
     <div className="full-bleed overflow-x-clip bg-honey-soft/60 print:bg-transparent">
       <div className="mx-auto grid max-w-[90rem] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[14.5rem_minmax(0,1fr)] lg:gap-8 lg:py-8">
-        {/* On a laptop the side stays in view; when the menu is taller than the window, only the menu box scrolls,
-            inside its own rounded border, with a fade at the bottom so it shows there is more (17/11/2026). */}
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:flex lg:max-h-[calc(100dvh-7rem)] lg:flex-col lg:space-y-0 lg:gap-4 lg:self-start print:hidden">
+        {/* On a laptop the side stays in view only when the window is tall enough for the whole menu (about 990 px; the
+            menu is about 860 px). On a shorter window it scrolls with the page, so the page always scrolls under the
+            mouse and every menu item can be reached (30/11/2026, Yehuda: the menu's own scroll box made the page feel
+            stuck). If a tall window is still too short, only the menu box scrolls, inside its border, and the scroll
+            then carries on to the page. */}
+        <aside className="space-y-4 lg:flex lg:flex-col lg:space-y-0 lg:gap-4 lg:self-start lg:[@media(min-height:62rem)]:sticky lg:[@media(min-height:62rem)]:top-24 lg:[@media(min-height:62rem)]:max-h-[calc(100dvh-7rem)] print:hidden">
           <div className="rounded-card border-2 border-border bg-surface p-4 lg:shrink-0">
             <p className="text-xs font-bold text-muted">Charity dashboard</p>
             <p className="mt-0.5 font-display text-lg font-bold leading-snug text-indigo [overflow-wrap:anywhere]"><bdi>{charity.name_en}</bdi></p>
             <span className={`mt-2 inline-block rounded-full border-2 px-2.5 py-0.5 text-xs font-semibold ${statusChip[status.tone]}`}>{status.label}</span>
           </div>
           <div className="lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden lg:rounded-card lg:border-2 lg:border-border lg:bg-surface">
-            <div className="lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-3 lg:pt-3">
+            <div className="lg:min-h-0 lg:px-3 lg:pt-3 lg:[@media(min-height:62rem)]:overflow-y-auto">
               <CharityNav id={id} base={base} hidden={hiddenTabs} />
               {/* A person to reach from every dashboard page (journey walk-through, 25/11/2026), Givy on or off. At the end
                   of the menu's own scroll, so on a laptop the menu itself gets the room (QA 26/11/2026: "Application" was
@@ -69,7 +72,7 @@ export function DashboardShell({
                 <SupportContact />
               </p>
               {/* Sticks to the bottom of the box while there is more below; at the very end it lies over empty space. */}
-              <div aria-hidden className="pointer-events-none sticky bottom-0 hidden h-6 bg-gradient-to-t from-surface to-transparent lg:block" />
+              <div aria-hidden className="pointer-events-none sticky bottom-0 hidden h-6 bg-gradient-to-t from-surface to-transparent lg:[@media(min-height:62rem)]:block" />
             </div>
           </div>
         </aside>

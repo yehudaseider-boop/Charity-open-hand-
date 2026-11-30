@@ -27,6 +27,7 @@ The long lists below are the full record. This is the order that matters, in thr
 **Stage 3. Donors can give (the January launch).**
 11. Error alerts and an incident plan, two-step sign-in on every account that matters, a load test, the accessibility check of the give journey.
 12. The app: store builds submitted, giving through the website at first (in-app giving stays off until Apple and Google confirm in writing).
+12a. **Givy on the live charity dashboard (at launch: Yehuda 22/11/2026, confirmed 30/11/2026).** On the test site since 24/11/2026. For live: Givezy's own Anthropic account with a monthly spending cap and the key in the live Vercel project (Yehuda; the cost in Rand with the day's rate first); the accuracy test at 24 of 24 (needs the `ANTHROPIC_API_KEY` GitHub secret); Yosef's Privacy Policy line that questions and the charity's own figures go to Anthropic; then `ASSISTANT=yes` on live. Decide before launch: donors' names (`ASSISTANT_DONOR_DATA`) on or off at launch, and Givy on the public demo (`ASSISTANT_DEMO`). Full item in section D, "Givezy helper in the charity dashboard".
 13. Section C below: one real small gift, a refund, a replayed webhook, then a week of watching Admin, Payments.
 14. Then, and only then, the launch list, the home page switch and `COMING_SOON_HOSTS` off.
 
