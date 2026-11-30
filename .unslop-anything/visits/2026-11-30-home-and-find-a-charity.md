@@ -43,3 +43,10 @@ Light case. Changed:
 Verified: 375, 768, 1280, 1920 and 200% zoom; no errors; no sideways scrolling; one orange button on the first screen at every size.
 Left for later: cover-less charity cards, cause chips wrapping on laptops (the other agent was working on that page), the stock-looking feature list and endings, the dashboard shown in a phone frame on phones, the footer decorations touching text.
 Not checked: the skill's code scanner (not installed with the skill), a real phone, a screen reader.
+
+## Second pass (30/11/2026, on the test site)
+- Find a charity: a charity without a cover photo gets a plain band in its card colour instead of dots and rings; cause chips wrap on laptops (still swipe on phones).
+- Home: the "For charities" points lost their icons (a lavender line above each heading instead); the sample-data note sits under the hero pictures it explains.
+- Questions (home, For donors, For charities): the heading stays beside the questions as they open, with "Still have a question? WhatsApp us or email us. A person answers."
+- Accepted, not changed: the dashboard window's phone frame on phones (Yehuda's choice, 19/11/2026; see chart.md).
+- Still open: footer decorations touching text (left while the other agent works on the header and footer).
