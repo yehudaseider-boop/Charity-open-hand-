@@ -38,12 +38,13 @@ export function GivePhone({ amountCents = 25_000, onPick }: { amountCents?: numb
         <p className="text-[12px] font-semibold text-muted">Give to</p>
         <p className="font-display text-[1.125rem] font-extrabold leading-tight">{charity}</p>
         <p key={amountCents} className={`mt-5 font-display text-[3rem] font-extrabold leading-none tracking-[-0.03em] text-brand ${onPick ? "ring-amount" : ""}`}>{amount}</p>
-        <div className="mt-4 flex flex-wrap gap-1.5 text-[12px] font-bold">
+        {/* Two by two, so no amount sits alone on a row (30/11/2026); 40 px tall, big enough for a thumb. */}
+        <div className="mt-4 grid grid-cols-2 gap-1.5 text-center text-[12px] font-bold">
           {PHONE_AMOUNTS_CENTS.map((c) => {
             const on = c === amountCents;
             const look = on ? "bg-brand text-white" : "border-[1.5px] border-border text-brand";
             return onPick ? (
-              <button key={c} type="button" aria-pressed={on} onClick={() => onPick(c)} className={`min-h-8 rounded-full px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${look} ${on ? "" : "hover:border-brand"}`}>
+              <button key={c} type="button" aria-pressed={on} onClick={() => onPick(c)} className={`min-h-10 rounded-full px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${look} ${on ? "" : "hover:border-brand"}`}>
                 {formatRand(c)}
               </button>
             ) : (
@@ -55,7 +56,8 @@ export function GivePhone({ amountCents = 25_000, onPick }: { amountCents?: numb
           <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-md bg-sage"><Icon name="check" className="stroke-white" size={12} /></span>
           I&apos;d like an s18A receipt
         </p>
-        <div className="relative mt-5 overflow-hidden rounded-[1rem] bg-coral py-3.5 text-center text-[15px] font-bold text-navy shadow-[0_5px_0_#d9621c]">
+        <div className="relative mt-5 overflow-hidden rounded-[1rem] bg-brand py-3.5 text-center text-[15px] font-bold text-white shadow-[0_5px_0_var(--brand-deep)]">
+          {/* Blue, not orange (30/11/2026): a picture of the app, so the page's one orange button stays the real one. */}
           <span className="relative">Give {amount}</span>
         </div>
       </div>
