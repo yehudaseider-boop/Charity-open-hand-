@@ -484,7 +484,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
           // phone (fresh review, 25/11/2026): once back online the same person would be signed in again, and on a
           // shared phone the next person would be in their account. So the session is removed from the phone here
           // too, and the app shows signed out whatever the server said.
-          const { error } = await supabase.auth.signOut().catch((e: unknown) => ({ error: e }));
+          // This phone only (30/11/2026): the website and other devices stay signed in, as on the website.
+          const { error } = await supabase.auth.signOut({ scope: "local" }).catch((e: unknown) => ({ error: e }));
           if (error) {
             const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
             if (key) await secureStorage.removeItem(key).catch(() => undefined);

@@ -26,6 +26,8 @@ vi.mock("@/lib/charity/team", async () => {
   return {
     viewerCan: async (_c: string, perm: Parameters<typeof p.can>[1]) => p.can(role as Parameters<typeof p.can>[0], perm),
     refusal: async (_c: string, perm: Parameters<typeof p.can>[1]) => (p.can(role as Parameters<typeof p.can>[0], perm) ? null : p.refusedFor(perm)),
+    receiptRefusal: async () => (p.can(role as Parameters<typeof p.can>[0], "receipts") ? null : p.refusedFor("receipts")),
+    viewerChecksReceipts: async () => ({ ok: p.can(role as Parameters<typeof p.can>[0], "receipts"), givezy: false }),
   };
 });
 const loaded: string[] = [];
