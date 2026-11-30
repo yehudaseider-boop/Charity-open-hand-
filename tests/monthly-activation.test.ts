@@ -29,6 +29,8 @@ vi.mock("@/lib/supabase/admin", () => ({
         eq: (c: string, v: unknown) => ((filters[c] = v), q),
         in: (c: string, v: unknown[]) => ((filters[c] = v), q),
         or: () => ((filters.__or = true), q),
+        // The audit log: nobody closed these payments by hand.
+        limit: async () => ({ data: [], error: null }),
         maybeSingle: async () => {
           if (table === "donations") return { data: filters.gateway_ref === donation.gateway_ref || filters.id === donation.id ? { ...donation } : null, error: null };
           if (table === "recurring_donations") {

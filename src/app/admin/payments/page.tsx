@@ -25,6 +25,17 @@ const nameOf = (v: unknown): string => {
   return row?.name_en ?? "Charity";
 };
 
+/** Rows for a long list of ids, read 200 ids at a time (a request address has a length limit). Any error stops the page. */
+async function inBatches<T>(ids: readonly string[], read: (batch: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const r = await read(ids.slice(i, i + 200));
+    if (r.error) throw r.error;
+    out.push(...(r.data ?? []));
+  }
+  return out;
+}
+
 /** The database answers at most 1 000 rows at a time, so a long list is read page by page (up to 50 000). */
 async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
   const data: T[] = [];
@@ -48,8 +59,9 @@ export default async function PaymentsPage() {
     db.from("donations").select("id, created_at, total_charged_cents, charities(name_en)").eq("status", "pending").order("created_at").limit(500),
     db.from("gateway_events").select("id, gateway, event_type, received_at, payload").is("processed_at", null).order("received_at").limit(200),
     db.from("audit_log").select("id, action, created_at, entity_type, entity_id, details").in("action", HELD).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
-    // Every split check, however old: one still waiting stays listed until a person handles it (review 27/11/2026).
-    db.from("audit_log").select("id, action, created_at, entity_type, entity_id, details").eq("action", "donation.split_mismatch").order("created_at", { ascending: false }).limit(200),
+    // Every split check, however old and however many: one still waiting stays listed until a person handles it
+    // (reviews 27/11 and 29/11/2026: reading only the newest 200, handled ones included, could still drop one).
+    allRows((a, b) => db.from("audit_log").select("id, action, created_at, entity_type, entity_id, details").eq("action", "donation.split_mismatch").order("created_at", { ascending: false }).order("id").range(a, b)),
     allRows((a, b) => db.from("donations").select("charity_id, amount_cents, refunded_cents, contribution_cents, charities(name_en)").eq("status", "paid").neq("gateway", "recorded").gte("paid_at", since).order("id").range(a, b)),
     allRows((a, b) => db.from("recurring_donations").select("id, status, next_charge_at, last_attempt_at, amount_cents, contribution_cents, charities(name_en)").in("status", ["active", "paused", "failed"]).order("id").range(a, b)),
     // Paid gifts kept off s18A receipts until a person has looked (an open dispute, a refund to check).
@@ -64,17 +76,16 @@ export default async function PaymentsPage() {
   // Held split payments a person already closed as refunded to the donor (they stay "failed", so the log says so).
   const splitClosed = new Set<string>();
   if (candidateIds.length) {
-    const [{ data: rows, error: statusError }, { data: closedRows, error: closedError }] = await Promise.all([
-      db.from("donations").select("id, status, amount_cents, refunded_cents").in("id", candidateIds),
-      db.from("audit_log").select("entity_id").in("action", SPLIT_CLOSED_ACTIONS).in("entity_id", candidateIds),
+    // In batches of 200, so the request address stays short however many there are.
+    const [rows, closedRows] = await Promise.all([
+      inBatches(candidateIds, (ids) => db.from("donations").select("id, status, amount_cents, refunded_cents").in("id", ids)),
+      inBatches(candidateIds, (ids) => db.from("audit_log").select("entity_id").in("action", SPLIT_CLOSED_ACTIONS).in("entity_id", ids)),
     ]);
-    if (statusError) throw statusError;
-    if (closedError) throw closedError;
-    for (const r of rows ?? []) {
+    for (const r of rows) {
       statusById.set(r.id as string, r.status as string);
       leftById.set(r.id as string, Number(r.amount_cents) - Number(r.refunded_cents ?? 0));
     }
-    for (const c of closedRows ?? []) splitClosed.add(c.entity_id as string);
+    for (const c of closedRows) splitClosed.add(c.entity_id as string);
   }
   const review = { data: heldForPerson((recentHeld.data ?? []) as HeldItem[], (splitChecks.data ?? []) as HeldItem[], statusById, splitClosed) };
   const heldDonationIds = donationIdsOf(review.data);
@@ -82,9 +93,8 @@ export default async function PaymentsPage() {
   const refundGiftIds = [...new Set([...heldDonationIds, ...(holds.data ?? []).map((r) => r.id as string)])];
   let refundLines = new Map<string, string[]>();
   if (refundGiftIds.length) {
-    const { data: refundRows, error: refundError } = await db.from("donation_refunds").select("donation_id, amount_cents, source, created_at").in("donation_id", refundGiftIds);
-    if (refundError) throw refundError;
-    refundLines = refundsSoFar((refundRows ?? []) as RecordedRefund[]);
+    const refundRows = await inBatches(refundGiftIds, (ids) => db.from("donation_refunds").select("donation_id, amount_cents, source, created_at").in("donation_id", ids));
+    refundLines = refundsSoFar(refundRows as RecordedRefund[]);
   }
   const held = (holds.data ?? []).filter((r) => r.receipt_hold).map((r) => ({
     id: r.id as string,

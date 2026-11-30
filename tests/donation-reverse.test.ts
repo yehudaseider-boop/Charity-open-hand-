@@ -465,6 +465,21 @@ describe("a held split payment refunded to the donor (code review 27/11/2026)", 
     expect(audits.map((a) => a.action)).toEqual(["donation.split_closed"]);
   });
 
+  it("logs the close before changing the row, so a check pressed at the same moment can't overrule it", async () => {
+    donations = [gift({ status: "pending" })];
+    // What the row said at the moment the close was logged.
+    let statusWhenLogged: string | null = null;
+    const push = audits.push.bind(audits);
+    audits.push = (...a) => ((statusWhenLogged = donations[0].status), push(...a));
+    try {
+      await closeHeldSplit("d1", "admin-1");
+    } finally {
+      delete (audits as { push?: unknown }).push;
+    }
+    expect(statusWhenLogged).toBe("pending");
+    expect(donations[0].status).toBe("failed");
+  });
+
   it("never touches a paid, refunded or charged-back gift", async () => {
     for (const status of ["paid", "refunded", "charged_back"]) {
       audits.length = 0;

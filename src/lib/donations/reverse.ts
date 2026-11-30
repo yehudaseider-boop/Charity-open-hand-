@@ -373,18 +373,22 @@ export async function closeRefundedBeforeConfirm(donationId: string, actorUserId
  */
 export async function closeHeldSplit(donationId: string, actorUserId: string): Promise<"done" | "not_held"> {
   const db = createAdminClient();
+  const { data: before, error: readError } = await db.from("donations").select("status").eq("id", donationId).maybeSingle();
+  if (readError) throw readError;
+  const status = before?.status as string | undefined;
+  if (status !== "pending" && status !== "failed") return "not_held";
+  // The close is logged before the row changes, and the row always changes (its updated_at moves, even when it was
+  // already failed): "It reached the charity" checks the log after reading the row and saves "paid" only if the row
+  // is unchanged, so the two buttons pressed at the same moment can never both win (review 29/11/2026).
+  await logAudit({ actorUserId, action: "donation.split_closed", entityType: "donation", entityId: donationId, details: { how: "closed by a platform admin: refunded to the donor after the split check, nothing owed" } });
   const { data, error } = await db
     .from("donations")
-    .update({ status: "failed", failed_at: new Date().toISOString() })
+    .update(status === "pending" ? { status: "failed", failed_at: new Date().toISOString() } : { status: "failed" })
     .eq("id", donationId)
-    .eq("status", "pending")
+    .eq("status", status)
     .select("id");
   if (error) throw error;
-  if (!data?.length) {
-    const { data: now, error: readError } = await db.from("donations").select("status").eq("id", donationId).maybeSingle();
-    if (readError) throw readError;
-    if (now?.status !== "failed") return "not_held";
-  }
-  await logAudit({ actorUserId, action: "donation.split_closed", entityType: "donation", entityId: donationId, details: { how: "closed by a platform admin: refunded to the donor after the split check, nothing owed" } });
-  return "done";
+  // Marked paid a moment earlier by "It reached the charity": the paid gift stands, and Admin shows it as paid, with
+  // Mark refunded if the money did go back.
+  return data?.length ? "done" : "not_held";
 }

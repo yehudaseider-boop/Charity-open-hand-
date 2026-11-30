@@ -4,6 +4,7 @@ import { alertGivezy } from "@/lib/ops/alert";
 import { taxYearFor } from "@/lib/dates";
 import { gatewayByName, getGateway } from "@/lib/gateway";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { SPLIT_CLOSED_ACTIONS } from "@/lib/admin/held-splits";
 import { isGatewayNotFound, type VerifiedTransaction } from "@/lib/gateway/types";
 import { notifyDonationPaid, oweDonorConfirmation } from "./notify";
 import { recordDecline } from "./giving-guard";
@@ -78,7 +79,7 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
   const db = createAdminClient();
   const { data: donation, error: readError } = await db
     .from("donations")
-    .select("id, status, gateway, total_charged_cents, recurring_id, created_at, charity_id")
+    .select("id, status, gateway, total_charged_cents, recurring_id, created_at, charity_id, updated_at")
     .eq("gateway_ref", reference)
     .maybeSingle();
   if (readError) throw new PersistenceError("read the donation", readError);
@@ -91,6 +92,10 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
   }
   if (donation.status === "refunded" || donation.status === "charged_back") return "reversed";
   if (donation.status !== "pending" && donation.status !== "failed") return donation.status as ConfirmOutcome;
+  // A person closed this payment as refunded (Admin, Payments): it is settled, unpaid. Never asked about again, so the
+  // monthly job retries the month as normal instead of waiting on it, and it can never be marked paid afterwards
+  // (review 29/11/2026: the provider kept answering "check it", which held the month's retries until it ended).
+  if (donation.status === "failed" && (await closedByPerson(donation.id))) return "failed";
 
   // After a gateway change, an old pending payment can't be checked any more: a person decides.
   if (donation.gateway !== getGateway().name) {
@@ -170,13 +175,16 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
     // The donor's confirmation is noted as owed before the gift is saved as paid: if this call stops between the
     // two, the daily job's email retries send it (and a sent confirmation closes the note, so it never goes twice).
     await oweDonorConfirmation(donation.id);
-    const { data: updated, error } = await db
+    let save = db
       .from("donations")
       // payment_channel: how the provider says it was paid (null if it doesn't say), for the s18A receipt's nature of donation.
       .update({ status: "paid", paid_at: paidAt.toISOString(), tax_year: taxYearFor(paidAt), payment_channel: tx.channel ?? null })
       .eq("id", donation.id)
-      .in("status", ["pending", "failed"])
-      .select("id");
+      .in("status", ["pending", "failed"]);
+    // A person's "It reached the charity": only if nothing changed since it was read, so a "Refunded to the donor:
+    // close" pressed at the same moment (which logs, then changes the row) is never overruled (review 29/11/2026).
+    if (opts.splitCheckedBy) save = save.eq("updated_at", donation.updated_at);
+    const { data: updated, error } = await save.select("id");
     if (error) throw new PersistenceError("save the paid donation", error);
     if (updated?.length) {
       // Two collections of one monthly donation for one month both paid: a person refunds one (never automatic).
@@ -204,6 +212,9 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
       await finishCardUpdate(donation, reference);
       return "paid";
     }
+    // The row changed under a person's check (closed at the same moment, or another update): nothing was saved; the
+    // page shows where it now stands, and the person looks again.
+    if (opts.splitCheckedBy && (now === "pending" || now === "failed")) return now as ConfirmOutcome;
     if (now === "pending" || now === "failed") throw new PersistenceError("save the paid donation");
     return now as ConfirmOutcome;
   }
@@ -271,6 +282,13 @@ async function finishCardUpdate(donation: { id: string; gateway: string; recurri
 }
 
 /** Is there already an audit row of this kind for this donation? If the check itself fails, says no (noted twice beats never). */
+/** Whether a person closed this payment as refunded (Admin, Payments). An unreadable log is an error, never a "no". */
+async function closedByPerson(donationId: string): Promise<boolean> {
+  const { data, error } = await createAdminClient().from("audit_log").select("id").in("action", SPLIT_CLOSED_ACTIONS).eq("entity_id", donationId).limit(1);
+  if (error) throw new PersistenceError("read whether a person closed the payment", error);
+  return (data ?? []).length > 0;
+}
+
 async function alreadyNoted(action: string, donationId: string): Promise<boolean> {
   try {
     const { data, error } = await createAdminClient().from("audit_log").select("id").eq("action", action).eq("entity_id", donationId).limit(1);
