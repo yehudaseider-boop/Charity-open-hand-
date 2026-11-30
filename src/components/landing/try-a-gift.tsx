@@ -19,7 +19,7 @@ export function TryAGift({ charity }: { charity: string }) {
       </figcaption>
       <p className="mb-4 flex items-center gap-2 text-[14px] font-semibold text-white/85 sm:justify-start">
         <span aria-hidden className="tap-hint flex h-6 w-6 items-center justify-center rounded-full bg-coral text-[12px] text-navy">↓</span>
-        Try it: tap an amount on the phone (nothing is paid)
+        <span className="text-balance">Try it: tap an amount on the phone (nothing is paid)</span>
       </p>
       <div className="relative grid items-start gap-6 sm:grid-cols-[15.5rem_minmax(0,1fr)]">
         <span aria-hidden className="absolute -right-10 top-4 h-72 w-72 rounded-full border-[40px] border-honey/25" />

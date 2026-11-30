@@ -33,3 +33,20 @@ No script errors. No layout shift while loading. No sideways scrolling at any wi
 
 ## Not checked
 Performance on a real phone (not profiled). A full screen-reader run. The largest text size on an iPhone. Dark mode (the site is light only by design). The skill's code detector (not installed here).
+
+## Treatment (30/11/2026, on branch claude/practical-dirac-pla1ux only, waiting for Yehuda's yes before the test site)
+Light case. Changed:
+- Home uses the site's own header and footer (fix 1).
+- The two doors and the comparison table are gone (fix 2): phone length 11 141 px to 8 796 px; laptop 7 212 px to 5 597 px.
+- The demo phone's "Give" button is blue, so the first screen has one orange button (fix 3). Also on the pre-launch page, which shares it.
+- From the fresh-eyes check: page content now lines up with the header and footer (75rem column); the demo amounts sit two by two (no lonely "R1 000"), 40 px tall; the "Try it" line breaks evenly.
+Verified: 375, 768, 1280, 1920 and 200% zoom; no errors; no sideways scrolling; one orange button on the first screen at every size.
+Left for later: cover-less charity cards, cause chips wrapping on laptops (the other agent was working on that page), the stock-looking feature list and endings, the dashboard shown in a phone frame on phones, the footer decorations touching text.
+Not checked: the skill's code scanner (not installed with the skill), a real phone, a screen reader.
+
+## Second pass (30/11/2026, on the test site)
+- Find a charity: a charity without a cover photo gets a plain band in its card colour instead of dots and rings; cause chips wrap on laptops (still swipe on phones).
+- Home: the "For charities" points lost their icons (a lavender line above each heading instead); the sample-data note sits under the hero pictures it explains.
+- Questions (home, For donors, For charities): the heading stays beside the questions as they open, with "Still have a question? WhatsApp us or email us. A person answers."
+- Accepted, not changed: the dashboard window's phone frame on phones (Yehuda's choice, 19/11/2026; see chart.md).
+- Still open: footer decorations touching text (left while the other agent works on the header and footer).

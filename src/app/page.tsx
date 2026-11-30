@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChromeMark } from "@/components/chrome-mark";
-import { HeaderNav } from "@/components/header-nav";
 import { JsonLd } from "@/components/json-ld";
-import { Illustration } from "@/components/illustration";
 import { ArrowRight, Questions, arrowLink } from "@/components/landing/sections";
 import { PhonePicture } from "@/components/landing/pictures";
 import { LiveWindow } from "@/components/live-window";
 import { TryAGift } from "@/components/landing/try-a-gift";
-import { Icon, type IconName } from "@/components/marketing";
 import { Reveal } from "@/components/reveal";
 import { Splash } from "@/components/splash";
 import { Screen } from "@/components/landing/gift-story";
 import { appLinks } from "@/config/app-links";
-import { legalConfig } from "@/config/legal";
 import { platformConfig } from "@/config/platform";
 import { DEMO_CHARITY } from "@/app/demo/dashboard/sample";
 import { siteOrigin } from "@/lib/request-origin";
@@ -26,12 +21,11 @@ import { organisationData } from "@/lib/seo/structured-data";
 // and don't care about a dashboard; charities want to see the dashboard once, properly, and click around in it. So
 // every section has one job and one picture, and nothing repeats:
 //   1 hero: one gift's story (you give, they see it, you're thanked, tax time sorted)
-//   2 two doors: I give / I run a charity
 //   3 for donors: three steps and the phone
 //   4 for charities: the real dashboard, once, in a window with tabs to click
-//   5 trust facts · 6 the comparison · 7 questions · 8 the close · footer
-// The header is the site's own (HeaderNav, in a blue look), so Account, Charity dashboard and Givezy admin show here
-// exactly as on every other page. Layout and rhythm follow a reference site studied on 17/11/2026 (restrained type,
+//   5 trust facts · 7 questions · 8 the close
+// Since 30/11/2026 (unslop review) it uses the site's own header and footer, like every other page, and the two doors
+// and the comparison table are gone: they repeated the hero and the sections around them. Layout and rhythm follow a reference site studied on 17/11/2026 (restrained type,
 // dark and light bands, generous space); none of its words, pictures or logos are used. Wording is fact-checked
 // against the code (decisions.md, 17/11/2026); nothing about fees; every screen is the dashboard demo's made-up
 // sample data. Reads nothing from the request, so it is built once and served from cache.
@@ -81,41 +75,17 @@ function Step({ n, title, body }: { n: string; title: string; body: string }) {
   );
 }
 
-const comparison: [string, string, string][] = [
-  ["s18A receipts", "Typed one by one", "Preview, then approve each one"],
-  ["The SARS IT3(d) file", "Put together by hand", "Prepared for you from the same receipts"],
-  ["Monthly donations", "Checked against the bank statement", "Tracked for you, and a declined card is tried again"],
-  ["Thank-yous", "Written and sent one at a time", "Your words, sent to everyone who gave that month"],
-  ["Who gave", "Spread across bank references and spreadsheets", "Every gift in one list"],
-];
 
-const footerGroups: [string, [string, string][]][] = [
-  ["For donors", [["/charities", "Find a charity"], ["/for-donors", "How giving works"], ["/login", "Sign in"]]],
-  ["For charities", [["/for-charities", "What charities get"], ["/apply", "Apply to list your charity"], ["/demo/dashboard", "Try the demo dashboard"]]],
-  [appName, [["/faq", "Questions"], ["/privacy", "Privacy"], ["/terms", "Terms"]]],
-];
 
 export default function HomePage() {
-  const contact = legalConfig.supportEmail;
   return (
     <div className="full-bleed overflow-x-clip">
-      <ChromeMark kind="landing" />
       {origin() ? <JsonLd data={organisationData(origin())} /> : null}
-
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-brand/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[80rem] items-center justify-between gap-3 px-4 sm:h-[4.5rem] sm:px-6">
-          <Link href="/" aria-label={`${appName} home`} className="-ml-1.5 flex items-center rounded-full bg-white px-3 py-1.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo-400.png" alt={appName} width={97} height={32} className="h-7 w-auto sm:h-8" />
-          </Link>
-          <HeaderNav tone="dark" />
-        </div>
-      </header>
 
       {/* 1. Hero: the promise on the left; on the right, one gift's story with a phone that is real to tap. */}
       <section className="relative overflow-hidden bg-brand text-white">
         <span aria-hidden className="absolute -bottom-24 -left-24 h-64 w-64 rounded-full border-[40px] border-honey/20" />
-        <div className="relative mx-auto grid max-w-[80rem] items-center gap-12 px-4 pb-14 pt-12 sm:px-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] xl:gap-8 lg:py-20">
+        <div className="relative mx-auto grid max-w-[75rem] items-center gap-12 px-4 pb-14 pt-12 sm:px-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] xl:gap-8 lg:py-20">
           <div className="flex min-w-0 flex-col items-start gap-7">
             {appLinks.launchMonth ? (
               <p className="inline-flex items-center gap-2.5 rounded-full bg-white/12 px-4 py-2 text-[14px] font-semibold text-white ring-1 ring-white/20">
@@ -136,35 +106,17 @@ export default function HomePage() {
               <Link href="#charities" className={lineBtnDark}>I run a charity<ArrowRight /></Link>
             </div>
           </div>
-          <TryAGift charity={charity} />
+          <div className="flex min-w-0 flex-col gap-4">
+            <TryAGift charity={charity} />
+            {/* Under the pictures it explains (unslop review, 30/11/2026), not far away at the bottom of the hero. */}
+            <p className="text-[13px] text-white/80">Made-up example. {charity} is sample data from our dashboard demo.</p>
+          </div>
         </div>
-        <p className="relative mx-auto max-w-[80rem] px-4 pb-8 text-[13px] text-white/80 sm:px-6">Made-up example. {charity} is sample data from our dashboard demo.</p>
-      </section>
-
-      {/* 2. Two doors: the page splits in two, and each half is one big door. */}
-      <section aria-label="Who Givezy is for" className="grid lg:grid-cols-2">
-        {([
-          ["bg-honey-soft", "I give", "Find a charity you trust, give once or every month, and keep every s18A receipt in one account.", "/charities", "Find a charity", "loveIt", "hearts"],
-          ["bg-peach", "I run a charity", "Get found and given to, thank every donor, and let the receipts and the record-keeping take care of themselves.", "/for-charities", "What charities get", "workingTogether", "stars"],
-        ] as const).map(([bg, title, body, href, cta, art, sparkle]) => (
-          <Link key={title} href={href} className={`group relative flex min-h-[22rem] flex-col justify-between gap-10 overflow-hidden px-6 py-12 focus-visible:outline-3 focus-visible:-outline-offset-8 focus-visible:outline-brand sm:px-10 lg:min-h-[30rem] lg:px-14 lg:py-20 ${bg}`}>
-            <div className="flex max-w-[32rem] flex-col gap-4">
-              <span className="font-display text-[clamp(2.75rem,4.8vw,4.25rem)] font-extrabold leading-[0.95] tracking-[-0.04em] text-indigo">{title}</span>
-              <span className="text-[17px] leading-relaxed text-navy/80">{body}</span>
-            </div>
-            <div className="flex items-end justify-between gap-4">
-              <span className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-[1.125rem] bg-navy px-6 text-[16px] font-bold text-white transition-colors group-hover:bg-brand">
-                {cta}<ArrowRight />
-              </span>
-              <Illustration name={art} sparkle={sparkle} className="w-24 shrink sm:w-36 lg:w-44" />
-            </div>
-          </Link>
-        ))}
       </section>
 
       {/* 3. For donors: three steps, and the phone. */}
       <section id="donors" className="scroll-mt-20 bg-white">
-        <Reveal className="mx-auto grid max-w-[80rem] items-center gap-14 px-4 py-20 sm:px-6 md:grid-cols-2 md:gap-20 md:py-28">
+        <Reveal className="mx-auto grid max-w-[75rem] items-center gap-14 px-4 py-20 sm:px-6 md:grid-cols-2 md:gap-20 md:py-28">
           <div className="flex min-w-0 flex-col gap-8">
             <H size="h2">Give in a few taps. Keep every receipt.</H>
             <ol className="flex flex-col gap-7">
@@ -187,12 +139,12 @@ export default function HomePage() {
 
       {/* 4. For charities: the real dashboard, once, in a window to click around in. */}
       <section id="charities" className="scroll-mt-20 bg-brand text-white">
-        <div className="mx-auto max-w-[80rem] px-4 py-20 sm:px-6 md:py-28">
+        <div className="mx-auto max-w-[75rem] px-4 py-20 sm:px-6 md:py-28">
           <Reveal className="mx-auto flex max-w-[52rem] flex-col items-center gap-6 text-center">
             <H size="h2" dark>Your charity&apos;s giving, all in one place.</H>
             <p className="max-w-[36rem] text-[clamp(1.0625rem,1.5vw,1.1875rem)] leading-relaxed text-white/85">This is the real dashboard, with a made-up charity. Click around: it&apos;s what you&apos;ll use from launch day.</p>
           </Reveal>
-          <Reveal className="mx-auto mt-12 max-w-[80rem] text-navy">
+          <Reveal className="mx-auto mt-12 max-w-[75rem] text-navy">
             <LiveWindow
               label="The charity dashboard, with sample data"
               phoneGround="soft"
@@ -208,16 +160,15 @@ export default function HomePage() {
               ]}
             />
           </Reveal>
-          <ul className="mx-auto mt-14 grid max-w-[80rem] gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mx-auto mt-14 grid max-w-[75rem] gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
             {([
-              ["receipt", "s18A receipts, done with you", "Preview and approve each one, and we prepare your IT3(d) file for SARS."],
-              ["heart", "Thank-yous in your words", "One note a month reaches everyone who gave, each by their first name."],
-              ["repeat", "Monthly donations looked after", "A declined card is tried again automatically."],
-              ["user", "Your whole team, each with the right access", "Owner, admin, finance, fundraiser or viewer."],
-            ] as [IconName, string, string][]).map(([icon, title, body]) => (
-              <li key={title} className="flex flex-col gap-2 border-t border-white/25 pt-5">
-                <Icon name={icon} className="stroke-white" size={22} />
-                <span className="font-display text-[1.125rem] font-bold">{title}</span>
+              ["s18A receipts, done with you", "Preview and approve each one, and we prepare your IT3(d) file for SARS."],
+              ["Thank-yous in your words", "One note a month reaches everyone who gave, each by their first name."],
+              ["Monthly donations looked after", "A declined card is tried again automatically."],
+              ["Your whole team, each with the right access", "Owner, admin, finance, fundraiser or viewer."],
+            ] as [string, string][]).map(([title, body]) => (
+              <li key={title} className="flex flex-col gap-2 border-t-2 border-honey/50 pt-5">
+                <span className="font-display text-[1.25rem] font-bold leading-snug">{title}</span>
                 <span className="text-[15px] leading-relaxed text-white/80">{body}</span>
               </li>
             ))}
@@ -231,7 +182,7 @@ export default function HomePage() {
 
       {/* 5. Big facts, no invented numbers: three colour blocks, each with a dot bleeding off its corner. */}
       <section className="bg-white">
-        <Reveal className="mx-auto max-w-[80rem] px-4 py-20 sm:px-6 md:py-28">
+        <Reveal className="mx-auto max-w-[75rem] px-4 py-20 sm:px-6 md:py-28">
           <div className="mx-auto flex max-w-[48rem] flex-col items-center gap-6 text-center">
             <H size="h2">Safe for donors. Simple for charities.</H>
           </div>
@@ -251,50 +202,19 @@ export default function HomePage() {
         </Reveal>
       </section>
 
-      {/* 6. The comparison, for charities. */}
-      <section className="bg-brand text-white">
-        <div className="mx-auto max-w-[80rem] px-4 py-20 sm:px-6 md:py-28">
-          <Reveal className="mx-auto flex max-w-[52rem] flex-col items-center gap-6 text-center">
-            <H size="h2" dark>Bank references and spreadsheets had a good run.</H>
-          </Reveal>
-          <div className="mt-14">
-            <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.5fr)] gap-x-6 pb-4 md:grid">
-              <span />
-              <span className="font-display text-[1.25rem] font-bold text-white/70">Bank references and spreadsheets</span>
-              <span className="rounded-t-[1.5rem] bg-white px-7 pb-4 pt-6 font-display text-[1.5rem] font-extrabold text-brand">{appName}</span>
-            </div>
-            <ul className="flex flex-col gap-4 md:gap-0">
-              {comparison.map(([what, hand, us], i) => (
-                <li key={what} className="grid gap-3 rounded-[1.5rem] border border-white/15 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.5fr)] md:items-stretch md:gap-x-6 md:rounded-none md:border-0 md:border-t md:border-white/15 md:p-0">
-                  <h3 className="font-display text-[1.375rem] font-bold! leading-tight text-white! md:py-6">{what}</h3>
-                  <p className="flex items-start gap-3 text-[16px] leading-relaxed text-white/80 md:py-6">
-                    <span aria-hidden className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/40 text-[13px] leading-none">×</span>
-                    <span><span className="md:hidden">By hand: </span>{hand}</span>
-                  </p>
-                  <p className={`flex items-start gap-3 rounded-[1rem] bg-white px-5 py-4 text-[16px] font-semibold leading-relaxed text-navy md:rounded-none md:px-7 md:py-6 ${i === comparison.length - 1 ? "md:rounded-b-[1.5rem]" : ""}`}>
-                    <span aria-hidden className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sage"><Icon name="check" className="stroke-white" size={12} /></span>
-                    <span><span className="md:hidden">{appName}: </span>{us}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
       {/* 7. Questions. */}
       <Questions
         title={<>Good to know.</>}
         faqs={withoutCostQuestions([...donorFaqs.slice(0, 2), ...donorFaqs.filter((f) => /s18A|monthly|every month/i.test(f.q)), ...charityFaqs])}
         more={<Link href="/faq" className={arrowLink}>All questions<ArrowRight /></Link>}
-        width="max-w-[80rem]"
+        width="max-w-[75rem]"
       />
 
       {/* 8. The close: the hero's two-line headline, and the same two doors. */}
       <section className="relative overflow-hidden bg-brand text-white">
         <span aria-hidden className="absolute -right-24 -top-24 h-80 w-80 rounded-full border-[48px] border-honey/20" />
         <span aria-hidden className="absolute -bottom-14 left-[12%] h-32 w-32 rounded-full bg-coral" />
-        <Reveal className="relative mx-auto flex max-w-[80rem] flex-col items-start gap-8 px-4 pb-32 pt-24 sm:px-6 md:pb-40 md:pt-32">
+        <Reveal className="relative mx-auto flex max-w-[75rem] flex-col items-start gap-8 px-4 pb-32 pt-24 sm:px-6 md:pb-40 md:pt-32">
           <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-[0_20px_50px_rgba(6,22,70,0.35)] md:h-24 md:w-24"><Splash className="w-12 md:w-14" /></span>
           <h2 className="font-display text-[clamp(3rem,6.6vw,6.25rem)] font-extrabold! leading-[0.92] tracking-[-0.045em]! text-white!">
             January is close.
@@ -309,25 +229,6 @@ export default function HomePage() {
         </Reveal>
       </section>
 
-      <footer className="bg-brand-deep text-white">
-        <div className="mx-auto grid max-w-[80rem] gap-10 px-4 py-14 text-[15px] sm:grid-cols-2 sm:px-6 md:grid-cols-4">
-          <div className="flex flex-col gap-3">
-            <Link href="/" aria-label={`${appName} home`} className="flex w-fit items-center rounded-full bg-white px-3 py-1.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/logo-400.png" alt={appName} width={97} height={32} className="h-7 w-auto" />
-            </Link>
-            <p className="text-white/75">Giving, made easy.</p>
-          </div>
-          {footerGroups.map(([head, links]) => (
-            <nav key={head} aria-label={head} className="flex flex-col gap-1">
-              <p className="font-bold text-white">{head}</p>
-              {links.map(([href, label]) => <Link key={href} href={href} className="inline-flex min-h-10 items-center text-white/75 underline-offset-4 hover:text-white hover:underline">{label}</Link>)}
-              {head === appName && contact ? <a href={`mailto:${contact}`} className="inline-flex min-h-10 items-center text-white/75 underline-offset-4 hover:text-white hover:underline">Contact</a> : null}
-            </nav>
-          ))}
-        </div>
-        <div className="mx-auto max-w-[80rem] px-4 sm:px-6"><p className="border-t border-white/15 py-6 text-[14px] text-white/70">© {new Date().getFullYear()} {appName}</p></div>
-      </footer>
     </div>
   );
 }

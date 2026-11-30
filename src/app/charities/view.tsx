@@ -115,7 +115,7 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
           </p>
           <CharitySearch initial={q} category={category?.slug ?? ""} onBlue />
           {categories.length > 0 ? (
-            <nav aria-label="Causes" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,black_88%,transparent)] sm:-mx-6 sm:px-6">
+            <nav aria-label="Causes" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,black_88%,transparent)] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:[mask-image:none]">
               <Link href={causeHref(null, q)} className={chipOnBlue(!category)} aria-current={!category ? "page" : undefined}>All</Link>
               {categories.map((c) => (
                 <Link key={c.id} href={causeHref(c.slug, q)} className={chipOnBlue(c.id === category?.id)} aria-current={c.id === category?.id ? "page" : undefined}>
@@ -211,20 +211,14 @@ function CharityCard({ charity: c, causes, tone }: { charity: Row; causes: strin
       href={`/c/${c.slug}`}
       className="lift group flex h-full flex-col overflow-hidden rounded-[1.5rem] border-2 border-border bg-surface transition-colors hover:border-brand focus-visible:border-brand"
     >
-      <div className={`relative aspect-[16/9] w-full overflow-hidden ${cover ? "bg-honey-soft" : tone}`}>
-        {cover ? (
+      {/* No cover photo: a short plain band in the card's colour, not a made-up picture (unslop review, 30/11/2026). */}
+      {cover ? (
+        <div className="relative aspect-[16/9] w-full overflow-hidden bg-honey-soft">
           <CharityImage path={cover} alt="" width={640} height={360} slots={SLOTS.cardCover} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none" />
-        ) : (
-          <Bubbles
-            items={[
-              "-right-10 -top-12 h-36 w-36 bg-white/60",
-              "left-[18%] top-[22%] h-4 w-4 bg-coral",
-              "right-[30%] bottom-[18%] h-8 w-8 border-[4px] border-brand/30",
-              "left-[46%] top-[14%] h-2.5 w-2.5 bg-brand",
-            ]}
-          />
-        )}
-      </div>
+        </div>
+      ) : (
+        <div aria-hidden className={`h-20 w-full ${tone}`} />
+      )}
       <div className="flex flex-1 flex-col gap-3 px-5 pb-5">
         <LogoTile name={c.name_en} logo={c.logo_path} className="relative z-10 -mt-8 h-16 w-16 shrink-0 rounded-[1.125rem] text-xl shadow-[0_0_0_4px_var(--surface),0_10px_24px_rgba(14,27,61,0.12)]" />
         <div className="min-w-0 space-y-1">
