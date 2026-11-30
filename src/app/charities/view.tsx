@@ -211,15 +211,13 @@ function CharityCard({ charity: c, causes, tone }: { charity: Row; causes: strin
       href={`/c/${c.slug}`}
       className="lift group flex h-full flex-col overflow-hidden rounded-[1.5rem] border-2 border-border bg-surface transition-colors hover:border-brand focus-visible:border-brand"
     >
-      {/* No cover photo: a short band naming the charity's cause, not a made-up picture (unslop review, 30/11/2026). */}
+      {/* No cover photo: a short plain band in the card's colour, not a made-up picture (unslop review, 30/11/2026). */}
       {cover ? (
         <div className="relative aspect-[16/9] w-full overflow-hidden bg-honey-soft">
           <CharityImage path={cover} alt="" width={640} height={360} slots={SLOTS.cardCover} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none" />
         </div>
       ) : (
-        <div className={`relative flex h-24 w-full items-start justify-end overflow-hidden px-5 pt-4 ${tone}`}>
-          {causes[0] ? <span className="font-display text-[15px] font-bold text-navy/70">{causes[0]}</span> : null}
-        </div>
+        <div aria-hidden className={`h-20 w-full ${tone}`} />
       )}
       <div className="flex flex-1 flex-col gap-3 px-5 pb-5">
         <LogoTile name={c.name_en} logo={c.logo_path} className="relative z-10 -mt-8 h-16 w-16 shrink-0 rounded-[1.125rem] text-xl shadow-[0_0_0_4px_var(--surface),0_10px_24px_rgba(14,27,61,0.12)]" />
