@@ -5,7 +5,7 @@ import { hashedKey } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { certificateKey } from "@/lib/receipts/review";
 import { ERASE_KEPT_TEXT } from "@/lib/delete-account";
-import { CERTIFICATE_KINDS, TEAM_KINDS, namesFrom, scrubCertificateDetails } from "./scrub-actions";
+import { CERTIFICATE_KINDS, TEAM_KINDS, namesFrom, recordedGiftNamesThem, scrubCertificateDetails } from "./scrub-actions";
 
 export type EraseSummary = {
   donors: number;
@@ -133,21 +133,23 @@ export async function eraseDonor(args: {
         if (e) throw new Error(`Could not erase: ${e.message}`);
       }
     }
-    // A gift a charity recorded for them in the last 30 days names them in its "what just happened" row too.
+    // A gift a charity recorded for them names them in its "what just happened" row too: found by the donor record it
+    // was recorded for (kept on the row since 30/11/2026, so also after the gift was taken back), in any charity, and,
+    // for older rows, by their gifts in the charities they gave to.
     const theirGifts = await allPages((from) => db.from("donations").select("id").in("donor_id", [...ids]).order("id").range(from, from + 999));
     const giftIds = new Set(theirGifts.map((g) => g.id as string));
-    if (giftIds.size) {
-      // Only the charities they gave to can have recorded a gift for them.
-      const recorded = theirCharities.size
-        ? await allPages((from) => db.from("charity_actions").select("id, details, undo").eq("kind", "gift_recorded").in("charity_id", [...theirCharities]).order("id").range(from, from + 999))
-        : [];
-      for (const a of recorded) {
-        const undone = ((a.undo ?? {}) as { donationIds?: unknown }).donationIds;
-        if (Array.isArray(undone) && undone.some((d) => typeof d === "string" && giftIds.has(d))) {
-          const { error: e } = await db.from("charity_actions").update({ details: { ...((a.details ?? {}) as Record<string, unknown>), name: "a donor" } }).eq("id", a.id);
-          if (e) throw new Error(`Could not erase: ${e.message}`);
-        }
-      }
+    const byDonor = await allPages((from) =>
+      db.from("charity_actions").select("id, details, undo").eq("kind", "gift_recorded").in("details->>donorId", [...ids]).order("id").range(from, from + 999),
+    );
+    const byGift = giftIds.size && theirCharities.size
+      ? await allPages((from) => db.from("charity_actions").select("id, details, undo").eq("kind", "gift_recorded").in("charity_id", [...theirCharities]).order("id").range(from, from + 999))
+      : [];
+    const seen = new Set<string>();
+    for (const a of [...byDonor, ...byGift]) {
+      if (seen.has(a.id as string) || !recordedGiftNamesThem(a, giftIds, ids)) continue;
+      seen.add(a.id as string);
+      const { error: e } = await db.from("charity_actions").update({ details: { ...((a.details ?? {}) as Record<string, unknown>), name: "a donor" } }).eq("id", a.id);
+      if (e) throw new Error(`Could not erase: ${e.message}`);
     }
   }
   // Their name on the s18A receipt check's records, in the charities they gave to. Found by the certificate key

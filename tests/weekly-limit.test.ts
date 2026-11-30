@@ -92,6 +92,16 @@ describe("who had a message this week", () => {
     expect((await messagedThisWeek("c1", pairs(["sarah", "david"]), NOW)).size).toBe(0);
   });
 
+  it("an old monthly thank-you finished this week with 'Send the rest' counts this week (review 30/11/2026)", async () => {
+    // Started on 01/09, finished on 09/11: its donors were reached this week, whenever it was started.
+    tables.charity_thank_yous = [{ id: "t-old", charity_id: "c1", sent_at: "2026-09-01T09:00:00+02:00" }];
+    tables.charity_thank_you_recipients = [{ thank_you_id: "t-old", email_hash: emailHash("sarah@x.co"), status: "sent", claimed_at: THIS_WEEK }];
+    expect([...(await messagedThisWeek("c1", pairs(["sarah", "david"]), NOW))]).toEqual(["sarah"]);
+    // Claimed last week: not this week's.
+    tables.charity_thank_you_recipients[0].claimed_at = LAST_WEEK;
+    expect((await messagedThisWeek("c1", pairs(["sarah"]), NOW)).size).toBe(0);
+  });
+
   it("the send that is asking never counts against itself", async () => {
     tables.charity_appeal_recipients = [{ charity_id: "c1", appeal_id: "a1", donor_id: "david", status: "sending", claimed_at: THIS_WEEK }];
     expect((await messagedThisWeek("c1", pairs(["david"]), NOW, { appealId: "a1" })).size).toBe(0);

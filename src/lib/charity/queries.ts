@@ -145,6 +145,10 @@ export async function loadStories(charityId: string, updatesLimit = 20, client?:
     supabase.from("charity_photos").select("id, storage_path, caption_en, created_at").eq("charity_id", charityId).order("created_at"),
     supabase.from("charity_updates").select("id, body_en, photo_path, created_at").eq("charity_id", charityId).order("created_at", { ascending: false }).limit(updatesLimit),
   ]);
+  // A failed read is an error, never "none yet" (review 30/11/2026: the public page kept an empty list for a minute,
+  // and the dashboard said "nothing yet").
+  if (photos.error) throw photos.error;
+  if (updates.error) throw updates.error;
   const rows = (updates.data ?? []) as Omit<CharityUpdate, "video">[];
   // An update's video is a bonus, read on its own: before its database change runs (or if it can't be read), every
   // update still shows, without one.

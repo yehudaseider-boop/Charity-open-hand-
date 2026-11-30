@@ -99,6 +99,11 @@ export default async function NewCardPage({ searchParams }: PageProps<"/monthly/
         {offer.contributionCents > 0 ? (
           <div className="flex justify-between gap-3"><dt>Contribution to Givezy</dt><dd>{formatRand(offer.contributionCents)}</dd></div>
         ) : null}
+        {/* The card charge the donor chose to cover, so the lines add up to the total (review 30/11/2026), named as on the
+            thank-you page. */}
+        {offer.cardChargeCents > 0 ? (
+          <div className="flex justify-between gap-3"><dt className="min-w-0">Card charge you covered</dt><dd className="whitespace-nowrap">{formatRand(offer.cardChargeCents)}</dd></div>
+        ) : null}
         <div className="flex justify-between gap-3 border-t border-border pt-1"><dt className="min-w-0">Pay now, for this month</dt><dd className="whitespace-nowrap font-semibold">{formatRand(offer.totalCents)}</dd></div>
         <div className="flex justify-between gap-3"><dt className="min-w-0">Then monthly, next on</dt><dd className="whitespace-nowrap">{formatDate(offer.nextChargeAt)}</dd></div>
       </dl>

@@ -124,3 +124,21 @@ describe("picking a day", () => {
     expect(withDay(on(25, { skipMonth: "2026-11" }), 20, at(2026, 11, 10), asked).skipMonth).toBe("2026-11");
   });
 });
+
+describe("when the phone's reminders may be re-set (review 30/11/2026)", () => {
+  const on = { on: true };
+  it("only when the donor's gifts are known", async () => {
+    const { mayResetReminders } = await import("../apps/mobile/src/lib/reminders");
+    expect(mayResetReminders("signed-in", true, on)).toBe(true);
+    expect(mayResetReminders("preview", false, on)).toBe(true);
+    // Signed in but the giving hasn't loaded, signed out, still to agree, or loading: what is set stays as it is.
+    for (const [s, loaded] of [["signed-in", false], ["signed-out", false], ["agreeing", false], ["loading", false]] as const) {
+      expect(mayResetReminders(s, loaded, on)).toBe(false);
+    }
+  });
+  it("turning it off always goes through, once the account state is known", async () => {
+    const { mayResetReminders } = await import("../apps/mobile/src/lib/reminders");
+    expect(mayResetReminders("signed-out", false, { on: false })).toBe(true);
+    expect(mayResetReminders("loading", false, { on: false })).toBe(false);
+  });
+});

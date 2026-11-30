@@ -183,10 +183,12 @@ async function stoppedEmails(charityId: string, emails: string[]): Promise<Set<s
 
 /** Save the email and list its recipients ('waiting'). Nothing is sent yet. */
 /**
- * The same email (subject and words) this charity created in the last few minutes, if any. Pressing Send again
- * after a dropped connection must not email everyone a second time: the page points to "Send the rest" instead.
+ * The same email (subject and words) to the same people (the audience chosen) this charity created in the last few
+ * minutes, if any. Pressing Send again after a dropped connection must not email everyone a second time: the page
+ * points to "Send the rest" instead. The same words to a different group is a new email (review 30/11/2026: it was
+ * refused as "already sent"); the one-message-a-week rule still keeps any donor in both groups from getting it twice.
  */
-export async function recentSameAppeal(charityId: string, subject: string, body: string, minutes = 15): Promise<string | null> {
+export async function recentSameAppeal(charityId: string, subject: string, body: string, audience: string, minutes = 15): Promise<string | null> {
   const since = new Date(Date.now() - minutes * 60_000).toISOString();
   const { data, error } = await db()
     .from("charity_appeals")
@@ -194,6 +196,7 @@ export async function recentSameAppeal(charityId: string, subject: string, body:
     .eq("charity_id", charityId)
     .eq("subject", subject)
     .eq("body", body)
+    .eq("audience->>value", audience)
     .gte("created_at", since)
     .limit(1);
   if (error) throw error;

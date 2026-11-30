@@ -67,11 +67,15 @@ export async function recordOneGift(charityId: string, _prev: FormState, formDat
   const r = await recordGifts({ charityId, userId: viewer.userId, gifts: [{ ...g, campaignId: campaign }] });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath(`/charity-admin/${charityId}/donations`);
+  // The donor record it went to, kept on the "what just happened" row, so erasing that donor finds the row even after
+  // the gift is taken back (review 30/11/2026). Never in the way of the gift: without it, the row is kept as before.
+  const { data: giftRow } = await createAdminClient().from("donations").select("donor_id").in("id", r.ids).limit(1).maybeSingle();
+  const donorId = typeof giftRow?.donor_id === "string" ? giftRow.donor_id : undefined;
   const done = await recordAction(
     charityId,
     viewer.userId,
     "gift_recorded",
-    { amount: formatRand(g.amountCents), name: giftName(g), date: formatDate(`${g.date}T12:00:00+02:00`), s18a: g.wants18a },
+    { amount: formatRand(g.amountCents), name: giftName(g), date: formatDate(`${g.date}T12:00:00+02:00`), s18a: g.wants18a, ...(donorId ? { donorId } : {}) },
     { type: "remove_recorded", donationIds: r.ids },
   );
   redirect(`/charity-admin/${charityId}/donations?done=${done}`);

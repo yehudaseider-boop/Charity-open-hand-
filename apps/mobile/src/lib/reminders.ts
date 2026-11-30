@@ -125,3 +125,14 @@ export function reminderSummary(settings: ReminderSettings, next: Date | null): 
   const day = settings.day === "last" ? "On the last day of each month." : `On the ${dayName(settings.day)} of each month.`;
   return next ? `${day} Next: ${ddmmyyyy(next)}.` : day;
 }
+
+/**
+ * Whether the phone's reminders may be re-set now. Only when the donor's gifts are known (signed in with the giving
+ * loaded, or the sample preview): otherwise a month they already gave in would be set again (review 30/11/2026: signing
+ * out, or the moment before the giving loads, counted as "no gifts"). Turning the reminder off always goes through.
+ * While it may not, what is already set on the phone stays as it is.
+ */
+export function mayResetReminders(status: string, givingLoaded: boolean, settings: Pick<ReminderSettings, "on">): boolean {
+  if (!settings.on) return status !== "loading";
+  return status === "preview" || (status === "signed-in" && givingLoaded);
+}

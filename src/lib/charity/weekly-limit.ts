@@ -37,10 +37,12 @@ export async function messagedThisWeek(
     addresses.add(d.email);
   }
   const asked = new Set(donors.map((d) => d.donorId));
-  // The monthly thank-yous that can have reached anyone this week (started in the last two months) don't depend on
-  // the donors, so they are read straight away, beside the addresses (24/11/2026: five trips one after another on the
-  // Donors list, now three).
-  const monthsRead = db().from("charity_thank_yous").select("id").eq("charity_id", charityId).gte("sent_at", new Date(new Date(since).getTime() - 62 * 86_400_000).toISOString())
+  // The charity's monthly thank-yous (one a month, so a short list) don't depend on the donors, so they are read
+  // straight away, beside the addresses (24/11/2026: five trips one after another on the Donors list, now three). All
+  // of them, however long ago they were started: "Send the rest" can finish an old one this week, and those donors
+  // were reached this week (review 30/11/2026: only those started in the last two months counted). Which recipients
+  // count is decided by when each was claimed, below.
+  const monthsRead = db().from("charity_thank_yous").select("id").eq("charity_id", charityId)
     .then((r) => r, (error: unknown) => ({ data: null, error }));
   // Every donor record with one of their addresses, and the address it has: theirs, and their other records.
   const { hashOf, emailOf } = await sameInbox([...asked]);

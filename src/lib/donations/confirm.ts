@@ -312,15 +312,28 @@ function neverReceivedOnceOff(d: Closable, opts: ConfirmOptions): boolean {
   return Number.isFinite(created) && created < opts.closeNeverReceivedBefore.getTime();
 }
 
+/** How long an "Update my card" page stays open before it may be closed: the same 48 hours the monthly job holds it. */
+const CARD_UPDATE_HOLD_MS = 48 * 3_600_000;
+
 async function closableCheckout(d: Closable, opts: ConfirmOptions): Promise<boolean> {
   if (!opts.closeAbandonedBefore || d.status !== "pending" || !d.created_at) return false;
   const created = new Date(d.created_at).getTime();
   if (!Number.isFinite(created) || created >= opts.closeAbandonedBefore.getTime()) return false;
   if (!d.recurring_id) return true;
   if (opts.includeCollections && collectionPeriodOf(d.id, d.recurring_id, d.created_at) !== null) return true;
-  const { data, error } = await createAdminClient().from("recurring_donations").select("id").eq("id", d.recurring_id).eq("first_donation_id", d.id).maybeSingle();
+  const db = createAdminClient();
+  const { data, error } = await db.from("recurring_donations").select("id").eq("id", d.recurring_id).eq("first_donation_id", d.id).maybeSingle();
   if (error) throw new PersistenceError("read the monthly donation", error);
-  return Boolean(data);
+  if (data) return true;
+  // An "Update my card" page the donor left: nothing else ever closed it, so it stayed pending and the daily email
+  // called it stuck for a month (review 30/11/2026). Closed like a checkout: failed, never a declined card, the monthly
+  // donation untouched (it isn't this gift's first payment), and still paid if the provider later says so.
+  const card = await db.from("monthly_card_updates").select("donation_id").eq("donation_id", d.id).maybeSingle();
+  if (card.error) throw new PersistenceError("read the card update", card.error);
+  // Only after 48 hours, whoever asks (the return page's "left" check passes now as its cut-off): until then the page
+  // may still be paid, and the monthly job holds the old card for it (newCardPendingFor). Closing it sooner would let
+  // the old card be tried while the new card could still go through (fresh review, 30/11/2026).
+  return Boolean(card.data) && created < Date.now() - CARD_UPDATE_HOLD_MS;
 }
 
 /**

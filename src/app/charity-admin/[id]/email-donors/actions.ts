@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { deleteDraft, loadDraft } from "@/lib/assistant/drafts";
 import { requireViewer } from "@/lib/auth";
 import { createAppeal, pickAudience, recentSameAppeal, sendAppeal } from "@/lib/charity/appeals";
-import { appealEmail, checkAppeal, parseAudience } from "@/lib/charity/appeals-rules";
+import { appealEmail, audienceValue, checkAppeal, parseAudience } from "@/lib/charity/appeals-rules";
 import { recordAction } from "@/lib/charity/charity-actions";
 import { carryOnLine, carryOnStateOf } from "@/lib/charity/carry-on-sends";
 import { loadCharityForManager } from "@/lib/charity/queries";
@@ -75,13 +75,14 @@ export async function sendAppealNow(charityId: string, _prev: FormState, formDat
   // Email switched off here (review 20/11/2026): refuse before anything is saved, so no donor's place is used up and
   // the email doesn't count towards this month's four.
   if (getEmailTransport().name === "console") return { ok: false, message: "Email isn't switched on here, so nothing was sent and nothing was used up. Please contact Givezy." };
-  if (await recentSameAppeal(charityId, r.subject, r.body)) {
-    return { ok: false, message: "This email was already sent a few minutes ago, so it wasn't sent again. If it stopped part way, use Send the rest under Sent below." };
+  if (await recentSameAppeal(charityId, r.subject, r.body, audienceValue(r.audience))) {
+    return { ok: false, message: "This email was already sent to this group a few minutes ago, so it wasn't sent again. If it stopped part way, use Send the rest under Sent below." };
   }
-  if (await hitRateLimit("appeal-send", [`charity:${charityId}`], 5, 24 * 60)) return { ok: false, message: "You've sent 5 emails today, the most for one day. Nothing was sent. Please send it tomorrow." };
   const pick = await pickAudience(charityId, r.audience);
   if (!pick) return { ok: false, message: "That list, tag or campaign isn't there any more. Nothing was sent. Choose again." };
   if (!pick.donors.length) return { ok: false, message: "Nobody to send it to: everyone in this group asked not to get emails or already had a message from you this week, or there's nobody in it yet. Nothing was sent." };
+  // Counted only for an email that really goes (review 30/11/2026: "Nobody to send it to" used up one of the day's five).
+  if (await hitRateLimit("appeal-send", [`charity:${charityId}`], 5, 24 * 60)) return { ok: false, message: "You've sent 5 emails today, the most for one day. Nothing was sent. Please send it tomorrow." };
   // Only a thank-you prepared with Givy may also show in donors' Givezy app (24/11/2026; Yehuda's default, review
   // 24/11/2026): "in_app" counts only with a draft id that is this person's, on this charity, and not expired.
   // Otherwise it is ignored, so an ordinary email can never be put in the app by changing the form.

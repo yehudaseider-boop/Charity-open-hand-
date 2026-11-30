@@ -3,7 +3,7 @@
  * and what this phone forgets. The screen itself is checked by eye (see docs/decisions.md); these are its pure parts.
  */
 import { describe, expect, it } from "vitest";
-import { checkDeletion, deleteReady, phoneKeysFor, requestDeletion, stageAfterRefusal } from "../apps/mobile/src/lib/delete-account";
+import { checkDeletion, deleteReady, mayDeleteAs, phoneKeysFor, requestDeletion, stageAfterRefusal } from "../apps/mobile/src/lib/delete-account";
 import { DELETE_MESSAGES, type DeleteCode } from "@/lib/delete-account";
 
 const site = "https://givezy.example/";
@@ -115,5 +115,16 @@ describe("what the phone forgets", () => {
     expect(keys).toContain("nediv-lev.giving-goals.u.user-1");
     expect(keys).toContain("nediv-lev.income-log.u.user-1");
     expect(keys).toContain("nediv-lev.seen.user-1");
+  });
+});
+
+describe("who may delete their account in the app (review 30/11/2026)", () => {
+  it("a person still to agree to the current Terms can delete, not only a fully signed-in one", () => {
+    expect(mayDeleteAs("signed-in")).toBe(true);
+    // Before this, the delete screen let them in but the token was refused, so they went round in a loop.
+    expect(mayDeleteAs("agreeing")).toBe(true);
+  });
+  it("never signed out, still loading, or in the sample preview", () => {
+    for (const s of ["signed-out", "loading", "preview"]) expect(mayDeleteAs(s)).toBe(false);
   });
 });

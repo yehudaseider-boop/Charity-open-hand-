@@ -13,6 +13,14 @@
 import { chromium } from "playwright-core";
 
 const S = process.env.SITE ?? "http://localhost:3005";
+// Never the live site: this script starts real gift records (review 30/11/2026).
+{
+  const host = new URL(S).hostname.toLowerCase().replace(/\.$/, "");
+  if (host === "givezy.co.za" || host === "www.givezy.co.za") {
+    console.error(`${host} is the live site. This check never runs against it. Use a local or test address.`);
+    process.exit(1);
+  }
+}
 const SLUG = process.env.CHARITY ?? "northcliff-meals-fund";
 const RUN = `${Date.now()}`;
 const post = async (p, b) => { const r = await fetch(S + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return [r.status, await r.json().catch(() => null)]; };
