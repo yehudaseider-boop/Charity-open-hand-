@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { platformConfig } from "@/config/platform";
+import { CharityHeaderNav } from "@/components/charity-header-nav";
 import { HeaderNav } from "@/components/header-nav";
+import { legalConfig } from "@/config/legal";
 
 /**
  * The site header. It reads nothing from the request, so public pages can be built once and served from cache
@@ -8,7 +10,9 @@ import { HeaderNav } from "@/components/header-nav";
  * - the full header, with the links filled in by the browser (HeaderNav);
  * - a charity's own link (lib/focus.ts): logo and "Secure giving" only, shown when the page carries
  *   <ChromeMark kind="focus" /> (the /c/[slug] layout and the thank-you page);
- * - the dashboard demo: a closed room with no way off to the rest of Givezy (<ChromeMark kind="demo" />).
+ * - the dashboard demo: a closed room with no way off to the rest of Givezy (<ChromeMark kind="demo" />);
+ * - the charity side (apply, a charity's sign-in, the dashboard): no donor links (<ChromeMark kind="charity" />,
+ *   Yehuda 30/11/2026, option 1).
  */
 export function SiteHeader() {
   return (
@@ -40,6 +44,17 @@ export function SiteHeader() {
             </svg>
             Secure giving
           </p>
+        </div>
+      </header>
+
+      <header className="chrome-charity sticky top-0 z-40 border-b border-border bg-surface print:hidden">
+        <div className="mx-auto flex min-h-16 max-w-[75rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 max-[359px]:gap-x-2 sm:min-h-[4.5rem] sm:px-6">
+          <Link href="/for-charities" prefetch={false} aria-label={`${platformConfig.appName} for charities`} className="-ml-1.5 flex shrink-0 items-center gap-2 rounded-lg p-1.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo-400.png" alt={platformConfig.appName} width={97} height={32} className="h-8 w-auto max-[359px]:h-7 sm:h-9" />
+            <span className="rounded-full bg-honey-soft px-2.5 py-0.5 text-[13px] font-semibold text-navy max-sm:hidden">For charities</span>
+          </Link>
+          <CharityHeaderNav supportEmail={legalConfig.supportEmail} />
         </div>
       </header>
 

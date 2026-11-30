@@ -309,17 +309,20 @@ body.has-givy {
 /* The header and footer come in three looks, all in the page (site-header.tsx). A page marks which one it wants with
    <ChromeMark>, so the shared layout reads nothing from the request and public pages can be served from cache. */
 .chrome-focus,
-.chrome-demo {
+.chrome-demo,
+.chrome-charity {
   display: none;
 }
 body:has([data-chrome="focus"]) .chrome-full,
 body:has([data-chrome="demo"]) .chrome-full,
-body:has([data-chrome="landing"]) .chrome-full {
+body:has([data-chrome="landing"]) .chrome-full,
+body:has([data-chrome="charity"]) .chrome-full {
   display: none;
 }
 @media screen {
   body:has([data-chrome="focus"]) .chrome-focus,
-  body:has([data-chrome="demo"]) .chrome-demo {
+  body:has([data-chrome="demo"]) .chrome-demo,
+  body:has([data-chrome="charity"]) .chrome-charity {
     display: block;
   }
 }

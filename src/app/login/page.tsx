@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ChromeMark } from "@/components/chrome-mark";
+import { leadsToCharitySide } from "@/lib/charity-side";
 import Link from "next/link";
 import { TermsAndPrivacyLinks } from "@/components/legal";
 import { getViewer } from "@/lib/auth";
@@ -31,6 +33,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
   return (
     <div className="full-bleed relative overflow-x-clip pb-16">
+    {/* Signing in to go to the dashboard (or to apply): the charity header, no donor links (option 1, 30/11/2026). */}
+    {leadsToCharitySide(next) ? <ChromeMark kind="charity" /> : null}
     <Bubbles
       items={[
         { c: "-left-24 top-10 h-72 w-72 bg-honey-soft" },
@@ -86,7 +90,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         // checks it and sends the person back here with what they typed still in the box.
         <SafeForm action={sendLoginLink} noValidate className="mt-4 space-y-3">
           <p className="text-[15px] text-muted">
-            No password needed. We&apos;ll email you a sign-in code. You don&apos;t need an account to give.
+            No password needed. We&apos;ll email you a sign-in code.{leadsToCharitySide(next) ? null : <> You don&apos;t need an account to give.</>}
           </p>
           <input type="hidden" name="next" value={next} />
           <label className="block text-sm font-medium" htmlFor="email">Email</label>
