@@ -212,7 +212,7 @@ Questions only the charities or their advisers can answer. Bring these up whenev
 
 ## B. Before the switch (technical)
 
-- [ ] **Part refunds counted once, decided in the database (code review 27/11/2026).** Migration `20261127000001_part_refund_same_amount.sql`: the same-amount check moved inside `record_partial_refund`, under the gift's lock. Order matters: apply the migration first (the old code still works with it), then deploy the code (the new code needs it). Applied to the local test database 27/11/2026; TEST waits for Yehuda's go; live at the switch.
+- [ ] **Part refunds counted once, decided in the database (code review 27/11/2026).** Migration `20261127000001_part_refund_same_amount.sql`: the same-amount check moved inside `record_partial_refund`, under the gift's lock. Order matters: apply the migration first (the old code still works with it), then deploy the code (the new code needs it). Applied to the local test database 27/11/2026; **applied to TEST 30/11/2026 (Yehuda: "go")**: checked one version of the function, server-only (browsers can't run it), and the security check shows nothing new. Live at the switch, before the code.
 
 - [ ] Admin can't correct a charity's address or PBO number after approval (no form); add one before launch (21/11/2026 review). (The s18A reference number can be saved again in the s18A receipts box on the charity's admin page.)
 
