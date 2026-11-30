@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ChromeMark } from "@/components/chrome-mark";
 import Link from "next/link";
 import { SupportContact } from "@/components/legal";
 import { Illustration } from "@/components/illustration";
@@ -49,6 +50,7 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
 
   return (
     <div className="full-bleed overflow-x-clip">
+      <ChromeMark kind="charity" />
       <section className="relative">
         <Bubbles
           items={[
@@ -61,7 +63,6 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
         />
         <div className="relative mx-auto grid max-w-[75rem] gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center">
           <div className="space-y-5">
-            <p className="inline-block rounded-full bg-honey-soft px-4 py-1.5 text-[14px] font-bold text-brand">For charities</p>
             <h1 className="max-w-[36rem] text-[clamp(2.25rem,4.4vw,3.25rem)] font-bold! leading-[1.1] text-balance">
               <Key>List your charity</Key> on {platformConfig.appName}.
             </h1>

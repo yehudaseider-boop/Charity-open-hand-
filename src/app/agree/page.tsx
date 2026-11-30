@@ -1,4 +1,6 @@
 import { policyVersionLabel } from "@/lib/policy";
+import { ChromeMark } from "@/components/chrome-mark";
+import { leadsToCharitySide } from "@/lib/charity-side";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { DraftNotice, TermsAndPrivacyLinks } from "@/components/legal";
@@ -22,6 +24,7 @@ export default async function AgreePage({ searchParams }: PageProps<"/agree">) {
 
   return (
     <div className="mx-auto max-w-md space-y-4 rounded-card border-2 border-border bg-surface p-6 sm:p-8">
+      {leadsToCharitySide(next) ? <ChromeMark kind="charity" /> : null}
       <h1 className="font-display text-2xl text-indigo">Before you continue</h1>
       <DraftNotice />
       <p className="text-sm text-muted">

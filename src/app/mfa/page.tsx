@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ChromeMark } from "@/components/chrome-mark";
+import { leadsToCharitySide } from "@/lib/charity-side";
 import { redirect } from "next/navigation";
 import { SupportContact } from "@/components/legal";
 import { getViewer, signedInWithPassword } from "@/lib/auth";
@@ -33,6 +35,7 @@ export default async function MfaPage({ searchParams }: PageProps<"/mfa">) {
 
   return (
     <div className="mx-auto max-w-md rounded-card border-2 border-border bg-surface p-6 sm:p-8">
+      {leadsToCharitySide(next) ? <ChromeMark kind="charity" /> : null}
       <h1 className="font-display text-2xl text-indigo">{verified ? "Enter your code" : "Set up a second step"}</h1>
       <div className="mt-4">
         {error ? <p role="alert" className="mb-3 text-sm text-danger">{error}</p> : null}
