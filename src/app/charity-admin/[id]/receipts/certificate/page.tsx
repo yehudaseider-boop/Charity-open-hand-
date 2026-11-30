@@ -8,7 +8,7 @@ import { platformConfig } from "@/config/platform";
 import { requireViewer } from "@/lib/auth";
 import { canIssue18a } from "@/lib/charities";
 import { loadCharityForManager } from "@/lib/charity/queries";
-import { viewerCan } from "@/lib/charity/team";
+import { viewerChecksReceipts } from "@/lib/charity/team";
 import { formatDate } from "@/lib/dates";
 import { firstParam } from "@/lib/form";
 import { missingForCharity } from "@/lib/receipts/details";
@@ -37,11 +37,17 @@ export default async function CertificatePage({ params, searchParams }: PageProp
   const base = `/charity-admin/${id}/receipts`;
   if (!canIssue18a(charity) || !closedTaxYears(new Date()).includes(taxYear)) notFound();
   // The preview shows the donor's postal address: only the roles that check receipts open it (team roles, 10/11/2026).
-  if (!(await viewerCan(id, "receipts"))) {
+  // A Givezy admin doesn't check them for the charity either (decision 1a, 30/11/2026).
+  const checks = await viewerChecksReceipts(id);
+  if (!checks.ok) {
     return (
       <div className="space-y-5">
         <PageHeader title="Check an s18A receipt" back={<BackLink href={base}>← s18A receipts</BackLink>} />
-        <Notice>Your role doesn&apos;t include checking s18A receipts, so this receipt isn&apos;t shown. Nothing was changed. Ask your charity&apos;s owner if you need it.</Notice>
+        <Notice>
+          {checks.givezy
+            ? "s18A receipts are checked by someone on the charity's own team, because Givezy signs them off afterwards, so this receipt isn't shown here. Nothing was changed."
+            : <>Your role doesn&apos;t include checking s18A receipts, so this receipt isn&apos;t shown. Nothing was changed. Ask your charity&apos;s owner if you need it.</>}
+        </Notice>
       </div>
     );
   }

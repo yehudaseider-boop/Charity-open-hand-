@@ -61,3 +61,20 @@ describe("profiles.giver_type", () => {
     });
   });
 });
+
+describe("profiles.full_name (decision 3, 30/11/2026)", () => {
+  it("the signed-in person can't change their own name through the database API", async () => {
+    await tx(async () => {
+      await as(admin);
+      await expect(run("update public.profiles set full_name = 'Someone Else' where id = $1", [admin])).rejects.toThrow(/permission denied/);
+    });
+  });
+
+  it("their own giver answer still saves", async () => {
+    await tx(async () => {
+      await as(donor);
+      const res = await run("update public.profiles set giver_type = 'regular' where id = $1", [donor]);
+      expect(res.rowCount).toBe(1);
+    });
+  });
+});

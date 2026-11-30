@@ -35,7 +35,9 @@ export type DeleteCode =
 export const DELETE_MESSAGES: Record<DeleteCode, string> = {
   manager: "You manage a charity on Givezy, so we can't delete your account here. Hand it over to someone else first. If you had already started deleting, part of your data was deleted before we could finish, and we can't finish here: please contact us.",
   platform_admin: "This account runs Givezy itself, so it can't be deleted here. If you had already started deleting, part of your data may have been deleted before we could finish: please contact us and a person will help.",
-  request_open: "You already asked us to delete your information and we're working on it. We'll email you when it's done, so there is nothing more to do. Nothing was deleted yet.",
+  // Any open request (to delete, correct or stop using your information) holds a deletion here, so the words fit all
+  // three (review 30/11/2026: they claimed a deletion was under way when the request was a correction).
+  request_open: "You have a request open with us about your information, and we're working on it. We'll email you when it's done. If you asked us to delete your information, there is nothing more to do. Otherwise you can delete your account here once that request is closed. Nothing was deleted yet.",
   reviewer: "This is the app reviewer's sign-in. It stays so the app can be checked. Nothing was deleted.",
   payment_in_progress: "A monthly donation is being processed right now. Your account is still there, and some of your monthly donations may already be stopped. Please try again in about 30 minutes, so you are never charged after deleting.",
   sign_in_again: "For your safety, please sign in again with a new code first. Your account is still there.",

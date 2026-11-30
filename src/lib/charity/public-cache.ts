@@ -77,8 +77,15 @@ export async function loadPublicDonatable(slug: string) {
 }
 
 /** Photos and the latest updates, cached per charity. */
-export function loadPublicStories(slug: string, charityId: string, updatesLimit = 5) {
-  return cachedRead(slug, "stories", (id: string, limit: number) => loadStories(id, limit, createPublicClient()))(charityId, updatesLimit);
+export async function loadPublicStories(slug: string, charityId: string, updatesLimit = 5): Promise<Awaited<ReturnType<typeof loadStories>>> {
+  try {
+    return await cachedRead(slug, "stories", (id: string, limit: number) => loadStories(id, limit, createPublicClient()))(charityId, updatesLimit);
+  } catch (e) {
+    // Photos and updates are a bonus on the public page: if they can't be read, this one visit shows the page without
+    // them, and the failure is not kept (a thrown read is never cached), so the next visit reads again (review 30/11/2026).
+    console.error("[public] could not read a charity's photos and updates", e instanceof Error ? e.message : e);
+    return { photos: [], updates: [] };
+  }
 }
 
 /** All the charity's public campaigns with totals, cached. Whether one is running is decided on each request. */

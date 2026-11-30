@@ -7,7 +7,7 @@ import { requirePlatformAdmin } from "@/lib/auth";
 import type { FormState } from "@/lib/form";
 import { formatRand } from "@/lib/money";
 import { remainingText } from "@/lib/receipts/issue";
-import { allowReceiptEmailAgain, cancelRun, finishRun, markReceiptEmailArrived, markRunStopped, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
+import { allowReceiptEmailAgain, cancelRun, finishRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -72,9 +72,12 @@ function resultText(r: SignOffResult, what: "issued" | "finished"): FormState {
 
 /** Givezy's sign-off on a list a charity approved: issue, make the PDFs and email them. */
 export async function signOffReceipts(runId: string, _prev: FormState, _formData: FormData): Promise<FormState> {
+  // The request's 60 seconds started when it arrived: the job's time budget counts from here, not after the checks
+  // below (review 30/11/2026), so the spare it keeps before the platform stops the request is never eaten.
+  const deadline = Date.now() + REQUEST_MS;
   const admin = await requirePlatformAdmin();
   if (!isId(runId)) return { ok: false, message: "Run not found." };
-  const r = await signOffRun({ runId, userId: admin.userId });
+  const r = await signOffRun({ runId, userId: admin.userId, deadline });
   revalidatePath("/admin/receipts");
   // Done, or sent back because the list changed: the page says what happened from the run's own
   // record, so it survives the refresh (the run leaves the waiting list either way).
@@ -84,9 +87,10 @@ export async function signOffReceipts(runId: string, _prev: FormState, _formData
 
 /** Make PDFs and send emails still missing for a finished run. Issues nothing new. */
 export async function finishReceipts(runId: string, _prev: FormState, _formData: FormData): Promise<FormState> {
+  const deadline = Date.now() + REQUEST_MS;
   const admin = await requirePlatformAdmin();
   if (!isId(runId)) return { ok: false, message: "Run not found." };
-  const r = await finishRun({ runId, userId: admin.userId });
+  const r = await finishRun({ runId, userId: admin.userId, deadline });
   revalidatePath("/admin/receipts");
   if (r.ok) redirect(`/admin/receipts?run=${runId}`);
   return resultText(r, "finished");

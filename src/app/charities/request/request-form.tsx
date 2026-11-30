@@ -20,7 +20,9 @@ export function RequestForm({ defaultName, defaultEmail, botCheckKey = null }: {
     // says so by the button; what was typed stays.
     if (botCheckKey) {
       const human = await botCheck.current?.token();
-      if (!human?.ok) return { ...prev, message: undefined };
+      // Never the last answer spread in: after one request was sent, that answer is "sent", and a second request
+      // stopped here would show "sent" with nothing sent and lose what was typed (review 30/11/2026).
+      if (!human?.ok) return { ok: false };
       data.set(botCheckConfig.field, human.token);
       botCheck.current?.used();
     }

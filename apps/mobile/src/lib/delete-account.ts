@@ -93,3 +93,11 @@ export function phoneKeysFor(userId: string): string[] {
 export function stageAfterRefusal(code: DeleteCode): "dead_end" | "confirm" {
   return refusalIsDeadEnd(code) ? "dead_end" : "confirm";
 }
+
+/**
+ * Whether this sign-in state may delete the account: signed in, or signed in but still to agree to the current Terms
+ * (deleting needs no agreement; Apple 5.1.1(v), review 30/11/2026). Never signed out or still loading.
+ */
+export function mayDeleteAs(status: string): boolean {
+  return status === "signed-in" || status === "agreeing";
+}

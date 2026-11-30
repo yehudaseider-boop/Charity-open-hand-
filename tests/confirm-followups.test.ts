@@ -13,6 +13,7 @@ let donation: Row;
 let audits: { action: string; entityId?: string | null; details?: unknown }[];
 let recurring: { id: string; first_donation_id: string }[];
 let otherGifts: { id: string; status: string }[] = [];
+let cardUpdates: { donation_id: string }[] = [];
 const events: string[] = [];
 const verify = vi.fn();
 
@@ -41,7 +42,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: (table: string) => {
       const filters: [string, unknown][] = [];
       const matches = (r: Record<string, unknown>) => filters.every(([c, v]) => (Array.isArray(v) ? v.includes(r[c]) : r[c] === v));
-      const rows = (): Record<string, unknown>[] => (table === "donations" ? [donation, ...otherGifts] : table === "audit_log" ? audits.map((a) => ({ id: "a", action: a.action, entity_id: a.entityId })) : table === "recurring_donations" ? recurring : []);
+      const rows = (): Record<string, unknown>[] => (table === "donations" ? [donation, ...otherGifts] : table === "audit_log" ? audits.map((a) => ({ id: "a", action: a.action, entity_id: a.entityId })) : table === "recurring_donations" ? recurring : table === "monthly_card_updates" ? cardUpdates : []);
       let patch: Partial<Row> | null = null;
       const q = {
         select: () => q,
@@ -75,6 +76,7 @@ beforeEach(() => {
   audits = [];
   recurring = [];
   otherGifts = [];
+  cardUpdates = [];
   events.length = 0;
   verify.mockReset();
 });
@@ -152,13 +154,32 @@ describe("old checkouts the donor never paid (daily check only)", () => {
     expect(events).toContain(`monthly closed for ${REF}`);
   });
 
-  it("a monthly collection or a new card is never closed here (their own jobs settle them)", async () => {
+  it("a monthly collection is never closed here (the monthly job settles it)", async () => {
     donation.created_at = hoursAgo(80);
     donation.recurring_id = "rec1";
     recurring = [{ id: "rec1", first_donation_id: "someone-else" }];
     verify.mockResolvedValue(abandoned);
     expect(await confirmPayment(REF, { closeAbandonedBefore })).toBe("pending");
     expect(donation.status).toBe("pending");
+  });
+
+  it("an abandoned 'Update my card' page is closed after 48 hours, and its monthly donation is left alone (review 30/11/2026)", async () => {
+    donation.created_at = hoursAgo(50);
+    donation.recurring_id = "rec1";
+    recurring = [{ id: "rec1", first_donation_id: "someone-else" }];
+    cardUpdates = [{ donation_id: REF }];
+    verify.mockResolvedValue(abandoned);
+    expect(await confirmPayment(REF, { closeAbandonedBefore })).toBe("failed");
+    expect(donation.status).toBe("failed");
+    expect(events).not.toContain("decline counted");
+    // The return page's "left the page" check passes now as its cut-off: a card update younger than 48 hours stays open
+    // then, since it may still be paid and the monthly job holds the old card for it (fresh review 30/11/2026).
+    donation.status = "pending";
+    donation.created_at = new Date(Date.now() - 3_600_000).toISOString();
+    expect(await confirmPayment(REF, { closeAbandonedBefore: new Date() })).toBe("pending");
+    expect(donation.status).toBe("pending");
+    // (Closing also asks cancelMonthlyBeforeStart, which only ends a monthly donation still waiting for this gift as its
+    // first payment: a new card's monthly donation is already running, so it is left alone; see recurring.ts.)
   });
 
   it("a closed checkout still becomes paid if the provider later says so", async () => {

@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { canIssue18a } from "@/lib/charities";
 import { initials } from "@/lib/charity/initials";
+import { SLUG_SHAPE } from "@/lib/charity/public-cache";
 import { publicImageUrl } from "@/lib/charity/queries";
 import { shareImage, shareImageSize, shareImageType } from "@/lib/seo/share-image";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
@@ -29,6 +30,9 @@ async function photo(path: string | null): Promise<string | null> {
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const generic = () => shareImage({ headline: ["Give on", { blue: "Givezy" }], subline: "Registered South African charities, checked by us.", art: { person: "loveIt" } });
+  // An address no charity can have: the generic picture, with no database read (review 30/11/2026).
+  if (slug.length > 64 || !SLUG_SHAPE.test(slug)) return generic();
   // Read as an anonymous visitor: row-level security only returns approved charities.
   const db = createClient(supabaseUrl(), supabasePublishableKey(), { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: c } = await db
@@ -38,9 +42,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     .eq("status", "approved")
     .maybeSingle();
 
-  if (!c) {
-    return shareImage({ headline: ["Give on", { blue: "Givezy" }], subline: "Registered South African charities, checked by us.", art: { person: "loveIt" } });
-  }
+  if (!c) return generic();
   const picture = (await photo(c.cover_path)) ?? (await photo(c.logo_path));
   const area = [c.suburb, c.city].filter(Boolean).join(", ");
   return shareImage({

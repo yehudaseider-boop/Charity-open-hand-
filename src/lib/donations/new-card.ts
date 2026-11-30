@@ -353,12 +353,6 @@ export async function newCardPendingFor(recurringId: string, now: Date): Promise
   });
 }
 
-/** The first moment of a month ("yyyy-mm") in Johannesburg (UTC+2 all year). */
-const monthStart = (period: string) => {
-  const [y, m] = period.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1) - 2 * 3_600_000);
-};
-
 /** What a paid new card does to the monthly donation. Pure, so it can be checked on its own. */
 export function newCardPatch(r: Pick<Row, "charge_day" | "last_paid_period"> & { status?: string }, period: string, auth: VerifiedTransaction["authorization"] | undefined, encryptCode: (code: string) => string) {
   // A later month already paid (the page was opened before midnight and paid after it): never move it backwards.
@@ -398,22 +392,14 @@ export async function finishNewCard(donationId: string, tx: VerifiedTransaction)
   const r = await readMonthly(upd.recurring_id);
   let result: "updated" | "not_reusable" | "none" = "none";
   if (r && (r.status === "active" || r.status === "failed" || r.status === "paused")) {
-    // Paid twice for one month: another paid gift of this monthly donation in the same Johannesburg month (the old
-    // card went through after all, or two pages were paid). Worked out from the gifts themselves, so a repeat of
-    // this step can never raise a false alarm.
+    // Paid twice for one month: another paid payment FOR this month of this monthly donation (a try of the old card,
+    // or another "Update my card" page), matched by the month it paid for, never by its payment date: January's try
+    // retried and paid on 1 February is January's, not a second February (review 30/11/2026: the date check raised a
+    // false alarm for charge days 27 to 31, and a person following it would have refunded a real gift).
     const [y, m] = upd.period.split("-").map(Number);
-    const other = await db
-      .from("donations")
-      .select("id", { count: "exact", head: true })
-      .eq("recurring_id", r.id)
-      .eq("status", "paid")
-      .neq("id", donationId)
-      .neq("id", r.first_donation_id ?? "00000000-0000-0000-0000-000000000000")
-      .gte("paid_at", monthStart(upd.period).toISOString())
-      .lt("paid_at", monthStart(addMonths(upd.period, 1)).toISOString());
-    if (other.error) throw new Error(`Could not check for a second payment: ${other.error.message}`);
-    if ((other.count ?? 0) > 0) {
-      await logAudit({ actorUserId: null, action: "monthly.paid_twice", entityType: "donation", entityId: donationId, details: { recurring: r.id, period: upd.period } });
+    const alsoPaid = await otherPaymentsForMonth(db, r.id, upd.period as Period, donationId);
+    if (alsoPaid.length > 0) {
+      await logAudit({ actorUserId: null, action: "monthly.paid_twice", entityType: "donation", entityId: donationId, details: { recurring: r.id, period: upd.period, alsoPaid } });
       await alertGivezy("a monthly donation was paid twice", [
         `A monthly donation was paid twice for ${upd.period} (${String(m).padStart(2, "0")}/${y}): once with the old card and once with the new one, or with two new-card pages.`,
         "Refund one of the two payments in the payment provider's dashboard, then mark it refunded in Admin, Payments.",
@@ -427,4 +413,28 @@ export async function finishNewCard(donationId: string, tx: VerifiedTransaction)
   const done = await db.from("monthly_card_updates").update({ finished_at: new Date().toISOString() }).eq("donation_id", donationId).is("finished_at", null).select("donation_id");
   if (done.error) throw new Error(`Could not close the card update: ${done.error.message}`);
   return { result, finishedHere: (done.data ?? []).length > 0 };
+}
+
+/** The parts of the database client otherPaymentsForMonth uses (so a test can stand in for it). */
+type PaidReader = Pick<ReturnType<typeof createAdminClient>, "from">;
+
+/**
+ * Other paid payments for one month of a monthly donation, besides `exceptDonationId`: the month's tries of the saved
+ * card (their ids are fixed per month, attemptDonationId) and any other paid "Update my card" payment recorded for the
+ * same month. By the month paid for, never by payment date (review 30/11/2026), the same rule as flagMonthPaidTwice.
+ */
+export async function otherPaymentsForMonth(db: PaidReader, recurringId: string, period: Period, exceptDonationId: string): Promise<string[]> {
+  const tryIds = Array.from({ length: MAX_ATTEMPTS }, (_, n) => attemptDonationId(recurringId, period, n)).filter((id) => id !== exceptDonationId);
+  const tries = await db.from("donations").select("id").in("id", tryIds).eq("status", "paid");
+  if (tries.error) throw new Error(`Could not check for a second payment: ${tries.error.message}`);
+  const cards = await db
+    .from("monthly_card_updates")
+    .select("donation_id, donations!inner(status)")
+    .eq("recurring_id", recurringId)
+    .eq("period", period)
+    .eq("donations.status", "paid");
+  if (cards.error) throw new Error(`Could not check for a second payment: ${cards.error.message}`);
+  const paidTries = (tries.data ?? []).map((d) => String((d as { id: string }).id));
+  const paidCards = (cards.data ?? []).map((u) => String((u as { donation_id: string }).donation_id)).filter((id) => id !== exceptDonationId);
+  return [...new Set([...paidTries, ...paidCards])];
 }

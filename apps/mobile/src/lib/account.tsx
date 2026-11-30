@@ -1,4 +1,5 @@
 import { recurringFailureMessage } from "./recurring-error";
+import { mayDeleteAs } from "./delete-account";
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -49,6 +50,12 @@ type AccountValue = {
   dismissArrived(): void;
   /** The signed-in donor's current access token, so our own server knows who is giving (null when signed out). */
   accessToken(): Promise<string | null>;
+  /**
+   * The same token while signed in or still to agree to the current Terms: only for deleting the account, which needs
+   * no agreement (Apple 5.1.1(v); review 30/11/2026: with accessToken() a person still to agree was sent round in a
+   * loop and never deleted). Null when signed out.
+   */
+  deletionToken(): Promise<string | null>;
   sendCode(email: string): Promise<{ ok: true } | { ok: false; message: string }>;
   verifyCode(email: string, code: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Google or Apple, on the provider's own page. Only offered once SOCIAL_SIGN_IN is on. */
@@ -396,6 +403,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.auth.getSession();
     return data.session?.access_token ?? null;
   }, [status]);
+  const deletionToken = useCallback(async () => {
+    if (!supabase || !mayDeleteAs(status)) return null;
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  }, [status]);
 
   const value = useMemo<AccountValue>(
     () => ({
@@ -408,6 +420,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       arrived,
       dismissArrived: () => setArrived([]),
       accessToken,
+      deletionToken,
       async sendCode(email) {
         if (!supabase) return { ok: false, message: "Sign-in isn't available in this preview." };
         // The email holds a code (typed here) and a link for website sign-ins. A link tapped from an
@@ -471,7 +484,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
           // phone (fresh review, 25/11/2026): once back online the same person would be signed in again, and on a
           // shared phone the next person would be in their account. So the session is removed from the phone here
           // too, and the app shows signed out whatever the server said.
-          const { error } = await supabase.auth.signOut().catch((e: unknown) => ({ error: e }));
+          // This phone only (30/11/2026): the website and other devices stay signed in, as on the website.
+          const { error } = await supabase.auth.signOut({ scope: "local" }).catch((e: unknown) => ({ error: e }));
           if (error) {
             const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
             if (key) await secureStorage.removeItem(key).catch(() => undefined);
@@ -511,7 +525,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       },
     }),
-    [status, session, live, loadError, refreshing, refresh, arrived, accessToken, demo, enterDemo, exitDemo, settle],
+    [status, session, live, loadError, refreshing, refresh, arrived, accessToken, deletionToken, demo, enterDemo, exitDemo, settle],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

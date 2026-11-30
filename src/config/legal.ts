@@ -7,12 +7,12 @@
 import { POLICY_VERSION } from "@/lib/policy";
 
 export const legalConfig = {
-  /** Registered company name, e.g. "... (Pty) Ltd". */
-  companyName: null as string | null,
+  /** Registered company name (CIPC, registered 30/11/2026; Yehuda supplied these three details). */
+  companyName: "Givezy (Pty) Ltd" as string | null,
   /** CIPC registration number. */
-  registrationNumber: null as string | null,
+  registrationNumber: "2026/944212/07" as string | null,
   /** Registered address. */
-  address: null as string | null,
+  address: "12 Mansion Street, Glenhazel, Johannesburg, Gauteng, 2192" as string | null,
   /** POPIA Information Officer: name and contact email. */
   informationOfficer: { name: null as string | null, email: null as string | null },
   /** Where people send privacy requests and complaints (Yehuda, 16/11/2026: the one Givezy mailbox). */

@@ -81,6 +81,13 @@ function oneLine(v: string | undefined, max: number): string | null {
  * "1.250,00" are clear. "1,250" and "1.250" are not (R1 250 or R1.25?), so they are refused with how to write them.
  */
 export function parseGiftAmount(raw: string | undefined): { cents: number } | { error: string } {
+  // Spaces may only separate thousands in groups of three ("1 250", "12 500 000"): "12 50" is refused, never read as
+  // R1 250 (review 30/11/2026).
+  const spaced = (raw ?? "").trim().replace(/^R\s*/i, "").replace(/[\s ]+/g, " ");
+  const wholePart = spaced.split(/[.,](?=\d{1,2}$)/)[0];
+  if (/\d \d/.test(wholePart) && !/^\d{1,3}( \d{3})+$/.test(wholePart)) {
+    return { error: `"${raw?.trim()}" could be read two ways. Write it as 1250 or 1250.00` };
+  }
   const s = (raw ?? "").trim().replace(/^R\s*/i, "").replace(/[\s ]/g, "");
   if (!s) return { error: "Amount missing" };
   const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");

@@ -34,10 +34,10 @@ function Panel({ children, caption, className = "" }: { children: React.ReactNod
 
 /**
  * The giver's picture: the Givezy app's own Home screen, a real picture of the app with its sample data (27/11/2026,
- * Yehuda: the drawn phone still looked like the old app). Taken at three times phone size (1170 × 2532) from the app's
- * browser preview, so it is sharp on a phone. Retake it when the app's Home changes: build the preview
- * (scripts/build-app-preview.sh), open Home, screenshot at 390 × 844 with deviceScaleFactor 3, save as WebP with a new
- * version number in the name.
+ * Yehuda: the drawn phone still looked like the old app). Taken at three times phone size (1170 × 2112) from the app's
+ * browser preview, so it is sharp on a phone. 390 × 704 (a 16:9 phone) shows the two top cards whole above the tab bar,
+ * never a card cut in half (30/11/2026). Retake it when the app's Home changes: export the app for the web, open Home
+ * (welcome already seen), screenshot at 390 × 704 with deviceScaleFactor 3, save as WebP with a new version number.
  */
 export function PhonePicture() {
   return (
@@ -48,10 +48,10 @@ export function PhonePicture() {
         {/* A thin white edge inside the frame, so the rounded corners never cut into the app's bottom bar. */}
         <div className="overflow-hidden rounded-[2.75rem] border-[10px] border-navy bg-white p-2 shadow-[0_40px_80px_rgba(14,27,61,0.18)]">
           <Image
-            src="/home/app-home-v1.webp"
-            alt="The Givezy app's Home screen, with sample data: give again to a charity you gave to, a giving goal ring for the tax year, and a payday reminder."
+            src="/home/app-home-v2.webp"
+            alt="The Givezy app's Home screen, with sample data: give again to a charity you gave to, and a giving goal ring for the tax year."
             width={1170}
-            height={2532}
+            height={2112}
             sizes="(min-width: 768px) 20rem, 90vw"
             quality={90}
             className="block h-auto w-full rounded-[1.75rem]"

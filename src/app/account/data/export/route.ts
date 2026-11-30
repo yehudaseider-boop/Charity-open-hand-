@@ -190,6 +190,10 @@ export async function GET(request: Request) {
   // migration has run.
   const accountEmail = (profile.data?.email as string | undefined)?.toLowerCase() ?? user.email?.toLowerCase();
   const launch = accountEmail ? await createAdminClient().from("launch_list").select("email, consent_version, source, created_at").eq("email", accountEmail) : null;
+  // Only a table that isn't there yet (before its migration) may be left out: any other failed read stops the download,
+  // as everywhere on this route, so a section is never silently missing (review 30/11/2026).
+  const tableMissing = (e: { code?: string } | null | undefined) => Boolean(e) && ["PGRST205", "42P01"].includes(e?.code ?? "");
+  if (launch?.error && !tableMissing(launch.error)) return new NextResponse(FAILED, { status: 503 });
   const launchList = launch && !launch.error ? (launch.data ?? []) : [];
 
   // Their "Request a charity" asks (15/11/2026): by account, or by the email they left to hear when it joins.
@@ -200,12 +204,19 @@ export async function GET(request: Request) {
     // asked about, the address and the agreement), never the other person's town, link or note.
     accountEmail ? createAdminClient().from("charity_requests").select("name, notify_email, consent_version, status, created_at").eq("notify_email", accountEmail) : null,
   ]);
+  for (const r of [byAccount, byEmail]) if (r?.error && !tableMissing(r.error)) return new NextResponse(FAILED, { status: 503 });
   const charityRequests = [...(byAccount.error ? [] : (byAccount.data ?? [])), ...(byEmail && !byEmail.error ? (byEmail.data ?? []) : [])].filter(
     (r, i, all) => all.findIndex((o) => o.created_at === r.created_at && o.name === r.name) === i,
   );
 
   // The saved card, as brand, last four digits and expiry only. The stored token is never included.
-  const savedCard = await loadSavedCardInfo(user.id).catch(() => null);
+  let savedCard: Awaited<ReturnType<typeof loadSavedCardInfo>>;
+  try {
+    savedCard = await loadSavedCardInfo(user.id);
+  } catch (e) {
+    console.error("[export] could not read the saved card", e instanceof Error ? e.message : e);
+    return new NextResponse(FAILED, { status: 503 });
+  }
 
   const body = {
     about: "Everything Givezy holds about you, as at the time of download. Amounts are in cents (R1 = 100). A donation's refunded_cents is the part of it refunded to you: what the charity kept is amount_cents less refunded_cents. Times are in UTC, the standard for data files: South African time is 2 hours ahead (a time of 08:00 UTC is 10:00 in South Africa).",

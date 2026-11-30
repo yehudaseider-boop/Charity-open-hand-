@@ -29,14 +29,15 @@ export const viewerRole = cache(async function viewerRole(charityId: string): Pr
   return early && claimed === viewer.userId ? early : memberRole(charityId, viewer.userId);
 });
 
-export async function memberRole(charityId: string, userId: string): Promise<Role | null> {
+export async function memberRole(charityId: string, userId: string, opts: { teamOnly?: boolean } = {}): Promise<Role | null> {
   const db = createAdminClient();
   const [{ data, error }, { data: profile }] = await Promise.all([
     db.from("charity_admins").select("role").eq("charity_id", charityId).eq("user_id", userId).maybeSingle(),
     db.from("profiles").select("role").eq("id", userId).maybeSingle(),
   ]);
   if (error) throw error;
-  if (profile?.role === "platform_admin") return "owner";
+  // teamOnly: the s18A receipt checks count only a real place on the team (decision 1a, 30/11/2026).
+  if (profile?.role === "platform_admin" && !opts.teamOnly) return "owner";
   if (!data) return null;
   // A role this code doesn't know (written by a newer version) gets the least: seeing the dashboard.
   return isRole(data.role) ? data.role : "viewer";
@@ -52,6 +53,28 @@ export async function viewerCan(charityId: string, permission: Permission): Prom
 /** For server actions: null when allowed, otherwise the plain refusal to show (nothing was changed). */
 export async function refusal(charityId: string, permission: Permission): Promise<string | null> {
   return (await viewerCan(charityId, permission)) ? null : refusedFor(permission);
+}
+
+/**
+ * s18A receipts are approved by the charity's own team (Yehuda 30/11/2026, decision 1a): a Givezy platform admin
+ * counts as an owner everywhere else, but here only a real place on the charity's team counts, so the person who
+ * signs a list off as Givezy can't also have approved it for the charity.
+ */
+export const GIVEZY_CANT_APPROVE =
+  "s18A receipts are approved by someone on the charity's own team, because Givezy signs them off afterwards. A Givezy admin can't approve or decline them for the charity. Nothing was changed.";
+
+/** For the s18A receipt checks: null when the person's place on the charity's team allows it, else the refusal. */
+export async function receiptRefusal(charityId: string): Promise<string | null> {
+  const viewer = await getViewer();
+  const role = viewer ? await memberRole(charityId, viewer.userId, { teamOnly: true }) : null;
+  if (can(role, "receipts")) return null;
+  return viewer?.isPlatformAdmin && !role ? GIVEZY_CANT_APPROVE : refusedFor("receipts");
+}
+
+/** May the signed-in person check s18A receipts here (the page's view of receiptRefusal)? */
+export async function viewerChecksReceipts(charityId: string): Promise<{ ok: boolean; givezy: boolean }> {
+  const refused = await receiptRefusal(charityId);
+  return { ok: !refused, givezy: refused === GIVEZY_CANT_APPROVE };
 }
 
 export async function listTeam(charityId: string): Promise<Member[]> {

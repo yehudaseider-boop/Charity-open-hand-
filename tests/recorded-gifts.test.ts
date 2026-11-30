@@ -201,3 +201,17 @@ describe("files", () => {
     expect(r2.ok && r2.datesReadBothWays).toBe(false);
   });
 });
+
+describe("spaces in an amount (review 30/11/2026)", () => {
+  it("only separate thousands in groups of three", () => {
+    expect(parseGiftAmount("1 250")).toEqual({ cents: 125_000 });
+    expect(parseGiftAmount("R 1 250")).toEqual({ cents: 125_000 });
+    expect(parseGiftAmount("R1 250.50")).toEqual({ cents: 125_050 });
+    expect(parseGiftAmount("1 250,50")).toEqual({ cents: 125_050 });
+    expect(parseGiftAmount("125 000")).toEqual({ cents: 12_500_000 });
+    expect(parseGiftAmount("1250")).toEqual({ cents: 125_000 });
+  });
+  it("anything else is refused, never read as a bigger amount", () => {
+    for (const x of ["12 50", "1 25", "12 500 00", "1 2 3"]) expect(parseGiftAmount(x)).toMatchObject({ error: expect.stringMatching(/read two ways/) });
+  });
+});

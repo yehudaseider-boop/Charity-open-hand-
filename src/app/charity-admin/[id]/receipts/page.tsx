@@ -16,7 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 import { DonePanel } from "@/components/done-panel";
 import { closedTaxYears, listRuns, loadPlan, pendingAtYearEnd } from "@/lib/receipts/runs";
 import { YearRun } from "./year-run";
-import { viewerCan } from "@/lib/charity/team";
+import { viewerCan, viewerChecksReceipts } from "@/lib/charity/team";
 
 export const metadata: Metadata = { title: "s18A receipts" };
 
@@ -30,7 +30,9 @@ export default async function CharityReceiptsPage({ params, searchParams }: Page
   await requireViewer(`/charity-admin/${id}/receipts`);
   const { charity } = await loadCharityForManager(id);
   const canDownload = await viewerCan(id, "export");
-  const canCheck = await viewerCan(id, "receipts");
+  // Only the charity's own team approves its s18A receipts (decision 1a, 30/11/2026), not a Givezy admin.
+  const checks = await viewerChecksReceipts(id);
+  const canCheck = checks.ok;
   const supabase = await createClient();
   // Every receipt, read page by page (the database answers at most 1 000 rows at a time).
   // A narrow view: no part of the donor's ID or tax number reaches the charity.
@@ -68,7 +70,13 @@ export default async function CharityReceiptsPage({ params, searchParams }: Page
   return (
     <div className="space-y-5">
       <DonePanel charity={charity} sp={sp} here={`/charity-admin/${id}/receipts`} />
-      {!canCheck ? <Notice>Your role doesn&apos;t include approving or declining s18A receipts. You can see them here.</Notice> : null}
+      {!canCheck ? (
+        <Notice>
+          {checks.givezy
+            ? "These s18A receipts are approved by someone on the charity's own team, because Givezy signs them off afterwards. You can see them here."
+            : <>Your role doesn&apos;t include approving or declining s18A receipts. You can see them here.</>}
+        </Notice>
+      ) : null}
       <PageHeader title="s18A receipts" actions={issuedYears.length ? <ActionLink href={`/charity-admin/${id}/receipts/sars`}>SARS submission (IT3(d))</ActionLink> : undefined} />
       {sp.receipt === "unavailable" ? <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">That s18A receipt PDF isn&apos;t available. It may have been withdrawn, or its PDF is not ready yet.</p> : null}
       {canIssue18a(charity) ? (

@@ -6,7 +6,7 @@ import { useAccount } from "./account";
 import { askForReminders, clearReminder, onReminderTapped, remindersAvailable } from "./phone-reminders";
 import { loadReminder, REMINDER_KEY, saveReminder, syncReminder, type ReminderState } from "./reminder-store";
 import { secureStorage } from "./secure-storage";
-import { gaveInMonth, monthKeyOf, nextReminderAt, NO_REMINDER, withDay, type ReminderDay, type ReminderSettings } from "./reminders";
+import { gaveInMonth, mayResetReminders, monthKeyOf, nextReminderAt, NO_REMINDER, withDay, type ReminderDay, type ReminderSettings } from "./reminders";
 
 /**
  * The payday reminder for every screen (27/11/2026). One place keeps the phone's reminder in step with the setting and
@@ -52,8 +52,15 @@ export function useReminder(): ReminderValue {
 }
 
 /** Keeps the phone's reminder in step; in the web preview (sample mode) only works out the date, setting nothing. */
+/** One sync at a time: each clears and re-sets the phone's reminders, so two at once could leave an old month set. */
+let syncing: Promise<unknown> = Promise.resolve();
+
 async function syncAny(sample: boolean, next: ReminderSettings, dates: readonly Date[]): Promise<ReminderState> {
-  if (!sample) return syncReminder(next, dates);
+  if (!sample) {
+    const run = syncing.then(() => syncReminder(next, dates), () => syncReminder(next, dates));
+    syncing = run.catch(() => undefined);
+    return run;
+  }
   const at = nextReminderAt(next, new Date(), gaveInMonth(dates));
   return at ? { kind: "set", next: at } : { kind: "off" };
 }
@@ -70,9 +77,10 @@ export function ReminderProvider({ children }: { children: React.ReactNode }) {
   // The sample donor's gifts in the preview (sample mode), the signed-in donor's otherwise.
   const gifts = account.status === "preview" ? sampleGifts : account.live?.gifts;
   const giftDates = useMemo(() => (gifts ?? []).map((g) => g.date), [gifts]);
-  // Until the account has loaded, the gifts aren't known: syncing then would bring back a month the donor already gave
-  // in (review 27/11/2026). Signed out, the reminder keeps the months it last knew about until the next sign-in.
-  const ready = account.status !== "loading";
+  // Until the donor's gifts are known (the account and its giving loaded), syncing would bring back a month they
+  // already gave in (reviews 27/11 and 30/11/2026). Signed out, the reminder keeps the months it last knew about until
+  // the next sign-in. Turning it off always goes through (mayResetReminders).
+  const ready = settings ? mayResetReminders(account.status, account.live !== null, settings) : false;
 
   // The latest of each, for the app-comes-back check, which runs outside React's own updates.
   const latest = useRef({ settings, giftDates, ready });

@@ -142,10 +142,12 @@ function makeDb(answer: (op: Op) => { data?: unknown; error?: { message: string;
 describe("a Finish that carries on, and one that fails to save", () => {
   const summaryOf = (o: Partial<JobSummary>): JobSummary => ({ taxYear: 2027, mode: "issue", planned: 6, issued: 5, pdfsMade: 5, emailed: 5, emailFailed: 0, skippedByReason: {}, needsAttention: [], checkIdentities: [], failed: [], ...o });
 
-  async function load(opts: { run: Record<string, unknown>; failSave?: boolean; job: (a: Parameters<typeof runReceiptsJob>[0]) => Promise<JobSummary> }) {
+  async function load(opts: { run: Record<string, unknown>; failSave?: boolean; claimTaken?: boolean; job: (a: Parameters<typeof runReceiptsJob>[0]) => Promise<JobSummary> }) {
     vi.resetModules();
     const { db, ops } = makeDb((op) => {
       if (op.table === "receipt_runs" && op.op === "select") return { data: opts.run };
+      // The claim (only finished_at moves) comes first; the saved result (with the summary) comes last.
+      if (op.table === "receipt_runs" && op.op === "update" && !op.patch?.summary) return opts.claimTaken ? { data: [] } : { data: [{ id: "run1" }] };
       if (op.table === "receipt_runs" && op.op === "update") return opts.failSave ? { error: { message: "connection lost" } } : { data: [{ id: "run1" }] };
       return {};
     });
@@ -161,7 +163,7 @@ describe("a Finish that carries on, and one that fails to save", () => {
     const runs = await import("@/lib/receipts/runs");
     return { runs, ops, jobCalls };
   }
-  const run = (summary: JobSummary) => ({ id: "run1", charity_id: "c1", tax_year: 2027, status: "done", plan_fingerprint: "f", receipts_planned: 6, total_cents: 300_000, summary });
+  const run = (summary: JobSummary) => ({ id: "run1", charity_id: "c1", tax_year: 2027, status: "done", plan_fingerprint: "f", receipts_planned: 6, total_cents: 300_000, finished_at: "2026-11-01T10:00:00+00:00", summary });
 
   it("carries on issuing the approved remainder, in issue mode, after checking it is still the list that was left", async () => {
     const before = summaryOf({ remaining: 1, remainingFingerprint: "left-list", stoppedForTime: true });
@@ -186,7 +188,7 @@ describe("a Finish that carries on, and one that fails to save", () => {
     });
     const r = await runs.finishRun({ runId: "run1", userId: "admin1" });
     expect(r).toEqual({ ok: false, why: "changed" });
-    const saved = ops.find((o) => o.table === "receipt_runs" && o.op === "update")!.patch!.summary as JobSummary;
+    const saved = ops.find((o) => o.table === "receipt_runs" && o.op === "update" && o.patch?.summary)!.patch!.summary as JobSummary;
     expect(saved.remaining).toBe(0);
     expect(saved.failed[0].message).toMatch(/list changed/);
   });
@@ -196,6 +198,25 @@ describe("a Finish that carries on, and one that fails to save", () => {
     await runs.finishRun({ runId: "run1", userId: "admin1" });
     expect(jobCalls[0].mode).toBe("finish");
     expect(jobCalls[0].checkPlan).toBeUndefined();
+  });
+
+  it("two Finish presses at once: the second does nothing and says so, so the first's record of what is left stands (review 30/11/2026)", async () => {
+    const before = summaryOf({ remaining: 1, remainingFingerprint: "left-list", stoppedForTime: true });
+    const { runs, jobCalls, ops } = await load({ run: run(before), claimTaken: true, job: async () => summaryOf({}) });
+    const r = await runs.finishRun({ runId: "run1", userId: "admin1" });
+    expect(r).toMatchObject({ ok: false, why: "error", message: expect.stringMatching(/already running/) });
+    expect(jobCalls).toHaveLength(0);
+    expect(ops.filter((o) => o.table === "receipt_runs" && o.op === "update" && o.patch?.summary)).toHaveLength(0);
+  });
+
+  it("a Finish pressed while another pass may still be running (moved in the last minute) waits, and does nothing (fresh review 30/11/2026)", async () => {
+    const before = summaryOf({ remaining: 1, remainingFingerprint: "left-list", stoppedForTime: true });
+    const recent = { ...run(before), finished_at: new Date(Date.now() - 5_000).toISOString() };
+    const { runs, jobCalls, ops } = await load({ run: recent, job: async () => summaryOf({}) });
+    const r = await runs.finishRun({ runId: "run1", userId: "admin1" });
+    expect(r).toMatchObject({ ok: false, why: "error", message: expect.stringMatching(/Wait a minute/) });
+    expect(jobCalls).toHaveLength(0);
+    expect(ops.filter((o) => o.table === "receipt_runs" && o.op === "update")).toHaveLength(0);
   });
 
   it("says plainly when its final summary could not be saved, instead of ignoring it", async () => {

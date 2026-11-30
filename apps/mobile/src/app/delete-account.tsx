@@ -71,7 +71,7 @@ export default function DeleteAccount() {
     if (preview || !SITE_URL) return;
     setStage("check");
     setProblem(null);
-    const token = await account.accessToken();
+    const token = await account.deletionToken();
     if (!token) {
       setStage("intro");
       setNeedsFreshSignIn(true);
@@ -155,7 +155,7 @@ export default function DeleteAccount() {
       await new Promise((r) => setTimeout(r, 900));
       return setStage("done");
     }
-    const token = await account.accessToken();
+    const token = await account.deletionToken();
     if (!token) {
       setNeedsFreshSignIn(true);
       setStage("code");

@@ -40,3 +40,15 @@ export function scrubCertificateDetails(details: Record<string, unknown>, names:
   }
   return changed ? out : null;
 }
+
+/**
+ * Whether a "recorded a gift" action names an erased donor: it was recorded for one of their donor records (its
+ * donorId, kept since 30/11/2026, so it is found even after the gift was taken back and is gone), or one of their gifts
+ * is in its undo (older rows).
+ */
+export function recordedGiftNamesThem(action: { details?: unknown; undo?: unknown }, giftIds: ReadonlySet<string>, donorIds: ReadonlySet<string>): boolean {
+  const donorId = ((action.details ?? {}) as { donorId?: unknown }).donorId;
+  if (typeof donorId === "string" && donorIds.has(donorId)) return true;
+  const undone = ((action.undo ?? {}) as { donationIds?: unknown }).donationIds;
+  return Array.isArray(undone) && undone.some((d) => typeof d === "string" && giftIds.has(d));
+}

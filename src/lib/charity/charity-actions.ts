@@ -135,7 +135,8 @@ export async function undoAction(charityId: string, id: string, userId: string, 
   // Taking an action back needs what doing it needed (team roles, 10/11/2026: src/lib/charity/permissions.ts).
   // Adding existing donors to the journey stays the owner's, as before.
   const needs = row.undo.type === "journey_enrolments" ? "owner" : permissionForAction(row.kind);
-  if (!can(await memberRole(charityId, userId), needs)) return { ok: false, why: "owner", row };
+  // s18A receipt decisions are the charity team's own, also when taken back (decision 1a, 30/11/2026).
+  if (!can(await memberRole(charityId, userId, { teamOnly: needs === "receipts" }), needs)) return { ok: false, why: "owner", row };
 
   const db = createAdminClient();
   // Claim it first, so two taps (or two admins) can't take it back twice.

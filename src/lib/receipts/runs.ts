@@ -544,6 +544,19 @@ export async function finishRun(args: { runId: string; userId: string; now?: Dat
   const { data: run, error } = await db.from("receipt_runs").select(RUN_COLUMNS).eq("id", args.runId).maybeSingle();
   if (error) throw error;
   if (!run || run.status !== "done") return { ok: false, why: "gone" };
+  // One Finish at a time (review 30/11/2026), so two (two admins, two tabs, a retry after a timeout) can't run together:
+  // the second would overwrite the first's record of what is left, and the rest would then need approving again. A
+  // pass moves finished_at when it starts and when it ends, and runs for at most REQUEST_MS: a run whose finished_at
+  // moved within that time may still have a pass going, so this one waits. The claim below then closes the same-moment
+  // case: it moves finished_at only if nobody moved it since this read. A pass that stops part way leaves the record as
+  // it was, so the next Finish (after the wait) simply carries on.
+  if (run.finished_at && now.getTime() - new Date(run.finished_at as string).getTime() < REQUEST_MS) {
+    return { ok: false, why: "error", message: "Finish ran or is still running for this list (in the last minute). Nothing was done twice. Wait a minute, then open the page again." };
+  }
+  const claim = db.from("receipt_runs").update({ finished_at: now.toISOString() }).eq("id", run.id).eq("status", "done");
+  const { data: claimed, error: claimError } = await (run.finished_at ? claim.eq("finished_at", run.finished_at) : claim.is("finished_at", null)).select("id");
+  if (claimError) throw claimError;
+  if (!claimed?.length) return { ok: false, why: "error", message: "Finish is already running for this list (someone pressed it a moment ago). Nothing was done twice. Wait a minute, then open the page again." };
   const j = job(run.id);
   const before = run.summary as JobSummary | null;
   // A sign-off that ran out of time left approved receipts unissued (summary.remaining): this pass carries on with them
