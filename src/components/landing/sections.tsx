@@ -1,3 +1,5 @@
+import { legalConfig } from "@/config/legal";
+import { whatsAppChat } from "@/lib/whatsapp";
 import { Icon, type IconName } from "@/components/marketing";
 import { Reveal } from "@/components/reveal";
 import type { Faq } from "@/lib/seo/faq";
@@ -129,12 +131,29 @@ export function BlueBlock({ id, title, body, points, children }: { id?: string; 
 
 /** Questions that open in place, in the FAQ page's style. */
 /** `width`: the page's content width, so the questions line up with the sections around them. */
+/** "Still have a question?" with the Givezy team's WhatsApp and email, when they are set (src/config/legal.ts). */
+function AskAPerson() {
+  const wa = whatsAppChat(legalConfig.supportWhatsApp, "Hi Givezy, I have a question.");
+  const email = legalConfig.supportEmail;
+  if (!wa && !email) return null;
+  return (
+    <p className="mt-2 max-w-[22rem] text-[15px] leading-relaxed text-muted">
+      Still have a question?{" "}
+      {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand underline underline-offset-4">WhatsApp us</a> : null}
+      {wa && email ? " or " : null}
+      {email ? <a href={`mailto:${email}`} className="font-semibold text-brand underline underline-offset-4">email us</a> : null}. A person answers.
+    </p>
+  );
+}
+
 export function Questions({ id, title, faqs, more, width = "max-w-[75rem]" }: { id?: string; title: React.ReactNode; faqs: Faq[]; more?: React.ReactNode; width?: "max-w-[75rem]" | "max-w-[80rem]" }) {
   return (
     <Reveal as="section" id={id} className={`mx-auto grid ${width} scroll-mt-24 gap-10 px-4 py-14 sm:px-6 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:py-20`}>
-      <div className="flex flex-col items-start gap-4">
+      {/* The heading stays beside the questions as they open, with a way to reach a person (unslop review, 30/11/2026). */}
+      <div className="flex flex-col items-start gap-4 md:sticky md:top-28 md:self-start">
         <h2 className={chapterTitle}>{title}</h2>
         {more}
+        <AskAPerson />
       </div>
       <ul className="flex min-w-0 flex-col gap-3">
         {faqs.map((f) => (

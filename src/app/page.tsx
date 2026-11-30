@@ -5,7 +5,6 @@ import { ArrowRight, Questions, arrowLink } from "@/components/landing/sections"
 import { PhonePicture } from "@/components/landing/pictures";
 import { LiveWindow } from "@/components/live-window";
 import { TryAGift } from "@/components/landing/try-a-gift";
-import { Icon, type IconName } from "@/components/marketing";
 import { Reveal } from "@/components/reveal";
 import { Splash } from "@/components/splash";
 import { Screen } from "@/components/landing/gift-story";
@@ -107,9 +106,12 @@ export default function HomePage() {
               <Link href="#charities" className={lineBtnDark}>I run a charity<ArrowRight /></Link>
             </div>
           </div>
-          <TryAGift charity={charity} />
+          <div className="flex min-w-0 flex-col gap-4">
+            <TryAGift charity={charity} />
+            {/* Under the pictures it explains (unslop review, 30/11/2026), not far away at the bottom of the hero. */}
+            <p className="text-[13px] text-white/80">Made-up example. {charity} is sample data from our dashboard demo.</p>
+          </div>
         </div>
-        <p className="relative mx-auto max-w-[75rem] px-4 pb-8 text-[13px] text-white/80 sm:px-6">Made-up example. {charity} is sample data from our dashboard demo.</p>
       </section>
 
       {/* 3. For donors: three steps, and the phone. */}
@@ -160,14 +162,13 @@ export default function HomePage() {
           </Reveal>
           <ul className="mx-auto mt-14 grid max-w-[75rem] gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
             {([
-              ["receipt", "s18A receipts, done with you", "Preview and approve each one, and we prepare your IT3(d) file for SARS."],
-              ["heart", "Thank-yous in your words", "One note a month reaches everyone who gave, each by their first name."],
-              ["repeat", "Monthly donations looked after", "A declined card is tried again automatically."],
-              ["user", "Your whole team, each with the right access", "Owner, admin, finance, fundraiser or viewer."],
-            ] as [IconName, string, string][]).map(([icon, title, body]) => (
-              <li key={title} className="flex flex-col gap-2 border-t border-white/25 pt-5">
-                <Icon name={icon} className="stroke-white" size={22} />
-                <span className="font-display text-[1.125rem] font-bold">{title}</span>
+              ["s18A receipts, done with you", "Preview and approve each one, and we prepare your IT3(d) file for SARS."],
+              ["Thank-yous in your words", "One note a month reaches everyone who gave, each by their first name."],
+              ["Monthly donations looked after", "A declined card is tried again automatically."],
+              ["Your whole team, each with the right access", "Owner, admin, finance, fundraiser or viewer."],
+            ] as [string, string][]).map(([title, body]) => (
+              <li key={title} className="flex flex-col gap-2 border-t-2 border-honey/50 pt-5">
+                <span className="font-display text-[1.25rem] font-bold leading-snug">{title}</span>
                 <span className="text-[15px] leading-relaxed text-white/80">{body}</span>
               </li>
             ))}
