@@ -68,7 +68,7 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
       ) : null}
 
       <section className="space-y-3" aria-labelledby="waiting-runs">
-        <h2 id="waiting-runs" className="font-semibold">Waiting for your sign-off</h2>
+        <h2 id="waiting-runs" className="font-semibold">Waiting for your check</h2>
         {!enabled ? (
           <p className="rounded-card bg-warning-soft p-3 text-sm text-warning">
             Receipts are switched off until the attorney confirms the wording (RECEIPTS_ENABLED and RECEIPT_WORDING_CONFIRMED). Charities can approve their lists; signing off is refused until then.

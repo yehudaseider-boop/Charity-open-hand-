@@ -146,7 +146,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
     <div className="space-y-5">
       <PageHeader
         title="Donors"
-        intro="People who have given to your charity. Anonymous donors are anonymous on public pages only: you see their details because you need them to record donations. Where a donor asked for one, Givezy issues the s18A receipt in your name."
+        intro="People who have given to your charity. Anonymous donors are anonymous on public pages only: you see their details because you need them to record donations. Where a donor asked for one, your charity's s18A receipt goes to them through Givezy."
         actions={
           <>
             {canDownload ? <ActionLink download href={`/charity-admin/${id}/export/donors`}>Download donors (CSV)</ActionLink> : null}

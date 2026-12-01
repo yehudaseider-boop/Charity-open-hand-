@@ -190,7 +190,7 @@ export function ImportGiftsForm({
               <label className="flex items-start gap-2">
                 <input type="checkbox" name="confirm" className="mt-1" />
                 <span>
-                  These gifts came in to our charity. Our donors gave us these details, and we may share them with Givezy to record the gifts and issue their s18A receipts.
+                  These gifts came in to our charity. Our donors gave us these details, and we may share them with Givezy to record the gifts and send their s18A receipts.
                   We won&apos;t issue our own s18A receipt for these gifts.
                 </span>
               </label>

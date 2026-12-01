@@ -280,7 +280,7 @@ An amount like 1,250 splits into two columns: write it as 1250, or put it in quo
 
 Removing can't be undone, but you can record or import the gifts again. Removed gifts no longer count in your totals or on any s18A receipt.
 
-If it is already on an issued receipt, it can't be removed here: tell Givezy, because only Givezy can withdraw and re-issue a receipt. Card gifts made through Givezy can't be changed or removed by you either: tell Givezy.`,
+If it is already on an issued receipt, it can't be removed here: tell Givezy, because only Givezy can withdraw a sent receipt and send a corrected one. Card gifts made through Givezy can't be changed or removed by you either: tell Givezy.`,
   },
   {
     id: "refunds-chargebacks",
@@ -380,19 +380,19 @@ Ended campaigns move to "Ended", with "See who gave" and "Tell them how it went"
     title: "How s18A receipts work",
     path: "/charity-admin/[id]/receipts",
     roles: "Everyone sees the page; owner, admin and finance approve or decline",
-    body: `Givezy issues s18A receipts in your charity's name, for donors who asked for one. Your charity can only issue them once it has confirmed s18A approval and a signed receipting mandate; until then the page says so, and donors are told when they give.
+    body: `Your charity issues its own s18A receipts, for donors who asked for one; Givezy checks the list and sends them. Your charity can only issue them once it has confirmed s18A approval and a signed receipting mandate; until then the page says so, and donors are told when they give.
 
 One receipt is issued for each donor, once a year, after the tax year ends. The tax year runs from 1 March to the end of February. Each receipt lists that donor's paid donations to you in that year (gifts you recorded included) and shows the donations only, never a contribution to Givezy.
 
 The yearly steps:
 1. The tax year ends.
 2. Your list shows as "ready to approve". You check it and approve it (see "Approve the year's s18A receipts").
-3. Givezy checks the list and signs it off.
-4. The receipts are issued and each donor gets theirs by email.
+3. Givezy checks the list.
+4. Givezy sends each donor their receipt by email.
 
 The page also shows "Who has a receipt" per tax year, the "Yearly list" of issued receipts ("CSV" or "Excel", for owner, admin and finance) and every receipt with "Issued" or "Withdrawn", and "Emailed" or "Not emailed".
 
-The receipt goes to the donor and shows their ID or tax number, which charities don't see on the dashboard. If an issued receipt needs correcting, tell Givezy: only Givezy can withdraw and re-issue one.`,
+The receipt goes to the donor and shows their ID or tax number, which charities don't see on the dashboard. If a sent receipt needs correcting, tell Givezy: only Givezy can withdraw it and send a corrected one.`,
   },
   {
     id: "approve-receipts",
@@ -405,9 +405,9 @@ You can check each receipt one by one (press a donor's name to open its preview;
 
 1. Press "Approve all". It asks first and says how many receipts and the total.
 2. Press "Yes, approve all". If you already approved every one by one, the button is "Send N approved receipts to Givezy" instead.
-3. Nothing is issued yet: the card now says it is waiting for Givezy to check it and sign it off. Then each donor gets their receipt by email.
+3. Nothing has gone to your donors yet: the card now says it is waiting for Givezy to check it. Then Givezy sends each donor their receipt by email.
 
-Until Givezy signs it off, you can press Undo (for 30 minutes) or "Take back my approval", and approve again later. Once signed off, the receipts are issued.
+Until Givezy has checked it, you can press Undo (for 30 minutes) or "Take back my approval", and approve again later. Once Givezy sends it, the receipts go to your donors.
 
 Good to know:
 - Amounts come only from recorded donations and can't be typed over. Someone missing or an amount wrong? Record or correct the gift on Donations, or tell Givezy.
@@ -420,13 +420,13 @@ Good to know:
     title: "Check one s18A receipt: approve, correct or decline",
     path: "/charity-admin/[id]/receipts",
     roles: "Owner, admin and finance",
-    body: `Open a receipt from the year's list on s18A receipts. The page "Check an s18A receipt" shows the donor, the number of donations, the total and a "Preview, not issued" of the receipt. Nothing goes to the donor until you approve it and Givezy signs off your list.
+    body: `Open a receipt from the year's list on s18A receipts. The page "Check an s18A receipt" shows the donor, the number of donations, the total and a "Preview, not issued" of the receipt. Nothing goes to the donor until you approve it and Givezy has checked your list.
 
 Your decision:
 - "Approve this receipt": the name, address and donations look right. Undo works for 30 minutes, or press "Back to To check" any time until the list goes to Givezy.
 - "Correct the name or address, then approve": fix a spelling or the address, then "Save and approve". The change is made on the donor's recorded details for these donations, so the receipt and your IT3(d) file match. An ID or tax number can't be changed here: ask the donor to ask for a correction from their Givezy account (Account, Your data).
 - "Decline and email the donor": it is left out of your list and Givezy emails the donor to contact you on your charity's phone or email. You can add "A note for your records" (not sent). The email can't be taken back. To decline, your charity's contact phone and email must be set (Application, Contact person).
-- A declined receipt can be put back with "Back to To check" (the donor isn't emailed) until Givezy signs off your list.
+- A declined receipt can be put back with "Back to To check" (the donor isn't emailed) until Givezy has checked your list.
 
 "Next to check" takes you to the next one. A receipt marked "Changed since" had a gift refunded or paid late after you approved it: check it again.`,
   },

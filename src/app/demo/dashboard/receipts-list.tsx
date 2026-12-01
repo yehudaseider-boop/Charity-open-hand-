@@ -53,7 +53,7 @@ export function DemoReceiptsList({ rows, taxYearName, endsOn }: { rows: DemoRece
       <div className="space-y-3 text-sm">
         <p className="text-muted">
           In your real dashboard this list opens once the tax year ends on {endsOn}. The demo lets you try it now: open a receipt to see its preview, approve it, or
-          approve them all. Givezy signs the list off after you, and then each donor gets their receipt by email. Here nothing is issued and no one is emailed.
+          approve them all. Givezy checks the list after you, and then sends each donor their receipt by email. Here nothing is sent and no one is emailed.
         </p>
         <p className="font-medium text-indigo" role="status">
           {left.length} to check · {approved.ids.length} approved
@@ -70,7 +70,7 @@ export function DemoReceiptsList({ rows, taxYearName, endsOn }: { rows: DemoRece
             <div role="alertdialog" aria-label="Please confirm" className="space-y-2 rounded-control border-2 border-border p-3">
               <p className="font-medium">
                 Approve {plural(left.length, "receipt")}, {formatRand(left.reduce((t, r) => t + r.totalCents, 0))} in all? In your real dashboard, Givezy then checks the list and
-                signs it off. You can take your approval back until then.
+                sends it. You can take your approval back until then.
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" autoFocus onClick={() => approve(left.map((r) => r.id), `Approved ${plural(left.length, "receipt")}.`)} className={blueAction}>Yes, approve all</button>
@@ -82,7 +82,7 @@ export function DemoReceiptsList({ rows, taxYearName, endsOn }: { rows: DemoRece
           )
         ) : (
           <p className="font-medium text-indigo">
-            All {rows.length} approved, {formatRand(total)} in all. In your real dashboard, Givezy checks and signs off the list, and then each donor gets their receipt by email.
+            All {rows.length} approved, {formatRand(total)} in all. In your real dashboard, Givezy checks the list, then sends each donor their receipt by email.
           </p>
         )}
         <ul className="divide-y divide-border">

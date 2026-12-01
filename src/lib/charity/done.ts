@@ -255,12 +255,12 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
       };
     case "receipts_approved":
       return {
-        what: `You approved ${plural(Number(d.receipts ?? 0), "s18A receipt")} for the ${yearName(d.taxYear)} tax year, ${String(d.total ?? "")} in all. Nothing is issued yet: Givezy checks the list and signs it off, then each donor gets their receipt by email.`,
+        what: `You approved ${plural(Number(d.receipts ?? 0), "s18A receipt")} for the ${yearName(d.taxYear)} tax year, ${String(d.total ?? "")} in all. Nothing has gone to your donors yet: Givezy checks the list, then sends each donor their receipt by email.`,
         next: { label: "See your donors", href: `${c.base}/donors` },
       };
     case "certificate_approved":
       return {
-        what: `You approved the s18A receipt for ${nameOf(d, "this donor")}, ${String(d.total ?? "")} for the ${yearName(d.taxYear)} tax year. It's issued with your list once Givezy has signed it off.`,
+        what: `You approved the s18A receipt for ${nameOf(d, "this donor")}, ${String(d.total ?? "")} for the ${yearName(d.taxYear)} tax year. It goes out with your list once Givezy has checked it.`,
         next: nextCertificate(c, d),
       };
     case "certificate_edited":

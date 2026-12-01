@@ -45,7 +45,7 @@ export default async function CertificatePage({ params, searchParams }: PageProp
         <PageHeader title="Check an s18A receipt" back={<BackLink href={base}>← s18A receipts</BackLink>} />
         <Notice>
           {checks.givezy
-            ? "s18A receipts are checked by someone on the charity's own team, because Givezy signs them off afterwards, so this receipt isn't shown here. Nothing was changed."
+            ? "s18A receipts are checked by someone on the charity's own team, because Givezy only checks and sends them, so this receipt isn't shown here. Nothing was changed."
             : <>Your role doesn&apos;t include checking s18A receipts, so this receipt isn&apos;t shown. Nothing was changed. Ask your charity&apos;s owner if you need it.</>}
         </Notice>
       </div>

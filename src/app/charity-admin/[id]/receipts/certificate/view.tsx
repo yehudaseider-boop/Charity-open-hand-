@@ -56,7 +56,7 @@ export function CertificateView(p: CertificateViewProps) {
       <PageHeader
         title="Check an s18A receipt"
         back={<BackLink href={p.base}>← s18A receipts</BackLink>}
-        intro={<>{taxYearLabel(p.taxYear)}. Nothing goes to the donor until you approve it and Givezy signs off your list.</>}
+        intro={<>{taxYearLabel(p.taxYear)}. Nothing goes to the donor until you approve it and Givezy has checked your list.</>}
       />
 
       <Card>
@@ -77,7 +77,7 @@ export function CertificateView(p: CertificateViewProps) {
               {p.declineEmailedOn ? `We emailed the donor on ${p.declineEmailedOn} to contact you.` : "The email to the donor hasn't gone yet."} It&apos;s left out of your list.
             </p>
           ) : p.status !== "to_check" ? (
-            <p>{WORDS[p.status]} on {p.decidedOn}. It&apos;s issued with your list once Givezy has signed it off.</p>
+            <p>{WORDS[p.status]} on {p.decidedOn}. It goes out with your list once Givezy has checked it.</p>
           ) : null}
         </div>
       </Card>

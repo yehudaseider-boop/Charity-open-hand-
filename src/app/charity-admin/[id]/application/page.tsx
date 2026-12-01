@@ -37,7 +37,7 @@ const documentHelp: Record<string, string> = {
   bank_confirmation: "A letter from your bank showing the account is in the organisation's name, with the account number and branch code.",
   pbo_approval: "The SARS letter confirming your PBO status.",
   s18a_approval: "The SARS letter that lets you issue s18A receipts.",
-  receipting_mandate: "Our receipting mandate, signed. It lets us issue s18A receipts in your name. It can follow after you submit: we email it to you to sign.",
+  receipting_mandate: "Our receipting mandate, signed. It lets your s18A receipts go to your donors through Givezy. It can follow after you submit: we email it to you to sign.",
 };
 
 export default async function ApplicationPage({ params, searchParams }: PageProps<"/charity-admin/[id]/application">) {
