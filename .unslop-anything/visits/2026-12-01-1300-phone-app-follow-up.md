@@ -45,3 +45,8 @@ Worth keeping
 Not checked
 - A real iPhone or Android phone, the largest text size, VoiceOver or TalkBack, performance profiling.
 ```
+
+## Treatment (01/12/2026, Yehuda: "Yes do it and push to my phone")
+1 to 3 done: Your giving's month labels never below 11 (one letter when narrow); Home's summary rows plain; error
+states lead with the specific sentence. Published to the Expo preview channel (update group
+c61eb472-80d1-4a2c-8e4c-17c22aceebe1) and the test site's /app-preview rebuilt.
