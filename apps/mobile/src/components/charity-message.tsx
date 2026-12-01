@@ -4,29 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { initials } from "@shared/charity/initials";
 import { SHORT_LINES, isLongMessage, sentWhen, type CharityMessage } from "@/lib/charity-messages";
 import { colors, fonts, radius } from "@/theme/tokens";
-import { ChevronIcon, MailIcon } from "./icons";
 import { Text } from "./text";
-
-/** On Account: the way to every message from charities, with how many are new. */
-export function MessagesLink({ unread }: { unread: number }) {
-  const sub = unread ? `${unread} new` : "Thank-yous from charities you gave to";
-  return (
-    <Pressable onPress={() => router.push("/messages")} accessibilityRole="button" accessibilityLabel={`Messages from your charities. ${sub}`} style={({ pressed }) => [linkStyles.card, pressed && { opacity: 0.85 }]}>
-      <View style={linkStyles.icon}><MailIcon color={colors.blue} /></View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={linkStyles.title}>Messages from your charities</Text>
-        <Text variant="label">{sub}</Text>
-      </View>
-      <ChevronIcon color={colors.blue} />
-    </Pressable>
-  );
-}
-
-const linkStyles = StyleSheet.create({
-  card: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 76, padding: 16, borderRadius: radius.card, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.lightPurple },
-  icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.lilacSoft, alignItems: "center", justifyContent: "center" },
-  title: { fontFamily: fonts.bodyBold, fontSize: 17, lineHeight: 22, color: colors.ink },
-});
 
 /**
  * One message from a charity the donor gave to (24/11/2026): who sent it and when, a "New" mark until it is read, the

@@ -1561,7 +1561,7 @@ export default function Give() {
                 {unsettled.charged ? null : <TextLink label="I didn't pay: start again" disabled={busy !== false} onPress={() => setAskingStartAgain(true)} />}
               </>
             ) : (
-              <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} confirmed={confirmed} onConfirm={give} />
+              <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null} confirmed={confirmed} onConfirm={give} />
             )}
             {keyboardUp || (unsettled && askingStartAgain) ? null : (
             <Text variant="label" style={styles.footerLine} numberOfLines={3}>
