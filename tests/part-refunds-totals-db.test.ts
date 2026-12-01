@@ -51,8 +51,9 @@ async function gift(c: string, d: string, amount: number, contribution = 0) {
   await run(`insert into public.donation_checkout_details (donation_id, donor_type, email, first_name, last_name) values ($1, 'individual', $2, 'Thandi', 'Mokoena')`, [id, `prt${stamp()}@x.test`]);
   return id as string;
 }
+// Recorded as separate refunds ("allow"): these tests are about totals; the same-refund rules have their own tests.
 const refund = async (id: string, cents: number, source: string) =>
-  (await one("select public.record_partial_refund($1, $2::bigint, $3) as outcome", [id, cents, source])).outcome as string;
+  (await one("select public.record_partial_refund($1, $2::bigint, $3, null, 'allow') as outcome", [id, cents, source])).outcome as string;
 const as = async (id: string) => {
   await run("set local role authenticated");
   await run("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: id, role: "authenticated", aal: "aal2", amr: [{ method: "otp" }] })]);
@@ -187,6 +188,44 @@ describe("a refund of the same amount (migration 20261127000001)", () => {
       expect(await rule(g, 5_000, e1, "hold_if_by_hand")).toBe("already");
       expect(await rule(g, 5_000, `gateway_event:${stamp()}`, "hold_if_by_hand")).toBe("done");
       expect(await refunded(g)).toBe(10_000);
+    });
+  });
+
+  // 01/12/2026 (Yehuda: "b"): the same refund at two different amounts is held for a person, never counted twice.
+  it("the provider's report at a different amount from one recorded by hand is held, not counted (R55 typed, R50 reported)", async () => {
+    await tx(async () => {
+      const c = await charity(), d = await donor(), g = await gift(c, d, 100_000);
+      expect(await rule(g, 5_500, `admin:${stamp()}`, "refuse")).toBe("done");
+      expect(await rule(g, 5_000, `gateway_event:${stamp()}`, "hold_if_by_hand")).toBe("other_amount");
+      expect(await refunded(g)).toBe(5_500);
+    });
+  });
+
+  it("an admin entry at a different amount from one already on the gift is refused unless the box is ticked", async () => {
+    await tx(async () => {
+      const c = await charity(), d = await donor(), g = await gift(c, d, 100_000);
+      expect(await rule(g, 5_000, `gateway_event:${stamp()}`, "hold_if_by_hand")).toBe("done");
+      expect(await rule(g, 5_500, `admin:${stamp()}`, "refuse")).toBe("other_amount");
+      expect(await refunded(g)).toBe(5_000);
+      expect(await rule(g, 5_500, `admin:${stamp()}`, "allow")).toBe("done");
+      expect(await refunded(g)).toBe(10_500);
+    });
+  });
+
+  it("the provider's reports of different amounts, with nothing typed by hand, are each counted", async () => {
+    await tx(async () => {
+      const c = await charity(), d = await donor(), g = await gift(c, d, 100_000);
+      expect(await rule(g, 5_000, `gateway_event:${stamp()}`, "hold_if_by_hand")).toBe("done");
+      expect(await rule(g, 7_000, `gateway_event:${stamp()}`, "hold_if_by_hand")).toBe("done");
+      expect(await refunded(g)).toBe(12_000);
+    });
+  });
+
+  it("an admin's first refund on a gift is recorded straight away", async () => {
+    await tx(async () => {
+      const c = await charity(), d = await donor(), g = await gift(c, d, 100_000);
+      expect(await rule(g, 5_500, `admin:${stamp()}`, "refuse")).toBe("done");
+      expect(await refunded(g)).toBe(5_500);
     });
   });
 
