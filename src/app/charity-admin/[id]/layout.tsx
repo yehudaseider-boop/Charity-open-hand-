@@ -10,9 +10,15 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function CharityLayout({ children, params }: LayoutProps<"/charity-admin/[id]">) {
   const { id } = await params;
+  // The access checks start at once, alongside the sign-in check, instead of after it (01/12/2026, Yehuda: every
+  // dashboard page under 2.5 s). The answer is kept for this page open (React's cache), so the page itself, which
+  // renders side by side with this layout, reuses it instead of waiting again. Nothing from it is used until the
+  // sign-in is confirmed below; signed out, the sign-in redirect still wins, so a stranger never sees "not found".
+  const managing = loadCharityForManager(id);
+  managing.catch(() => {});
   // Signed out: the sign-in page, never "not found" (the layout and the page render side by side).
   await requireViewer(`/charity-admin/${id}`);
-  const { charity } = await loadCharityForManager(id);
+  const { charity } = await managing;
   // Givezy looking at a charity it isn't part of: say so on every page, since what it saves is real.
   const viewer = await getViewer();
   const asGivezy = Boolean(viewer?.isPlatformAdmin && !viewer.managedCharityIds.includes(id));
