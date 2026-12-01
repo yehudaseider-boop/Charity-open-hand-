@@ -46,7 +46,7 @@ export function Chapter({
   id?: string;
   title: React.ReactNode;
   body: React.ReactNode;
-  points?: { icon: IconName; title: string; body: string }[];
+  points?: { icon?: IconName; title: string; body: string }[];
   picture: React.ReactNode;
   flip?: boolean;
   children?: React.ReactNode;
@@ -58,16 +58,12 @@ export function Chapter({
           <h2 className={chapterTitle}>{title}</h2>
           <p className="max-w-[32rem] text-[17px] leading-relaxed text-muted">{body}</p>
           {points ? (
-            <ul className="mt-2 flex flex-col gap-4">
+            // Plain points, no icon tiles (01/12/2026, unslop review): the home page's soft top rule instead.
+            <ul className="mt-2 flex w-full max-w-[32rem] flex-col gap-4">
               {points.map((p) => (
-                <li key={p.title} className="flex gap-4">
-                  <span aria-hidden className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-honey-soft">
-                    <Icon name={p.icon} className="stroke-brand" size={20} />
-                  </span>
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-[17px] font-bold">{p.title}</span>
-                    <span className="text-[15px] leading-relaxed text-muted">{p.body}</span>
-                  </span>
+                <li key={p.title} className="flex flex-col gap-1 border-t-2 border-honey/50 pt-4">
+                  <span className="text-[17px] font-bold">{p.title}</span>
+                  <span className="text-[15px] leading-relaxed text-muted">{p.body}</span>
                 </li>
               ))}
             </ul>

@@ -192,17 +192,18 @@ export default function ForCharitiesPage() {
         </div>
       </section>
 
-      {/* Three facts, as the home page's colour blocks (no invented numbers). */}
+      {/* Three facts, as the home page's colour blocks (no invented numbers). The whole fact leads (01/12/2026, unslop
+          review, Yehuda's yes): a giant "0" on its own said nothing and filled a phone screen. */}
       <Reveal as="section" className="mx-auto max-w-[75rem] px-4 pt-16 sm:px-6 md:pt-24">
         <ul className="grid gap-5 md:grid-cols-3">
           {([
-            ["0", "rand of a gift passes through Givezy's bank account. Donations go straight to your charity's own account.", "bg-brand text-white", "text-white", "text-white/85", "bg-coral"],
-            ["1", "s18A receipt a year for each donor who asks, made for you in your name. You check it before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
-            [reviewWithin().split(" ")[0], "working days to review your application. A real person checks every one by hand, then emails you the outcome.", "bg-peach text-navy", "text-brand", "text-navy/80", "bg-honey"],
+            ["R0 through Givezy", "Not a rand of a gift passes through Givezy's bank account. Donations go straight to your charity's own account.", "bg-brand text-white", "text-white", "text-white/85", "bg-coral"],
+            ["One s18A receipt a year", "For each donor who asks, made for you in your name. You check it before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
+            [`A review within ${reviewWithin()}`, "A real person checks every application by hand, then emails you the outcome.", "bg-peach text-navy", "text-brand", "text-navy/80", "bg-honey"],
           ] as [string, string, string, string, string, string][]).map(([big, text, ground, bigTone, textTone, dotTone]) => (
-            <li key={text} className={`relative flex flex-col justify-between gap-8 overflow-hidden rounded-[2rem] p-8 md:min-h-[18rem] md:p-9 ${ground}`}>
+            <li key={text} className={`relative flex flex-col gap-3 overflow-hidden rounded-[2rem] p-7 md:min-h-[15rem] md:justify-between md:gap-8 md:p-9 ${ground}`}>
               <span aria-hidden className={`absolute -right-5 -top-5 h-14 w-14 rounded-full ${dotTone}`} />
-              <span className={`relative font-display text-[clamp(5rem,9vw,7.5rem)] font-extrabold leading-[0.85] tracking-[-0.05em] ${bigTone}`}>{big}</span>
+              <span className={`relative pr-6 font-display text-[clamp(1.75rem,2.8vw,2.375rem)] font-extrabold leading-[1.05] tracking-[-0.025em] text-balance ${bigTone}`}>{big}</span>
               <span className={`relative max-w-[22rem] text-[17px] leading-relaxed ${textTone}`}>{text}</span>
             </li>
           ))}
@@ -251,7 +252,10 @@ export default function ForCharitiesPage() {
           { icon: "mail", title: "Sent to your donors", body: "Each donor gets theirs, and it stays in their account." },
         ]}
         picture={<div className="mx-auto max-w-[28rem] rounded-[1.75rem] border-[1.5px] border-border bg-white p-6 shadow-[0_40px_80px_rgba(14,27,61,0.12)]"><ReceiptsScreen /><p className="mt-2 text-right text-xs text-muted">Sample</p></div>}
-      />
+      >
+        {/* A way to act mid-page (01/12/2026): the button was only at the top and the very end, 13 phone screens apart. */}
+        <Link href="/apply" className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-[17px] font-bold text-brand underline-offset-4 hover:underline">List your charity<ArrowRight /></Link>
+      </Chapter>
 
       <BlueBlock
         id="keep"
