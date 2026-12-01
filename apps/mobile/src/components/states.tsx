@@ -81,13 +81,21 @@ export function EmptyState({ title, body, action, away, art }: { title: string; 
   );
 }
 
+/** Splits an error message into its first sentence (the title) and the rest. */
+export function errorLead(body: string): { title: string; rest: string } {
+  const m = body.match(/^(.+?[.?])\s+(.+)$/s);
+  return m ? { title: m[1], rest: m[2] } : { title: body, rest: "" };
+}
+
 /** `away`: a second way on, for screens with no tab bar (so an error is never a dead end). */
 export function ErrorState({ body, onRetry, away, art }: { body: string; onRetry: () => void; away?: { label: string; onPress: () => void }; art?: PeopleName }) {
   return (
     <View style={styles.box} accessibilityRole="alert">
       <Mark art={art} />
-      <Text variant="h2" style={styles.title}>Something went wrong</Text>
-      <Text variant="bodyMuted" style={styles.body}>{body}</Text>
+      {/* The specific sentence leads (01/12/2026): "We couldn't load your giving." rather than a stock "Something went
+          wrong" above it. The rest of the words, usually what to do now, sit underneath. */}
+      <Text variant="h2" style={styles.title}>{errorLead(body).title}</Text>
+      {errorLead(body).rest ? <Text variant="bodyMuted" style={styles.body}>{errorLead(body).rest}</Text> : null}
       <View style={styles.action}><Button label="Try again" onPress={onRetry} /></View>
       {away ? <TextLink label={away.label} onPress={away.onPress} /> : null}
     </View>

@@ -15,7 +15,7 @@ import { MessageCard } from "@/components/charity-message";
 import { useCharityMessages } from "@/lib/charity-messages-live";
 import { HOME_MESSAGES, unreadCount } from "@/lib/charity-messages";
 import { GoalRing } from "@/components/goal-ring";
-import { CalendarIcon, ChevronIcon, GivingIcon, ReceiptsIcon } from "@/components/icons";
+import { ChevronIcon, ReceiptsIcon } from "@/components/icons";
 import { useStatusCover } from "@/components/status-cover";
 import { Logo } from "@/components/logo";
 import { EmptyState, ErrorState, LoadingNote, OfflineNote, SkeletonBlock } from "@/components/states";
@@ -92,9 +92,9 @@ export default function Home() {
   const yearCents = yearGifts.reduce((n, g) => n + g.cents, 0);
   const nextMonthly = monthlyList.filter((r) => r.status === "active" && r.nextDate).sort((a, b) => (a.nextDate as Date).getTime() - (b.nextDate as Date).getTime())[0] ?? null;
   const glance = [
-    yearGifts.length ? { key: "year", Icon: GivingIcon, title: "Given through Givezy", value: rand(yearCents), sub: `${taxYearName(thisYear)} tax year · ${yearGifts.length} ${yearGifts.length === 1 ? "gift" : "gifts"}`, to: "/giving?section=year" } : null,
-    nextMonthly ? { key: "next", Icon: CalendarIcon, title: "Next monthly donation", value: monthlyAmountLine(nextMonthly), sub: `${(nextMonthly.nextDate as Date).getTime() < jhbToday().getTime() ? nextChargeText(nextMonthly.nextDate as Date, jhbToday()) : ddmmyyyy(nextMonthly.nextDate as Date)} · ${nextMonthly.charityName}`, to: "/giving?section=monthly" } : null,
-    receiptList.length ? { key: "receipts", Icon: ReceiptsIcon, title: "s18A receipts", value: `${receiptList.length}`, sub: "To download", to: "/receipts" } : null,
+    yearGifts.length ? { key: "year", title: "Given through Givezy", value: rand(yearCents), sub: `${taxYearName(thisYear)} tax year · ${yearGifts.length} ${yearGifts.length === 1 ? "gift" : "gifts"}`, to: "/giving?section=year" } : null,
+    nextMonthly ? { key: "next", title: "Next monthly donation", value: monthlyAmountLine(nextMonthly), sub: `${(nextMonthly.nextDate as Date).getTime() < jhbToday().getTime() ? nextChargeText(nextMonthly.nextDate as Date, jhbToday()) : ddmmyyyy(nextMonthly.nextDate as Date)} · ${nextMonthly.charityName}`, to: "/giving?section=monthly" } : null,
+    receiptList.length ? { key: "receipts", title: "s18A receipts", value: `${receiptList.length}`, sub: "To download", to: "/receipts" } : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
   // No goal yet: a gentle card the donor can dismiss. Once dismissed it stays gone (and nothing pops up).
   // While the choice is being read it stays hidden, so it never flashes up and away.
@@ -290,7 +290,7 @@ export default function Home() {
             <View style={styles.glance}>
               {glance.map((t, i) => (
                 <Pressable key={t.key} onPress={() => router.push((t.to.includes("?") ? `${t.to}&at=${Date.now()}` : t.to) as never)} accessibilityRole="button" accessibilityLabel={`${t.title}: ${t.value}. ${t.sub}`} style={({ pressed }) => [styles.glanceRow, i > 0 && styles.glanceDivider, pressed && { backgroundColor: colors.lilacSoft }]}>
-                  <View style={styles.glanceIcon}><t.Icon size={22} color={colors.blue} /></View>
+                  {/* Plain rows, no icon circles (01/12/2026, as on Account). */}
                   <View style={{ flex: 1, gap: 1 }}>
                     <Text style={styles.glanceTitle}>{t.title}</Text>
                     <Text style={styles.glanceValue}>{t.value}</Text>
@@ -394,7 +394,6 @@ const styles = StyleSheet.create({
   glanceRow: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 72, paddingVertical: 14, paddingLeft: 14, paddingRight: 12 },
   glanceProblem: { padding: 16, gap: 12 },
   glanceDivider: { borderTopWidth: 1, borderTopColor: colors.hairline },
-  glanceIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.lilacSoft, alignItems: "center", justifyContent: "center" },
   glanceTitle: { fontFamily: fonts.bodySemibold, fontSize: 14, lineHeight: 19, color: colors.muted },
   glanceValue: { ...tabular, fontFamily: fonts.bodyBold, fontSize: 20, lineHeight: 26, color: colors.ink },
   glanceSub: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.muted },
