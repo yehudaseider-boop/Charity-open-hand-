@@ -45,6 +45,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const orangeBtn = "pressable inline-flex min-h-13 items-center justify-center rounded-[1.125rem] bg-coral px-7 text-[17px] font-bold text-navy";
+const blueBtn = "pressable inline-flex min-h-13 items-center justify-center gap-2 rounded-[1.125rem] bg-brand px-6 text-center text-[17px] font-bold text-white shadow-[0_5px_0_var(--brand-deep)]";
 const lineBtnDark = "whitespace-nowrap inline-flex min-h-13 items-center justify-center gap-1.5 rounded-[1.125rem] border-[1.5px] border-white/40 px-7 text-[17px] font-bold text-white transition-colors hover:border-white";
 const lineBtn = "inline-flex min-h-13 items-center justify-center gap-1.5 rounded-[1.125rem] border-[1.5px] border-navy/25 px-7 text-[17px] font-bold text-navy transition-colors hover:border-navy";
 
@@ -58,7 +59,7 @@ function Em({ dark = false, children }: { dark?: boolean; children: React.ReactN
 /** WhatsApp's own mark, drawn simply, in the colour of the text around it. */
 function WhatsAppMark({ size = 18 }: { size?: number }) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
       <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.6 11.6 0 0 0 4.4 3.9c1.6.7 2.3.7 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.7-.3Z" />
     </svg>
   );
@@ -90,6 +91,7 @@ export default function ComingSoon() {
   const listOpen = launchListOpen();
   // Until charities can apply on the live site, every charity button opens a WhatsApp chat (see charitySignUpOpen).
   const applyOpen = charitySignUpOpen();
+  const notifyChat = whatsAppChat(legalConfig.supportWhatsApp, `Hi ${appName}, please let me know when ${appName} opens.`);
   const charityChat = whatsAppChat(legalConfig.supportWhatsApp, `Hi ${appName}, I run a charity and would like to join.`);
   const charityHref = applyOpen || !charityChat ? "/apply" : charityChat;
   const external = !applyOpen && Boolean(charityChat);
@@ -129,13 +131,15 @@ export default function ComingSoon() {
             <h1 className="font-display text-[clamp(3rem,6vw,5.25rem)] font-bold! leading-[1.02] tracking-[-0.035em]! text-balance text-white!">
               Giving, <Em dark>made easy.</Em>
             </h1>
-            <p className="max-w-[32rem] text-pretty text-[clamp(1.0625rem,1.5vw,1.25rem)] leading-relaxed text-white/85">
-              Give to South African charities you can trust, in a few taps, and never chase an s18A receipt again. For charities: every gift and every donor in one place, and s18A receipts without the February rush.
-            </p>
+            {/* One line per audience (01/12/2026, Yehuda's yes to the unslop review): it was one six-line paragraph on phones. */}
+            <div className="flex max-w-[32rem] flex-col gap-2 text-pretty text-[clamp(1.0625rem,1.5vw,1.25rem)] leading-relaxed text-white/85">
+              <p>Give to South African charities you can trust, in a few taps, with every s18A receipt kept for you.</p>
+              <p><span className="font-semibold text-white">For charities:</span> every gift and donor in one place, and receipts without the February rush.</p>
+            </div>
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               {/* Until launch the page's job is founding charities, so theirs is the orange button (20/11/2026). */}
               <a href="#join" className={orangeBtn + " gap-1.5"}>I run a charity<ArrowRight /></a>
-              <a href="#join" className={lineBtnDark}>{listOpen ? "Get early access" : "I give"}</a>
+              <a href="#give" className={lineBtnDark}>{listOpen ? "Get early access" : "I give"}</a>
             </div>
           </div>
 
@@ -172,7 +176,7 @@ export default function ComingSoon() {
             <H2>Two ways in. Pick yours.</H2>
           </Reveal>
           <div className="mt-14 grid gap-5 lg:grid-cols-2">
-            <Reveal className="relative isolate flex flex-col gap-7 overflow-hidden rounded-[2rem] bg-honey-soft p-7 sm:p-10">
+            <Reveal id="give" className="relative isolate flex scroll-mt-24 flex-col gap-7 overflow-hidden rounded-[2rem] bg-honey-soft p-7 sm:p-10">
               <span aria-hidden className="pointer-events-none absolute -right-12 -top-12 -z-10 h-36 w-36 rounded-full border-[16px] border-brand/15" />
               <div className="flex flex-col gap-3 pr-8">
                 <p className="text-[14px] font-bold text-brand">I give</p>
@@ -191,10 +195,16 @@ export default function ComingSoon() {
                 {listOpen ? (
                   <NotifyForm />
                 ) : (
-                  <p className="text-[16px] leading-relaxed">
-                    <span className="font-bold">The launch list opens soon.</span>{" "}
-                    {whatsApp ? <>Until then, <a href={whatsApp} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand underline underline-offset-4">message us on WhatsApp</a> and we&apos;ll let you know.</> : null}
-                  </p>
+                  // A real button for donors (01/12/2026): the only action used to be a link inside this note.
+                  <div className="flex flex-col items-start gap-4">
+                    <p className="text-[16px] leading-relaxed">
+                      <span className="font-bold">The launch list opens soon.</span>{" "}
+                      {notifyChat ? "Until then, send us a WhatsApp and we'll tell you the day it opens." : null}
+                    </p>
+                    {notifyChat ? (
+                      <a href={notifyChat} target="_blank" rel="noopener noreferrer" className={blueBtn + " w-full sm:w-auto"}><WhatsAppMark size={20} />WhatsApp me when it opens</a>
+                    ) : null}
+                  </div>
                 )}
               </div>
             </Reveal>
@@ -280,13 +290,14 @@ export default function ComingSoon() {
           </div>
           <ul className="mx-auto mt-14 grid max-w-[72rem] gap-10 lg:grid-cols-3 lg:gap-10">
             {([
-              ["One", "s18A receipt a year from each charity that issues them, checked by the charity before it goes out."],
-              ["Every", "charity is checked by a person: its registration documents and bank details, before it can take a gift."],
+              // The whole fact leads (01/12/2026): the giant first words ("One", "Every", "Straight") read as nothing alone.
+              ["One s18A receipt a year", "From each charity that issues them, checked by the charity before it goes out."],
+              ["Every charity checked by a person", "Its registration documents and bank details, before it can take a gift."],
               // Yehuda's pick (19/11/2026), the wording of the "Where does my money go?" answer below.
-              ["Straight", "to the charity's own bank account, through our payment provider."],
+              ["Straight to the charity's own bank account", "Through our payment provider."],
             ] as [string, string][]).map(([big, text]) => (
               <li key={big} className="flex flex-col gap-4 border-t-2 border-navy/15 pt-6">
-                <span className="font-display text-[clamp(4rem,6vw,6rem)] font-bold leading-[0.9] tracking-[-0.045em] text-brand">{big}</span>
+                <span className="font-display text-[clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.1] tracking-[-0.02em] text-balance text-brand">{big}</span>
                 <span className="max-w-[22rem] text-[17px] leading-relaxed text-muted">{text}</span>
               </li>
             ))}
@@ -334,13 +345,9 @@ export default function ComingSoon() {
               </a>
             ) : null}
             {email ? <a href={`mailto:${email}`} className="inline-flex min-h-11 items-center text-white/80 underline-offset-4 hover:text-white hover:underline">{email}</a> : null}
-            {/* Only while people can give their details here; otherwise this page links nowhere else on the site. */}
-            {listOpen || applyOpen ? (
-              <>
-                <Link href="/privacy" className="inline-flex min-h-11 items-center text-white/80 underline-offset-4 hover:text-white hover:underline">Privacy</Link>
-                <Link href="/terms" className="inline-flex min-h-11 items-center text-white/80 underline-offset-4 hover:text-white hover:underline">Terms</Link>
-              </>
-            ) : null}
+            {/* Always linked (01/12/2026, Yehuda's yes): the live site had no privacy policy anyone could reach. */}
+            <Link href="/privacy" className="inline-flex min-h-11 items-center text-white/80 underline-offset-4 hover:text-white hover:underline">Privacy</Link>
+            <Link href="/terms" className="inline-flex min-h-11 items-center text-white/80 underline-offset-4 hover:text-white hover:underline">Terms</Link>
           </nav>
         </div>
         <div className="mx-auto max-w-[80rem] px-4 sm:px-6"><p className="border-t border-white/15 py-6 text-[14px] text-white/70">© {new Date().getFullYear()} {appName}</p></div>

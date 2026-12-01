@@ -47,3 +47,9 @@ Not checked
 - A screen reader and real phones; performance profiling; the video playing on an iPhone.
 - givezy.co.za opened in a browser here (blocked from this machine; the served HTML was compared instead).
 ```
+
+## Treatment (01/12/2026, Yehuda: "Yes do it")
+All five done: the donor card has a blue "WhatsApp me when it opens" button (ready-written message) and "I give" lands on
+that card; the WhatsApp mark no longer shrinks (20 px everywhere); the trust row leads with the whole fact; Privacy and
+Terms are always linked and open on givezy.co.za (proxy); the hero has one line per audience. Re-checked at 375, 768,
+1280, 1920, dark and 200% zoom: no sideways scroll, every icon 20 px, "I give" lands on the donor card.
