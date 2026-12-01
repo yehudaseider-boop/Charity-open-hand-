@@ -72,7 +72,7 @@ const under = (list: string[], pathname: string) => list.some((p) => pathname ==
 /**
  * What a coming-soon address opens besides its page (19/11/2026). Both off by default: then the address shows its one
  * page and nothing else, so nobody ever lands on the full site from it. `signUp` follows CHARITY_SIGNUP=yes,
- * `policies` follows CHARITY_SIGNUP=yes or LAUNCH_LIST=yes (people giving their details must be able to read them).
+ * `policies`: the live proxy passes true always since 01/12/2026 (the page links to them); closed here by default.
  */
 export type ComingSoonOpen = { signUp: boolean; policies: boolean; launchList?: boolean };
 const CLOSED: ComingSoonOpen = { signUp: false, policies: false, launchList: false };

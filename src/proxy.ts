@@ -20,7 +20,9 @@ export async function proxy(request: NextRequest) {
   // address is never moved on to SITE_URL below. Unset, or on any other address, this does nothing.
   const signUp = charitySignUpOpen();
   const listOpen = launchListOpen();
-  const soon = comingSoonAction(request.nextUrl, request.method, process.env.COMING_SOON_HOSTS, deployed, { signUp, policies: signUp || listOpen, launchList: listOpen }, request.headers.has("next-action"));
+  // The privacy policy and terms are always open on the public address (01/12/2026, Yehuda's yes): the pre-launch page
+  // links to them, and a live site needs a privacy policy anyone can read.
+  const soon = comingSoonAction(request.nextUrl, request.method, process.env.COMING_SOON_HOSTS, deployed, { signUp, policies: true, launchList: listOpen }, request.headers.has("next-action"));
   if (soon === "not-found") return new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (soon === "redirect-home") {
     const home = request.nextUrl.clone();
