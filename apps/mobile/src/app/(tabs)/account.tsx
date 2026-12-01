@@ -3,8 +3,6 @@ import { useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { initials } from "@shared/charity/initials";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { InsightsLink } from "@/components/insights-link";
-import { MessagesLink } from "@/components/charity-message";
 import { useCharityMessages } from "@/lib/charity-messages-live";
 import { unreadCount } from "@/lib/charity-messages";
 import { useStatusCover } from "@/components/status-cover";
@@ -50,6 +48,7 @@ export default function Account() {
   const account = useAccount();
   // Messages from charities (24/11/2026): how many are new, for the link below the tiles.
   const charityMessages = useCharityMessages();
+  const unread = unreadCount(charityMessages.messages ?? []);
   // Preview (no live service): Home already shows the sample giving, so Account starts as that sample account too (walk-through,
   // 25/11/2026: the two contradicted each other). ?demo=signedout shows the signed-out screen for review.
   const [demoSignedIn, setDemoSignedIn] = useState(p.demo !== "signedout");
@@ -157,8 +156,13 @@ export default function Account() {
               <Tile label="Your progress" icon={<GivingIcon color={colors.blue} size={26} />} tint={colors.lilacSoft} onPress={() => router.push("/giving")} />
               <Tile label="s18A receipts" icon={<ReceiptsIcon color={colors.blue} size={26} />} tint={colors.peach} onPress={() => router.push("/receipts")} />
             </View>
-            <InsightsLink />
-            <MessagesLink unread={unreadCount(charityMessages.messages ?? [])} />
+            {/* Plain rows, no icons (01/12/2026): the two tiles above carry the pictures, the rest reads as a list. */}
+            <SettingsGroup
+              cells={[
+                { label: "Your giving insights", sub: "Month by month, where it went and how you give", onPress: () => router.push("/insights") },
+                { label: "Messages from your charities", sub: "Thank-yous from charities you gave to", value: unread ? `${unread} new` : undefined, strong: true, onPress: () => router.push("/messages") },
+              ]}
+            />
             {account.demo ? (
               <Text variant="label" style={{ textAlign: "center" }}>Demo account. Sample data only: nothing here is real and no payment is taken.</Text>
             ) : null}

@@ -50,3 +50,6 @@ Not checked: the skill's code scanner (not installed with the skill), a real pho
 - Questions (home, For donors, For charities): the heading stays beside the questions as they open, with "Still have a question? WhatsApp us or email us. A person answers."
 - Accepted, not changed: the dashboard window's phone frame on phones (Yehuda's choice, 19/11/2026; see chart.md).
 - Still open: footer decorations touching text (left while the other agent works on the header and footer).
+
+## Third pass (01/12/2026)
+- Footer: the big blue circle sits further off the corner and only on wider screens, the orange dot shows only on wider screens, and the faint ring behind the copyright line is gone. Nothing sits behind the footer text now.

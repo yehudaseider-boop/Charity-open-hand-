@@ -48,9 +48,9 @@ function FooterContact() {
 export function SiteFooter() {
   return (
     <footer className="relative mt-auto overflow-hidden bg-navy text-white print:hidden">
-      <span aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand" />
-      <span aria-hidden className="pointer-events-none absolute right-[15rem] top-4 h-4 w-4 rounded-full bg-coral" />
-      <span aria-hidden className="pointer-events-none absolute -bottom-10 left-[40%] h-28 w-28 rounded-full border-[10px] border-white/5" />
+      {/* Kept clear of the words (unslop review, 01/12/2026): off the corner on wide screens, none on phones. */}
+      <span aria-hidden className="pointer-events-none absolute -right-24 -top-24 hidden h-56 w-56 rounded-full bg-brand md:block" />
+      <span aria-hidden className="pointer-events-none absolute right-[15rem] top-4 hidden h-4 w-4 rounded-full bg-coral md:block" />
       <div className="relative mx-auto grid max-w-[75rem] grid-cols-2 gap-x-6 gap-y-9 px-4 pb-8 pt-12 sm:grid-cols-3 sm:px-6 md:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))]">
         <div className="col-span-2 flex flex-col items-start gap-3 sm:col-span-3 md:col-span-1">
           <Link href="/" prefetch={false} aria-label="Givezy home" className="rounded-xl bg-white px-3 py-2">

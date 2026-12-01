@@ -116,7 +116,7 @@ function Tick() {
  * only when `confirmed` is true, which the caller sets only once the payment provider has said the gift is paid. A
  * phone set to reduce motion gets the same words with a still arc and a still tick.
  */
-export function HoldToGive({ label, busyLabel, busy, disabled, confirmed, onConfirm }: { label: string; busyLabel: string; busy: boolean; disabled?: boolean; confirmed?: boolean; onConfirm: () => void | Promise<unknown> }) {
+export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, confirmed, onConfirm }: { label: string; busyLabel: string; busy: boolean; disabled?: boolean; ready?: boolean; confirmed?: boolean; onConfirm: () => void | Promise<unknown> }) {
   const [progress] = useState(() => new Animated.Value(0));
   const [phase, setPhase] = useState<"idle" | "holding" | "done">("idle");
   const [hint, setHint] = useState(false);
@@ -182,6 +182,9 @@ export function HoldToGive({ label, busyLabel, busy, disabled, confirmed, onConf
   }, [busy]);
 
   const off = Boolean(disabled) || busy || Boolean(confirmed);
+  // Not ready (no amount yet, 01/12/2026): the button looks quiet and does not fill, and a tap goes straight to the
+  // give check, which says what is missing. Nothing can be given from here until the amount is there.
+  const waiting = !off && !ready;
   const complete = () => {
     if (done.current || off) return;
     done.current = true;
@@ -202,7 +205,7 @@ export function HoldToGive({ label, busyLabel, busy, disabled, confirmed, onConf
     const kind = (e?.nativeEvent as { type?: string } | undefined)?.type ?? "";
     byKey.current = kind.startsWith("key");
     downAt.current = Date.now();
-    if (byKey.current || off || done.current) return;
+    if (byKey.current || off || waiting || done.current) return;
     ticks.current = 0;
     setPhase("holding");
     haptic.soft();
@@ -212,13 +215,18 @@ export function HoldToGive({ label, busyLabel, busy, disabled, confirmed, onConf
   };
   // Lifting the finger, sliding it off, or the phone cancelling the touch: never gives, only stops the fill.
   const pressOut = () => {
-    if (byKey.current || off || done.current) return;
+    if (byKey.current || off || waiting || done.current) return;
     stopHolding();
   };
   // Only a release inside the button arrives here. A short one is a tap: the first explains, a second gives (for
   // anyone who can't hold). A screen reader's double tap, Enter and switch control arrive with no touch just before.
   const press = () => {
     if (off || done.current) return;
+    if (waiting) {
+      byKey.current = false;
+      void Promise.resolve().then(() => confirmNow.current()).catch(() => undefined);
+      return;
+    }
     if (byKey.current) {
       byKey.current = false;
       return complete();
@@ -233,7 +241,8 @@ export function HoldToGive({ label, busyLabel, busy, disabled, confirmed, onConf
   };
 
   const working = busy && phase === "done";
-  const face = confirmed || (off && phase !== "done") ? (confirmed ? { bg: colors.orange, text: colors.navy, edge: colors.orangeEdge } : { bg: colors.lilacSoft, text: colors.muted, edge: colors.hairline }) : { bg: colors.orange, text: colors.navy, edge: colors.orangeEdge };
+  const quiet = (off || waiting) && phase !== "done";
+  const face = confirmed || quiet ? (confirmed ? { bg: colors.orange, text: colors.navy, edge: colors.orangeEdge } : { bg: colors.lilacSoft, text: colors.muted, edge: colors.hairline }) : { bg: colors.orange, text: colors.navy, edge: colors.orangeEdge };
   const holding = phase === "holding";
   const stageWords = useHeldLabel(busyLabel, busy);
   const text = confirmed ? "Gift confirmed" : busy ? stageWords : holding ? "Keep holding…" : phase === "done" ? stageWords : label;
@@ -256,16 +265,16 @@ export function HoldToGive({ label, busyLabel, busy, disabled, confirmed, onConf
         accessibilityHint="Press and hold for a moment to give. With a screen reader, double tap to give at once."
         accessibilityState={{ disabled: off, busy: busy && !confirmed }}
         accessibilityActions={[{ name: "activate", label }]}
-        onAccessibilityAction={() => complete()}
+        onAccessibilityAction={() => (waiting ? void confirmNow.current() : complete())}
         onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
         style={[styles.base, { backgroundColor: face.bg, borderBottomColor: face.edge, borderBottomWidth: holding ? 2 : 5, marginTop: holding ? 3 : 0 }]}
       >
-        {confirmed || !(off && phase !== "done") ? <Animated.View pointerEvents="none" style={[styles.fill, { transform: [{ scaleX: busy || phase === "done" || confirmed ? 1 : progress }] }]} /> : null}
+        {confirmed || !quiet ? <Animated.View pointerEvents="none" style={[styles.fill, { transform: [{ scaleX: busy || phase === "done" || confirmed ? 1 : progress }] }]} /> : null}
         {working && !calm && width > 0 ? <Sweep width={width} /> : null}
         <View style={styles.inner} pointerEvents="none">
           {confirmed ? (
             <Tick />
-          ) : off && phase !== "done" ? null : working ? (
+          ) : quiet ? null : working ? (
             <Working />
           ) : (
             <Svg width={30} height={30} viewBox="0 0 30 30" style={{ transform: [{ rotate: "-90deg" }] }}>

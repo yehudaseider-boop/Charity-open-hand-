@@ -50,7 +50,10 @@ import { colors, fonts, radius, space, touch, type } from "@/theme/tokens";
 export default function Giving() {
   const insets = useSafeAreaInsets();
   const status = useStatusCover({ onBlue: true });
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  // Twelve month labels share one row (01/12/2026): on a narrow phone or with bigger text they become one letter,
+  // never shrunk below reading size. The full month is still read aloud.
+  const oneLetter = width < 360 || fontScale > 1.15;
   const account = useAccount();
   const preview = account.status === "preview";
   const signedIn = account.status === "signed-in";
@@ -378,7 +381,7 @@ export default function Giving() {
                     <View style={[styles.tile, t.future && !t.given ? styles.tileFuture : styles.tileEmpty, t.current && styles.tileNow]}>
                       {t.given ? <View style={[styles.tileFill, { height: `${t.fill / 10}%` }]} /> : null}
                     </View>
-                    <Text style={[styles.tileLabel, width < 340 && { fontSize: 8.5 }, openMonth === t.key && styles.tileLabelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t.label}</Text>
+                    <Text style={[styles.tileLabel, openMonth === t.key && styles.tileLabelOn]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{oneLetter ? t.label.slice(0, 1) : t.label}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -938,7 +941,7 @@ const styles = StyleSheet.create({
   tileEmpty: { backgroundColor: colors.blueTrack },
   tileFuture: { borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.lilac },
   tileNow: { borderWidth: 2, borderColor: colors.onInk },
-  tileLabel: { fontFamily: fonts.bodySemibold, fontSize: 10, color: colors.lilacSoft, textAlign: "center" },
+  tileLabel: { fontFamily: fonts.bodySemibold, fontSize: 11.5, color: colors.lilacSoft, textAlign: "center" },
   tileLabelOn: { color: colors.onInk, fontFamily: fonts.bodyBold },
   monthPanel: { gap: 8, padding: 16, borderRadius: radius.card, backgroundColor: colors.surface },
   // Title and amount side by side; on a narrow phone the amount moves under the title, never split.
