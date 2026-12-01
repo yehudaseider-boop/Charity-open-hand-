@@ -72,6 +72,9 @@ export const ASK_FIRST: ActionKind[] = ["application_submitted", "thank_you_sent
 
 export type Details = Record<string, string | number | boolean | null | undefined>;
 export type Context = { base: string; publicUrl: string | null; approved: boolean };
+/** "Bank confirmation letter" -> "bank confirmation letter", but "NPO registration certificate" stays as it is. */
+export const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
+
 export type Done = { what: string; next: { label: string; href: string } | null };
 
 const quote = (s: unknown) => `"${String(s ?? "").trim() || "it"}"`;
@@ -156,7 +159,7 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
     case "bank_saved":
       return { what: `Your bank account ending ${String(d.last4 ?? "")} is saved. We check it before you go live.`, next: { label: "Next: upload your documents", href: app("documents") } };
     case "document_uploaded":
-      return { what: `${quote(d.fileName)} is uploaded as your ${String(d.label ?? "document").toLowerCase()}.`, next: { label: "Next: check everything and submit", href: app("submit") } };
+      return { what: `${quote(d.fileName)} is uploaded as your ${lowerFirst(String(d.label ?? "document"))}.`, next: { label: "Next: check everything and submit", href: app("submit") } };
     case "document_removed":
       return { what: `${quote(d.fileName)} is removed.`, next: { label: "Upload the right file", href: app("documents") } };
     case "application_submitted":

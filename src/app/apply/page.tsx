@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ChromeMark } from "@/components/chrome-mark";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { SupportContact } from "@/components/legal";
 import { Illustration } from "@/components/illustration";
 import { Bubbles, Icon, Key, Steps, type IconName } from "@/components/marketing";
@@ -47,6 +48,9 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
   // The bot check on asking for the sign-in email (23/11/2026): null while it is off.
   const botKey = viewer ? null : botCheckSiteKey();
   const back = (name: string) => `/apply?${new URLSearchParams({ ...(token ? { invite: token } : {}), ...(name ? { name } : {}) }).toString()}`;
+  // Signed in but not yet agreed to the Terms: agree first, then back here with the name kept, so one press of
+  // "Start application" is enough (walkthrough 01/12/2026: the first press was used up by the agreement page).
+  if (viewer && !viewer.agreedToCurrentPolicy) redirect(`/agree?next=${encodeURIComponent(back(startName))}`);
 
   return (
     <div className="full-bleed overflow-x-clip">

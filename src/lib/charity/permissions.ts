@@ -136,6 +136,14 @@ export function hiddenPages(role: Role | null | undefined): string[] {
 }
 
 /**
+ * Before Givezy approves a charity, its menu shows only what works then (01/12/2026, Yehuda: a new draft saw the whole
+ * dashboard): Overview, Application, Public profile, Photos and updates. The other pages still open if visited; they
+ * just have nothing to show yet.
+ */
+export const PAGES_AFTER_APPROVAL = ["/donations", "/monthly", "/campaigns", "/receipts", "/report", "/donors", "/journey", "/keeping", "/thank-donors", "/email-donors", "/team", "/activity"];
+export const menuWaitsForApproval = (status: string) => status !== "approved" && status !== "suspended";
+
+/**
  * What taking a dashboard action back needs: the same as doing it. Unknown kinds need the owner, the safe default.
  * (Kinds are the dashboard's ActionKind, src/lib/charity/done.ts.)
  */

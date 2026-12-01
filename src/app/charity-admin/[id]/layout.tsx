@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { assistantDonorDataOn, assistantOn } from "@/config/assistant";
 import { getViewer, requireViewer } from "@/lib/auth";
-import { can, hiddenPages } from "@/lib/charity/permissions";
+import { PAGES_AFTER_APPROVAL, can, hiddenPages, menuWaitsForApproval } from "@/lib/charity/permissions";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { viewerRole } from "@/lib/charity/team";
 
@@ -23,7 +23,7 @@ export default async function CharityLayout({ children, params }: LayoutProps<"/
   const viewer = await getViewer();
   const asGivezy = Boolean(viewer?.isPlatformAdmin && !viewer.managedCharityIds.includes(id));
   const role = await viewerRole(id);
-  const hiddenTabs = hiddenPages(role);
+  const hiddenTabs = [...hiddenPages(role), ...(menuWaitsForApproval(charity.status) ? PAGES_AFTER_APPROVAL : [])];
   return (
     <DashboardShell id={id} charity={charity} asGivezy={asGivezy} hiddenTabs={hiddenTabs} help={assistantOn() ? { who: viewer?.userId, names: assistantDonorDataOn(), drafts: can(role, "message") } : null}>
       {children}

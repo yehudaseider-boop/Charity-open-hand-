@@ -27,10 +27,18 @@ export default async function AgreePage({ searchParams }: PageProps<"/agree">) {
       {leadsToCharitySide(next) ? <ChromeMark kind="charity" /> : null}
       <h1 className="font-display text-2xl text-indigo">Before you continue</h1>
       <DraftNotice />
-      <p className="text-sm text-muted">
-        {platformConfig.appName} keeps your email address and your giving records so you can see them here and in the app.
-        Only you see your giving goal and the labels you give your donations. Givezy never sells your information or sends you its own marketing.
-      </p>
+      {leadsToCharitySide(next) ? (
+        // A charity's person (walkthrough 01/12/2026: the donor wording spoke of "your giving goal").
+        <p className="text-sm text-muted">
+          {platformConfig.appName} keeps your email address and what you do in your charity&apos;s dashboard, so your team can see who did what.
+          Givezy never sells your information or sends you its own marketing.
+        </p>
+      ) : (
+        <p className="text-sm text-muted">
+          {platformConfig.appName} keeps your email address and your giving records so you can see them here and in the app.
+          Only you see your giving goal and the labels you give your donations. Givezy never sells your information or sends you its own marketing.
+        </p>
+      )}
       <SafeForm action={agreeToPolicy} className="space-y-3">
         <input type="hidden" name="next" value={next} />
         <label className="flex items-start gap-2 text-sm">

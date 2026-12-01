@@ -132,7 +132,7 @@ If your page isn't approved yet, the Overview shows where your application stand
     path: "/charity-admin/[id]",
     roles: "Everyone sees it; each step's \"Open\" button shows only to roles that may do it",
     body: `"Getting started" on the Overview ticks itself off from what is really done. Nothing is ticked by hand. The steps:
-- "Connected to receive online donations": Givezy does this for you once you're approved.
+- "Connected to receive online donations": Givezy sets this up for the charity after approving its application.
 - "Bank details saved and checked": Givezy checks the account is in your charity's name. After approval, Givezy adds or changes your bank account for you, with your bank's confirmation letter.
 - "Add your logo and a cover photo" and "Tell donors what you do and where gifts go" (Public profile).
 - "Write your thank-you note" (Thank donors).

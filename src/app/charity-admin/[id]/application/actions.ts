@@ -143,7 +143,8 @@ export async function saveContact(charityId: string, _prev: FormState, formData:
   const newPhone = v.contact_phone ?? null;
   if ((normalisePhone(before?.contact_phone ?? undefined) ?? "") !== (newPhone ?? "")) {
     await logAudit({ actorUserId: viewer.userId, action: "charity.contact_phone_changed", entityType: "charity", entityId: charityId });
-    if (oldEmail) await notifyCharity(contactPhoneChangedEmail(oldEmail, charity.name_en, newPhone));
+    // Only a real change: the first number a charity types is not "changed" (walkthrough, 01/12/2026).
+    if (oldEmail && before?.contact_phone) await notifyCharity(contactPhoneChangedEmail(oldEmail, charity.name_en, newPhone));
   }
   const done = await recordAction(charityId, viewer.userId, "contact_saved", { email: v.contact_email }, { type: "restore", table: "charity_private", before: contactBefore, after });
   revalidatePath(`/charity-admin/${charityId}/application`);
@@ -293,7 +294,7 @@ export async function submitApplication(charityId: string, _prev: FormState, for
   const viewer = await requireViewer();
   const declarationNames = ["declare_authority", "declare_true", "declare_terms", "declare_donor_data"];
   if (!formData || declarationNames.some((n) => formData.get(n) !== "on")) {
-    return { ok: false, message: "Please tick all four declarations to submit." };
+    return { ok: false, message: "Tick all four declarations to submit. Nothing was sent." };
   }
   const { data, locked } = await loadEditable(charityId);
   if (locked) return locked;

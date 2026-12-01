@@ -99,7 +99,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               </li>
             ))}
           </ol>
-          <Link href={`/charity-admin/${id}/profile`} className="pressable mt-4 inline-flex min-h-11 items-center rounded-control bg-coral px-5 font-bold text-navy">While you wait: write your public profile</Link>
+          {/* White on the blue card: the orange button on this screen is the "what just happened" panel's (one per screen, 01/12/2026). */}
+          <Link href={`/charity-admin/${id}/profile`} className="pressable mt-4 inline-flex min-h-11 items-center rounded-control bg-white px-5 font-bold text-brand hover:bg-honey-soft">While you wait: write your public profile</Link>
         </section>
       ) : null}
       {charity.status === "approved" ? (
@@ -137,7 +138,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           </div>
 
           {/* A fresh form after each action: an upload or bank number isn't left filled in. */}
-          <Card key={formKey(sp, step.key)} title={`Step ${at + 1} of ${steps.length}: ${step.label}`}>
+          <Card key={formKey(sp, step.key)} title={step.key === "submit" ? `Last step: ${step.label}` : `Step ${at + 1} of ${dataSteps}: ${step.label}`}>
             <p className="mb-3 text-sm text-muted">{step.hint}</p>
             {/* Only what each form edits reaches the browser: the full row holds gateway and mandate details. */}
             {step.key === "organisation" ? (
@@ -211,7 +212,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             {at > 0 ? <Link href={href(steps[at - 1].key)} className={secondaryAction}>Back</Link> : <span />}
             {at < steps.length - 1 ? (
               <Link href={href(steps[at + 1].key)} className={blueAction}>
-                {step.done ? "Next" : "Skip for now"}
+                {step.done ? "Next" : "Do this one later"}
               </Link>
             ) : null}
           </div>
