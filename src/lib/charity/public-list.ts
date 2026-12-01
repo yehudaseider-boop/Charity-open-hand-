@@ -36,6 +36,9 @@ export async function readPublicCharities<T extends { id: string; charity_catego
     const [byText, every] = await Promise.all([read(true), read(false)]);
     const matched = new Set(byText.map((c) => c.id));
     rows = every.filter((c) => matched.has(c.id) || c.charity_categories.some((cc) => causeIds.includes(cc.category_id)));
+  } else if (!pattern && causeIds.length) {
+    // Only the causes (01/12/2026: a search that found nothing as typed, shown the causes one typing slip away).
+    rows = (await read(false)).filter((c) => c.charity_categories.some((cc) => causeIds.includes(cc.category_id)));
   } else {
     rows = await read(true);
   }

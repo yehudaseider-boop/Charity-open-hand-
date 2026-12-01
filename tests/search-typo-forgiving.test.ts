@@ -1,0 +1,54 @@
+/** Search forgives one typing slip in a cause's name, only when nothing was found as typed (01/12/2026, Yehuda). */
+import { describe, expect, it } from "vitest";
+import { matchesCauseName, matchesCauseNameForgiving, nearCausesLine, oneSlipApart } from "@/lib/charity/search-text";
+
+/** The causes on the test site (01/12/2026). */
+const CAUSES = ["Animals", "Arts and culture", "Children and youth", "Disability", "Disaster relief", "Education", "Elderly care", "Environment", "Faith communities", "Food and welfare", "Health", "Housing and shelter", "Medical support"];
+const forgiven = (typed: string) => CAUSES.filter((c) => matchesCauseNameForgiving(typed, c));
+
+describe("one typing slip", () => {
+  it("is one letter wrong, missing, extra, or two neighbours swapped", () => {
+    expect(oneSlipApart("good", "food")).toBe(true);
+    expect(oneSlipApart("welfre", "welfare")).toBe(true);
+    expect(oneSlipApart("foood", "food")).toBe(true);
+    expect(oneSlipApart("fodo", "food")).toBe(true);
+    expect(oneSlipApart("food", "food")).toBe(true);
+    expect(oneSlipApart("goad", "food")).toBe(false);
+    expect(oneSlipApart("fd", "food")).toBe(false);
+  });
+});
+
+describe("a cause named with one slip", () => {
+  it("finds the cause the person meant", () => {
+    expect(forgiven("good")).toEqual(["Food and welfare"]);
+    expect(forgiven("welfre")).toEqual(["Food and welfare"]);
+    expect(forgiven("helth")).toEqual(["Health"]);
+    expect(forgiven("animls")).toEqual(["Animals"]);
+    expect(forgiven("educaton")).toEqual(["Education"]);
+    expect(forgiven("elderly cair")).toEqual(["Elderly care"]);
+    expect(forgiven("chidren")).toEqual(["Children and youth"]);
+  });
+
+  it("still finds what the exact rule finds, and never forgives short words", () => {
+    for (const typed of ["food", "welfare", "food welfare", "child", "anim"]) {
+      expect(forgiven(typed)).toEqual(CAUSES.filter((c) => matchesCauseName(typed, c)));
+    }
+    expect(forgiven("men")).toEqual([]);
+    expect(forgiven("fod")).toEqual([]);
+    expect(forgiven("ar")).toEqual(CAUSES.filter((c) => matchesCauseName("ar", c)));
+  });
+
+  it("doesn't turn unrelated words into a cause", () => {
+    for (const typed of ["zebra", "johannesburg", "soweto", "kids", "pets", "church"]) expect([typed, forgiven(typed)]).toEqual([typed, []]);
+  });
+
+  it("is why it is only a fallback: 'south' is one slip from 'youth'", () => {
+    expect(forgiven("south")).toEqual(["Children and youth"]);
+    expect(matchesCauseName("south", "Children and youth")).toBe(false);
+  });
+
+  it("says plainly what was shown instead", () => {
+    expect(nearCausesLine(" good ", ["Food and welfare"])).toBe("Nothing matched “good”, so here are charities in Food and welfare.");
+    expect(nearCausesLine("x", ["Health", "Animals", "Education"])).toBe("Nothing matched “x”, so here are charities in Health, Animals and Education.");
+  });
+});

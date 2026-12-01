@@ -63,3 +63,58 @@ export function matchesCauseName(typed: string, name: string): boolean {
   }
   return true;
 }
+
+/**
+ * Whether two words are one typing slip apart (01/12/2026, Yehuda: "add typo forgiving everywhere"): one letter wrong
+ * ("good" and "food"), one missing or extra ("welfre" and "welfare"), or two neighbours swapped ("fodo" and "food").
+ */
+export function oneSlipApart(a: string, b: string): boolean {
+  if (a === b) return true;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  let i = 0;
+  while (i < la && i < lb && a[i] === b[i]) i++;
+  if (la === lb) {
+    if (a.slice(i + 1) === b.slice(i + 1)) return true;
+    return i + 1 < la && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  }
+  return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+/** Typed words shorter than this are never forgiven: three letters are too easily one slip from another word. */
+export const FORGIVE_FROM_LETTERS = 4;
+
+/** A typed word begins this word of a cause's name, or would with one slip ("good" for "food", "welfre" for "welfare"). */
+function beginsNearly(word: string, nameWord: string): boolean {
+  if (nameWord.startsWith(word)) return true;
+  if (word.length < FORGIVE_FROM_LETTERS) return false;
+  for (const length of [word.length - 1, word.length, word.length + 1]) {
+    if (length >= 1 && length <= nameWord.length && oneSlipApart(word, nameWord.slice(0, length))) return true;
+  }
+  return false;
+}
+
+/**
+ * matchesCauseName, forgiving one typing slip in each typed word of four letters or more ("good" finds "Food and
+ * welfare"). Only for when a search finds nothing as typed (see the callers): forgiving every search would let
+ * "south" (a place) list "Children and youth".
+ */
+export function matchesCauseNameForgiving(typed: string, name: string): boolean {
+  const words = searchWords(typed);
+  if (words.length === 0) return false;
+  const nameWords = searchWords(name);
+  let at = 0;
+  for (const word of words) {
+    while (at < nameWords.length && !beginsNearly(word, nameWords[at])) at++;
+    if (at === nameWords.length) return false;
+    at++;
+  }
+  return true;
+}
+
+/** What a search says when it showed a near cause (website and app): "Nothing matched “good”, so here are charities in Food and welfare." */
+export function nearCausesLine(typed: string, near: readonly string[]): string {
+  const names = near.length <= 1 ? near.join("") : `${near.slice(0, -1).join(", ")} and ${near[near.length - 1]}`;
+  return `Nothing matched “${typed.trim()}”, so here are charities in ${names}.`;
+}

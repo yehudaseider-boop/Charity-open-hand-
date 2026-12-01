@@ -20,7 +20,7 @@ import { Text } from "@/components/text";
 import { SEARCH_MAX_LENGTH, useDirectory } from "@/lib/directory";
 import { haptic } from "@/lib/haptics";
 import { loadCausePrefs } from "@/lib/cause-prefs";
-import { causesFirst, inCause, searchCharities } from "@/lib/live-charities";
+import { causesFirst, inCause, nearCausesLine, searchCharitiesForgiving } from "@/lib/live-charities";
 import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
 import { Bubbles, People } from "@/components/people";
@@ -67,13 +67,14 @@ export default function Discover() {
     router.push({ pathname: "/request-charity", params: query.trim() ? { name: query.trim() } : {} });
   };
 
-  const results = useMemo(() => {
+  const { results, near } = useMemo(() => {
     const q = query.trim();
     // The website's search: capitals, accents and signs between words don't matter ("cafe" finds "Café"), and a
     // cause's name lists its charities ("food"), by the start of its words only ("men" never finds "Women").
     const inChip = charities.filter((c) => inCause(c, cause));
-    const found = q ? searchCharities(inChip, q, causes) : inChip;
-    return !q && cause === "all" ? causesFirst(found, picked) : found;
+    // Nothing found as typed: a cause one typing slip away ("good" for food, 01/12/2026), said plainly above the list.
+    const { found, near: nearBy } = q ? searchCharitiesForgiving(inChip, q, causes) : { found: inChip, near: [] as string[] };
+    return { results: !q && cause === "all" ? causesFirst(found, picked) : found, near: nearBy };
   }, [query, cause, charities, picked, causes]);
 
   const featured = !searching && cause === "all" ? results.find((c) => c.featured) : undefined;
@@ -220,6 +221,7 @@ export default function Discover() {
                 </View>
               ) : null}
               <View style={{ gap: 14 }}>
+                {near.length ? <Text style={styles.near}>{nearCausesLine(query, near)}</Text> : null}
                 {list.length ? <Text style={styles.listHead} accessibilityRole="header">{cause === "all" && !searching ? (sortedByCauses && !deck.length ? "Charities for the causes you chose, first" : deck.length ? "More charities" : "More charities") : `${rest.length} ${rest.length === 1 ? "charity" : "charities"}`}</Text> : null}
               </View>
             </View>
@@ -282,6 +284,7 @@ const styles = StyleSheet.create({
   chip: { minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.outline, backgroundColor: colors.surface, justifyContent: "center" },
   chipOn: { backgroundColor: colors.blue, borderColor: colors.blue },
   chipText: { fontFamily: fonts.bodySemibold, fontSize: 16, color: colors.navy },
+  near: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.muted },
   listHead: { fontFamily: fonts.display, fontSize: 24, lineHeight: 29, letterSpacing: -0.3, color: colors.navy },
   week: { borderRadius: radius.card, overflow: "hidden", padding: 10, backgroundColor: colors.blue },
   weekPhoto: { height: 190, borderRadius: radius.card - 6, overflow: "hidden", backgroundColor: colors.lilacSoft, borderWidth: 2, borderColor: colors.blueTrack },

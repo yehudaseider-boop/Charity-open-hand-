@@ -5,7 +5,8 @@
  */
 import type { Campaign, Cause, Charity, CharityPhoto, CharityUpdate } from "../data/sample";
 import { impactUnitFrom } from "@shared/charity/impact";
-import { matchesCauseName, matchesSearch } from "@shared/charity/search-text";
+import { matchesCauseName, matchesCauseNameForgiving, matchesSearch } from "@shared/charity/search-text";
+export { nearCausesLine } from "@shared/charity/search-text";
 
 export type CharityRow = {
   id: string;
@@ -109,6 +110,21 @@ export function searchCharities<T extends Charity>(list: readonly T[], typed: st
   const named = causes.filter((c) => c.id !== "all" && matchesCauseName(typed, c.label)).map((c) => c.id);
   return list.filter((c) => matchesSearch(typed, [c.nameEn, c.cause, c.area]) || named.some((id) => inCause(c, id)));
 }
+
+/**
+ * searchCharities, and when it finds nothing, the causes the words name with one typing slip forgiven ("good" lists
+ * "Food and welfare", 01/12/2026, Yehuda: "add typo forgiving everywhere"), as on the website. `near` names those
+ * causes, so the screen can say what it showed instead. Only then: forgiving every search would let "south" (a
+ * place) list "Children and youth".
+ */
+export function searchCharitiesForgiving<T extends Charity>(list: readonly T[], typed: string, causes: readonly Cause[]): { found: T[]; near: string[] } {
+  const found = searchCharities(list, typed, causes);
+  if (found.length) return { found, near: [] };
+  const close = causes.filter((c) => c.id !== "all" && matchesCauseNameForgiving(typed, c.label));
+  const inClose = list.filter((c) => close.some((k) => inCause(c, k.id)));
+  return inClose.length ? { found: inClose, near: close.filter((k) => inClose.some((c) => inCause(c, k.id))).map((k) => k.label) } : { found: [], near: [] };
+}
+
 
 /**
  * The donor's chosen causes first, everything else after, each group keeping its own order. Nothing is

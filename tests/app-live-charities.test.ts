@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignPercent, givenBefore, imageUrl, toCampaigns, inCause, mergeSaved, savedCharities, oneLiner, toCauses, toCharity, toPhotos, toUpdates, searchCharities, type CharityRow } from "../apps/mobile/src/lib/live-charities";
+import { campaignPercent, givenBefore, imageUrl, toCampaigns, inCause, mergeSaved, savedCharities, oneLiner, toCauses, toCharity, toPhotos, toUpdates, searchCharities, searchCharitiesForgiving, type CharityRow } from "../apps/mobile/src/lib/live-charities";
 import type { Charity } from "../apps/mobile/src/data/sample";
 
 const base = "https://example.supabase.co";
@@ -112,6 +112,21 @@ describe("searchCharities: the app searches like the website (29/11/2026)", () =
   });
   it("\"men\" never finds a charity only because its cause is \"Women\"", () => {
     expect(slugs("men")).toEqual(["shed"]);
+  });
+  // 01/12/2026 (Yehuda: "add typo forgiving everywhere"): one typing slip in a cause's name, only when nothing was found.
+  const forgiving = (typed: string) => {
+    const r = searchCharitiesForgiving(list, typed, causes);
+    return { slugs: r.found.map((c) => c.slug), near: r.near };
+  };
+  it("a slip in a cause's name finds its charities, and says which cause it showed", () => {
+    expect(forgiving("good")).toEqual({ slugs: ["soup"], near: ["Food and welfare"] });
+    expect(forgiving("welfre")).toEqual({ slugs: ["soup"], near: ["Food and welfare"] });
+  });
+  it("forgives nothing when the search finds something as typed, or the word is short", () => {
+    expect(forgiving("welfare")).toEqual({ slugs: ["soup"], near: [] });
+    expect(forgiving("soweto")).toEqual({ slugs: ["rise"], near: [] });
+    expect(forgiving("fod")).toEqual({ slugs: [], near: [] });
+    expect(forgiving("zebra")).toEqual({ slugs: [], near: [] });
   });
   it("a charity's own text still counts, and \"All\" is never a cause to search for", () => {
     expect(slugs("durban")).toEqual(["soup"]);

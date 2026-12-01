@@ -6,7 +6,7 @@ import { useAccount } from "@/lib/account";
 import { SEARCH_MAX_LENGTH, useDirectory } from "@/lib/directory";
 import { GIVE_IN_APP, openGiveScreen } from "@/lib/give-entry";
 import { haptic } from "@/lib/haptics";
-import { givenBefore, savedCharities, searchCharities } from "@/lib/live-charities";
+import { givenBefore, nearCausesLine, savedCharities, searchCharitiesForgiving } from "@/lib/live-charities";
 import { useSaved } from "@/lib/saved";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { CharityImage } from "./charity-image";
@@ -45,7 +45,8 @@ export function QuickGive({ onDone }: { onDone: () => void }) {
   const q = query.trim();
   // The same search as Discover and the website: capitals, accents and signs between words don't matter, and a
   // cause's name lists its charities, by the start of its words only.
-  const matches = q ? searchCharities(all, q, directory.data?.causes ?? []) : [];
+  // Nothing found as typed: a cause one typing slip away ("good" for food), said plainly above the list.
+  const { found: matches, near } = q ? searchCharitiesForgiving(all, q, directory.data?.causes ?? []) : { found: [] as Charity[], near: [] as string[] };
   const pick = (c: Charity) => {
     haptic.tap();
     if (GIVE_IN_APP) {
@@ -69,7 +70,10 @@ export function QuickGive({ onDone }: { onDone: () => void }) {
 
       {q ? (
         matches.length ? (
-          <View>{matches.slice(0, 8).map((c, i) => <Row key={c.slug} charity={c} live={directory.live} last={i === Math.min(matches.length, 8) - 1} onPress={() => pick(c)} />)}</View>
+          <View>
+            {near.length ? <Text style={styles.near}>{nearCausesLine(query, near)}</Text> : null}
+            {matches.slice(0, 8).map((c, i) => <Row key={c.slug} charity={c} live={directory.live} last={i === Math.min(matches.length, 8) - 1} onPress={() => pick(c)} />)}
+          </View>
         ) : (
           <EmptyState title="No charities found" body={`Nothing matches “${query.trim()}”. Try another name or a different cause.`} action={{ label: "Clear search", onPress: () => setQuery("") }} />
         )
@@ -124,6 +128,7 @@ function Row({ charity, live, last, onPress }: { charity: Charity; live: boolean
 const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 26, lineHeight: 31, color: colors.navy },
   key: { color: colors.blue },
+  near: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.muted, marginBottom: 6 },
   search: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.outline, backgroundColor: colors.lilacSoft },
   searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 17, color: colors.ink, paddingVertical: 10, outlineStyle: "none" } as object,
   head: { fontFamily: fonts.display, fontSize: 18, lineHeight: 23, color: colors.navy },
