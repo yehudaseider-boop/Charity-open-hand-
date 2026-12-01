@@ -120,7 +120,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             <div className="h-2 rounded-full bg-honey-soft" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={dataSteps} aria-label="Application progress">
               <div className="h-2 rounded-full bg-sage" style={{ width: `${Math.round((doneCount / dataSteps) * 100)}%` }} />
             </div>
-            <nav aria-label="Application steps" className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 text-sm sm:-mx-6 sm:px-6">
+            <nav aria-label="Application steps" className="relative -mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 text-sm sm:-mx-6 sm:px-6">
               {steps.map((s, i) => (
                 <Link
                   key={s.key}
