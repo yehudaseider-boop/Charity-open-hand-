@@ -20,8 +20,8 @@ export function ApproveReceiptsForm({ action, count, total, toCheck, declined }:
       pendingLabel="Approving…"
       confirm={
         toCheck
-          ? `Approve all ${many(count, "s18A receipt")}, ${total} in all? This approves the ${many(toCheck, "receipt")} still to check as well.${out} Givezy checks the list and signs it off before anything is issued. Until then you can take your approval back.`
-          : `Send ${many(count, "approved s18A receipt")}, ${total} in all, to Givezy?${out} Givezy checks the list and signs it off before anything is issued. Until then you can take your approval back.`
+          ? `Approve all ${many(count, "s18A receipt")}, ${total} in all? This approves the ${many(toCheck, "receipt")} still to check as well.${out} Givezy checks the list before anything goes to your donors. Until then you can take your approval back.`
+          : `Send ${many(count, "approved s18A receipt")}, ${total} in all, to Givezy?${out} Givezy checks the list before anything goes to your donors. Until then you can take your approval back.`
       }
       confirmLabel={toCheck ? "Yes, approve all" : "Yes, send it"}
     />
@@ -57,7 +57,7 @@ export function DeclineCertificateForm({ action, donorName, phone, email, again 
       confirm={
         again
           ? `Email ${donorName} again, asking them to contact you on ${phone} or ${email}? An email can't be taken back once it has gone.`
-          : `Decline this s18A receipt and email ${donorName}? We'll ask them to contact you on ${phone} or ${email}, and leave the receipt out of your list. The email can't be taken back once it has gone. You can reopen the receipt until Givezy signs off your list.`
+          : `Decline this s18A receipt and email ${donorName}? We'll ask them to contact you on ${phone} or ${email}, and leave the receipt out of your list. The email can't be taken back once it has gone. You can reopen the receipt until Givezy has checked your list.`
       }
       confirmLabel={again ? "Yes, send it" : "Yes, decline and email"}
     >

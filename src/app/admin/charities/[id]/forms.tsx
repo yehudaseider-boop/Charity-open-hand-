@@ -23,7 +23,7 @@ export function ApproveForm({ action, hasS18a, hasMandate, sameNumber = false, v
     <ActionForm action={action} submitLabel="Approve" confirm="Approve this charity and make it public?">
       <input type="hidden" name={VERSION_FIELD} value={version} />
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Vetting: tick each one only when you have done it. (Gives the &quot;Verified&quot; badge.)</legend>
+        <legend className="text-sm font-medium">Vetting: tick each one only when you have done it. All of them are needed to approve.</legend>
         {vettingChecks.map((c) => (
           <Check key={c.key} name={vettingField(c.key)}>{c.label}</Check>
         ))}

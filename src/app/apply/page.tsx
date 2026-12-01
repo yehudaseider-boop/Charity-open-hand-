@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ChromeMark } from "@/components/chrome-mark";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { SupportContact } from "@/components/legal";
 import { Illustration } from "@/components/illustration";
 import { Bubbles, Icon, Key, Steps, type IconName } from "@/components/marketing";
@@ -30,7 +31,7 @@ const papers: { icon: IconName; title: string; body: string; when?: string }[] =
   { icon: "bank", title: "Bank confirmation letter", body: "A letter from your bank showing the account is in the organisation's name, with the account number and branch code. Donations are paid into this account." },
   { icon: "user", title: "A contact person", body: "Who we email about your application and your page. You can change it later." },
   { icon: "shield", title: "PBO approval letter", body: "The SARS letter confirming your PBO status.", when: "If you have PBO status" },
-  { icon: "receipt", title: "s18A approval", body: "The SARS letter that lets you issue s18A receipts. After you apply, we email you our receipting mandate to sign: it lets us issue receipts in your name.", when: "Only for s18A receipts" },
+  { icon: "receipt", title: "s18A approval", body: "The SARS letter that lets you issue s18A receipts. After you apply, we email you our receipting mandate to sign: it lets your receipts go to your donors through Givezy.", when: "Only for s18A receipts" },
 ];
 
 export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
@@ -47,6 +48,9 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
   // The bot check on asking for the sign-in email (23/11/2026): null while it is off.
   const botKey = viewer ? null : botCheckSiteKey();
   const back = (name: string) => `/apply?${new URLSearchParams({ ...(token ? { invite: token } : {}), ...(name ? { name } : {}) }).toString()}`;
+  // Signed in but not yet agreed to the Terms: agree first, then back here with the name kept, so one press of
+  // "Start application" is enough (walkthrough 01/12/2026: the first press was used up by the agreement page).
+  if (viewer && !viewer.agreedToCurrentPolicy) redirect(`/agree?next=${encodeURIComponent(back(startName))}`);
 
   return (
     <div className="full-bleed overflow-x-clip">

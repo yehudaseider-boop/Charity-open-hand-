@@ -61,7 +61,7 @@ export async function refusal(charityId: string, permission: Permission): Promis
  * signs a list off as Givezy can't also have approved it for the charity.
  */
 export const GIVEZY_CANT_APPROVE =
-  "s18A receipts are approved by someone on the charity's own team, because Givezy signs them off afterwards. A Givezy admin can't approve or decline them for the charity. Nothing was changed.";
+  "s18A receipts are approved by someone on the charity's own team, because Givezy only checks and sends them. A Givezy admin can't approve or decline them for the charity. Nothing was changed.";
 
 /** For the s18A receipt checks: null when the person's place on the charity's team allows it, else the refusal. */
 export async function receiptRefusal(charityId: string): Promise<string | null> {

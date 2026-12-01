@@ -194,6 +194,9 @@ export default async function PaymentsPage() {
           const heldDetails = a.details as { matchesRecordedByHand?: boolean; amountCents?: number | null } | null;
           const matchesByHand = a.action === "donation.refund_review" && heldDetails?.matchesRecordedByHand === true;
           const matchedCents = matchesByHand && typeof heldDetails?.amountCents === "number" ? heldDetails.amountCents : null;
+          // A provider refund at a different amount from one recorded by hand (01/12/2026): maybe the same refund.
+          const other = a.details as { differsFromRecordedByHand?: boolean; amountCents?: number | null; recordedByHandCents?: number[] } | null;
+          const differs = a.action === "donation.refund_review" && other?.differsFromRecordedByHand === true;
           return (
             <div key={a.id as string} className="border-t border-border py-1.5 first:border-t-0">
               <Row left={heldLabel[a.action as string] ?? (a.action as string)} right={formatDate(a.created_at as string)} />
@@ -202,6 +205,14 @@ export default async function PaymentsPage() {
                   The payment provider reported a part refund{matchedCents ? ` of ${formatRand(matchedCents)}` : ""}. A refund of the same amount was already recorded here by hand, so it
                   was not taken off the gift again. Same refund: nothing to record, clear the hold under &quot;Kept off s18A receipts&quot; below. A second,
                   separate refund: record it here and tick the box.
+                </p>
+              ) : null}
+              {differs ? (
+                <p className="pt-1 text-xs text-muted">
+                  The payment provider reported a part refund{typeof other?.amountCents === "number" ? ` of ${formatRand(other.amountCents)}` : ""}, but this gift already has
+                  {(other?.recordedByHandCents ?? []).length ? ` ${(other?.recordedByHandCents ?? []).map((c) => formatRand(c)).join(" and ")}` : " a refund"} recorded here by hand, so it was
+                  not taken off the gift. Check at the payment provider which is right. A second, separate refund: record it here and tick the box. The same
+                  refund typed in at the wrong amount: it can&apos;t be corrected here yet; ask for it to be corrected before clearing the hold.
                 </p>
               ) : null}
               {donationId && status === "paid" ? (
@@ -346,7 +357,7 @@ function PartRefundForm({ donationId, leftCents, recorded }: { donationId: strin
       />
       <label className="flex items-start gap-2 text-xs">
         <input type="checkbox" name="separate" className="mt-0.5" />
-        <span>This is a second, separate refund (only if one of the same amount is already recorded on this gift)</span>
+        <span>This is a second, separate refund (only if this gift already has a refund recorded)</span>
       </label>
     </ActionForm>
   );

@@ -73,7 +73,7 @@ export default async function CharityReceiptsPage({ params, searchParams }: Page
       {!canCheck ? (
         <Notice>
           {checks.givezy
-            ? "These s18A receipts are approved by someone on the charity's own team, because Givezy signs them off afterwards. You can see them here."
+            ? "These s18A receipts are approved by someone on the charity's own team, because Givezy only checks and sends them. You can see them here."
             : <>Your role doesn&apos;t include approving or declining s18A receipts. You can see them here.</>}
         </Notice>
       ) : null}

@@ -51,8 +51,9 @@ async function gift(c: string, d: string, amount: number) {
   );
   return id as string;
 }
+// Recorded as separate refunds ("allow"): these tests are about totals; the same-refund rules have their own tests.
 const refund = async (id: string, cents: number, source: string) =>
-  (await one("select public.record_partial_refund($1, $2::bigint, $3) as outcome", [id, cents, source])).outcome as string;
+  (await one("select public.record_partial_refund($1, $2::bigint, $3, null, 'allow') as outcome", [id, cents, source])).outcome as string;
 const issueSql = "select * from public.issue_s18a_receipt($1, $2, 2027, $3::uuid[], 'PRT', '{}'::jsonb)";
 
 describe("partial refunds on s18A receipts", () => {

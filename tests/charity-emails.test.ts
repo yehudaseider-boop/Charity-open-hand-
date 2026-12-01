@@ -24,7 +24,7 @@ describe("charity sign-up emails", () => {
     expect(all[5].text).toContain(`${base}/charity-admin/id-1/application`);
   });
   it("only promise s18A receipts when the charity can issue them", () => {
-    expect(all[2].text).toMatch(/s18A receipt will get one/);
+    expect(all[2].text).toMatch(/s18A receipt will get your charity's receipt, sent through Givezy/);
     expect(all[4].text).toMatch(/can't issue s18A receipts/);
   });
 });
@@ -104,7 +104,7 @@ describe("what the approval and related emails promise about donations (18/11/20
 
   it("says the right thing about receipts for each state", async () => {
     const { approvedEmail } = await import("@/lib/charity/emails");
-    expect(text(approvedEmail("c@x.co", "M", "i", "ready", ""))).toMatch(/will get one in your name/);
+    expect(text(approvedEmail("c@x.co", "M", "i", "ready", ""))).toMatch(/will get your charity's receipt, sent through Givezy under your mandate/);
     expect(text(approvedEmail("c@x.co", "M", "i", "mandate", ""))).toMatch(/signed receipting mandate/);
     // The application page is locked once approved: never send them there to upload it.
     expect(text(approvedEmail("c@x.co", "M", "i", "mandate", ""))).toMatch(/we'll email it to you to sign\. Reply with the signed copy/);

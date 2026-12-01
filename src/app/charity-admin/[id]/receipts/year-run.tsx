@@ -22,11 +22,11 @@ export function YearRun({ charityId, taxYear, open, latest, plan, pending, canCh
       <Card title={`${taxYearLabel(taxYear)}: approved`}>
         <div className="space-y-3 text-sm">
           {open.status === "issuing" ? (
-            <p>Givezy has signed it off and the receipts are being issued now. Each donor gets theirs by email.</p>
+            <p>Givezy has checked it and your receipts are being sent now. Each donor gets theirs by email.</p>
           ) : (
             <p>
               You approved {open.receipts_planned} {open.receipts_planned === 1 ? "receipt" : "receipts"}, {formatRand(open.total_cents)} in all, on {formatDate(open.charity_approved_at)}.
-              It&apos;s waiting for Givezy to check it and sign it off. Nothing has been issued yet.
+              It&apos;s waiting for Givezy to check it. Nothing has gone to your donors yet.
             </p>
           )}
           {open.status === "charity_approved" ? <WithdrawReceiptsForm action={withdrawReceipts.bind(null, charityId, open.id)} /> : null}
@@ -89,8 +89,8 @@ export function YearRun({ charityId, taxYear, open, latest, plan, pending, canCh
           {blocked ? <CharityMissingNotice missing={plan.charityMissing} toIssue={plan.toIssue} total={total} /> : null}
           <p>
             The tax year has ended. These donors asked for an s18A receipt. Open each one to see its preview, then approve it, correct the
-            donor&apos;s name or address, or decline it. Or check the names and amounts here and approve them all. Givezy signs the list off
-            after you, and then each donor gets their receipt by email.
+            donor&apos;s name or address, or decline it. Or check the names and amounts here and approve them all. Givezy checks the list
+            after you, and then sends each donor their receipt by email.
           </p>
           <p className="font-medium text-indigo" role="status">
             {c.to_check} to check · {c.approved + c.edited} approved{c.edited ? ` (${c.edited} edited)` : ""} · {c.declined} declined

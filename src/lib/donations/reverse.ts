@@ -15,7 +15,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export type ReverseKind = "refunded" | "charged_back";
 export type ReverseOutcome = "done" | "already" | "not_paid" | "not_found";
 /** What recording a partial refund did: see record_partial_refund (migration 20261127000001). */
-export type PartialRefundOutcome = "done" | "already" | "not_paid" | "not_found" | "too_much" | "same_amount";
+/** "other_amount": the gift already has a refund at a different amount (01/12/2026): maybe the same refund, held for a person. */
+export type PartialRefundOutcome = "done" | "already" | "not_paid" | "not_found" | "too_much" | "same_amount" | "other_amount";
 
 /**
  * What to do when a refund of the same amount is already on the gift, decided by the database while the gift is held
@@ -135,6 +136,13 @@ export async function recordPartialRefund(donationId: string, amountCents: numbe
  * 25/11/2026: a person following the page's advice recorded one the provider had already reported, and the s18A
  * receipt lost it twice), so each way checks the other before recording.
  */
+/** Every part refund already on a gift, oldest first: its amount, and whether the provider told us or a person typed it. */
+export async function refundsOnGift(donationId: string): Promise<{ cents: number; by: "provider" | "person" }[]> {
+  const { data, error } = await createAdminClient().from("donation_refunds").select("amount_cents, source").eq("donation_id", donationId).order("created_at");
+  if (error) throw error;
+  return (data ?? []).map((r) => ({ cents: Number(r.amount_cents), by: String(r.source).startsWith("admin:") ? "person" : "provider" }));
+}
+
 export async function sameAmountRefunds(donationId: string, amountCents: number): Promise<{ provider: number; person: number }> {
   const { data, error } = await createAdminClient().from("donation_refunds").select("source").eq("donation_id", donationId).eq("amount_cents", amountCents);
   if (error) throw error;
@@ -283,6 +291,14 @@ export async function handleRefund(reference: string | null, amountCents: number
     if (outcome === "same_amount") {
       await holdReceipt(d.id, RECEIPT_HOLD.refundReview);
       await logAudit({ actorUserId: null, action: "donation.refund_review", entityType: "donation", entityId: d.id, details: { amountCents, currency, paidCents: d.total_charged_cents, status: d.status, matchesRecordedByHand: true } });
+      return;
+    }
+    // A refund recorded by hand at a different amount (01/12/2026, Yehuda: "b"): it may be this same refund typed in
+    // at the wrong amount, so this one is not counted either; a person checks, with both amounts in front of them.
+    if (outcome === "other_amount") {
+      const byHand = (await refundsOnGift(d.id)).filter((r) => r.by === "person").map((r) => r.cents);
+      await holdReceipt(d.id, RECEIPT_HOLD.refundReview);
+      await logAudit({ actorUserId: null, action: "donation.refund_review", entityType: "donation", entityId: d.id, details: { amountCents, currency, paidCents: d.total_charged_cents, status: d.status, differsFromRecordedByHand: true, recordedByHandCents: byHand } });
       return;
     }
   }

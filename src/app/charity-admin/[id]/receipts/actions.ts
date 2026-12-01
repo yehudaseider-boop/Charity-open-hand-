@@ -27,7 +27,7 @@ export async function approveReceipts(charityId: string, taxYear: number, finger
   revalidatePath(`/charity-admin/${charityId}/receipts`);
   if (!r.ok) {
     if (r.why === "changed") return { ok: false, message: "The list changed while you were looking at it (a gift was paid or refunded, or someone at your charity decided on a receipt). Nothing was approved. The page now shows the new list: check it and approve again." };
-    if (r.why === "open") return { ok: false, message: "Someone at your charity has just approved this list. Nothing more to do: it's waiting for Givezy to sign it off." };
+    if (r.why === "open") return { ok: false, message: "Someone at your charity has just approved this list. Nothing more to do: it's waiting for Givezy to check it and send it." };
     if (r.why === "charity_details") return { ok: false, message: charityMissingRefusal(r.missing) };
     return { ok: false, message: "There are no receipts left to approve for that tax year (any left are declined). Nothing was changed." };
   }
@@ -43,7 +43,7 @@ export async function withdrawReceipts(charityId: string, runId: string, _prev: 
   if (refused) return { ok: false, message: refused };
   const ok = await cancelRun({ runId, charityId, userId: viewer.userId, reason: "The charity took back its approval." });
   revalidatePath(`/charity-admin/${charityId}/receipts`);
-  if (!ok) return { ok: false, message: "Givezy has already signed it off, so the receipts are issued. If one is wrong, tell us: only we can withdraw and re-issue a receipt." };
+  if (!ok) return { ok: false, message: "Givezy has already sent your receipts to your donors. If one is wrong, tell us: only Givezy can withdraw a sent receipt and send a corrected one." };
   return { ok: true, message: "Your approval is withdrawn. Nothing will be issued. You can approve the list again when you're ready." };
 }
 

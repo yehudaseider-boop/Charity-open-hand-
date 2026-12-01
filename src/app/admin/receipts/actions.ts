@@ -39,7 +39,7 @@ export async function voidReceipt(id: string, _prev: FormState, formData: FormDa
     details: { reason, reference: (data[0].details as { receipt_reference?: string }).receipt_reference },
   });
   revalidatePath("/admin/receipts");
-  return { ok: true, message: "Withdrawn. The charity's receipts page now lists this donor again: a replacement is issued once the charity approves it and you sign it off." };
+  return { ok: true, message: "Withdrawn. The charity's receipts page now lists this donor again: a replacement goes out once the charity approves it and you check and send the list." };
 }
 
 const isId = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
@@ -52,7 +52,7 @@ function resultText(r: SignOffResult, what: "issued" | "finished"): FormState {
       case "changed":
         return { ok: false, message: "The list changed after the charity approved it (a refund or a late payment), so nothing was issued. It has gone back to the charity to check again." };
       case "gone":
-        return { ok: false, message: "This run is no longer waiting: someone else may have signed it off or it was taken back. Nothing more was done." };
+        return { ok: false, message: "This run is no longer waiting: someone else may have sent it, or it was taken back. Nothing more was done." };
       default:
         return { ok: false, message: r.message ?? "Something went wrong. Nothing more was done." };
     }
@@ -126,7 +126,7 @@ export async function sendBackReceipts(runId: string, totalCents: number, _prev:
   if (reason.length < 5) return { ok: false, fieldErrors: { reason: "Tell the charity why, in at least 5 characters" } };
   const ok = await cancelRun({ runId, userId: admin.userId, reason: reason.slice(0, 300) });
   revalidatePath("/admin/receipts");
-  if (!ok) return { ok: false, message: "This run is no longer waiting for sign-off. Nothing was changed." };
+  if (!ok) return { ok: false, message: "This list is no longer waiting for your check. Nothing was changed." };
   return { ok: true, message: `Sent back. The charity sees your reason and the list (${formatRand(totalCents)}) to approve again.` };
 }
 

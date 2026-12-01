@@ -18,7 +18,8 @@ beforeAll(async () => {
 });
 afterAll(() => client.end());
 async function tx(fn: () => Promise<void>) {
-  await run("begin");
+  // One fixed snapshot: other test files add gifts to the same seeded charity while this runs.
+  await run("begin isolation level repeatable read");
   try {
     await fn();
   } finally {
@@ -61,7 +62,7 @@ describe("charity_donor_list_all", () => {
       await as(admin);
       const paged = (await run(`select to_jsonb(l) as r from public.charity_donor_list($1) l ${ORDER}`, [charity])).rows.map((x) => x.r);
       const one = (await run("select public.charity_donor_list_all($1) as all", [charity])).rows[0].all;
-      expect(paged.length).toBe(60);
+      expect(paged.filter((r: { email: string | null }) => /^d-/.test(r.email ?? "")).length).toBeGreaterThanOrEqual(60);
       expect(one).toEqual(paged);
     });
   });

@@ -20,7 +20,7 @@ export function SignOffForm({ action, count, total }: { action: (s: FormState, f
   return (
     <ActionForm
       action={action}
-      submitLabel="Sign off and issue"
+      submitLabel="Checked: send the receipts"
       pendingLabel="Issuing receipts…"
       confirm={`Issue ${count} s18A ${count === 1 ? "receipt" : "receipts"} (${total}) and email them to the donors? Issued receipts can only be withdrawn one by one.`}
       confirmLabel="Yes, issue them"
@@ -70,7 +70,7 @@ export function MarkStoppedForm({ action }: { action: (s: FormState, f: FormData
       action={action}
       submitLabel="Mark as stopped"
       pendingLabel="Marking…"
-      confirm="Mark this sign-off as stopped? Receipts it already issued stay issued. Then use Finish to make the missing PDFs and send the emails. Nothing is issued twice."
+      confirm="Mark this send as stopped? Receipts already sent stay sent. Then use Finish to make the missing PDFs and send the emails. Nothing is sent twice."
       confirmLabel="Yes, mark it stopped"
     />
   );

@@ -51,7 +51,7 @@ export function approvedEmail(to: string, charityName: string, charityId: string
       `Good news: ${charityName} has been approved and is now listed on Givezy.`,
       "",
       receipts === "ready"
-        ? "Donors who ask for an s18A receipt will get one in your name, issued by Givezy under your mandate."
+        ? "Donors who ask for an s18A receipt will get your charity's receipt, sent through Givezy under your mandate."
         : receipts === "mandate"
           ? "Your s18A approval is confirmed. To issue s18A receipts we also need your signed receipting mandate: we'll email it to you to sign. Reply with the signed copy and the date you signed it (or tell us if you have sent it already), and we'll set up receipts."
           : "You can't issue s18A receipts through Givezy yet; tell us once you have s18A approval and we'll set it up.",
@@ -123,7 +123,7 @@ export function receiptsReadyEmail(to: string, charityName: string, charityId: s
     to,
     subject: `s18A receipts are set up for ${charityName}`,
     text: [
-      `We've confirmed your s18A approval and receipting mandate. From now on, donors to ${charityName} can ask for an s18A receipt, issued by Givezy in your name under your mandate.`,
+      `We've confirmed your s18A approval and receipting mandate. From now on, donors to ${charityName} can ask for an s18A receipt from you, sent through Givezy under your mandate.`,
       "",
       `See your receipts: ${base}/charity-admin/${charityId}/receipts`,
       ...sign,
@@ -229,7 +229,7 @@ export function inviteEmail(to: string, charityName: string, link: string): Emai
     text: [
       `We'd like to invite ${charityName} to join Givezy, where people give to local charities in a few taps.`,
       "",
-      "Donations go straight to your bank account, and if you have s18A approval we issue your donors' tax receipts for you.",
+      "Donations go straight to your bank account, and if you have s18A approval your donors' tax receipts go to them through Givezy.",
       "",
       `Start your application (your name is already filled in): ${link}`,
       "",

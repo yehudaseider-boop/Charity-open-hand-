@@ -132,7 +132,8 @@ export function SubmitForm({ action }: { action: (state: FormState, formData: Fo
         <legend className="text-sm font-medium">Declarations</legend>
         {charityDeclarations.map(([name, text]) => (
           <label key={name} className="flex items-start gap-2 text-sm">
-            <input type="checkbox" name={name} required className="mt-1" />
+            {/* Not "required": the browser's own message isn't Givezy's words; the server says which to tick (01/12/2026). */}
+            <input type="checkbox" name={name} className="mt-1" />
             <span>
               {text}
               {name === "declare_terms" ? (

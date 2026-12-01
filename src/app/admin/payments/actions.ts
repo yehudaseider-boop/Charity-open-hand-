@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth";
-import { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, recordPartialRefund, releaseDisputeHold, reverseDonation, sameAmountRefunds, type ReverseKind } from "@/lib/donations/reverse";
+import { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, recordPartialRefund, releaseDisputeHold, reverseDonation, refundsOnGift, sameAmountRefunds, type ReverseKind } from "@/lib/donations/reverse";
 import type { FormState } from "@/lib/form";
 import { isUuid } from "@/lib/ids";
 import { COMMA_THOUSANDS_MESSAGE, formatRand, looksLikeAmount, parseRandToCents, usesCommaThousands } from "@/lib/money";
@@ -78,6 +78,14 @@ export async function recordPartRefund(donationId: string, entry: string, _prev:
     return {
       ok: false,
       message: `A refund of ${formatRand(cents)} is already recorded on this gift (${by}). If it's the same refund, there's nothing more to record. If it's a second, separate refund, tick the box and save again.`,
+    };
+  }
+  if (outcome === "other_amount") {
+    // Another amount is already on the gift (01/12/2026): it may be this same refund, so a person says which.
+    const already = (await refundsOnGift(donationId)).map((r) => `${formatRand(r.cents)} (${r.by === "provider" ? "the payment provider told us" : "recorded here by hand"})`).join(", ");
+    return {
+      ok: false,
+      message: `This gift already has a refund recorded: ${already}. If yours is that same refund, don't record it again: check the amount at the payment provider first. If it's a second, separate refund, tick the box and save again.`,
     };
   }
   if (outcome === "done") return { ok: true, message: `Recorded. ${formatRand(left - cents)} of the gift is left for the s18A receipt.` };

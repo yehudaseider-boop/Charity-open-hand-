@@ -224,7 +224,7 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
         <ul className="grid gap-5 md:grid-cols-3">
           {([
             ["R0 through Givezy", "Not a rand of a gift passes through Givezy's bank account. Donations go straight to your charity's own account.", "bg-brand text-white", "text-white", "text-white/85", "bg-coral"],
-            ["One s18A receipt a year", "For each donor who asks, made for you in your name. You check it before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
+            ["One s18A receipt a year", "For each donor who asks, from your charity, sent through Givezy. You check it before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
             [`A review within ${reviewWithin()}`, "A real person checks every application by hand, then emails you the outcome.", "bg-peach text-navy", "text-brand", "text-navy/80", "bg-honey"],
           ] as [string, string, string, string, string, string][]).map(([big, text, ground, bigTone, textTone, dotTone]) => (
             <li key={text} className={`relative flex flex-col gap-3 overflow-hidden rounded-[2rem] p-7 md:min-h-[15rem] md:justify-between md:gap-8 md:p-9 ${ground}`}>
@@ -273,7 +273,7 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
 
       <Chapter
         title={<>Receipts, done for you.</>}
-        body="With s18A approval and our signed receipting mandate, we make your donors' s18A receipts in your name once a year. You check them first."
+        body="With s18A approval and our signed receipting mandate, your donors' s18A receipts go to them through Givezy once a year. You check them first."
         points={[
           { icon: "receipt", title: "Preview, then approve", body: "Approve, correct or decline each donor's receipt before it goes out." },
           { icon: "download", title: "The SARS IT3(d) file", body: "Made for you from the same receipts, ready when you are." },
@@ -326,7 +326,7 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
             <h2 className={`${chapterTitle} text-white!`}>Two ways to join</h2>
             <div className="border-t border-white/20 pt-5">
               <span className="rounded-full bg-white/15 px-3 py-1 text-[13px] font-bold text-honey">With s18A approval</span>
-              <p className="mt-3 text-[16px] leading-relaxed text-honey-soft">Sign our receipting mandate and we issue your donors&apos; s18A receipts in your name, once a year.</p>
+              <p className="mt-3 text-[16px] leading-relaxed text-honey-soft">Sign our receipting mandate and your donors&apos; s18A receipts go to them through Givezy, once a year.</p>
             </div>
             <div className="border-t border-white/20 pt-5">
               <span className="rounded-full bg-white/15 px-3 py-1 text-[13px] font-bold text-honey">Without s18A approval</span>

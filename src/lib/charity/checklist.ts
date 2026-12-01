@@ -157,7 +157,7 @@ export function gettingStarted(f: StartFacts, base: string, may: StartCan): Star
     {
       key: "payments",
       label: "Connected to receive online donations",
-      why: "We do this for you once you're approved, so gifts go straight to your bank account.",
+      why: "Givezy sets this up for you after approving your application, so gifts go straight to your bank account.",
       done: Boolean(c.gateway_subaccount_ref),
       href: null,
       can: false,

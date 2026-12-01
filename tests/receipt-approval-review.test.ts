@@ -176,7 +176,7 @@ describe("a charity record without what SARS needs on every receipt", () => {
     expect(r).toMatchObject({
       ok: false,
       why: "charity_details",
-      message: "Nothing was issued. The charity's SARS reference number is missing from its record, and SARS needs it on every s18A receipt. Add the s18A reference number from the SARS letter in the s18A receipts box on the charity's page (Charities), then press Save. Once that's done, sign off again.",
+      message: "Nothing was issued. The charity's SARS reference number is missing from its record, and SARS needs it on every s18A receipt. Add the s18A reference number from the SARS letter in the s18A receipts box on the charity's page (Charities), then press Save. Once that's done, send again.",
     });
     expect(writes).toEqual([]);
     expect(fingerprintPlan([])).toMatch(/^[0-9a-f]{64}$/);
