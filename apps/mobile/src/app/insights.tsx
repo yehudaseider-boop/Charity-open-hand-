@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { Backdrop, BlueHeader } from "@/components/backdrop";
@@ -126,6 +126,7 @@ function MonthByMonth({ gifts, year, today }: { gifts: Gift[]; year: number; tod
   const count = months.reduce((n, m) => n + m.gifts.length, 0);
   const H = 140;
   const col = width / 12;
+  const { fontScale } = useWindowDimensions();
   const bar = Math.min(18, col * 0.6);
   const sel = months[picked];
 
@@ -154,7 +155,8 @@ function MonthByMonth({ gifts, year, today }: { gifts: Gift[]; year: number; tod
                   {h > 0 ? (
                     <View style={{ position: "absolute", top: H - h, width: bar, height: h, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: on ? colors.orange : colors.blue, opacity: picked >= 0 && !on ? 0.55 : 1 }} />
                   ) : null}
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.monthLetter, { top: H + 6, width: col, fontSize: col < 26 ? 9 : 11 }, on && { color: colors.ink, fontFamily: fonts.bodyBold }, m.future && { color: colors.chartOther }]}>{m.short}</Text>
+                  {/* Never below 11 (01/12/2026, as on Progress): narrow columns or bigger text show one letter; the full month is read aloud. */}
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.monthLetter, { top: H + 6, width: col, fontSize: 11 }, on && { color: colors.ink, fontFamily: fonts.bodyBold }, m.future && { color: colors.chartOther }]}>{col < 30 || fontScale > 1.15 ? m.short.slice(0, 1) : m.short}</Text>
                 </Pressable>
               );
             })}
