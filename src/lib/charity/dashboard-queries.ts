@@ -72,6 +72,15 @@ export type DonorRow = {
 
 export async function loadDonors(charityId: string): Promise<DonorRow[]> {
   const supabase = await createClient();
+  // One trip for the whole list (01/12/2026, Yehuda: every dashboard page under 2.5 s): charity_donor_list_all gives
+  // the same rows as one value, in the order below, through the same access check and contact rules. Until that
+  // function exists on a database (migration 20261201000001), the list is read 1 000 at a time as before.
+  const all = await supabase.rpc("charity_donor_list_all", { p_charity_id: charityId });
+  if (!all.error) {
+    const rows = (Array.isArray(all.data) ? all.data : []) as DonorRow[];
+    return rows.map((d) => ({ ...d, donation_count: n(d.donation_count), total_cents: n(d.total_cents) }));
+  }
+  if (!isMissingFunctionNamed(all.error, "charity_donor_list_all")) throw new Error(all.error.message);
   // The database answers at most 1 000 rows at a time, so a long list is read page by page, a few pages at once.
   // The database's own order (largest total, then latest gift), with the donor id last so the order is unique and no
   // donor repeats or goes missing between pages.
