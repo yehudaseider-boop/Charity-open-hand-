@@ -1,5 +1,6 @@
 import "server-only";
 import { gatewayTimeoutOverride } from "./timeout";
+import { keyModeProblem, siteKind } from "./key-mode";
 import { createHash, createHmac } from "node:crypto";
 import { sameSecret } from "@/lib/secret-compare";
 import { isoDateInJhb } from "@/lib/dates";
@@ -49,9 +50,20 @@ const BANK_NAMES: Record<string, string> = {
 
 const API = "https://api.paystack.co";
 
-function secretKey(): string {
+/** The secret key as set, for checking the signature on a message Paystack sent us (nothing is sent with it). */
+function signingKey(): string {
   const k = process.env.PAYSTACK_SECRET_KEY;
   if (!k) throw new GatewayError("Missing PAYSTACK_SECRET_KEY. See .env.example.", { beforeSend: true });
+  return k;
+}
+
+/** The secret key for a call to Paystack: refused when it is the wrong kind for this site. */
+function secretKey(): string {
+  const k = signingKey();
+  // A test key on the live site, or a live key on the test site, is refused here, before anything is sent (review
+  // 02/12/2026): the Settings page flags it too, but a gift must never depend on someone having looked there.
+  const wrongKind = keyModeProblem("paystack", k, siteKind(process.env));
+  if (wrongKind) throw new GatewayError(`PAYSTACK_SECRET_KEY: ${wrongKind}`, { beforeSend: true });
   return k;
 }
 
@@ -70,12 +82,15 @@ const CARD_DECLINED = /declined|insufficient funds|do not hono(u)?r|authori[sz]a
 const TIMEOUT_MS = 20_000;
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  // Read (and checked) before the try: a missing or wrong-kind key is a set-up problem found before anything is sent,
+  // never "Paystack could not be reached".
+  const key = secretKey();
   let res: Response;
   try {
     res = await fetch(`${API}${path}`, {
       ...init,
       headers: {
-        Authorization: `Bearer ${secretKey()}`,
+        Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
         ...init?.headers,
       },
@@ -262,6 +277,8 @@ export const paystackGateway: PaymentGateway = {
   name: "paystack",
   /** Its verify answer names the subaccount a split payment went to (see splitAccounts; VERIFY the shape). */
   reportsSplit: true,
+  /** A real gateway: real money moves. */
+  practiceOnly: false,
   /** Off until PAYSTACK_SPLITS=yes, set once splitting is confirmed for South African merchants in test mode. */
   get splitsPayments() {
     return process.env.PAYSTACK_SPLITS === "yes";
@@ -349,7 +366,7 @@ export const paystackGateway: PaymentGateway = {
 
   async parseWebhook(rawBody, headers): Promise<WebhookEvent | null> {
     // Signature: HMAC-SHA512 of the raw body with the secret key, hex, in x-paystack-signature. VERIFY.
-    const expected = createHmac("sha512", secretKey()).update(rawBody).digest("hex");
+    const expected = createHmac("sha512", signingKey()).update(rawBody).digest("hex");
     const got = headers.get("x-paystack-signature") ?? "";
     // Odd characters in the header are a plain "no", never an error; the comparison is constant-time.
     if (!/^[0-9a-f]{128}$/i.test(got) || !sameSecret(got.toLowerCase(), expected)) return null;

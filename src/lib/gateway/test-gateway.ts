@@ -42,6 +42,8 @@ export const testGateway: PaymentGateway = {
    * Behaves like a gateway that cannot split unless TEST_GATEWAY_SPLITS=yes, which lets the
    * direct-to-charity path be tried locally (a charity then needs a connected test account).
    */
+  /** Moves no real money: no split or fee-payer decision is needed to try a gift. */
+  practiceOnly: true,
   get splitsPayments() {
     return process.env.TEST_GATEWAY_SPLITS === "yes";
   },

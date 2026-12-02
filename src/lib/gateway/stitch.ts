@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { emailHash } from "@/lib/email-fingerprint";
 import { sameSecret } from "@/lib/secret-compare";
 import { gatewayTimeoutOverride } from "./timeout";
+import { keyModeProblem, siteKind } from "./key-mode";
 import { GatewayError, type CardAuthorization, type ChargeRequest, type CheckoutRequest, type PaymentGateway, type VerifiedTransaction, type WebhookEvent } from "./types";
 
 /**
@@ -69,6 +70,11 @@ export async function clientToken(scopes: string[], now = Date.now()): Promise<s
   const key = [...scopes].sort().join(" ");
   const kept = tokens.get(key);
   if (kept && kept.expiresAt - 60_000 > now) return kept.value;
+  // A test client on the live site, or a live one on the test site, is refused before signing in (review 02/12/2026).
+  // Stitch's client id says which it is (test ids start with "test-"); both use the same API address.
+  const clientId = setting("STITCH_CLIENT_ID");
+  const wrongKind = keyModeProblem("stitch", clientId, siteKind(process.env));
+  if (wrongKind) throw new GatewayError(`STITCH_CLIENT_ID: ${wrongKind}`, { beforeSend: true });
   let res: Response;
   try {
     res = await fetch(TOKEN_URL, {
@@ -76,7 +82,7 @@ export async function clientToken(scopes: string[], now = Date.now()): Promise<s
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         grant_type: "client_credentials",
-        client_id: setting("STITCH_CLIENT_ID"),
+        client_id: clientId,
         client_secret: setting("STITCH_CLIENT_SECRET"),
         scope: key,
         audience: TOKEN_URL,
@@ -469,6 +475,8 @@ const DISPUTE_CLOSED = new Set(["dispute.won", "dispute.lost", "dispute.auto_acc
 
 export const stitchGateway: PaymentGateway = {
   name: "stitch",
+  /** A real gateway: real money moves. */
+  practiceOnly: false,
   /** Off until STITCH_SPLITS=yes, set once splitting is switched on by Stitch and confirmed in the test system. */
   get splitsPayments() {
     return process.env.STITCH_SPLITS === "yes";

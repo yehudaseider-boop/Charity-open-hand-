@@ -179,6 +179,11 @@ export interface PaymentGateway {
    */
   readonly splitsPayments: boolean;
   /**
+   * True only for a pretend gateway that moves no real money (the test gateway). It may take a gift with no split and
+   * before who pays the gateway's charge is decided; a real gateway never may. Callers ask this, never the name.
+   */
+  readonly practiceOnly: boolean;
+  /**
    * False when this gateway cannot yet save a card or charge one later (monthly gifts and saved cards). Said to the donor
    * before anything is recorded. Left out, it means it can.
    */

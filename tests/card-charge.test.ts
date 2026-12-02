@@ -35,7 +35,7 @@ describe("the card charge to cover", () => {
 });
 
 describe("whether the box shows", () => {
-  const base = { gatewayChargePaidBy: "charity" as const, gatewayPercent: "2.9", gatewayFixedCents: 100, gatewayRatesIncludeVat: false };
+  const base = { gatewayChargePaidBy: "charity" as const, gatewayPercent: "2.9", gatewayFixedCents: 100, gatewayRatesIncludeVat: false, gatewayRatesFor: "provider-a" };
   it("only once every rate is filled in, and only while the charity bears the charge", () => {
     expect(cardChargeRates(base, "15")).toEqual({ percentPpm: 29_000, fixedCents: 100, vatOnTopPpm: 150_000 });
     expect(cardChargeRates({ ...base, gatewayRatesIncludeVat: true }, "15")?.vatOnTopPpm).toBe(0);

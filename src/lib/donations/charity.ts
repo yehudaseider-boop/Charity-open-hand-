@@ -43,7 +43,7 @@ export function donatableFrom<R extends DonatableRow>(data: R) {
     /** The charity's own suggested amounts (cents, smallest first); empty when it chose none. */
     suggestedCents: ((data.suggested_amounts_cents ?? []) as (number | string)[]).map(Number).filter((c) => Number.isSafeInteger(c) && c > 0),
     /**
-     * Can take payments now. The test gateway always can (and, if it is set to split, needs the
+     * Can take payments now. A practice gateway (the test gateway, which says so itself) always can (and, if it is set to split, needs the
      * charity's test account). A real gateway is closed until it is decided who pays the gateway's
      * charge, and then only takes a donation as a split payment straight to a charity that has been
      * connected: otherwise the money would land with Givezy instead of the charity.
@@ -51,7 +51,7 @@ export function donatableFrom<R extends DonatableRow>(data: R) {
     acceptingPayments:
       !givingPaused() &&
       gateway !== null &&
-      (gateway.name === "test"
+      (gateway.practiceOnly === true
         ? !gateway.splitsPayments || connected
         : platformConfig.fees.gatewayChargePaidBy !== null && gateway.splitsPayments && connected),
     /** The pause switch is on (GIVING_PAUSED=yes): not accepting for that reason, so pages can say so. */

@@ -62,6 +62,18 @@ describe("app ready check", () => {
     expect(r.s18aDetailsBy).toMatch(/^31\/05\/\d{4}$/);
     expect(r).toEqual({ ok: true, accepting: true, paused: false, receiptsAvailable: true, s18aDetailsBy: lateDetailsDeadlineForGiftOn(), campaignOpen: true, minGiftCents: 3_000, minContributionCents: 1_000, maxContributionCents: 500_000, contributionPresetsCents: [1_000, 1_500, 2_000], contributionDefaultCents: 1_000, maxGiftCents: 100_000_000, savedIdLast4: null, suggestedCents: [], savedCardsOpen: false, savedCard: null, cardChargeRates: { percentPpm: 29_000, fixedCents: 100, vatOnTopPpm: 150_000, coverGiftOnly: true } });
   });
+  it("sends no card charge rates while another provider than the rates' own takes payments (the box stays hidden)", async () => {
+    const { platformConfig } = await import("@/config/platform");
+    const owner = platformConfig.fees.gatewayRatesFor as string;
+    vi.stubEnv("PAYMENT_GATEWAY", owner === "stitch" ? "paystack" : "stitch");
+    try {
+      expect((await (await ready(req({ slug: "a" }))).json()).cardChargeRates).toBeNull();
+      vi.stubEnv("PAYMENT_GATEWAY", owner);
+      expect((await (await ready(req({ slug: "a" }))).json()).cardChargeRates).not.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("a charity not connected for payments is not accepting", async () => {
     charity = { id: "c1", acceptingPayments: false, receiptsAvailable: false };
     expect((await (await ready(req({ slug: "a" }))).json()).accepting).toBe(false);

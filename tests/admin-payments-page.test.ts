@@ -24,9 +24,9 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-async function page() {
+async function page(search: Record<string, string> = {}) {
   const { default: Page } = await import("@/app/admin/payments/page");
-  return renderToStaticMarkup(await Page());
+  return renderToStaticMarkup(await Page({ params: Promise.resolve({}), searchParams: Promise.resolve(search) }));
 }
 
 beforeEach(() => {
@@ -35,6 +35,11 @@ beforeEach(() => {
 });
 
 describe("the Payments page", () => {
+  it("says what the last button did, from our own words only (review 02/12/2026)", async () => {
+    const html = await page({ done: "split_paid", d: "6f1c2a52" });
+    expect(html).toContain("Donation 6f1c2a52 is marked paid.");
+    expect(await page({ done: "<b>made up</b>" })).not.toContain("made up");
+  });
   it("leaves gifts a charity recorded itself out of the totals compared with the payment provider", async () => {
     await page();
     expect(excluded).toContain("donations.gateway<>recorded");

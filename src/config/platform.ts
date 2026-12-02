@@ -38,6 +38,12 @@ export const platformConfig = {
     gatewayFixedCents: 100 as number | null,
     /** The rates above exclude VAT (Paystack, 13/11/2026). */
     gatewayRatesIncludeVat: false as boolean | null,
+    /**
+     * Whose rates the three above are: the PAYMENT_GATEWAY name they were given for. The "cover the card charge" box
+     * only shows while that gateway takes payments (code review 02/12/2026), so a switch of provider hides it until
+     * the new provider's rates are written here, in writing from that provider. Null hides the box.
+     */
+    gatewayRatesFor: "paystack" as string | null,
   },
 
   /** Minimum donation to a charity. Confirmed: R30. */
