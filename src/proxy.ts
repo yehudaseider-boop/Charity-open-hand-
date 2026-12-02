@@ -4,7 +4,7 @@ import { CURRENT_PATH_HEADER } from "@/lib/current-path";
 import { SOURCE_PARAM } from "@/lib/donations/source";
 import { FOCUS_COOKIE, FOCUS_SECONDS, focusChange } from "@/lib/focus";
 import { backslashRedirect, canonicalRedirect } from "@/lib/canonical-host";
-import { COMING_SOON_ROUTE, comingSoonAction, staysOnComingSoonHost } from "@/lib/coming-soon";
+import { COMING_SOON_ROUTE, comingSoonAction, holdingChromeRoute, holdingSettings, staysOnComingSoonHost } from "@/lib/coming-soon";
 import { charitySignUpOpen, launchListOpen } from "@/config/app-links";
 import { audienceRedirect } from "@/lib/audience";
 import { hasSignInCookie } from "@/lib/header-viewer";
@@ -22,7 +22,9 @@ export async function proxy(request: NextRequest) {
   const listOpen = launchListOpen();
   // The privacy policy and terms are always open on the public address (01/12/2026, Yehuda's yes): the pre-launch page
   // links to them, and a live site needs a privacy policy anyone can read.
-  const soon = comingSoonAction(request.nextUrl, request.method, process.env.COMING_SOON_HOSTS, deployed, { signUp, policies: true, launchList: listOpen }, request.headers.has("next-action"));
+  // Fails closed (02/12/2026): until SITE_LAUNCHED=yes every address but the test site's own holds (lib/coming-soon.ts).
+  const holding = holdingSettings(process.env);
+  const soon = comingSoonAction(request.nextUrl, request.method, holding, deployed, { signUp, policies: true, launchList: listOpen }, request.headers.has("next-action"));
   if (soon === "not-found") return new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (soon === "redirect-home") {
     const home = request.nextUrl.clone();
@@ -39,7 +41,15 @@ export async function proxy(request: NextRequest) {
   // Every page on one address, so a sign-in link always lands where it was asked for.
   // Never from a coming-soon address: its open pages stay on it, so a visitor is never sent on to the test site
   // (19/11/2026: Privacy on givezy.co.za went to test.givezy.co.za, and its menu into the full test site).
-  const onSoonHost = staysOnComingSoonHost(request.nextUrl, process.env.COMING_SOON_HOSTS, deployed);
+  const onSoonHost = staysOnComingSoonHost(request.nextUrl, holding, deployed);
+  // The policies and the deletion page keep the holding page's header and footer there, so their links never lead to
+  // pages the address keeps closed (02/12/2026). The address in the browser stays /privacy.
+  const framed = onSoonHost ? holdingChromeRoute(request.nextUrl.pathname, request.method) : null;
+  if (framed) {
+    const to = request.nextUrl.clone();
+    to.pathname = framed;
+    return NextResponse.rewrite(to);
+  }
   const moveTo = onSoonHost ? null : canonicalRedirect(request.nextUrl, request.method, process.env.SITE_URL, deployed);
   // Temporary (307), so browsers do not remember it if SITE_URL later moves to our own domain.
   if (moveTo) return NextResponse.redirect(moveTo, 307);
@@ -137,6 +147,7 @@ function originOf(address: string | undefined): string {
 
 export const config = {
   // Skips only the real static files (19/11/2026). Before, any address ending in .png or .svg skipped the proxy, so
-  // givezy.co.za/demo/dashboard/x.png showed a full page past the coming-soon rules.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|home/|app-preview/|logo\\.png$).*)"],
+  // givezy.co.za/demo/dashboard/x.png showed a full page past the coming-soon rules. The app preview (/app-preview/)
+  // is no longer skipped (02/12/2026): on a holding address it goes to the front page like any other page.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|home/|logo\\.png$).*)"],
 };

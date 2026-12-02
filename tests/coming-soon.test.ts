@@ -50,11 +50,13 @@ describe("comingSoonAction", () => {
     expect(act("https://givezy.co.za/charities", "HEAD")).toBe("redirect-home");
   });
 
-  it("refuses the app's and the payment provider's calls with a 404, never a redirect", () => {
+  it("refuses the app's calls with a 404, never a redirect", () => {
     for (const m of ["GET", "POST", "HEAD"]) {
       expect(act("https://givezy.co.za/api/app/quote", m)).toBe("not-found");
-      expect(act("https://givezy.co.za/api/webhooks/payments", m)).toBe("not-found");
+      expect(act("https://givezy.co.za/api/app/checkout", m)).toBe("not-found");
     }
+    // Since 02/12/2026 the payment provider's messages, the jobs and the health check get through (holding-page.test.ts).
+    expect(act("https://givezy.co.za/api/webhooks/payments", "POST")).toBe("pass-through");
     expect(act("https://givezy.co.za/api")).toBe("not-found");
   });
 

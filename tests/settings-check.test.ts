@@ -80,3 +80,40 @@ describe("the settings check", () => {
     expect(status(testSite, "RECEIPTS_ENABLED")?.status).toBe("later");
   });
 });
+
+describe("the holding page's settings (review 02/12/2026)", () => {
+  const live = { ...testSite, SITE_URL: "https://givezy.co.za", EMAIL_ALLOWLIST: "", PAYSTACK_SECRET_KEY: "sk_live_x" };
+
+  it("before launch: fine on the test site with nothing set, a reminder on the live site", () => {
+    expect(status(testSite, "SITE_LAUNCHED")?.status).toBe("ok");
+    expect(status(testSite, "SITE_LAUNCHED")?.says).toMatch(/holding page/);
+    expect(status(live, "SITE_LAUNCHED")?.status).toBe("later");
+    expect(status(live, "SITE_LAUNCHED")?.says).toMatch(/launch day/);
+    expect(status({ ...live, SITE_LAUNCHED: "yes" }, "SITE_LAUNCHED")?.status).toBe("ok");
+  });
+
+  it("an odd value is a problem: only yes opens the site", () => {
+    for (const v of ["true", "1", "Yes", "yes ", "on"]) {
+      expect(status({ ...testSite, SITE_LAUNCHED: v }, "SITE_LAUNCHED")?.status, v).toBe("fix");
+      expect(fixes({ ...testSite, SITE_LAUNCHED: v }), v).toEqual(["SITE_LAUNCHED"]);
+    }
+  });
+
+  it("warns when the test site is launched, since every address of the project then shows it", () => {
+    expect(status({ ...testSite, SITE_LAUNCHED: "yes" }, "SITE_LAUNCHED")?.status).toBe("later");
+  });
+
+  it("COMING_SOON_HOSTS: fine unset or listing the public address, a problem when it holds the test site's own or is not an address", () => {
+    expect(status(testSite, "COMING_SOON_HOSTS")?.status).toBe("ok");
+    expect(status({ ...testSite, COMING_SOON_HOSTS: "givezy.co.za" }, "COMING_SOON_HOSTS")?.status).toBe("ok");
+    expect(status({ ...testSite, COMING_SOON_HOSTS: "givezy.co.za, test.givezy.co.za" }, "COMING_SOON_HOSTS")?.status).toBe("fix");
+    expect(status({ ...testSite, COMING_SOON_HOSTS: "givezy dot co dot za" }, "COMING_SOON_HOSTS")?.status).toBe("fix");
+    // Before launch the live address holds anyway, so listing it is fine.
+    expect(status({ ...live, COMING_SOON_HOSTS: "givezy.co.za" }, "COMING_SOON_HOSTS")?.status).toBe("ok");
+    // After launch: the live address itself must not hold; another listed one is a reminder.
+    expect(status({ ...live, SITE_LAUNCHED: "yes", COMING_SOON_HOSTS: "givezy.co.za" }, "COMING_SOON_HOSTS")?.status).toBe("fix");
+    expect(status({ ...live, SITE_LAUNCHED: "yes", COMING_SOON_HOSTS: "givezy.africa" }, "COMING_SOON_HOSTS")?.status).toBe("later");
+    // Never shows the addresses themselves.
+    expect(status({ ...testSite, COMING_SOON_HOSTS: "givezy.co.za" }, "COMING_SOON_HOSTS")?.says).not.toContain("givezy.co.za");
+  });
+});
