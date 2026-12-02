@@ -83,6 +83,10 @@ html {
   html {
     scroll-behavior: auto;
   }
+  /* Loading placeholders stay still when the computer asks for less motion (02/12/2026). */
+  .animate-pulse {
+    animation: none;
+  }
 }
 
 body {

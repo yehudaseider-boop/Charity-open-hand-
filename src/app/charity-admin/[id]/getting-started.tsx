@@ -87,8 +87,10 @@ export function GettingStarted({
         </p>
       </div>
 
+      {/* Steps still to do first; the done ones fold away under one line (02/12/2026, unslop review: seven rows pushed
+          the week's to-dos off the first screen). */}
       <ul className="mt-4 divide-y divide-border">
-        {items.map((i) => (
+        {items.filter((i) => !i.done).map((i) => (
           <li key={i.key} className="flex items-start gap-3 py-3">
             <span
               aria-hidden
@@ -117,6 +119,19 @@ export function GettingStarted({
           </li>
         ))}
       </ul>
+      {progress.done ? (
+        <details className="mt-1 border-t border-border pt-2 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-brand">Show the {progress.done} done</summary>
+          <ul className="mb-1">
+            {items.filter((i) => i.done).map((i) => (
+              <li key={i.key} className="flex items-center gap-3 py-1.5 text-muted">
+                <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success-soft"><Icon name="check" className="stroke-success" size={14} /></span>
+                {i.label}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {children}
     </Card>
   );

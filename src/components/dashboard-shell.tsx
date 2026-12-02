@@ -67,7 +67,7 @@ export function DashboardShell({
               {/* A person to reach from every dashboard page (journey walk-through, 25/11/2026), Givy on or off. At the end
                   of the menu's own scroll, so on a laptop the menu itself gets the room (QA 26/11/2026: "Application" was
                   hidden below the fold of the menu). */}
-              <p className="mt-4 rounded-card border-2 border-border bg-surface p-4 text-xs leading-relaxed text-muted lg:mb-3 lg:mt-3 lg:border-0 lg:bg-honey-soft lg:p-3 [overflow-wrap:anywhere]">
+              <p className="hidden rounded-card text-xs leading-relaxed text-muted lg:mb-3 lg:mt-3 lg:block lg:bg-honey-soft lg:p-3 [overflow-wrap:anywhere]">
                 <span className="block font-bold text-navy">Need a person?</span>
                 <SupportContact />
               </p>
@@ -112,6 +112,12 @@ export function DashboardShell({
             </p>
           ) : null}
           {children}
+          {/* On a phone or tablet the person to reach comes at the foot of the page (02/12/2026, unslop review): above the
+              page it pushed every heading a third of the way down the screen. */}
+          <p className="rounded-card border-2 border-border bg-surface p-4 text-sm leading-relaxed text-muted lg:hidden print:hidden [overflow-wrap:anywhere]">
+            <span className="block font-bold text-navy">Need a person?</span>
+            <SupportContact />
+          </p>
         </div>
       </div>
       {help ? (

@@ -33,7 +33,10 @@ export function MonthlyTrend({ rows, now, seeAllHref }: { rows: MonthlyRow[]; no
           {/* The bars, to touch: the orange outline slides to the month chosen, with its figures above (22/11/2026). The
               list underneath has every month in words. Both run oldest to newest, this month last. */}
           <MonthlyTrendChart points={points} />
-          <ul className="mt-4 space-y-1 text-sm">
+          {/* The same months in words, folded under one line (02/12/2026, unslop review: the page showed them twice). */}
+          <details className="mt-4 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-brand">Show the numbers</summary>
+          <ul className="mt-1 space-y-1">
             {points.filter((p) => p.running > 0 || p.started > 0 || p.stopped > 0 || p.paused > 0).map((p, i, shown) => {
               const moves = [p.started ? `${p.started} new` : "", p.stopped ? `${p.stopped} stopped` : "", p.paused ? `${p.paused} paused` : ""].filter(Boolean).join(", ");
               return (
@@ -46,6 +49,7 @@ export function MonthlyTrend({ rows, now, seeAllHref }: { rows: MonthlyRow[]; no
               );
             })}
           </ul>
+          </details>
           {seeAllHref ? <Link href={seeAllHref} className="hit mt-3 inline-block text-sm text-brand underline">See every monthly donor</Link> : null}
           <p className="mt-3 text-xs text-muted">Each month shows who was giving at its end (today, for this month). A donor who is paused now is counted as paused from the day they paused.</p>
         </>
