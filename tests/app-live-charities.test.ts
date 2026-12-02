@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignPercent, givenBefore, imageUrl, toCampaigns, inCause, mergeSaved, savedCharities, oneLiner, toCauses, toCharity, toPhotos, toUpdates, searchCharities, searchCharitiesForgiving, type CharityRow } from "../apps/mobile/src/lib/live-charities";
+import { campaignPercent, givenBefore, imageUrl, toCampaigns, inCause, mergeSaved, savedCharities, oneLiner, toCauses, toCharity, toPhotos, toUpdates, searchCharities, searchCharitiesForgiving, nearSearchLine, type CharityRow } from "../apps/mobile/src/lib/live-charities";
 import type { Charity } from "../apps/mobile/src/data/sample";
 
 const base = "https://example.supabase.co";
@@ -127,6 +127,17 @@ describe("searchCharities: the app searches like the website (29/11/2026)", () =
     expect(forgiving("soweto")).toEqual({ slugs: ["rise"], near: [] });
     expect(forgiving("fod")).toEqual({ slugs: [], near: [] });
     expect(forgiving("zebra")).toEqual({ slugs: [], near: [] });
+  });
+  // 02/12/2026: a charity's name or area one typing slip away comes before a near cause.
+  it("a slip in a charity's name or area finds it, and the screen says these are the closest names", () => {
+    const r = searchCharitiesForgiving(list, "kitchn", causes);
+    expect(r.found.map((c) => c.slug)).toEqual(["soup"]);
+    expect(r.names).toBe(true);
+    expect(nearSearchLine("kitchn", r)).toBe("Nothing matched “kitchn” exactly, so here are the closest names.");
+    expect(searchCharitiesForgiving(list, "sowteo", causes).found.map((c) => c.slug)).toEqual(["rise"]);
+    expect(searchCharitiesForgiving(list, "soup kitchn", causes).found.map((c) => c.slug)).toEqual(["soup"]);
+    expect(nearSearchLine("good", searchCharitiesForgiving(list, "good", causes))).toBe("Nothing matched “good”, so here are charities in Food and welfare.");
+    expect(nearSearchLine("soup", searchCharitiesForgiving(list, "soup", causes))).toBeNull();
   });
   it("a charity's own text still counts, and \"All\" is never a cause to search for", () => {
     expect(slugs("durban")).toEqual(["soup"]);

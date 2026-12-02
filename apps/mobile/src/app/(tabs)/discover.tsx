@@ -20,7 +20,7 @@ import { Text } from "@/components/text";
 import { SEARCH_MAX_LENGTH, useDirectory } from "@/lib/directory";
 import { haptic } from "@/lib/haptics";
 import { loadCausePrefs } from "@/lib/cause-prefs";
-import { causesFirst, inCause, nearCausesLine, searchCharitiesForgiving } from "@/lib/live-charities";
+import { causesFirst, inCause, nearSearchLine, searchCharitiesForgiving } from "@/lib/live-charities";
 import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
 import { Bubbles, People } from "@/components/people";
@@ -72,9 +72,10 @@ export default function Discover() {
     // The website's search: capitals, accents and signs between words don't matter ("cafe" finds "Café"), and a
     // cause's name lists its charities ("food"), by the start of its words only ("men" never finds "Women").
     const inChip = charities.filter((c) => inCause(c, cause));
-    // Nothing found as typed: a cause one typing slip away ("good" for food, 01/12/2026), said plainly above the list.
-    const { found, near: nearBy } = q ? searchCharitiesForgiving(inChip, q, causes) : { found: inChip, near: [] as string[] };
-    return { results: !q && cause === "all" ? causesFirst(found, picked) : found, near: nearBy };
+    // Nothing found as typed: names one typing slip away, else a cause one slip away ("good" for food), said plainly above the list.
+    const r = q ? searchCharitiesForgiving(inChip, q, causes) : null;
+    const found = r ? r.found : inChip;
+    return { results: !q && cause === "all" ? causesFirst(found, picked) : found, near: r ? nearSearchLine(q, r) : null };
   }, [query, cause, charities, picked, causes]);
 
   const featured = !searching && cause === "all" ? results.find((c) => c.featured) : undefined;
@@ -221,7 +222,7 @@ export default function Discover() {
                 </View>
               ) : null}
               <View style={{ gap: 14 }}>
-                {near.length ? <Text style={styles.near}>{nearCausesLine(query, near)}</Text> : null}
+                {near ? <Text style={styles.near}>{near}</Text> : null}
                 {list.length ? <Text style={styles.listHead} accessibilityRole="header">{cause === "all" && !searching ? (sortedByCauses && !deck.length ? "Charities for the causes you chose, first" : deck.length ? "More charities" : "More charities") : `${rest.length} ${rest.length === 1 ? "charity" : "charities"}`}</Text> : null}
               </View>
             </View>

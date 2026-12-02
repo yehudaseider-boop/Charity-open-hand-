@@ -5,8 +5,7 @@
  */
 import type { Campaign, Cause, Charity, CharityPhoto, CharityUpdate } from "../data/sample";
 import { impactUnitFrom } from "@shared/charity/impact";
-import { matchesCauseName, matchesCauseNameForgiving, matchesSearch } from "@shared/charity/search-text";
-export { nearCausesLine } from "@shared/charity/search-text";
+import { matchesCauseName, matchesCauseNameForgiving, matchesSearch, matchesSearchForgiving, nearCausesLine, nearNamesLine } from "@shared/charity/search-text";
 
 export type CharityRow = {
   id: string;
@@ -112,17 +111,32 @@ export function searchCharities<T extends Charity>(list: readonly T[], typed: st
 }
 
 /**
- * searchCharities, and when it finds nothing, the causes the words name with one typing slip forgiven ("good" lists
- * "Food and welfare", 01/12/2026, Yehuda: "add typo forgiving everywhere"), as on the website. `near` names those
- * causes, so the screen can say what it showed instead. Only then: forgiving every search would let "south" (a
- * place) list "Children and youth".
+ * searchCharities, and when it finds nothing, first the charities whose name or area is one typing slip away
+ * ("Nortcliff" finds "Northcliff Meals Fund", 02/12/2026), then the causes the words name with one slip forgiven
+ * ("good" lists "Food and welfare", 01/12/2026, Yehuda: "add typo forgiving everywhere"), as on the website. `names`
+ * and `near` say which it showed, so the screen can say so (nearSearchLine). Only then: forgiving every search would
+ * let "south" (a place) list "Children and youth".
  */
-export function searchCharitiesForgiving<T extends Charity>(list: readonly T[], typed: string, causes: readonly Cause[]): { found: T[]; near: string[] } {
+export function searchCharitiesForgiving<T extends Charity>(
+  list: readonly T[],
+  typed: string,
+  causes: readonly Cause[],
+): { found: T[]; names: boolean; near: string[] } {
   const found = searchCharities(list, typed, causes);
-  if (found.length) return { found, near: [] };
+  if (found.length) return { found, names: false, near: [] };
+  const closeNames = list.filter((c) => matchesSearchForgiving(typed, [c.nameEn, c.area]));
+  if (closeNames.length) return { found: closeNames, names: true, near: [] };
   const close = causes.filter((c) => c.id !== "all" && matchesCauseNameForgiving(typed, c.label));
   const inClose = list.filter((c) => close.some((k) => inCause(c, k.id)));
-  return inClose.length ? { found: inClose, near: close.filter((k) => inClose.some((c) => inCause(c, k.id))).map((k) => k.label) } : { found: [], near: [] };
+  return inClose.length
+    ? { found: inClose, names: false, near: close.filter((k) => inClose.some((c) => inCause(c, k.id))).map((k) => k.label) }
+    : { found: [], names: false, near: [] };
+}
+
+/** The line above a forgiving search's list, or null when it found the words as typed. */
+export function nearSearchLine(typed: string, r: { names: boolean; near: readonly string[] }): string | null {
+  if (r.names) return nearNamesLine(typed);
+  return r.near.length ? nearCausesLine(typed, r.near) : null;
 }
 
 

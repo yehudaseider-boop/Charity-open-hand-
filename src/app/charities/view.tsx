@@ -5,7 +5,7 @@ import { CharitySearch } from "@/components/charity-search";
 import { Bubbles } from "@/components/marketing";
 import { Splash } from "@/components/splash";
 import { causeHref, coverTone, emptyState, requestHref, resultsLine } from "@/lib/charity/browse";
-import { matchesCauseName, matchesCauseNameForgiving, nearCausesLine, searchWords } from "@/lib/charity/search-text";
+import { matchesCauseName, matchesCauseNameForgiving, matchesSearchForgiving, nearCausesLine, nearNamesLine, searchWords } from "@/lib/charity/search-text";
 import { charityRequestsOpen } from "@/config/app-links";
 import { initials } from "@/lib/charity/initials";
 import { loadCategories } from "@/lib/charity/queries";
@@ -82,12 +82,21 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
   // Nothing found as typed: the causes one typing slip away ("good" lists "Food and welfare", 01/12/2026, Yehuda: "add
   // typo forgiving everywhere"), said plainly above the list. Only then: forgiving every search would let "south" (a
   // place) list "Children and youth". The app does the same (searchCharitiesForgiving).
+  // First, though, charity names and areas one typing slip away ("Nortcliff" finds "Northcliff Meals Fund", 02/12/2026):
+  // a donor who typed a name meant that charity. The whole public list is read for this, as a search naming a cause
+  // already does; the database isn't asked to forgive slips (the app does the same over its own list).
   let near: string[] = [];
+  let nearNames = false;
   if (search && charities.length === 0) {
-    const close = categories.filter((c) => matchesCauseNameForgiving(search, c.name_en));
-    if (close.length) {
-      charities = await readPublicCharities<Row>(supabase, { pattern: null, categoryId: category?.id ?? null, causeIds: close.map((c) => c.id) });
-      near = close.filter((c) => charities.some((r) => r.charity_categories.some((cc) => cc.category_id === c.id))).map((c) => c.name_en);
+    const every = await readPublicCharities<Row>(supabase, { pattern: null, categoryId: category?.id ?? null });
+    const closeNames = every.filter((r) => matchesSearchForgiving(search, [r.name_en, r.suburb, r.city]));
+    if (closeNames.length) {
+      charities = closeNames;
+      nearNames = true;
+    } else {
+      const close = categories.filter((c) => matchesCauseNameForgiving(search, c.name_en)).map((c) => c.id);
+      charities = every.filter((r) => r.charity_categories.some((cc) => close.includes(cc.category_id)));
+      near = categories.filter((c) => close.includes(c.id) && charities.some((r) => r.charity_categories.some((cc) => cc.category_id === c.id))).map((c) => c.name_en);
     }
   }
 
@@ -164,7 +173,7 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
           </div>
         ) : (
           <p role="status" className="text-[15px] font-semibold text-muted">
-            {near.length ? nearCausesLine(q, near) : resultsLine(charities.length, q, category?.name_en ?? null)}
+            {nearNames ? nearNamesLine(q) : near.length ? nearCausesLine(q, near) : resultsLine(charities.length, q, category?.name_en ?? null)}
           </p>
         )}
         {charities.length ? (

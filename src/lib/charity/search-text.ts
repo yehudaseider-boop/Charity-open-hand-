@@ -113,6 +113,31 @@ export function matchesCauseNameForgiving(typed: string, name: string): boolean 
   return true;
 }
 
+/**
+ * A charity's name or area holds the typed words in order, forgiving one typing slip in each word of four letters or
+ * more ("Nortcliff" finds "Northcliff Meals Fund", "Johanesburg" finds charities in Johannesburg; 02/12/2026, Yehuda:
+ * typo forgiveness for charity names). Shorter words must be there as typed. Only for when a search finds nothing as
+ * typed, like matchesCauseNameForgiving. The description is left out on purpose: its many ordinary words would let
+ * almost any slip find something.
+ */
+export function matchesSearchForgiving(typed: string, fields: readonly (string | null | undefined)[]): boolean {
+  const words = searchWords(typed);
+  if (words.length === 0) return false;
+  const textWords = searchWords(fields.filter(Boolean).join(" "));
+  let at = 0;
+  for (const word of words) {
+    while (at < textWords.length && !textWords[at].includes(word) && !beginsNearly(word, textWords[at])) at++;
+    if (at === textWords.length) return false;
+    at++;
+  }
+  return true;
+}
+
+/** What a search says when it showed names one typing slip away (website and app). */
+export function nearNamesLine(typed: string): string {
+  return `Nothing matched “${typed.trim()}” exactly, so here are the closest names.`;
+}
+
 /** What a search says when it showed a near cause (website and app): "Nothing matched “good”, so here are charities in Food and welfare." */
 export function nearCausesLine(typed: string, near: readonly string[]): string {
   const names = near.length <= 1 ? near.join("") : `${near.slice(0, -1).join(", ")} and ${near[near.length - 1]}`;

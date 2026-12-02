@@ -76,7 +76,7 @@ function SearchBox({ initial, category, onBlue = false }: { initial: string; cat
           placeholder="Name, cause or area"
           autoComplete="off"
           enterKeyHint="search"
-          className="min-w-0 flex-1 bg-transparent py-3 text-[17px] outline-none placeholder:text-muted focus-visible:outline-none"
+          className="min-w-0 flex-1 bg-transparent py-3 text-[17px] text-navy outline-none placeholder:text-muted focus-visible:outline-none"
         />
         {pending ? (
           <span role="status" className="flex shrink-0 items-center">

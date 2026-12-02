@@ -1,6 +1,7 @@
 /** Search forgives one typing slip in a cause's name, only when nothing was found as typed (01/12/2026, Yehuda). */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { matchesCauseName, matchesCauseNameForgiving, nearCausesLine, oneSlipApart } from "@/lib/charity/search-text";
+import { matchesCauseName, matchesCauseNameForgiving, matchesSearchForgiving, nearCausesLine, nearNamesLine, oneSlipApart } from "@/lib/charity/search-text";
 
 /** The causes on the test site (01/12/2026). */
 const CAUSES = ["Animals", "Arts and culture", "Children and youth", "Disability", "Disaster relief", "Education", "Elderly care", "Environment", "Faith communities", "Food and welfare", "Health", "Housing and shelter", "Medical support"];
@@ -50,5 +51,40 @@ describe("a cause named with one slip", () => {
   it("says plainly what was shown instead", () => {
     expect(nearCausesLine(" good ", ["Food and welfare"])).toBe("Nothing matched “good”, so here are charities in Food and welfare.");
     expect(nearCausesLine("x", ["Health", "Animals", "Education"])).toBe("Nothing matched “x”, so here are charities in Health, Animals and Education.");
+  });
+});
+
+describe("charity names and areas, one typing slip forgiven (02/12/2026)", () => {
+  const name = ["Northcliff Meals Fund", "Northcliff", "Johannesburg"];
+  it("finds a name or area with one slip in a word of four letters or more", () => {
+    expect(matchesSearchForgiving("Nortcliff", name)).toBe(true);
+    expect(matchesSearchForgiving("northclif meals", name)).toBe(true);
+    expect(matchesSearchForgiving("Johanesburg", name)).toBe(true);
+    expect(matchesSearchForgiving("meals fnud", name)).toBe(true);
+    expect(matchesSearchForgiving("Café", ["Cafe Hope"])).toBe(true);
+  });
+  it("short words must be there as typed, and two slips in one word are too many", () => {
+    expect(matchesSearchForgiving("fnd", name)).toBe(false);
+    expect(matchesSearchForgiving("nrthclff", name)).toBe(false);
+    expect(matchesSearchForgiving("zebra", name)).toBe(false);
+    expect(matchesSearchForgiving("   ", name)).toBe(false);
+  });
+  it("words stay in order", () => {
+    expect(matchesSearchForgiving("fund meals", ["Northcliff Meals Fund"])).toBe(false);
+  });
+  it("says plainly that these are the closest names", () => {
+    expect(nearNamesLine(" Nortcliff ")).toBe("Nothing matched “Nortcliff” exactly, so here are the closest names.");
+  });
+});
+
+describe("the Find a charity search box (02/12/2026)", () => {
+  it("shows what was typed in ink, not white on its white box", () => {
+    const box = readFileSync("src/components/charity-search.tsx", "utf8");
+    expect(box).toMatch(/<input[\s\S]*?name="q"[\s\S]*?className="[^"]*\btext-navy\b/);
+  });
+  it("the website shows the closest names before a near cause", () => {
+    const view = readFileSync("src/app/charities/view.tsx", "utf8");
+    expect(view).toContain("matchesSearchForgiving(search, [r.name_en, r.suburb, r.city])");
+    expect(view).toContain("nearNames ? nearNamesLine(q)");
   });
 });
