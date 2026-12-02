@@ -119,11 +119,13 @@ async function withdrawReceiptsFor(donationId: string, actorUserId: string | nul
       .eq("status", "issued")
       .select("id");
     if (voidError) throw voidError;
+    // The donor is told once, by the call that withdrew it (02/12/2026). Never throws: a failed email is recorded and
+    // shown on Admin, s18A receipts with "Send the email again"; it never undoes the withdrawal. Straight after the
+    // void, before the audit writes (code review 02/12/2026): a failed audit write would otherwise lose it, since a
+    // retry finds the receipt already withdrawn. A crash in between shows on the Withdrawn tab as "not emailed".
+    if (voided?.length) await notifyReceiptWithdrawn(l.receipt_id as string, kind);
     await logAudit({ actorUserId, action: "receipt.voided", entityType: "s18a_receipt", entityId: l.receipt_id as string, details: { reason, donationId, kind } });
     await logAudit({ actorUserId, action: "receipt.needs_reissue", entityType: "s18a_receipt", entityId: l.receipt_id as string, details: { donationId, kind } });
-    // The donor is told once, by the call that withdrew it (02/12/2026). Never throws: a failed email is recorded and
-    // shown on Admin, s18A receipts with "Send the email again"; it never undoes the withdrawal.
-    if (voided?.length) await notifyReceiptWithdrawn(l.receipt_id as string, kind);
   }
 }
 

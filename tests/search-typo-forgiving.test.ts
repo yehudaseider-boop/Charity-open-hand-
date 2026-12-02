@@ -1,7 +1,7 @@
 /** Search forgives one typing slip in a cause's name, only when nothing was found as typed (01/12/2026, Yehuda). */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { matchesCauseName, matchesCauseNameForgiving, matchesSearchForgiving, nearCausesLine, nearNamesLine, oneSlipApart } from "@/lib/charity/search-text";
+import { canForgive, matchesCauseName, matchesCauseNameForgiving, matchesSearchForgiving, nearCausesLine, nearNamesLine, oneSlipApart } from "@/lib/charity/search-text";
 
 /** The causes on the test site (01/12/2026). */
 const CAUSES = ["Animals", "Arts and culture", "Children and youth", "Disability", "Disaster relief", "Education", "Elderly care", "Environment", "Faith communities", "Food and welfare", "Health", "Housing and shelter", "Medical support"];
@@ -86,5 +86,17 @@ describe("the Find a charity search box (02/12/2026)", () => {
     const view = readFileSync("src/app/charities/view.tsx", "utf8");
     expect(view).toContain("matchesSearchForgiving(search, [r.name_en, r.suburb, r.city])");
     expect(view).toContain("nearNames ? nearNamesLine(q)");
+  });
+});
+
+describe("a search with no word long enough to forgive (code review 02/12/2026)", () => {
+  it("can't find anything new by forgiving, so the whole list isn't read for it", () => {
+    expect(canForgive("fod")).toBe(false);
+    expect(canForgive("ab cd efg")).toBe(false);
+    expect(canForgive("")).toBe(false);
+    expect(canForgive("good")).toBe(true);
+    expect(canForgive("an Nortcliff")).toBe(true);
+    const view = readFileSync("src/app/charities/view.tsx", "utf8");
+    expect(view).toContain("if (search && charities.length === 0 && canForgive(search))");
   });
 });

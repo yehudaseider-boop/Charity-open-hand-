@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const typed = await typedEmail();
   // "We sent a link to …" names the address only when our own server just sent to it (a signed, short-lived proof
   // from the sign-in action): a link anyone makes with ?sent=1 shows no address and no code box.
-  const email = sent ? (sentProofMatches(typed, params.s) ? typed : "") : typed.slice(0, 200);
+  const email = sent ? (sentProofMatches(typed, params.s) ? typed : "") : typed;
   const viewer = await getViewer();
   // The bot check on asking for a sign-in email (23/11/2026): null while it is off.
   const botKey = botCheckSiteKey();

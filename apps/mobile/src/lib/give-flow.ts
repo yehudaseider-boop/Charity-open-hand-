@@ -18,19 +18,23 @@ export const APP_RETURN_LINK = "nedivlev://giving";
  */
 export const inAppGivingEnabled = (value: string | undefined): boolean => value === "yes";
 
-/** Update channels where a giving switch follows its own setting alone: test builds. No channel is Expo Go or a development build. */
-const TEST_CHANNELS: readonly (string | null)[] = [null, "preview"];
-
 /**
- * Whether a giving switch (in-app giving, saved cards) is on, given the update channel the app was built for.
- * In the store app (the production channel, or any channel that is not a test one) a switch also needs
- * EXPO_PUBLIC_STORES_APPROVED_GIVING to be "yes": `eas update` takes its settings from the EAS environment and
- * the local shell, never from eas.json's build profile, so a "yes" left in either would otherwise reach every
- * store phone over the air (review 02/12/2026). Set the approval only once Apple and Google have said yes in writing.
+ * Whether a giving switch (in-app giving, saved cards) is on. `testBuild` is the app's one test-build rule
+ * (test-build.ts: a development build, Expo Go, or the preview update channel), passed in so this file keeps no
+ * imports. Anywhere else (the store app, a local release build with no update channel, any other channel) a switch
+ * also needs EXPO_PUBLIC_STORES_APPROVED_GIVING to be "yes": `eas update` takes its settings from the EAS environment
+ * and the local shell, never from eas.json's build profile, so a "yes" left in either would otherwise reach every
+ * store phone over the air (review 02/12/2026). A build with no channel used to count as a test build, which let a
+ * local release build turn giving on without the approval (code review 02/12/2026). Set the approval only once Apple
+ * and Google have said yes in writing.
+ *
+ * The "preview" build profile in eas.json pins both switches to "no" on purpose (Yossi's Android test build,
+ * 02/12/2026). Only a preview over-the-air update published with the preview environment (the preview channel, with
+ * the switch set to "yes" in that environment) can switch giving on in that build.
  */
-export function givingSwitchOn(value: string | undefined, channel: string | null, storesApproved: string | undefined): boolean {
+export function givingSwitchOn(value: string | undefined, testBuild: boolean, storesApproved: string | undefined): boolean {
   if (!inAppGivingEnabled(value)) return false;
-  if (TEST_CHANNELS.includes(channel)) return true;
+  if (testBuild) return true;
   return storesApproved === "yes";
 }
 

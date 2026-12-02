@@ -85,6 +85,15 @@ export function oneSlipApart(a: string, b: string): boolean {
 /** Typed words shorter than this are never forgiven: three letters are too easily one slip from another word. */
 export const FORGIVE_FROM_LETTERS = 4;
 
+/**
+ * Whether forgiving slips could find anything the search as typed didn't (code review 02/12/2026): only a word of
+ * FORGIVE_FROM_LETTERS letters or more is ever forgiven, and with none, the forgiving matches find only what the exact
+ * search already did. Callers skip reading the whole list then.
+ */
+export function canForgive(typed: string): boolean {
+  return searchWords(typed).some((w) => w.length >= FORGIVE_FROM_LETTERS);
+}
+
 /** A typed word begins this word of a cause's name, or would with one slip ("good" for "food", "welfre" for "welfare"). */
 function beginsNearly(word: string, nameWord: string): boolean {
   if (nameWord.startsWith(word)) return true;

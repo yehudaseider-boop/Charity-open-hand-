@@ -4,6 +4,8 @@ import { NextRequest } from "next/server";
 
 let signedOut = 0;
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { signOut: async () => void signedOut++ } }) }));
+// The sign-in address cookie (tested in sign-in-email-cookie.test.ts).
+vi.mock("@/lib/sign-in-email", () => ({ forgetTypedEmail: async () => {} }));
 
 process.env.SITE_URL = "https://givezy.test";
 const { POST } = await import("@/app/auth/signout/route");

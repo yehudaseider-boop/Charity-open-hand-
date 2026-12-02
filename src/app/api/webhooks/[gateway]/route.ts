@@ -3,6 +3,7 @@ import { confirmPayment } from "@/lib/donations/confirm";
 import { handleDispute, handleRefund } from "@/lib/donations/reverse";
 import { logAudit } from "@/lib/audit";
 import { gatewayForEvents } from "@/lib/gateway";
+import { alertGivezy } from "@/lib/ops/alert";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -42,6 +43,8 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
   if (error) return new NextResponse("Error", { status: 500 });
 
   let eventRowId = stored?.[0]?.id;
+  // This delivery stored the event: the first time it arrived (a repeat finds the row already there).
+  const firstDelivery = Boolean(eventRowId);
   if (!eventRowId) {
     // Seen before. Only skip it if that delivery was fully processed; if it
     // failed part-way (say the gateway's API was down), process it now.
@@ -67,6 +70,14 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
       lookedUp = true;
     } catch (e) {
       console.error(`[webhook] ${gateway.name} event ${event.eventId} not looked up yet`, e);
+      // A chargeback has a deadline for evidence: the team hears at once even when the lookup fails, once per event
+      // (only on the delivery that stored it, never on every retry). It is still retried (code review 02/12/2026).
+      if (event.type === "dispute_opened" && firstDelivery) {
+        await alertGivezy("a donor disputed a payment (chargeback)", [
+          "The payment provider opened a dispute on a payment, but we couldn't look up which payment yet, so it has no reference here. We keep trying.",
+          "It is in Admin, Payments under the gateway messages not finished. Find the dispute in the payment provider's dashboard and answer it before its deadline, with the charity's help if needed.",
+        ]);
+      }
       return new NextResponse("Still checking", { status: 503, headers: { "Retry-After": "60" } });
     }
   }
@@ -108,6 +119,22 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
       // The provider that signed the message: a gift paid through another provider is never touched (02/12/2026).
       if (event.type === "refund_processed") await handleRefund(gateway.name, event.reference, event.amountCents ?? null, eventRowId, event.currency ?? null);
       else await handleDispute(gateway.name, event.reference, event.type === "dispute_opened" ? "opened" : "resolved", event.detail ?? null, eventRowId);
+    } catch (e) {
+      console.error(`[webhook] ${gateway.name} event ${event.eventId} not finished`, e);
+      return new NextResponse("Try again", { status: 500, headers: { "Retry-After": "60" } });
+    }
+  }
+  // A refund that failed at the gateway gave nothing back: nothing changes on the gift. Recorded for a person (Admin,
+  // Payments, and the daily email) and finished, so it is not sent again (code review 02/12/2026).
+  if (event.type === "refund_failed") {
+    try {
+      await logAudit({
+        actorUserId: null,
+        action: "refund.failed_at_provider",
+        entityType: "gateway_event",
+        entityId: eventRowId,
+        details: { gateway: gateway.name, eventId: event.eventId, reference: event.reference, amountCents: event.amountCents ?? null, currency: event.currency ?? null },
+      });
     } catch (e) {
       console.error(`[webhook] ${gateway.name} event ${event.eventId} not finished`, e);
       return new NextResponse("Try again", { status: 500, headers: { "Retry-After": "60" } });

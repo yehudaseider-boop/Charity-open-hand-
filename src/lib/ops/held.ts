@@ -6,6 +6,7 @@ export const heldLabel: Record<string, string> = {
   "donation.refund_review": "Refund to check (partial, the amount was not given, or it came before the payment was confirmed)",
   "donation.gateway_mismatch": "Payment on a payment provider we no longer use: check it there",
   "refund.unmatched": "Refund for a payment we could not find",
+  "refund.failed_at_provider": "A refund failed at the payment provider: nothing was given back and nothing changed on the gift. Check it at the provider and refund again if needed",
   "refund.gateway_mismatch": "A payment provider reported a refund for a gift paid through a different provider. Nothing was changed: check it at both providers",
   "dispute.gateway_mismatch": "A payment provider reported a dispute for a gift paid through a different provider. Nothing was changed: check it at both providers",
   "donation.reverse_wrong_gateway": "A refund or chargeback came from a different payment provider than the one the gift was paid through. Nothing was changed: check it at both providers",

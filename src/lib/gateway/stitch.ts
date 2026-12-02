@@ -492,8 +492,9 @@ async function lookUpById(id: string, scopes: string[]): Promise<ByIdNode | null
 
 /**
  * Finish a refund or dispute event once it is stored (`completeWebhook`): look the transaction up at Stitch. A refund
- * counts only when Stitch's record is a finished refund; one still going through, failed, or not a refund at all is
- * thrown, so it stays stored and unhandled (code review 27/11/2026: it was marked handled and dropped).
+ * counts only when Stitch's record is a finished refund; one still going through, or not a refund at all, is thrown, so
+ * it stays stored and unhandled (code review 27/11/2026: it was marked handled and dropped). One that failed at Stitch
+ * is finished as "refund_failed": it changes nothing and is recorded for a person (code review 02/12/2026).
  */
 async function completeStitchEvent(event: WebhookEvent): Promise<WebhookEvent> {
   if (!event.needsLookup) return event;
@@ -511,9 +512,12 @@ async function completeStitchEvent(event: WebhookEvent): Promise<WebhookEvent> {
     if (!found) return done(saidRefund ? { type: "refund_processed", reference: null } : { type: "other", reference: null });
     if (REFUND_TYPENAMES.has(String(found.__typename ?? ""))) {
       const state = found.state?.__typename ?? "";
-      if (state !== "TransactionSuccess") throw new GatewayError(`Stitch's refund ${id} is not finished (${state || "no state"}): the message is kept, not handled, and tried again.`);
+      // A refund that failed at Stitch gave nothing back, so it changes nothing: finished as a failed refund, recorded for a
+      // person (code review 02/12/2026: it was retried until Stitch gave up, then sat unhandled for good). One still
+      // going through is thrown, so it stays stored and is tried again.
+      if (state !== "TransactionSuccess" && state !== "TransactionFailure") throw new GatewayError(`Stitch's refund ${id} is not finished (${state || "no state"}): the message is kept, not handled, and tried again.`);
       return done({
-        type: "refund_processed",
+        type: state === "TransactionFailure" ? "refund_failed" : "refund_processed",
         reference: found.paymentInitiationRequest?.externalReference ?? found.originalTransaction?.paymentInitiationRequest?.externalReference ?? found.originalTransaction?.externalReference ?? null,
         amountCents: quantityToCents(found.amount?.quantity),
         currency: typeof found.amount?.currency === "string" ? found.amount.currency : null,

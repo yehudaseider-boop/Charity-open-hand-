@@ -60,11 +60,50 @@ export async function sendWithdrawalNoticeAgain(receiptId: string): Promise<Noti
       if (second.error) return second.error;
       got = Boolean(second.data?.length);
     }
-    if (!got) return null;
+    if (!got) {
+      // No row at all: the withdrawal stopped before its email was claimed (a crash, or the claim itself failed), so
+      // nothing was ever sent (every send claims its row first). Claimed now, once, for a receipt withdrawn since
+      // withdrawal emails exist (code review 02/12/2026); an existing row of any state is never claimed here.
+      const { data: existing, error: existingError } = await db.from(TABLE).select("receipt_id").eq("receipt_id", receiptId).maybeSingle();
+      if (existingError) return existingError;
+      if (existing) return null;
+      const { data: r, error: receiptError } = await db.from("s18a_receipts").select("status, voided_at, void_reason").eq("id", receiptId).maybeSingle();
+      if (receiptError) return receiptError;
+      if (!r || r.status !== "void" || missingNotice((r.voided_at as string | null) ?? null) !== "not_sent") return null;
+      const why = whyFromVoidReason((r.void_reason as string | null) ?? null);
+      const { data: made, error: makeError } = await db
+        .from(TABLE)
+        .upsert({ receipt_id: receiptId, why, status: "sending", claimed_at: token, updated_at: token }, { onConflict: "receipt_id", ignoreDuplicates: true })
+        .select("receipt_id");
+      if (makeError) return makeError;
+      return made?.length ? { why } : null;
+    }
     const { data: row, error } = await db.from(TABLE).select("why").eq("receipt_id", receiptId).maybeSingle();
     if (error) return error;
     return { why: ((row?.why as WithdrawnWhy | undefined) ?? "by_hand") };
   });
+}
+
+/**
+ * When withdrawal emails started (02/12/2026, the day migration 20261202000001 was written; 00:00 Johannesburg). A
+ * receipt withdrawn before then was never emailed about, on purpose; one withdrawn since with no notice row stopped
+ * before its email was claimed, so it shows as not emailed, with "Send the email again" (code review 02/12/2026).
+ */
+export const WITHDRAWAL_EMAILS_FROM = "2026-12-01T22:00:00Z";
+
+/** What a withdrawn receipt with no notice row means, from when it was withdrawn. */
+export function missingNotice(voidedAt: string | null): "before_emails" | "not_sent" {
+  if (!voidedAt) return "before_emails";
+  return new Date(voidedAt).getTime() >= new Date(WITHDRAWAL_EMAILS_FROM).getTime() ? "not_sent" : "before_emails";
+}
+
+/** Why a receipt was withdrawn, from its void reason: the automatic ones are worded by withdrawReceiptsFor; anything else was by hand. */
+export function whyFromVoidReason(reason: string | null): WithdrawnWhy {
+  if (!reason?.startsWith("Withdrawn automatically:")) return "by_hand";
+  if (reason.includes("charged back")) return "charged_back";
+  if (reason.includes("part of a donation")) return "partly_refunded";
+  if (reason.includes("refunded")) return "refunded";
+  return "by_hand";
 }
 
 type Db = ReturnType<typeof createAdminClient>;

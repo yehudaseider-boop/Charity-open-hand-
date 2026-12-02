@@ -86,6 +86,15 @@ describe("Vercel's ignored build step: deploy plus once a night (02/12/2026)", (
     expect(skips(dir, built)).toBe(false);
   });
 
+  it("skips the nightly build when nothing changed since the last build, also when that commit said [deploy] (code review 02/12/2026)", () => {
+    const { dir, commit } = repo();
+    const built = commit("src/a.ts", "1");
+    expect(skips(dir, built, { hour: "00" })).toBe(true);
+    expect(skips(dir, built, { hour: "00", message: "Fix [deploy]" })).toBe(true);
+    // Outside the nightly hour, the same code is a person pressing Redeploy: it builds.
+    expect(skips(dir, built, { hour: "14" })).toBe(false);
+  });
+
   it("waits for the night when the last build can't be found, unless asked", () => {
     const { dir, commit } = repo();
     commit("src/a.ts", "1");

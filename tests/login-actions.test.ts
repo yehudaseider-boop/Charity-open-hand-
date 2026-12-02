@@ -131,6 +131,15 @@ describe("asking for a sign-in link", () => {
     expect(sentProofMatches("dana@example.com", url.searchParams.get("s"))).toBe(true);
     expect(sentProofMatches("someone@example.com", url.searchParams.get("s"))).toBe(false);
   });
+
+  it("a long valid address (over 200 characters) is kept whole, so its proof matches and the code box shows (code review 02/12/2026)", async () => {
+    const long = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.example.co.za`;
+    expect(long.length).toBeGreaterThan(200);
+    const url = new URL(await askLink(long), "https://x.test");
+    expect(url.searchParams.get("sent")).toBe("1");
+    expect(await typedEmail()).toBe(long);
+    expect(sentProofMatches(await typedEmail(), url.searchParams.get("s"))).toBe(true);
+  });
 });
 
 describe("typing the code", () => {

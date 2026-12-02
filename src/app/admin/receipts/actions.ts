@@ -32,6 +32,9 @@ export async function voidReceipt(id: string, _prev: FormState, formData: FormDa
   if (error) return { ok: false, message: error.message };
   if (!data?.length) return { ok: false, message: "Only an issued receipt can be withdrawn." };
 
+  // The donor is told (02/12/2026). Never throws; what happened is said here and kept on the Withdrawn tab. Straight
+  // after the withdrawal, before the audit write, so a failed audit write can't lose it (code review 02/12/2026).
+  const told = await notifyReceiptWithdrawn(id, "by_hand");
   await logAudit({
     actorUserId: admin.userId,
     action: "receipt.voided",
@@ -39,8 +42,6 @@ export async function voidReceipt(id: string, _prev: FormState, formData: FormDa
     entityId: id,
     details: { reason, reference: (data[0].details as { receipt_reference?: string }).receipt_reference },
   });
-  // The donor is told (02/12/2026). Never throws; what happened is said here and kept on the Withdrawn tab.
-  const told = await notifyReceiptWithdrawn(id, "by_hand");
   revalidatePath("/admin/receipts");
   const next = "The charity's receipts page now lists this donor again: a replacement goes out once the charity approves it and you check and send the list.";
   const ok = told === "sent" || told === "skipped";

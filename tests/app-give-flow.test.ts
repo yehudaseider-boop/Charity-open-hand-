@@ -14,42 +14,41 @@ describe("the in-app giving switch", () => {
   });
 });
 
-describe("the giving switches on the store app's update channel (review 02/12/2026)", () => {
+describe("the giving switches outside test builds (review 02/12/2026)", () => {
   // `eas update` takes its settings from the EAS environment and the local shell, not from eas.json's build
-  // profile, so the store channel refuses in-app giving and saved cards by itself unless the separate
-  // stores-approved setting is also "yes".
-  it("stays off on the production channel even when the switch says yes", () => {
-    expect(givingSwitchOn("yes", "production", undefined)).toBe(false);
-    expect(givingSwitchOn("yes", "production", "")).toBe(false);
-    expect(givingSwitchOn("yes", "production", "true")).toBe(false);
+  // profile, so anything but a test build refuses in-app giving and saved cards by itself unless the separate
+  // stores-approved setting is also "yes". A test build is the app's one rule (test-build.ts): a development build,
+  // Expo Go, or the preview update channel. A release build with no update channel is not one (code review 02/12/2026).
+  it("stays off outside a test build even when the switch says yes", () => {
+    expect(givingSwitchOn("yes", false, undefined)).toBe(false);
+    expect(givingSwitchOn("yes", false, "")).toBe(false);
+    expect(givingSwitchOn("yes", false, "true")).toBe(false);
   });
 
-  it("turns on in the store app only with the stores-approved setting too", () => {
-    expect(givingSwitchOn("yes", "production", "yes")).toBe(true);
-    expect(givingSwitchOn("no", "production", "yes")).toBe(false);
-    expect(givingSwitchOn(undefined, "production", "yes")).toBe(false);
+  it("turns on outside a test build only with the stores-approved setting too", () => {
+    expect(givingSwitchOn("yes", false, "yes")).toBe(true);
+    expect(givingSwitchOn("no", false, "yes")).toBe(false);
+    expect(givingSwitchOn(undefined, false, "yes")).toBe(false);
   });
 
-  it("follows the switch alone on the preview channel and in development (no channel)", () => {
-    expect(givingSwitchOn("yes", "preview", undefined)).toBe(true);
-    expect(givingSwitchOn("yes", null, undefined)).toBe(true);
-    expect(givingSwitchOn("no", "preview", "yes")).toBe(false);
-  });
-
-  it("treats an unknown channel like the store app", () => {
-    expect(givingSwitchOn("yes", "production-2", undefined)).toBe(false);
-    expect(givingSwitchOn("yes", "", undefined)).toBe(false);
+  it("follows the switch alone in a test build", () => {
+    expect(givingSwitchOn("yes", true, undefined)).toBe(true);
+    expect(givingSwitchOn("no", true, "yes")).toBe(false);
   });
 });
 
-describe("the app reads its giving switches only through the channel check", () => {
+describe("the app reads its giving switches only through the test-build check", () => {
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
 
-  it("passes both switches and the update channel to givingSwitchOn", () => {
+  it("passes both switches and the app's one test-build rule to givingSwitchOn", () => {
     const src = readFileSync("apps/mobile/src/lib/giving-switches.ts", "utf8");
-    expect(src).toMatch(/IN_APP_GIVING = givingSwitchOn\(process\.env\.EXPO_PUBLIC_IN_APP_GIVING, Updates\.channel, STORES_APPROVED\)/);
-    expect(src).toMatch(/SAVED_CARDS = givingSwitchOn\(process\.env\.EXPO_PUBLIC_SAVED_CARDS, Updates\.channel, STORES_APPROVED\)/);
+    expect(src).toMatch(/IN_APP_GIVING = givingSwitchOn\(process\.env\.EXPO_PUBLIC_IN_APP_GIVING, TEST_BUILD, STORES_APPROVED\)/);
+    expect(src).toMatch(/SAVED_CARDS = givingSwitchOn\(process\.env\.EXPO_PUBLIC_SAVED_CARDS, TEST_BUILD, STORES_APPROVED\)/);
+    expect(src).toMatch(/import \{ TEST_BUILD \} from "\.\/test-build"/);
+    // A build with no update channel (a local release build) is not a test build.
+    const rule = readFileSync("apps/mobile/src/lib/test-build.ts", "utf8");
+    expect(rule).toMatch(/TEST_BUILD = __DEV__ \|\| Constants\.executionEnvironment === ExecutionEnvironment\.StoreClient \|\| Updates\.channel === "preview";/);
   });
 
   it("reads the raw settings nowhere else in the app", () => {
@@ -57,6 +56,10 @@ describe("the app reads its giving switches only through the channel check", () 
     for (const f of others) {
       expect(readFileSync(f, "utf8"), f).not.toMatch(/process\.env\.EXPO_PUBLIC_(IN_APP_GIVING|SAVED_CARDS|STORES_APPROVED_GIVING)\b/);
     }
+  });
+
+  it("give-flow.ts stays free of imports (the website's tests run it)", () => {
+    expect(readFileSync("apps/mobile/src/lib/give-flow.ts", "utf8")).not.toMatch(/^import /m);
   });
 });
 

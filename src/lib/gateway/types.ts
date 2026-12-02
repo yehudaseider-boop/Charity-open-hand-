@@ -108,8 +108,10 @@ export type WebhookEvent = {
   /**
    * What happened. A refund or dispute names the original payment in `reference`. Only a full refund is
    * acted on by itself; partial refunds and disputes are held for a person (see donations/reverse.ts).
+   * "refund_failed": a refund the gateway says failed. It changes nothing on the gift; it is recorded for a person
+   * (Admin, Payments) and finished, never retried (code review 02/12/2026).
    */
-  type: "payment_succeeded" | "payment_failed" | "refund_processed" | "dispute_opened" | "dispute_resolved" | "other";
+  type: "payment_succeeded" | "payment_failed" | "refund_processed" | "refund_failed" | "dispute_opened" | "dispute_resolved" | "other";
   reference: string | null;
   /** For a refund: the amount refunded, in cents, when the gateway says. */
   amountCents?: number | null;

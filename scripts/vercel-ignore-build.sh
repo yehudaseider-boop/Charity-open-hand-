@@ -5,7 +5,8 @@
 #   - a commit since the last build says "[deploy]" (Yehuda said "deploy"), or
 #   - it is the nightly build (00:xx UTC, 02:xx Johannesburg: /api/jobs/nightly calls the deploy hook at 00:30 UTC),
 # and only when something other than docs/ and the top-level Markdown notes changed since the last version Vercel
-# built (VERCEL_GIT_PREVIOUS_SHA). The first build of a branch, and a redeploy of the same commit, always build.
+# built (VERCEL_GIT_PREVIOUS_SHA). The first build of a branch always builds; a redeploy of the same code builds
+# outside the nightly hour (a person pressed Redeploy) and is skipped at night (nothing new to build).
 set -u
 prev="${VERCEL_GIT_PREVIOUS_SHA:-}"
 hour="${IGNORE_BUILD_HOUR_UTC:-$(date -u +%H)}"
@@ -24,7 +25,12 @@ if ! git cat-file -e "${prev}^{commit}" 2>/dev/null; then
 fi
 
 changed=$(git diff --name-only "$prev" HEAD 2>/dev/null) || exit 1
-[ -n "$changed" ] || { echo "Same code as the last build (a redeploy): building."; exit 1; }
+if [ -z "$changed" ]; then
+  # Nothing changed since the last build: the nightly deploy hook would rebuild the same code every night for nothing
+  # (code review 02/12/2026). Outside the nightly hour it is a person pressing Redeploy: that builds.
+  if [ "$nightly" = yes ]; then echo "Nightly build, but nothing changed since the last build: skipping."; exit 0; fi
+  echo "Same code as the last build (a redeploy): building."; exit 1
+fi
 if ! printf '%s\n' "$changed" | grep -qvE '^docs/|^[^/]+\.md$'; then
   echo "Only docs/ or notes changed since the last build: skipping."; exit 0
 fi

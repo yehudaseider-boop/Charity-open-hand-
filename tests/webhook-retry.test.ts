@@ -15,6 +15,10 @@ let processedWriteFails = false;
 const confirmPayment = vi.fn(async (_ref: string): Promise<string> => "paid");
 /** An event that is only looked up at the gateway once it is stored (a refund or dispute), and the lookup. */
 let needsLookup = false;
+/** What the message alone says it is, before the lookup. */
+let lookupType = "refund_processed";
+const alerts: { subject: string; lines: string[] }[] = [];
+vi.mock("@/lib/ops/alert", () => ({ alertGivezy: async (subject: string, lines: string[]) => (alerts.push({ subject, lines }), "sent") }));
 const completeWebhook = vi.fn(async (e: { type: string; reference: string | null }) => ({ ...e, type: "refund_processed", reference: "ref-1", amountCents: 5_000, currency: "ZAR", needsLookup: false, raw: { looked: "up" } }));
 const handleRefund = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("@/lib/donations/reverse", () => ({ handleRefund: (...a: unknown[]) => handleRefund(...a), handleDispute: async () => {} }));
@@ -28,7 +32,7 @@ vi.mock("@/lib/gateway", () => ({
     parseWebhook: async (raw: string) => {
       if (!validSignature) return null;
       const body = JSON.parse(raw) as { id: string; reference: string };
-      return needsLookup ? { eventId: body.id, type: "refund_processed", reference: null, needsLookup: true, raw: body } : { eventId: body.id, type: eventType, reference: body.reference, raw: body };
+      return needsLookup ? { eventId: body.id, type: lookupType, reference: null, needsLookup: true, raw: body } : { eventId: body.id, type: eventType, reference: body.reference, raw: body };
     },
     completeWebhook: (e: { type: string; reference: string | null }) => completeWebhook(e),
   }),
@@ -82,6 +86,8 @@ beforeEach(() => {
   confirmPayment.mockReset();
   confirmPayment.mockResolvedValue("paid");
   needsLookup = false;
+  lookupType = "refund_processed";
+  alerts.length = 0;
   completeWebhook.mockClear();
   handleRefund.mockClear();
 });
@@ -178,5 +184,46 @@ describe("an event looked up at the gateway is stored first (code review 27/11/2
   it("an event that needs no lookup is never looked up", async () => {
     await deliver("evt-r3");
     expect(completeWebhook).not.toHaveBeenCalled();
+  });
+});
+
+describe("a dispute whose lookup fails still reaches the team at once (code review 02/12/2026)", () => {
+  it("alerts on the first delivery, not on every retry, and still asks to be sent again", async () => {
+    needsLookup = true;
+    lookupType = "dispute_opened";
+    completeWebhook.mockRejectedValueOnce(new Error("Stitch transaction lookup failed: 403"));
+    completeWebhook.mockRejectedValueOnce(new Error("Stitch transaction lookup failed: 403"));
+    expect((await deliver("evt-d1")).status).toBe(503);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].subject).toBe("a donor disputed a payment (chargeback)");
+    expect(alerts[0].lines.join(" ")).toMatch(/couldn't look up/);
+    expect(alerts[0].lines.join(" ")).toMatch(/Admin, Payments/);
+    expect(alerts[0].lines.join(" ")).not.toMatch(/stitch|paystack/i);
+    // The retry fails too: no second alert.
+    expect((await deliver("evt-d1")).status).toBe(503);
+    expect(alerts).toHaveLength(1);
+    expect(events.get("evt-d1")?.processed_at).toBeNull();
+  });
+
+  it("a refund or a closed dispute whose lookup fails sends no alert", async () => {
+    needsLookup = true;
+    for (const t of ["refund_processed", "dispute_resolved"]) {
+      lookupType = t;
+      completeWebhook.mockRejectedValueOnce(new Error("down"));
+      expect((await deliver(`evt-${t}`)).status).toBe(503);
+    }
+    expect(alerts).toEqual([]);
+  });
+});
+
+describe("a refund that failed at the payment provider (code review 02/12/2026)", () => {
+  it("changes nothing, is recorded for a person, and is finished (not sent again)", async () => {
+    needsLookup = true;
+    completeWebhook.mockResolvedValueOnce({ eventId: "evt-f1", type: "refund_failed", reference: "ref-1", amountCents: 5_000, currency: "ZAR", needsLookup: false, raw: { looked: "up" } } as never);
+    expect((await deliver("evt-f1")).status).toBe(200);
+    expect(handleRefund).not.toHaveBeenCalled();
+    expect(audits).toEqual([expect.objectContaining({ action: "refund.failed_at_provider", entityType: "gateway_event", entityId: "row-evt-f1", details: expect.objectContaining({ reference: "ref-1", amountCents: 5_000 }) })]);
+    expect(events.get("evt-f1")).toMatchObject({ event_type: "refund_failed" });
+    expect(events.get("evt-f1")?.processed_at).not.toBeNull();
   });
 });

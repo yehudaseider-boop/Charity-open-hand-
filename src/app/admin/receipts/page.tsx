@@ -13,7 +13,7 @@ import { adminReceiptsReads } from "@/lib/receipts/admin-reads";
 import { getRun, runNeedsFinishing, STUCK_MINUTES, type PlanSources } from "@/lib/receipts/runs";
 import { finishReceipts, markReceiptsStopped, receiptEmailArrived, receiptEmailSendAgain, resendWithdrawalNotice, sendBackReceipts, signOffReceipts, voidReceipt } from "./actions";
 import { EmailArrivedForm, EmailSendAgainForm, FinishForm, MarkStoppedForm, SendBackForm, SignOffForm, VoidForm, WithdrawalEmailAgainForm } from "./forms";
-import { withdrawalNotices, type WithdrawalNotice } from "@/lib/receipts/withdrawal-notice";
+import { missingNotice, withdrawalNotices, type WithdrawalNotice } from "@/lib/receipts/withdrawal-notice";
 import { Card } from "@/components/card";
 
 export const metadata: Metadata = { title: "Receipts" };
@@ -221,7 +221,7 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
               {status === "void" ? (
                 <>
                   <p className="mt-2 text-muted">Withdrawn {r.voided_at ? formatDate(r.voided_at) : ""}: {r.void_reason}</p>
-                  <WithdrawalNoticeLine receiptId={r.id as string} notice={notices === null ? "unread" : (notices.get(r.id as string) ?? null)} />
+                  <WithdrawalNoticeLine receiptId={r.id as string} voidedAt={(r.voided_at as string | null) ?? null} notice={notices === null ? "unread" : (notices.get(r.id as string) ?? null)} />
                 </>
               ) : (
                 <details className="mt-3">
@@ -271,9 +271,18 @@ function GiftSourcesBlock({ sources: s }: { sources: PlanSources }) {
 }
 
 /** Whether the donor was told their s18A receipt was withdrawn, with "Send the email again" when it didn't go. */
-function WithdrawalNoticeLine({ receiptId, notice }: { receiptId: string; notice: WithdrawalNotice | null | "unread" }) {
+function WithdrawalNoticeLine({ receiptId, voidedAt, notice }: { receiptId: string; voidedAt: string | null; notice: WithdrawalNotice | null | "unread" }) {
   if (notice === "unread") return <p className="mt-1 text-warning">We couldn&apos;t check whether the donor was emailed just now. Refresh to try again.</p>;
-  if (!notice) return <p className="mt-1 text-muted">Donor not emailed about it (withdrawn before withdrawal emails were added).</p>;
+  if (!notice && missingNotice(voidedAt) === "before_emails") return <p className="mt-1 text-muted">Donor not emailed about it (withdrawn before withdrawal emails were added).</p>;
+  // Withdrawn since, with nothing recorded: it stopped before the email was started, so nothing was sent (02/12/2026).
+  if (!notice) {
+    return (
+      <div className="mt-2 space-y-2 rounded-control bg-warning-soft p-3 text-warning">
+        <p>The donor hasn&apos;t been emailed about it: the withdrawal stopped before the email was started. Nothing was sent.</p>
+        <WithdrawalEmailAgainForm action={resendWithdrawalNotice.bind(null, receiptId)} mayHaveGone={false} />
+      </div>
+    );
+  }
   if (notice.status === "sent") return <p className="mt-1"><Badge tone="success">Donor emailed {notice.sentAt ? formatDate(notice.sentAt) : ""}</Badge></p>;
   if (notice.status === "skipped") return <p className="mt-1 text-muted">Donor not emailed: {notice.lastError ?? "no address to send to"}.</p>;
   if (notice.status === "sending" && !notice.stuck) return <p className="mt-1 text-muted">Emailing the donor now. Refresh in a minute.</p>;

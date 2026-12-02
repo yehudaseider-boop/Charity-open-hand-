@@ -35,7 +35,9 @@ export async function sendLoginLink(formData: FormData) {
   // Keep what they typed if we send them back with a message: to the apply page when they started there (both
   // fields kept), otherwise to Sign in. The address goes in a short-lived cookie, never in the page address
   // (review 02/12/2026), so it is kept before anything can send them back.
-  await keepTypedEmail(email.slice(0, 200));
+  // Kept whole (up to 254 characters, the longest valid address): a shorter cut made the "Check your email" proof stop
+  // matching a long address, so it got no code box (code review 02/12/2026).
+  await keepTypedEmail(email);
   const back = (error: string) => {
     if (fromApply) {
       const url = new URL(next, "https://givezy.invalid");

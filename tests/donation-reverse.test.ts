@@ -47,7 +47,14 @@ function recordPartialRefundInDb(a: { p_donation_id: string; p_amount_cents: num
   return "done";
 }
 
-vi.mock("@/lib/audit", () => ({ logAudit: async (a: { action: string; entityId?: string | null; details?: Record<string, unknown> }) => void audits.push(a) }));
+/** An audit entry whose write fails (logAudit throws), to check nothing that matters hangs on it. */
+let auditFailsOn: string | null = null;
+vi.mock("@/lib/audit", () => ({
+  logAudit: async (a: { action: string; entityId?: string | null; details?: Record<string, unknown> }) => {
+    if (a.action === auditFailsOn) throw new Error("Audit log write failed: test");
+    audits.push(a);
+  },
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     rpc: async (name: string, args: { p_donation_id: string; p_amount_cents: number; p_source: string; p_same_amount?: string }) => {
@@ -162,6 +169,7 @@ beforeEach(() => {
   voided = [];
   audits.length = 0;
   notices.length = 0;
+  auditFailsOn = null;
   confirmAnswer = "pending";
   confirmed.length = 0;
 });
@@ -383,6 +391,15 @@ describe("the donor is told when an s18A receipt is withdrawn", () => {
   it("each receipt withdrawn because of a refund or chargeback gets one notice, saying why", async () => {
     receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
     await reverseDonation("d1", "charged_back", "admin-1", "marked by an admin");
+    expect(notices).toEqual([["rcpt-1", "charged_back"]]);
+  });
+
+  it("the donor is told even when the audit log can't be written after the receipt was withdrawn (code review 02/12/2026)", async () => {
+    receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
+    auditFailsOn = "receipt.voided";
+    await expect(reverseDonation("d1", "charged_back", "admin-1", "marked by an admin")).rejects.toThrow(/Audit log/);
+    // The receipt was withdrawn, and its notice claimed before the audit write that failed: a retry, which finds the
+    // receipt already withdrawn, can no longer lose it.
     expect(notices).toEqual([["rcpt-1", "charged_back"]]);
   });
 

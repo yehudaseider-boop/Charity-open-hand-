@@ -5,7 +5,7 @@ import { CharitySearch } from "@/components/charity-search";
 import { Bubbles } from "@/components/marketing";
 import { Splash } from "@/components/splash";
 import { causeHref, coverTone, emptyState, requestHref, resultsLine } from "@/lib/charity/browse";
-import { matchesCauseName, matchesCauseNameForgiving, matchesSearchForgiving, nearCausesLine, nearNamesLine, searchWords } from "@/lib/charity/search-text";
+import { canForgive, matchesCauseName, matchesCauseNameForgiving, matchesSearchForgiving, nearCausesLine, nearNamesLine, searchWords } from "@/lib/charity/search-text";
 import { charityRequestsOpen } from "@/config/app-links";
 import { initials } from "@/lib/charity/initials";
 import { loadCategories } from "@/lib/charity/queries";
@@ -87,7 +87,8 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
   // already does; the database isn't asked to forgive slips (the app does the same over its own list).
   let near: string[] = [];
   let nearNames = false;
-  if (search && charities.length === 0) {
+  // With no typed word long enough to forgive (FORGIVE_FROM_LETTERS), forgiving can't find anything new: the list isn't read.
+  if (search && charities.length === 0 && canForgive(search)) {
     const every = await readPublicCharities<Row>(supabase, { pattern: null, categoryId: category?.id ?? null });
     const closeNames = every.filter((r) => matchesSearchForgiving(search, [r.name_en, r.suburb, r.city]));
     if (closeNames.length) {

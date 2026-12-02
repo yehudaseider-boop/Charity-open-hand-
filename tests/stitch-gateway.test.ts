@@ -851,13 +851,16 @@ describe("code review 27/11/2026: refund and dispute events are stored before th
   it("a refund whose lookup doesn't show a finished refund is never taken as handled: it is tried again", async () => {
     for (const node of [
       { __typename: "CardRefundTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionPending" }, paymentInitiationRequest: { externalReference: base.reference } },
-      { __typename: "CardRefundTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionFailure" }, paymentInitiationRequest: { externalReference: base.reference } },
       // Stitch called it a refund, but its record is a payment.
       { __typename: "CardTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionSuccess" } },
     ]) {
       graphqlAnswers.push(byId(node));
       await expect(stitchGateway.completeWebhook!((await read(refundEvent()))!)).rejects.toThrow(/not finished|isn't a refund/);
     }
+    // A refund that failed at Stitch changes nothing: finished as a failed refund (recorded for a person), never retried
+    // until Stitch gives up (code review 02/12/2026).
+    graphqlAnswers.push(byId({ __typename: "CardRefundTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionFailure" }, paymentInitiationRequest: { externalReference: base.reference } }));
+    expect(await stitchGateway.completeWebhook!((await read(refundEvent()))!)).toMatchObject({ type: "refund_failed", reference: base.reference, amountCents: 5_000, needsLookup: false });
     // An unnamed kind whose record shows a refund still going through is tried again too.
     graphqlAnswers.push(byId({ __typename: "WalletRefundTransaction", id: "rf-1", amount: { quantity: "1", currency: "ZAR" }, state: { __typename: "TransactionPending" } }));
     await expect(stitchGateway.completeWebhook!((await read(refundEvent("SOMETHING_NEW")))!)).rejects.toBeInstanceOf(GatewayError);

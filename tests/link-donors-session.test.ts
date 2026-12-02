@@ -21,6 +21,8 @@ const fakeClient = () => ({
   },
 });
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => fakeClient() }));
+// The sign-in address cookie (tested in sign-in-email-cookie.test.ts).
+vi.mock("@/lib/sign-in-email", () => ({ forgetTypedEmail: async () => {} }));
 
 const { linkDonorsForSession, signedInByEmail } = await import("@/lib/donors/link");
 const { GET } = await import("@/app/auth/callback/route");

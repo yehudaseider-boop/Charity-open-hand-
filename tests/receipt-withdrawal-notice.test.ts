@@ -57,6 +57,8 @@ type Notice = { receipt_id: string; why: string; status: string; claimed_at: str
 let notices: Map<string, Notice>;
 let email: string | null;
 let tableMissing: boolean;
+/** The withdrawn receipt itself, as s18a_receipts holds it. */
+let receipt: { status: string; voided_at: string | null; void_reason: string | null };
 const audits: string[] = [];
 const sent: { to: string; subject: string }[] = [];
 let sendAnswer: "sent" | "skipped" | Error;
@@ -93,7 +95,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         lt: (c: string, v: unknown) => ((f[`${c}:lt`] = v), q),
         maybeSingle: async () => {
           if (table === "s18a_receipts") {
-            return { data: { details, s18a_receipt_donations: [{ donations: { paid_at: "2026-10-01T10:00:00Z", donation_checkout_details: email === null ? null : { email } } }] }, error: null };
+            return { data: { ...receipt, details, s18a_receipt_donations: [{ donations: { paid_at: "2026-10-01T10:00:00Z", donation_checkout_details: email === null ? null : { email } } }] }, error: null };
           }
           if (tableMissing) return missing;
           return { data: notices.get(String(f.receipt_id)) ?? null, error: null };
@@ -121,12 +123,13 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-const { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain } = await import("@/lib/receipts/withdrawal-notice");
+const { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, missingNotice, whyFromVoidReason } = await import("@/lib/receipts/withdrawal-notice");
 
 beforeEach(() => {
   notices = new Map();
   email = "thandi@example.co.za";
   tableMissing = false;
+  receipt = { status: "void", voided_at: "2026-12-02T09:00:00Z", void_reason: "Withdrawn automatically: a payment on it was charged back. A corrected receipt follows." };
   audits.length = 0;
   sent.length = 0;
   sendAnswer = "sent";
@@ -188,5 +191,41 @@ describe("telling the donor", () => {
     tableMissing = true;
     expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("not_set_up");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("a withdrawn receipt with no notice row (code review 02/12/2026)", () => {
+  it("withdrawn since withdrawal emails exist: not emailed, and \"Send the email again\" creates the row and sends once", async () => {
+    // The withdrawal stopped before its email was claimed (a crash, or the claim itself failed).
+    expect(missingNotice("2026-12-02T09:00:00Z")).toBe("not_sent");
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("sent");
+    expect(sent).toHaveLength(1);
+    expect(notices.get("r1")).toMatchObject({ status: "sent", why: "charged_back" });
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
+    expect(await notifyReceiptWithdrawn("r1", "charged_back")).toBe("already");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("withdrawn before withdrawal emails were added: said so, and never sent", async () => {
+    expect(missingNotice("2026-11-20T09:00:00Z")).toBe("before_emails");
+    expect(missingNotice(null)).toBe("before_emails");
+    receipt = { status: "void", voided_at: "2026-11-20T09:00:00Z", void_reason: "Wrong address" };
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
+    expect(sent).toEqual([]);
+    expect(notices.has("r1")).toBe(false);
+  });
+
+  it("a receipt that is not withdrawn is never emailed about", async () => {
+    receipt = { status: "issued", voided_at: null, void_reason: null };
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
+    expect(sent).toEqual([]);
+  });
+
+  it("reads why from the reason the receipt was withdrawn with", () => {
+    expect(whyFromVoidReason("Withdrawn automatically: a donation on it was refunded. A corrected receipt follows.")).toBe("refunded");
+    expect(whyFromVoidReason("Withdrawn automatically: part of a donation on it was refunded. A corrected receipt follows.")).toBe("partly_refunded");
+    expect(whyFromVoidReason("Withdrawn automatically: a donation on it was charged back. A corrected receipt follows.")).toBe("charged_back");
+    expect(whyFromVoidReason("The donor was refunded by the charity, wrong amount")).toBe("by_hand");
+    expect(whyFromVoidReason(null)).toBe("by_hand");
   });
 });

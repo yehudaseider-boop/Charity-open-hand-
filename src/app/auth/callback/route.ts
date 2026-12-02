@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/safe-path";
 import { linkDonorsForSession } from "@/lib/donors/link";
 import { requestOrigin } from "@/lib/request-origin";
+import { forgetTypedEmail } from "@/lib/sign-in-email";
 import { createClient } from "@/lib/supabase/server";
 
 /** The sign-in link in the email lands here. */
@@ -23,6 +24,8 @@ export async function GET(request: NextRequest) {
       } catch (e) {
         console.error(e instanceof Error ? e.message : e); // never block signing in
       }
+      // Signed in: the address typed on Sign in is forgotten, so the next person on a shared device doesn't see it.
+      await forgetTypedEmail();
       return NextResponse.redirect(`${origin}${next}`);
     }
   }
