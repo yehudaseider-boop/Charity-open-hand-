@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/badge";
 import { Card, Notice } from "@/components/card";
+import { charityDecisionNotice } from "@/lib/admin/charity-decision-notice";
 import { DocumentList, OrganisationSummary, PrivateSummary } from "@/components/charity-summary";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { bankCheckLines, loadBankCheck } from "@/lib/charity/bank-check";
@@ -42,9 +43,11 @@ export const metadata: Metadata = { title: "Review charity" };
 const CONTACT_CHANGE_CAUTION_DAYS = 30;
 const changedRecently = (at: string) => Date.now() - new Date(at).getTime() < CONTACT_CHANGE_CAUTION_DAYS * 24 * 60 * 60 * 1000;
 
-export default async function AdminCharityPage({ params }: PageProps<"/admin/charities/[id]">) {
+export default async function AdminCharityPage({ params, searchParams }: PageProps<"/admin/charities/[id]">) {
   await requirePlatformAdmin();
   const { id } = await params;
+  // What Approve or Send back for changes just did (02/12/2026): only words from our own list, keyed by the address.
+  const decided = charityDecisionNotice((await searchParams).done);
   // Read before the page's own data, so a change after it shows as a changed application when approving.
   const submission = isUuid(id) ? await readSubmissionVersion(id) : null;
   const { charity, priv, documents } = await loadCharityForManager(id);
@@ -102,6 +105,11 @@ export default async function AdminCharityPage({ params }: PageProps<"/admin/cha
   }
   return (
     <div className="space-y-4">
+      {decided ? (
+        <p role="status" className={`rounded-control p-3 text-sm ${decided.tone === "success" ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>
+          {decided.text}
+        </p>
+      ) : null}
       <div>
         <Link href="/admin/charities" className="text-sm text-muted">← Charities</Link>
         <h1 className="mt-1 font-display text-2xl text-indigo"><bdi>{charity.name_en}</bdi></h1>

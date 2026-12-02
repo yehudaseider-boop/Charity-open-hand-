@@ -26,8 +26,8 @@ export function gatewaySettings(env: Env, site: "live" | "test" | "unknown"): Se
   if (gateway === "test") {
     out.push(
       site === "live"
-        ? { name: "PAYMENT_GATEWAY", status: "fix", says: "Set to the test gateway on the live site. The site refuses to take payments until it is set to paystack." }
-        : { name: "PAYMENT_GATEWAY", status: "later", says: "The test gateway: no real card, no money moves. Switch to paystack after the first checks." },
+        ? { name: "PAYMENT_GATEWAY", status: "fix", says: "Set to the test gateway on the live site. The site refuses to take payments until it is set to stitch (or paystack until Stitch has passed its tests)." }
+        : { name: "PAYMENT_GATEWAY", status: "later", says: "The test gateway: no real card, no money moves. Switch to stitch once Stitch has passed its tests (paystack until then)." },
     );
     out.push(env.TEST_GATEWAY_SECRET ? { name: "TEST_GATEWAY_SECRET", status: "ok", says: "Set." } : { name: "TEST_GATEWAY_SECRET", status: "fix", says: "Missing. The test payment page can't work without it." });
     out.push(env.ALLOW_TEST_GATEWAY === "yes" ? { name: "ALLOW_TEST_GATEWAY", status: "ok", says: "Set to yes." } : { name: "ALLOW_TEST_GATEWAY", status: "fix", says: "Must be yes while the test gateway is in use, or every gift stops with an error." });

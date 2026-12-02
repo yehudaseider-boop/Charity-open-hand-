@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { useSafeFormPending } from "./safe-form";
+import { useSafeFormPending, useSafeFormWaiting } from "./safe-form";
 
 /**
  * A "Remove" button inside a server-action form, saying what it removes. `label` for another verb ("End").
@@ -12,11 +12,13 @@ export function RemoveButton({ what, confirmText, label = "Remove", ask = true }
   const { pending: sending } = useFormStatus();
   const safePending = useSafeFormPending();
   const pending = sending || safePending;
+  // Inside a SafeForm that asks first, off until the page's script can ask (like PendingButton).
+  const waiting = useSafeFormWaiting();
   const working = label === "Remove" ? "Removing…" : label === "End" ? "Ending…" : "Working…";
   return (
     <button
       aria-label={`${label} ${what}`}
-      disabled={pending}
+      disabled={pending || waiting}
       onClick={(e) => {
         if (ask && !window.confirm(confirmText ?? `Remove ${what}? This can't be undone.`)) e.preventDefault();
       }}

@@ -3,6 +3,8 @@
 import { readSameNumberNote, readVetting } from "@/lib/charity/vetting";
 import { charitiesWithSameNumber } from "@/lib/charity/same-number";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { decisionKey } from "@/lib/admin/charity-decision-notice";
 import { logAudit } from "@/lib/audit";
 import { checkCharityBank } from "@/lib/charity/bank-check";
 import { requirePlatformAdmin } from "@/lib/auth";
@@ -121,10 +123,8 @@ export async function approveCharity(id: string, _prev: FormState, formData: For
   const emailed = contactEmail ? await notifyCharity(approvedEmail(contactEmail, charity.name_en, id, confirmS18a && confirmMandate ? "ready" : confirmS18a ? "mandate" : "none")) : false;
   await refresh(id, charity.slug);
   // If the bank details changed while approving, nothing was stamped: connecting then says to check them first.
-  return {
-    ok: true,
-    message: !contactEmail ? "Approved. (No contact email on file, so nobody was emailed.)" : emailed ? "Approved. The charity has been emailed." : `Approved. ${NOT_EMAILED}`,
-  };
+  // The Decision box goes once the status changes, so the outcome travels in the address to the top of the page (02/12/2026).
+  redirect(`/admin/charities/${id}?done=${decisionKey("approved", contactEmail, emailed)}`);
 }
 
 function reasonFrom(formData: FormData) {
@@ -150,14 +150,8 @@ export async function rejectCharity(id: string, _prev: FormState, formData: Form
   await logAudit({ actorUserId: admin.userId, action: "charity.rejected", entityType: "charity", entityId: id, details: { reason } });
   const emailed = priv?.contact_email ? await notifyCharity(sentBackEmail(priv.contact_email, charity.name_en, id, reason)) : false;
   await refresh(id);
-  return {
-    ok: true,
-    message: !priv?.contact_email
-      ? "Sent back to the charity. (No contact email on file, so nobody was emailed.)"
-      : emailed
-        ? "Sent back to the charity, and they've been emailed what to fix."
-        : "Sent back to the charity. We couldn't email them what to fix, so please let them know.",
-  };
+  // As approving: the outcome shows at the top of the page, after the Decision box has gone (02/12/2026).
+  redirect(`/admin/charities/${id}?done=${decisionKey("sent_back", priv?.contact_email, emailed)}`);
 }
 
 export async function suspendCharity(id: string, _prev: FormState, formData: FormData): Promise<FormState> {

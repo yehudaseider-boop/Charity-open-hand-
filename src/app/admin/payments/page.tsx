@@ -6,9 +6,10 @@ import { monthlyHealth, staleEvents, stalePending, totalsByCharity, MONTHLY_OVER
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { refundsSoFar, type RecordedRefund } from "@/lib/admin/refunds-so-far";
-import { heldForPerson, splitStillHeld, SPLIT_CLOSED_ACTIONS, type HeldItem } from "@/lib/admin/held-splits";
+import { heldForPerson, heldRowNeedsPerson, heldRowState, SPLIT_CLOSED_ACTIONS, type HeldItem } from "@/lib/admin/held-splits";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RemoveButton } from "@/components/forms/remove-button";
+import { SafeForm } from "@/components/forms/safe-form";
 import { ActionForm } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
 import { paymentActionNotice } from "@/lib/admin/payment-action-notice";
@@ -140,7 +141,13 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
   }
   const blockedTotal = (guard?.blocked ?? []).reduce((sum, b) => sum + b.count, 0);
 
-  const needsAttention = stuckPayments.length + stuckEvents.length + (review.data?.length ?? 0) + held.length + health.failed.length + health.overdue;
+  // Where each held row stands: a row already handled stays listed (for 30 days) but isn't counted (02/12/2026).
+  const stateOf = (a: HeldItem) => {
+    const donationId = a.entity_type === "donation" ? a.entity_id : null;
+    return heldRowState(a, donationId ? statusById.get(donationId) : undefined, donationId ? splitClosed.has(donationId) : false);
+  };
+  const heldOpen = review.data.filter((a) => heldRowNeedsPerson(stateOf(a))).length;
+  const needsAttention = stuckPayments.length + stuckEvents.length + heldOpen + held.length + health.failed.length + health.overdue;
 
   return (
     <div className="space-y-4">
@@ -200,6 +207,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
         {(review.data ?? []).map((a) => {
           const donationId = a.entity_type === "donation" ? (a.entity_id as string | null) : null;
           const status = donationId ? statusById.get(donationId) : undefined;
+          const state = stateOf(a);
           // Without a matching donation, the gateway's reference is what to look up in its dashboard.
           const reference = (a.details as { reference?: string | null } | null)?.reference ?? null;
           // A provider refund that matched one already recorded by hand: say so, or a person records it a second time.
@@ -227,45 +235,35 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
                   refund typed in at the wrong amount: it can&apos;t be corrected here yet; ask for it to be corrected before clearing the hold.
                 </p>
               ) : null}
-              {donationId && status === "paid" ? (
+              {donationId && state === "paid" ? (
                 <div className="flex flex-wrap gap-3 pt-1 text-xs">
                   <span className="text-muted">Donation {donationId.slice(0, 8)}</span>
-                  <form action={markDonation.bind(null, donationId, "refunded")}>
-                    <RemoveButton label="Mark refunded" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation refunded? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the refund." />
-                  </form>
-                  <form action={markDonation.bind(null, donationId, "charged_back")}>
-                    <RemoveButton label="Mark charged back" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation charged back? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the dispute was lost." />
-                  </form>
+                  <ButtonForm action={markDonation.bind(null, donationId, "refunded")} label="Mark refunded" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation refunded? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the refund." />
+                  <ButtonForm action={markDonation.bind(null, donationId, "charged_back")} label="Mark charged back" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation charged back? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the dispute was lost." />
                   {a.action === "donation.dispute_opened" || a.action === "donation.dispute_resolved" ? (
-                    <form action={releaseHold.bind(null, donationId)}>
-                      <RemoveButton label="Dispute won: release the hold" what={`the hold on donation ${donationId.slice(0, 8)}`} confirmText="Release the hold this dispute put on the donation? It goes back on the charity's s18A receipts, and the donor may resume a monthly donation it paused. Only do this once the gateway shows the dispute was won." />
-                    </form>
+                    <ButtonForm action={releaseHold.bind(null, donationId)} label="Dispute won: release the hold" what={`the hold on donation ${donationId.slice(0, 8)}`} confirmText="Release the hold this dispute put on the donation? It goes back on the charity's s18A receipts, and the donor may resume a monthly donation it paused. Only do this once the gateway shows the dispute was won." />
                   ) : null}
                   {a.action === "donation.refund_review" && (leftById.get(donationId) ?? 0) > 0 ? (
                     <PartRefundForm donationId={donationId} leftCents={leftById.get(donationId) ?? 0} recorded={refundLines.get(donationId) ?? []} />
                   ) : null}
                 </div>
-              ) : donationId && status === "pending" && a.action === "donation.refund_review" ? (
+              ) : donationId && state === "refunded_early" ? (
                 <div className="flex flex-wrap gap-3 pt-1 text-xs">
                   <span className="text-muted">Donation {donationId.slice(0, 8)} was refunded before it was confirmed</span>
-                  <form action={closeRefundedEarly.bind(null, donationId)}>
-                    <RemoveButton label="Close: nothing owed" what={`donation ${donationId.slice(0, 8)}`} confirmText="Close this payment as refunded before it was confirmed? It ends unpaid, nothing is owed, and it isn't counted as a declined card. Only do this once the gateway shows the refund." />
-                  </form>
+                  <ButtonForm action={closeRefundedEarly.bind(null, donationId)} label="Close: nothing owed" what={`donation ${donationId.slice(0, 8)}`} confirmText="Close this payment as refunded before it was confirmed? It ends unpaid, nothing is owed, and it isn't counted as a declined card. Only do this once the gateway shows the refund." />
                 </div>
-              ) : donationId && a.action === "donation.split_mismatch" && splitStillHeld(status, splitClosed.has(donationId)) ? (
+              ) : donationId && state === "split_open" ? (
                 // Held because the provider didn't say the money reached the charity's own account (25/11/2026): check
                 // at the provider first, then one of these two.
                 <div className="flex flex-wrap gap-3 pt-1 text-xs">
                   <span className="text-muted">Donation {donationId.slice(0, 8)}: check at the payment provider where the money landed</span>
-                  <form action={acceptSplit.bind(null, donationId)}>
-                    <RemoveButton label="It reached the charity: mark paid" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this payment paid? Only do this once the payment provider shows the charity's share went into the charity's own account. The donor then gets their confirmation, and the gift counts for the charity and on its s18A receipt." />
-                  </form>
-                  <form action={closeSplit.bind(null, donationId)}>
-                    <RemoveButton label="Refunded to the donor: close" what={`donation ${donationId.slice(0, 8)}`} confirmText="Close this payment unpaid? Only do this once you have refunded the donor at the payment provider. Nothing is owed, and it isn't counted as a declined card." />
-                  </form>
+                  <ButtonForm action={acceptSplit.bind(null, donationId)} label="It reached the charity: mark paid" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this payment paid? Only do this once the payment provider shows the charity's share went into the charity's own account. The donor then gets their confirmation, and the gift counts for the charity and on its s18A receipt." />
+                  <ButtonForm action={closeSplit.bind(null, donationId)} label="Refunded to the donor: close" what={`donation ${donationId.slice(0, 8)}`} confirmText="Close this payment unpaid? Only do this once you have refunded the donor at the payment provider. Nothing is owed, and it isn't counted as a declined card." />
                 </div>
-              ) : donationId && a.action === "donation.split_mismatch" && splitClosed.has(donationId) ? (
+              ) : donationId && state === "split_closed" ? (
                 <p className="pt-1 text-xs text-muted">Donation {donationId.slice(0, 8)} was closed: refunded to the donor, nothing owed.</p>
+              ) : donationId && state === "closed_unpaid" ? (
+                <p className="pt-1 text-xs text-muted">Donation {donationId.slice(0, 8)} is now closed unpaid: nothing is owed, and it isn&apos;t counted as a declined card.</p>
               ) : donationId && status ? (
                 <p className="pt-1 text-xs text-muted">Donation {donationId.slice(0, 8)} is now {status.replace("_", " ")}.</p>
               ) : !donationId && reference ? (
@@ -290,9 +288,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
               {h.leftCents !== h.amountCents ? ` · ${formatRand(h.leftCents)} left after refunds` : ""}
             </p>
             <div className="flex flex-wrap items-start gap-3 pt-1 text-xs">
-              <form action={clearHold.bind(null, h.id)}>
-                <RemoveButton label="Release the hold" what={`the s18A receipt hold on donation ${h.id.slice(0, 8)}`} confirmText={`Release the hold? ${formatRand(h.leftCents)} of this gift goes back on the charity's s18A receipts. Only do this once the gateway shows nothing more is owed back.`} />
-              </form>
+              <ButtonForm action={clearHold.bind(null, h.id)} label="Release the hold" what={`the s18A receipt hold on donation ${h.id.slice(0, 8)}`} confirmText={`Release the hold? ${formatRand(h.leftCents)} of this gift goes back on the charity's s18A receipts. Only do this once the gateway shows nothing more is owed back.`} />
               {h.leftCents > 0 ? <PartRefundForm donationId={h.id} leftCents={h.leftCents} recorded={refundLines.get(h.id) ?? []} /> : null}
             </div>
           </div>
@@ -372,6 +368,18 @@ function PartRefundForm({ donationId, leftCents, recorded }: { donationId: strin
         <span>This is a second, separate refund (only if this gift already has a refund recorded)</span>
       </label>
     </ActionForm>
+  );
+}
+
+/**
+ * One button that changes a payment, asking first. A SafeForm, so a press offline (or a lost connection) stays on the
+ * page and says nothing was changed, instead of throwing the whole admin page to the error screen (02/12/2026).
+ */
+function ButtonForm({ action, label, what, confirmText }: { action: () => Promise<void>; label: string; what: string; confirmText: string }) {
+  return (
+    <SafeForm action={action} confirmText={confirmText} nothingChanged>
+      <RemoveButton label={label} what={what} ask={false} />
+    </SafeForm>
   );
 }
 

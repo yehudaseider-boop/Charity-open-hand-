@@ -12,11 +12,18 @@ const groups = [
       { href: "/admin", label: "Overview", exact: true },
       { href: "/admin/charities", label: "Charities" },
       { href: "/admin/payments", label: "Payments" },
-      { href: "/admin/receipts", label: "Receipts" },
+      { href: "/admin/receipts", label: "s18A receipts" },
     ],
   },
   { title: "Content", tabs: [{ href: "/admin/featured", label: "Cause of the week" }, { href: "/admin/causes", label: "Causes" }] },
-  { title: "People", tabs: [{ href: "/admin/requests", label: "Privacy requests" }] },
+  // Charity requests: on the Admin home since 15/11/2026, missing here until 02/12/2026.
+  {
+    title: "People",
+    tabs: [
+      { href: "/admin/requests", label: "Privacy requests" },
+      { href: "/admin/charity-requests", label: "Charity requests" },
+    ],
+  },
   { title: "Setup", tabs: [{ href: "/admin/settings", label: "Settings check" }] },
 ];
 

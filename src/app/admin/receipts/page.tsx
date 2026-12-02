@@ -232,6 +232,12 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
             </li>
           ))}
         </ul>
+      ) : q ? (
+        // A search that found nothing says so, not that there are no receipts at all (02/12/2026).
+        <p className="text-sm text-muted">
+          No {status === "issued" ? "issued" : "withdrawn"} receipts match &ldquo;{q}&rdquo;. Check the spelling, or search by receipt number.{" "}
+          <Link href={`/admin/receipts?status=${status}`} className="text-brand underline">Clear the search</Link>
+        </p>
       ) : (
         <p className="text-sm text-muted">{status === "issued" ? "No receipts have been issued yet." : "No receipts have been withdrawn."}</p>
       )}

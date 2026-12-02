@@ -21,6 +21,7 @@ export function ActionForm({
   confirm,
   confirmLabel,
   resetOnSuccess = false,
+  checkFirst,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   submitLabel: string;
@@ -34,6 +35,11 @@ export function ActionForm({
   confirmLabel?: string;
   /** Clear the form after a successful submit (e.g. uploads). */
   resetOnSuccess?: boolean;
+  /**
+   * Checked on the page before anything is asked or sent: what is still to do ("Still to tick: …"), or null. With it,
+   * the browser's own popups are off, so the page says it in its own words (real-person pass 02/12/2026).
+   */
+  checkFirst?: (formData: FormData) => string | null;
 }) {
   // A dropped connection or a server error stays on this form, with everything typed kept: it never
   // throws the whole page away. Next's own redirects (after a save) still go through.
@@ -48,6 +54,8 @@ export function ActionForm({
   const formRef = useRef<HTMLFormElement>(null);
   // The filled-in form, held while the person confirms.
   const [asking, setAsking] = useState<FormData | null>(null);
+  // What is still to do before the form can be asked about or sent (checkFirst).
+  const [stillToDo, setStillToDo] = useState<string | null>(null);
 
   useEffect(() => {
     if (resetOnSuccess && state.ok) formRef.current?.reset();
@@ -67,13 +75,16 @@ export function ActionForm({
         ref={formRef}
         // Our own plain-words checks run (on the server, shown by each field). Forms that ask first keep
         // the browser's quick checks, so nothing is confirmed that would then be refused.
-        noValidate={!confirm}
+        noValidate={!confirm || Boolean(checkFirst)}
         // While it asks, a form that sits in a row (Remove beside a name) takes the whole row, so the question wraps
         // under it at the row's width instead of running off the side of a phone.
         className={`space-y-3 has-[[role=alertdialog]]:basis-full ${className}`}
         onSubmit={(e) => {
           e.preventDefault();
           const formData = new FormData(e.currentTarget);
+          const missing = checkFirst ? checkFirst(formData) : null;
+          setStillToDo(missing);
+          if (missing) return;
           if (confirm) {
             setAsking(formData);
             return;
@@ -82,6 +93,9 @@ export function ActionForm({
         }}
       >
         {children}
+        {stillToDo ? (
+          <p role="alert" className="text-sm font-medium text-danger">{stillToDo}</p>
+        ) : null}
         {asking ? (
           <div role="alertdialog" aria-label="Please confirm" className="w-full min-w-0 space-y-3 rounded-card border-2 border-honey bg-honey-soft p-4 text-sm [overflow-wrap:anywhere]">
             <p className="font-medium text-navy">{confirm}</p>
@@ -131,10 +145,16 @@ export function ActionForm({
  * What a form says when its action never reached Givezy (offline, or the server failed): what happened, that what was
  * typed is kept, and what to do now. Next's own redirects and not-founds are passed on, never swallowed.
  */
-export function connectionTroubleMessage(e: unknown, opts: { nothingTyped?: boolean } = {}): string {
+export function connectionTroubleMessage(e: unknown, opts: { nothingTyped?: boolean; nothingChanged?: boolean } = {}): string {
   const digest = (e as { digest?: unknown } | null)?.digest;
   if (typeof digest === "string" && digest.startsWith("NEXT_")) throw e;
   const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  // An admin button that changes a record (Admin, Payments, 02/12/2026): offline, nothing reached us, so nothing changed.
+  if (opts.nothingChanged) {
+    return offline
+      ? "No connection. Nothing was changed. Press it again when you're back online."
+      : "We couldn't reach Givezy, so this may not have gone through. Refresh the page to see where it stands, then try again.";
+  }
   // A button with nothing to type (Undo, Remove, Stop emails) says nothing about typing (21/11/2026).
   const kept = opts.nothingTyped ? "" : " What you typed is still here.";
   return offline

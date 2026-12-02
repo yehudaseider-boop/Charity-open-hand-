@@ -36,6 +36,15 @@ describe("the settings check for Stitch", () => {
   });
 });
 
+describe("the test gateway's line on Admin, Settings check (real-person pass 02/12/2026)", () => {
+  // The provider is moving from Paystack to Stitch (decided 18/11/2026): the line said to switch to paystack.
+  const says = (site: "live" | "test") => gatewaySettings({ PAYMENT_GATEWAY: "test" }, site).find((c) => c.name === "PAYMENT_GATEWAY")!.says;
+  it("names Stitch as where to switch, with Paystack only until Stitch passes testing", () => {
+    expect(says("test")).toBe("The test gateway: no real card, no money moves. Switch to stitch once Stitch has passed its tests (paystack until then).");
+    expect(says("live")).toBe("Set to the test gateway on the live site. The site refuses to take payments until it is set to stitch (or paystack until Stitch has passed its tests).");
+  });
+});
+
 describe("the payment page origin", () => {
   it("is Stitch's page when Stitch is the gateway, and nothing for an unknown one", () => {
     expect(checkoutOrigins("stitch")).toEqual(["https://secure.stitch.money"]);

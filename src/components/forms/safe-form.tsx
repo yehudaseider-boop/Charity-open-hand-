@@ -41,6 +41,7 @@ export function SafeForm({
   confirmText,
   children,
   nothingTyped,
+  nothingChanged,
   noValidate,
 }: {
   action: (formData: FormData) => Promise<void>;
@@ -50,6 +51,8 @@ export function SafeForm({
   children: React.ReactNode;
   /** A button with nothing to type (Undo, Remove, Stop emails): the message doesn't mention typing. */
   nothingTyped?: boolean;
+  /** An admin button that changes a record: offline it says "No connection. Nothing was changed." (02/12/2026). */
+  nothingChanged?: boolean;
   /** Skip the browser's own popups: the server checks what was typed and the page shows its message in the site's style. */
   noValidate?: boolean;
 }) {
@@ -77,7 +80,7 @@ export function SafeForm({
               try {
                 await action(formData);
               } catch (err) {
-                setTrouble(connectionTroubleMessage(err, { nothingTyped }));
+                setTrouble(connectionTroubleMessage(err, { nothingTyped, nothingChanged }));
               }
             });
           }}
