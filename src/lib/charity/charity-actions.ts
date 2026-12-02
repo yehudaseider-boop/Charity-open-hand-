@@ -2,6 +2,7 @@ import "server-only";
 import { logAudit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dropEmptyImports } from "./recorded-gifts-store";
+import { dropEmptyProofs, removeProof } from "./gift-proof-store";
 import { removeContactImport } from "./contacts-store";
 import { memberRole } from "./team";
 import { revalidateCharityPages } from "./public-cache";
@@ -53,6 +54,8 @@ export type Undo =
     }
   /** Remove gifts the charity recorded (one, or a whole import), while none is on a receipt. */
   | { type: "remove_recorded"; donationIds?: string[]; importId?: string }
+  /** Remove a proof document the charity added (02/12/2026), while none of its gifts is on a receipt. */
+  | { type: "remove_proof"; proofId: string }
   /** Remove a whole import of a charity's own donor list (contacts). Only an owner may. */
   | { type: "remove_contacts"; importId: string }
   /**
@@ -402,7 +405,13 @@ async function apply(charityId: string, undo: Undo, extra: Details = {}): Promis
         throw delError;
       }
       await dropEmptyImports(charityId, [...new Set((rows ?? []).map((r) => r.import_id as string | null).filter((x): x is string => Boolean(x)))]);
+      // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
+      await dropEmptyProofs(charityId);
       return null;
+    }
+    case "remove_proof": {
+      const r = await removeProof({ charityId, userId: null, proofId: undo.proofId });
+      return r.ok ? null : r.why === "receipted" ? "issued" : "removed";
     }
   }
 }

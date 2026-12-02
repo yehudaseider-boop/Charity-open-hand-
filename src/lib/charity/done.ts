@@ -49,6 +49,8 @@ export type ActionKind =
   | "gift_recorded"
   | "gifts_imported"
   | "gifts_removed"
+  | "proof_added"
+  | "proof_removed"
   | "member_added"
   | "member_removed"
   | "role_changed"
@@ -68,7 +70,7 @@ export type ActionKind =
   | "journey_winback_added";
 
 /** Actions that can never be taken back: the dashboard asks first instead (Yehuda, 18/10/2026). */
-export const ASK_FIRST: ActionKind[] = ["application_submitted", "thank_you_sent", "donor_thanked", "gifts_removed", "member_removed", "appeal_sent", "contacts_removed", "certificate_declined", "s18a_reminders_sent"];
+export const ASK_FIRST: ActionKind[] = ["application_submitted", "thank_you_sent", "donor_thanked", "gifts_removed", "proof_removed", "member_removed", "appeal_sent", "contacts_removed", "certificate_declined", "s18a_reminders_sent"];
 
 export type Details = Record<string, string | number | boolean | null | undefined>;
 export type Context = { base: string; publicUrl: string | null; approved: boolean };
@@ -285,16 +287,35 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
         what: `The s18A receipt for ${nameOf(d, "this donor")} is back to "To check".${d.was === "declined" ? " We haven't emailed the donor about it." : ""}`,
         next: d.key ? { label: "Open the receipt", href: certificateHref(c, d.taxYear, d.key) } : { label: "Back to your list", href: `${c.base}/receipts` },
       };
-    case "gift_recorded":
+    case "gift_recorded": {
+      const recorded = `${String(d.amount ?? "The gift")} from ${nameOf(d, "your donor")} on ${String(d.date ?? "")} is recorded`;
+      // Proof (02/12/2026): an s18A gift waits for it; what happened to a file chosen with the gift is said plainly.
+      if (d.proof === "added") {
+        return { what: `${recorded}, with your proof ${quote(d.proofFile)}.${d.s18a ? " It goes on their s18A receipt for the tax year." : ""}`, next: { label: "Record another gift", href: `${c.base}/donations/record` } };
+      }
+      const failed = d.proof === "failed" ? ` Your proof file didn't upload, so it wasn't added.` : d.proof === "off" ? " Adding proof isn't switched on yet, so your file wasn't added." : "";
       return {
-        what: `${String(d.amount ?? "The gift")} from ${nameOf(d, "your donor")} on ${String(d.date ?? "")} is recorded${d.s18a ? ". It goes on their s18A receipt for the tax year" : ""}.`,
-        next: { label: "Record another gift", href: `${c.base}/donations/record` },
+        what: `${recorded}.${failed}${d.s18a ? ` It goes on their s18A receipt once you add proof that it came in.` : ""}`,
+        next: d.s18a && d.proof !== "off" ? { label: "Add proof for this gift", href: `${c.base}/donations/proof${d.giftId ? `?gift=${String(d.giftId)}` : ""}` } : { label: "Record another gift", href: `${c.base}/donations/record` },
       };
-    case "gifts_imported":
+    }
+    case "proof_added":
       return {
-        what: `${plural(Number(d.gifts ?? 0), "gift")} from ${quote(d.file)} ${Number(d.gifts ?? 0) === 1 ? "is" : "are"} recorded, ${String(d.total ?? "")} in all.${Number(d.leftOut ?? 0) ? ` ${plural(Number(d.leftOut), "row")} with problems ${Number(d.leftOut) === 1 ? "was" : "were"} left out: fix ${Number(d.leftOut) === 1 ? "it" : "them"} and import ${Number(d.leftOut) === 1 ? "it" : "them"} again.` : ""}`,
-        next: { label: "See your donations", href: `${c.base}/donations` },
+        what: `${quote(d.fileName)} is added as proof for ${plural(Number(d.gifts ?? 0), "gift")}. ${Number(d.gifts ?? 0) === 1 ? "It goes" : "They go"} on s18A receipts with the donor's other gifts once the tax year ends and you approve the list.`,
+        next: Number(d.waiting ?? 0) ? { label: `Add proof for the other ${plural(Number(d.waiting), "gift")}`, href: `${c.base}/donations/proof` } : { label: "See your donations", href: `${c.base}/donations` },
       };
+    case "proof_removed":
+      return { what: `${quote(d.fileName)} is removed. The gifts it covered wait for proof again before they go on s18A receipts.`, next: { label: "Add the right document", href: `${c.base}/donations/proof` } };
+    case "gifts_imported": {
+      const proof = d.proof === "added" ? ` Your proof ${quote(d.proofFile)} covers all of them.`
+        : d.proof === "failed" ? " Your proof file didn't upload, so it wasn't added."
+        : d.proof === "off" ? " Adding proof isn't switched on yet, so your proof file wasn't added." : "";
+      const waiting = Number(d.s18a ?? 0) && d.proof !== "added" && d.proof !== "off";
+      return {
+        what: `${plural(Number(d.gifts ?? 0), "gift")} from ${quote(d.file)} ${Number(d.gifts ?? 0) === 1 ? "is" : "are"} recorded, ${String(d.total ?? "")} in all.${Number(d.leftOut ?? 0) ? ` ${plural(Number(d.leftOut), "row")} with problems ${Number(d.leftOut) === 1 ? "was" : "were"} left out: fix ${Number(d.leftOut) === 1 ? "it" : "them"} and import ${Number(d.leftOut) === 1 ? "it" : "them"} again.` : ""}${proof}${waiting ? ` The ${plural(Number(d.s18a), "gift")} for s18A receipts ${Number(d.s18a) === 1 ? "goes" : "go"} on them once you add proof.` : ""}`,
+        next: waiting ? { label: "Add proof for these gifts", href: `${c.base}/donations/proof` } : { label: "See your donations", href: `${c.base}/donations` },
+      };
+    }
     case "gifts_removed":
       return { what: `${plural(Number(d.removed ?? 0), "recorded gift")} removed. ${Number(d.removed ?? 0) === 1 ? "It no longer counts" : "They no longer count"} in your totals or on any s18A receipt.`, next: { label: "See your donations", href: `${c.base}/donations` } };
     case "contacts_imported":
@@ -362,7 +383,8 @@ export function describeUndone(kind: ActionKind, d: Details): string {
     case "bank_saved": return "Taken back. Your previous bank details are back. We still check them before you go live.";
     case "document_uploaded": return `Taken back. ${quote(d.fileName)} is removed.`;
     case "document_removed": return `Taken back. ${quote(d.fileName)} is back.`;
-    case "gift_recorded": return "Taken back. The gift is removed and no longer counts anywhere.";
+    case "gift_recorded": return `Taken back. The gift is removed and no longer counts anywhere${d.proof === "added" ? ", and its proof is removed with it" : ""}.`;
+    case "proof_added": return `Taken back. ${quote(d.fileName)} is removed, and the gifts it covered wait for proof again.`;
     case "certificate_approved": return `Taken back. The s18A receipt for ${nameOf(d, "this donor")} is as it was before you approved it.`;
     case "certificate_edited": return `Taken back. The donor's name and address are as they were before, and the s18A receipt is as it was before you corrected it.`;
     case "certificate_reopened": return `Taken back. The s18A receipt for ${nameOf(d, "this donor")} is ${d.was === "declined" ? "declined" : "approved"} again. We haven't emailed the donor.`;
@@ -387,6 +409,7 @@ export function describeUndone(kind: ActionKind, d: Details): string {
     case "contacts_removed":
     case "donor_thanked":
     case "gifts_removed":
+    case "proof_removed":
     case "member_removed":
     case "appeal_sent":
     case "certificate_declined":
@@ -403,7 +426,7 @@ export function pageOf(kind: ActionKind): string {
   if (kind === "thank_you_sent" || kind === "thank_you_wording_saved") return "thank-donors";
   if (kind === "donor_thanked" || kind === "contacts_imported" || kind === "contacts_removed" || kind === "s18a_reminders_sent") return "donors";
   if (kind === "receipts_approved" || kind === "sars_details_saved" || kind.startsWith("certificate_")) return "receipts";
-  if (kind === "gift_recorded" || kind === "gifts_imported" || kind === "gifts_removed") return "donations";
+  if (kind === "gift_recorded" || kind === "gifts_imported" || kind === "gifts_removed" || kind === "proof_added" || kind === "proof_removed") return "donations";
   if (kind === "member_added" || kind === "member_removed" || kind === "role_changed") return "team";
   if (kind === "appeal_sent") return "email-donors";
   if (kind.startsWith("journey_")) return "journey";
@@ -421,7 +444,7 @@ const KINDS = new Set<ActionKind>([
   "video_saved", "video_removed", "focus_saved", "focus_removed",
   "update_posted", "update_removed", "photo_added", "photo_removed", "organisation_saved", "address_saved", "contact_saved", "bank_saved",
   "document_uploaded", "document_removed", "application_submitted", "thank_you_sent", "thank_you_wording_saved", "donor_thanked",
-  "receipts_approved", "gift_recorded", "gifts_imported", "gifts_removed", "member_added", "member_removed", "role_changed", "appeal_sent",
+  "receipts_approved", "gift_recorded", "gifts_imported", "gifts_removed", "proof_added", "proof_removed", "member_added", "member_removed", "role_changed", "appeal_sent",
   "contacts_imported", "contacts_removed", "sars_details_saved",
   "certificate_approved", "certificate_edited", "certificate_declined", "certificate_reopened", "s18a_reminders_sent",
   "journey_saved", "journey_on", "journey_off", "journey_existing_added", "journey_winback_added",

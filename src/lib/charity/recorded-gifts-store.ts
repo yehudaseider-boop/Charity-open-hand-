@@ -4,6 +4,7 @@ import { logAudit } from "@/lib/audit";
 import { encrypt, last4, receiptIdentity } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isErasedEmail } from "./dashboard";
+import { dropEmptyProofs } from "./gift-proof-store";
 import { erasedGiftKey, giftKey, paidAtOf, taxYearOfGift, type CleanGift } from "./recorded-gifts";
 
 /**
@@ -144,6 +145,8 @@ export async function removeRecorded(args: { charityId: string; userId: string; 
     throw delError;
   }
   await dropEmptyImports(args.charityId, [...new Set((rows ?? []).map((r) => r.import_id as string | null).filter((x): x is string => Boolean(x)))]);
+  // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
+  await dropEmptyProofs(args.charityId);
   await logAudit({ actorUserId: args.userId, action: "gifts.removed", entityType: "charity", entityId: args.charityId, details: { removed: ids.length, importId: args.importId ?? null } });
   return { ok: true, removed: ids.length };
 }

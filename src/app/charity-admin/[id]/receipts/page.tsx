@@ -17,6 +17,7 @@ import { DonePanel } from "@/components/done-panel";
 import { closedTaxYears, listRuns, loadPlan, pendingAtYearEnd } from "@/lib/receipts/runs";
 import { YearRun } from "./year-run";
 import { viewerCan, viewerChecksReceipts } from "@/lib/charity/team";
+import { ProofWaitingNotice } from "../donations/proof-notice";
 
 export const metadata: Metadata = { title: "s18A receipts" };
 
@@ -78,6 +79,7 @@ export default async function CharityReceiptsPage({ params, searchParams }: Page
         </Notice>
       ) : null}
       <PageHeader title="s18A receipts" actions={issuedYears.length ? <ActionLink href={`/charity-admin/${id}/receipts/sars`}>SARS submission (IT3(d))</ActionLink> : undefined} />
+      <ProofWaitingNotice charityId={id} />
       {sp.receipt === "unavailable" ? <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">That s18A receipt PDF isn&apos;t available. It may have been withdrawn, or its PDF is not ready yet.</p> : null}
       {canIssue18a(charity) ? (
         <Notice>

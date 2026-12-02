@@ -1,6 +1,6 @@
 /**
  * Paid s18A gifts the yearly run leaves off a donor's receipt for now, other than for missing details (those have
- * their own list): on hold, paid after the donor's receipt was issued, paid before the charity's receipting
+ * their own list): recorded by hand and waiting for proof (02/12/2026), on hold, paid after the donor's receipt was issued, paid before the charity's receipting
  * mandate was signed, or paid while the charity couldn't issue s18A receipts (23/11/2026). Without saying so, a donor could look forgotten (review 21/11/2026). Givezy's admin page and
  * the charity's receipts page use the same reasons; each says what happens next in its own words. Pure.
  */
@@ -8,13 +8,14 @@ import type { PlanDonation, Skipped } from "./plan";
 import { receiptableCents } from "./plan";
 
 /** In the order they are shown. */
-export const LEFT_OUT_REASONS = ["on_hold", "late_after_receipt", "mandate_after_payment", "paid_outside_approval", "charity_cannot_issue"] as const;
+export const LEFT_OUT_REASONS = ["proof_missing", "on_hold", "late_after_receipt", "mandate_after_payment", "paid_outside_approval", "charity_cannot_issue"] as const;
 export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number];
 
 export const isLeftOutReason = (r: string): r is LeftOutReason => (LEFT_OUT_REASONS as readonly string[]).includes(r);
 
 /** For Givezy's admin page: what each reason is, and what Givezy does about it. Follows "3 gifts ". */
 export const ADMIN_LEFT_OUT_WORDS: Record<LeftOutReason, string> = {
+  proof_missing: "recorded by hand with no accepted proof yet (the charity adds it)",
   on_hold: "on hold (a dispute or a refund to check)",
   late_after_receipt: "paid after the donor's receipt was issued (withdraw that receipt and issue it again)",
   mandate_after_payment: "paid before the charity signed its receipting mandate",
@@ -24,6 +25,10 @@ export const ADMIN_LEFT_OUT_WORDS: Record<LeftOutReason, string> = {
 
 /** For the charity's receipts page: what happened, in plain words, and what happens next. */
 export const CHARITY_LEFT_OUT_WORDS: Record<LeftOutReason, { what: string; next: string }> = {
+  proof_missing: {
+    what: "Recorded by hand, waiting for proof",
+    next: "Add proof that the money came in (a deposit slip, EFT confirmation or bank statement line) and it goes on the donor's receipt.",
+  },
   on_hold: {
     what: "On hold while a refund or dispute is checked",
     next: "It goes on the donor's receipt once Givezy clears it.",

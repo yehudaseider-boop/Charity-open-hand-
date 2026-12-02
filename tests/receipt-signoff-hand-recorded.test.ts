@@ -1,7 +1,8 @@
 /**
  * Code review 02/12/2026: before Givezy signs off a charity's s18A receipt list, Admin, s18A receipts shows the gifts
  * the charity recorded by hand (EFT, cash and so on) apart from the gifts paid online, with how many, the total, how
- * they came in and who recorded them. No proof is asked for yet (Yehuda to be asked). The database is a stand-in.
+ * they came in and who recorded them, and each gift with its proof (every one needs proof since 02/12/2026). The
+ * database is a stand-in.
  */
 import { describe, expect, it, vi } from "vitest";
 import type { CharityRow } from "@/lib/receipts/details";
@@ -52,7 +53,7 @@ describe("where the gifts on a list came from", () => {
   });
 
   it("nothing recorded by hand: an empty part, never left out", () => {
-    expect(giftSources([{ donationIds: ["g1"] }], donations).byHand).toEqual({ count: 0, totalCents: 0, methods: [], recorders: [] });
+    expect(giftSources([{ donationIds: ["g1"] }], donations).byHand).toEqual({ count: 0, totalCents: 0, methods: [], recorders: [], gifts: [] });
   });
 });
 
@@ -96,6 +97,11 @@ describe("the plan Admin reads before signing off", () => {
     expect(plan.sources.byHand.recorders).toEqual([
       { userId: "staff-a", name: "Naledi Dube", count: 1, totalCents: 50_000 },
       { userId: "staff-gone", name: "an account no longer on Givezy", count: 1, totalCents: 50_000 },
+    ]);
+    // Each gift, to open its proof before signing off (02/12/2026).
+    expect(plan.sources.byHand.gifts.map((g) => [g.id, g.donorName, g.recorderName, g.proofs])).toEqual([
+      ["h1", "Ann h1", "Naledi Dube", []],
+      ["h2", "Ann h2", "an account no longer on Givezy", []],
     ]);
   });
 });
