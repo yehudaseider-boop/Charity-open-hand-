@@ -106,21 +106,20 @@ export function OverviewView(p: OverviewProps) {
         </div>
       </div>
 
+      {/* What needs a person this week, first, above Getting started (CRM step 17; moved up 02/12/2026, unslop review). Shown once the first donation is in. */}
+      {all.paid_count > 0 ? <ThisWeekCard items={todo} unavailable={todoUnavailable} base={base} /> : null}
+
       {/* Getting started: ticks itself off; once all is set it says so once and can be put away. */}
       {start.length ? (
         <GettingStarted items={start} progress={progress} storageKey={`gz_start_done_${base}`}>
           <div className="mt-4 border-t border-border pt-3 text-sm">
             <p className="mb-2">Share your Givezy page with your supporters:</p>
             <ShareLinks url={publicLink} message={`Give to ${charityName} on Givezy:`} />
-            <Link href={`${base}/poster`} className="flex min-h-11 items-center text-brand underline">Print a QR poster for your notice board</Link>
             <Link href={`${base}/poster#link-builder`} className="flex min-h-11 items-center text-brand underline">Make a give link or QR code with an amount</Link>
-            <Link href={`${base}/website-button`} className="flex min-h-11 items-center text-brand underline">Add a &quot;Give with Givezy&quot; button to your website</Link>
+            {/* The QR poster and the website button are the buttons at the top of the page (not repeated here, 02/12/2026). */}
           </div>
         </GettingStarted>
       ) : null}
-
-      {/* What needs a person this week, near the top (CRM step 17). Shown once the first donation is in. */}
-      {all.paid_count > 0 ? <ThisWeekCard items={todo} unavailable={todoUnavailable} base={base} /> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi strong href={`${base}/donations?status=paid&period=this-month`} label="This month so far" value={formatRand(month.paid_cents)} note={`${plural(month.paid_count, "donation")} · last month ${formatRand(prev.paid_cents)}`} trend={chart.slice(-6).map((m) => m.amountCents)} />
@@ -179,7 +178,7 @@ export function OverviewView(p: OverviewProps) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
-          <Card lights title="Recent donations" aside={<Link href={`${base}/donations`} className="text-sm font-semibold text-brand underline">See all donations</Link>}>
+          <Card lights title="Recent donations" aside={<Link href={`${base}/donations`} className="hit text-sm font-semibold text-brand underline">See all donations</Link>}>
             {recentRows.length ? (
               <RecentDonations rows={recentRows} donationsHref={`${base}/donations`} />
             ) : (

@@ -49,3 +49,10 @@ Not checked
 - A signed-in charity account (the demo shares its screens); empty and error states; a keyboard pass; a screen
   reader; performance on a real build.
 ```
+
+## Treatment (02/12/2026, Yehuda: "Yes")
+All eight done: Needs you this week first; Getting started shows only steps to do (done ones fold away); the share box
+no longer repeats the poster and website button; the monthly list folds under "Show the numbers"; "See all donations"
+has a full tap area (the other "small" links already had one); placeholders stay still with reduced motion; a "Menu"
+button on phones and tablets; "Need a person?" at the foot on phones; "Donor journeys" renamed "Keep in touch".
+Overview: 4 388 to 3 862 px on a laptop, 7 200 to 6 645 px on a phone.

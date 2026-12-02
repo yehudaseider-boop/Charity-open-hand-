@@ -57,13 +57,13 @@ describe("the Donor journeys area", () => {
     expect(html).toContain(">Donors<");
     expect(html).toContain('href="/charity-admin/c1/journey"');
     for (const old of [">Keeping donors<", ">Thank donors<", ">Donor journey<", ">Email donors<"]) expect(html).not.toContain(old);
-    // Marked as where you are on any of its pages (once in the phone row, once in the laptop list).
-    expect(html.match(/aria-current="page"[^>]*>Donor journeys</g)).toHaveLength(2);
+    // Marked as where you are on any of its pages (once in the phone menu, once in the laptop list).
+    expect(html.match(/aria-current="page"[^>]*>Keep in touch</g)).toHaveLength(2);
   });
 
   it("opens Keeping donors for a viewer, and isn't marked on other pages", () => {
     const html = nav(hiddenPages("viewer"), "/charity-admin/c1/donors");
     expect(html).toContain('href="/charity-admin/c1/keeping"');
-    expect(html).not.toMatch(/aria-current="page"[^>]*>Donor journeys</);
+    expect(html).not.toMatch(/aria-current="page"[^>]*>Keep in touch</);
   });
 });
