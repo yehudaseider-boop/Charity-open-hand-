@@ -1,0 +1,99 @@
+import "server-only";
+
+/**
+ * The test site's nightly housekeeping on the hosting (02/12/2026, Yehuda: "only keep the previous 2 and the new build"
+ * and "deploy plus once a night"; builds and stored copies were most of the hosting bill).
+ *
+ * 1. The nightly build: calls the project's deploy hook (DEPLOY_HOOK_URL, made in the hosting's Settings, Git, Deploy
+ *    Hooks). The build rule (scripts/vercel-ignore-build.sh) builds at this hour only when code changed.
+ * 2. Old copies: deletes every deployment of this project except the newest 3 finished production ones and the one
+ *    running this job, never one still building, and a preview only once it is 2 days old. Needs VERCEL_API_TOKEN
+ *    (a token for the givezy team) and VERCEL_TEAM_ID. The code itself is kept in GitHub; a deleted copy can be built
+ *    again from it.
+ *
+ * Both are off until their settings are there, and a failure never stops the other.
+ */
+
+export const KEEP_PRODUCTION = 3;
+const PREVIEW_MIN_AGE_MS = 2 * 24 * 60 * 60 * 1000;
+const API = "https://api.vercel.com";
+
+export type Deployment = { uid: string; created: number; state?: string; readyState?: string; target?: string | null };
+
+const stateOf = (d: Deployment) => (d.readyState ?? d.state ?? "").toUpperCase();
+/** Only finished deployments are ever deleted: never one queued, building or starting. */
+const FINISHED = new Set(["READY", "ERROR", "CANCELED"]);
+
+/** Which deployments to delete. Pure, so the rule is tested without the hosting. */
+export function deploymentsToDelete(list: Deployment[], opts: { liveId?: string | null; now: number; keep?: number }): string[] {
+  const keep = opts.keep ?? KEEP_PRODUCTION;
+  const kept = new Set(
+    list
+      .filter((d) => d.target === "production" && stateOf(d) === "READY")
+      .sort((a, b) => b.created - a.created)
+      .slice(0, keep)
+      .map((d) => d.uid),
+  );
+  // Nothing is deleted until there are enough finished production copies to keep (a new project, or the first nights).
+  if (kept.size < keep) return [];
+  if (opts.liveId) kept.add(opts.liveId);
+  return list
+    .filter((d) => !kept.has(d.uid) && FINISHED.has(stateOf(d)))
+    .filter((d) => d.target === "production" || opts.now - d.created >= PREVIEW_MIN_AGE_MS)
+    .map((d) => d.uid);
+}
+
+export type HousekeepingResult = {
+  nightlyBuild: "asked" | "off" | "failed";
+  cleanup: { off: true } | { failed: true } | { deleted: number; failedDeletes: number; left: number };
+};
+
+type Env = Record<string, string | undefined>;
+
+/** The nightly build and the cleanup, each within the time given (ms since epoch). */
+export async function runVercelHousekeeping(env: Env, deadline: number, fetcher: typeof fetch = fetch): Promise<HousekeepingResult> {
+  let nightlyBuild: HousekeepingResult["nightlyBuild"] = "off";
+  const hook = env.DEPLOY_HOOK_URL ?? "";
+  if (hook.startsWith("https://api.vercel.com/")) {
+    nightlyBuild = await fetcher(hook, { method: "POST", signal: AbortSignal.timeout(10_000) })
+      .then((r) => (r.ok ? "asked" : "failed"))
+      .catch(() => "failed" as const);
+  }
+
+  const token = env.VERCEL_API_TOKEN ?? "";
+  const team = env.VERCEL_TEAM_ID ?? "";
+  const project = env.VERCEL_PROJECT_ID ?? "";
+  if (!token || !team || !project) return { nightlyBuild, cleanup: { off: true } };
+  const headers = { Authorization: `Bearer ${token}` };
+  try {
+    const list: Deployment[] = [];
+    let until: number | null = null;
+    for (let page = 0; page < 20 && Date.now() < deadline; page++) {
+      const q = new URLSearchParams({ projectId: project, teamId: team, limit: "100" });
+      if (until) q.set("until", String(until));
+      const r = await fetcher(`${API}/v6/deployments?${q}`, { headers, signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) throw new Error(`list ${r.status}`);
+      const body = (await r.json()) as { deployments?: Deployment[]; pagination?: { next?: number | null } };
+      list.push(...(body.deployments ?? []));
+      until = body.pagination?.next ?? null;
+      if (!until) break;
+    }
+    const doomed = deploymentsToDelete(list, { liveId: env.VERCEL_DEPLOYMENT_ID, now: Date.now() });
+    let deleted = 0;
+    let failedDeletes = 0;
+    for (const id of doomed) {
+      if (Date.now() >= deadline) break;
+      const r = await fetcher(`${API}/v13/deployments/${encodeURIComponent(id)}?teamId=${encodeURIComponent(team)}`, {
+        method: "DELETE",
+        headers,
+        signal: AbortSignal.timeout(8_000),
+      }).catch(() => null);
+      if (r?.ok) deleted++;
+      else failedDeletes++;
+    }
+    return { nightlyBuild, cleanup: { deleted, failedDeletes, left: doomed.length - deleted - failedDeletes } };
+  } catch (e) {
+    console.error("[nightly] cleanup failed", e instanceof Error ? e.message : e);
+    return { nightlyBuild, cleanup: { failed: true } };
+  }
+}

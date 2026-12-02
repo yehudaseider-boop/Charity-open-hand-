@@ -24,47 +24,74 @@ function repo() {
     git("commit", "-qm", file);
     return git("rev-parse", "HEAD");
   };
-  return { dir, commit };
+  return { dir, commit, git };
 }
 
-/** True when Vercel would skip the build (exit 0). */
-function skips(dir: string, prev: string | undefined) {
-  const env = { ...process.env, VERCEL_GIT_PREVIOUS_SHA: prev ?? "" };
+/** True when Vercel would skip the build (exit 0). Daytime and no message unless given. */
+function skips(dir: string, prev: string | undefined, opts: { hour?: string; message?: string } = {}) {
+  const env = { ...process.env, VERCEL_GIT_PREVIOUS_SHA: prev ?? "", IGNORE_BUILD_HOUR_UTC: opts.hour ?? "10", VERCEL_GIT_COMMIT_MESSAGE: opts.message ?? "" };
   return spawnSync("bash", [SCRIPT], { cwd: dir, env, encoding: "utf8" }).status === 0;
 }
 
-describe("Vercel's ignored build step", () => {
-  it("skips when only docs or notes changed since the last build", () => {
+describe("Vercel's ignored build step: deploy plus once a night (02/12/2026)", () => {
+  it("skips when only docs or notes changed, even when asked or at night", () => {
     const { dir, commit } = repo();
     const built = commit("src/a.ts", "1");
-    commit("docs/decisions.md", "x");
+    commit("docs/decisions.md", "x [deploy]");
     commit("README.md", "y");
     expect(skips(dir, built)).toBe(true);
+    expect(skips(dir, built, { hour: "00", message: "[deploy]" })).toBe(true);
   });
 
-  it("builds when code changed, even under a later notes-only commit", () => {
+  it("holds a code change for the nightly build", () => {
     const { dir, commit } = repo();
     const built = commit("src/a.ts", "1");
     commit("src/a.ts", "2");
-    commit("docs/go-live-checklist.md", "x");
-    expect(skips(dir, built)).toBe(false);
+    expect(skips(dir, built)).toBe(true);
+    expect(skips(dir, built, { hour: "00" })).toBe(false);
   });
 
-  it("builds a Markdown file outside docs that isn't at the top, and anything in public", () => {
+  it("builds at once when a commit since the last build says [deploy], also under later commits", () => {
+    const { dir, commit } = repo();
+    const built = commit("src/a.ts", "1");
+    commit("src/a.ts", "2");
+    expect(skips(dir, built, { message: "Search fix [deploy]" })).toBe(false);
+  });
+
+  it("counts a Markdown file outside the top level, and anything in public, as a change to build at night", () => {
     const { dir, commit } = repo();
     const built = commit("src/a.ts", "1");
     commit("apps/mobile/AGENTS.md", "x");
-    expect(skips(dir, built)).toBe(false);
+    expect(skips(dir, built)).toBe(true);
+    expect(skips(dir, built, { hour: "00" })).toBe(false);
     const again = commit("docs/x.md", "y");
     commit("public/app-preview/index.html", "z");
-    expect(skips(dir, again)).toBe(false);
+    expect(skips(dir, again, { hour: "00" })).toBe(false);
   });
 
-  it("builds when it can't tell: no earlier build, an unknown commit, or nothing changed", () => {
+  it("finds [deploy] in an earlier commit's message", () => {
+    const { dir, commit, git } = repo();
+    const built = commit("src/a.ts", "1");
+    writeFileSync(join(dir, "src/a.ts"), "2");
+    git("add", "-A");
+    git("commit", "-qm", "Fix the give form [deploy]");
+    commit("docs/x.md", "notes");
+    expect(skips(dir, built)).toBe(false);
+  });
+
+  it("builds a branch's first build and a redeploy of the same code", () => {
     const { dir, commit } = repo();
     const built = commit("src/a.ts", "1");
     expect(skips(dir, undefined)).toBe(false);
-    expect(skips(dir, "0123456789abcdef0123456789abcdef01234567")).toBe(false);
     expect(skips(dir, built)).toBe(false);
+  });
+
+  it("waits for the night when the last build can't be found, unless asked", () => {
+    const { dir, commit } = repo();
+    commit("src/a.ts", "1");
+    const unknown = "0123456789abcdef0123456789abcdef01234567";
+    expect(skips(dir, unknown)).toBe(true);
+    expect(skips(dir, unknown, { hour: "00" })).toBe(false);
+    expect(skips(dir, unknown, { message: "x [deploy]" })).toBe(false);
   });
 });
