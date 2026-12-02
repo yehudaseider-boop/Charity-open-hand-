@@ -6,6 +6,22 @@ import { cleanDedicationName } from "@/lib/donations/dedication";
 import type { EmailMessage } from "@/lib/email";
 import { oneClickStopHeaders } from "@/lib/email/headers";
 import { isDonorGroup, type DonorGroup } from "./insights";
+import { hasOutsideWebAddress } from "./thank-you-note";
+import { shownEmail } from "./dashboard";
+
+/**
+ * A donor who asked not to get this charity's news and appeals (its stop link, the checkout tick, the charity noting
+ * it, or "no emails from charities" overall): the column in the donor and donation downloads and the Donors page's
+ * label (review 02/12/2026), so a charity that mails its list from elsewhere leaves them out too.
+ */
+export const NO_NEWS_LABEL = "No news or appeals";
+
+/** "Yes" or "No" for the downloads; empty when there is no address to check (erased, or not shown to this role). */
+export function noNewsText(email: string | null | undefined, stopped: ReadonlySet<string>): "Yes" | "No" | "" {
+  const e = shownEmail(email);
+  if (!e) return "";
+  return stopped.has(e.trim().toLowerCase()) ? "Yes" : "No";
+}
 
 export const APPEAL_SUBJECT_MAX = 120;
 export const APPEAL_BODY_MAX = 5000;
@@ -18,7 +34,11 @@ const clean = (s: string) =>
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "")
     .trim();
 
-export function checkAppeal(raw: { subject: unknown; body: unknown }):
+/** Why an email with an outside link is refused (review 02/12/2026). */
+export const OUTSIDE_LINK_REFUSAL = "Leave out web addresses, apart from your page on Givezy: these emails can't carry links to other sites. Nothing was sent.";
+
+/** What was typed. ownHosts: the site's own addresses (ownSiteHosts), the only links let through. */
+export function checkAppeal(raw: { subject: unknown; body: unknown }, ownHosts: readonly string[] = []):
   | { ok: true; subject: string; body: string }
   | { ok: false; fieldErrors: { subject?: string; body?: string } } {
   // A subject is one line.
@@ -27,8 +47,10 @@ export function checkAppeal(raw: { subject: unknown; body: unknown }):
   const fieldErrors: { subject?: string; body?: string } = {};
   if (subject.length < 3) fieldErrors.subject = "Give your email a subject, for example: Winter parcels, how you helped";
   else if (subject.length > APPEAL_SUBJECT_MAX) fieldErrors.subject = `Keep the subject to ${APPEAL_SUBJECT_MAX} characters or fewer`;
+  else if (hasOutsideWebAddress(subject, ownHosts)) fieldErrors.subject = OUTSIDE_LINK_REFUSAL;
   if (body.length < 10) fieldErrors.body = "Write your message: a few sentences is enough";
   else if (body.length > APPEAL_BODY_MAX) fieldErrors.body = `Keep it to ${APPEAL_BODY_MAX.toLocaleString("en-ZA").replace(/ |,/g, " ")} characters or fewer`;
+  else if (hasOutsideWebAddress(body, ownHosts)) fieldErrors.body = OUTSIDE_LINK_REFUSAL;
   return fieldErrors.subject || fieldErrors.body ? { ok: false, fieldErrors } : { ok: true, subject, body };
 }
 

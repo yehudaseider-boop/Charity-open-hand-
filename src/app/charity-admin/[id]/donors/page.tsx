@@ -34,6 +34,8 @@ import type { MissingDetail } from "@/lib/donations/s18a-details";
 import { isOwner, viewerCan, viewerRole } from "@/lib/charity/team";
 import { hiddenPages } from "@/lib/charity/permissions";
 import { remindS18aDetails } from "./reminder-actions";
+import { noNewsEmails } from "@/lib/charity/appeals";
+import { NO_NEWS_LABEL, noNewsText } from "@/lib/charity/appeals-rules";
 import { ReminderForm, ReminderTick } from "./reminder-form";
 
 /** One line of the list: a donor who gave, or someone the charity imported who hasn't given through Givezy. */
@@ -123,7 +125,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
   const canRemind = reminding && owner && charity.status === "approved";
   const reminderIds = canRemind ? donorLines.map((l) => l.id) : [];
   // The checks for the 25 donors shown, all at once (24/11/2026: the reminder dates waited for the thank-you checks).
-  const [[thanked, stopped, thisWeek], reminded] = await Promise.all([
+  const [[thanked, stopped, thisWeek], reminded, noNews] = await Promise.all([
     canThank
       ? t("thank-you checks", Promise.all([
           t("lastThanked", lastThanked(id, shownDonors.map((d) => d.donor_id))),
@@ -136,6 +138,13 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
         ]))
       : ([new Map<string, string>(), new Set<string>(), new Set<string>()] as const),
     reminding ? t("lastReminded", lastReminded(id, shownDonors.map((d) => d.donor_id))) : new Map<string, string>(),
+    // Who asked not to get this charity's news and appeals (review 02/12/2026), as the downloads show it.
+    emailed.length
+      ? t("noNewsEmails", noNewsEmails(id, emailed.map((d) => d.email))).catch((e: unknown) => {
+          console.error("[donors] news opt-out check failed", e instanceof Error ? e.message : e);
+          return null;
+        })
+      : new Set<string>(),
   ]);
   const here = href(page);
   const key = formKey(sp);
@@ -193,6 +202,9 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
             )}
             .{s18a === "details_missing" ? " A donor with details missing can't get one until their details are in." : ""}
           </p>
+        ) : null}
+        {noNews === null ? (
+          <p role="status" className="rounded-card bg-warning-soft p-3 text-sm text-warning">We couldn&apos;t check which donors asked for no news or appeals just now. Nothing has changed, and Email donors still leaves them out. Refresh the page to try again.</p>
         ) : null}
         {missingRead === null ? (
           <p role="status" className="rounded-card bg-warning-soft p-3 text-sm text-warning">We couldn&apos;t check which donors have s18A details missing just now. Nothing has changed. Refresh the page to try again.</p>
@@ -309,6 +321,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
                       {d.wants_18a ? <Badge tone="brand">s18A requested</Badge> : null}
                       {missing.has(d.donor_id) ? <Badge tone="warning">s18A details missing</Badge> : null}
                       {d.is_anonymous ? <Badge>Anonymous publicly</Badge> : null}
+                      {noNewsText(d.email, noNews ?? new Set()) === "Yes" ? <Badge>{NO_NEWS_LABEL}</Badge> : null}
                       {(byDonor.get(d.donor_id) ?? []).map((t) => (tagName.has(t) ? <Badge key={t}>{tagName.get(t)}</Badge> : null))}
                     </div>
                   </div>

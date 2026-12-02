@@ -8,6 +8,7 @@ import { checkThankYou } from "@/lib/charity/thank-you";
 import { sendDonorThankYou } from "@/lib/charity/thank-you-send";
 import { isUuid } from "@/lib/ids";
 import { hitRateLimit } from "@/lib/rate-limit";
+import { ownSiteHosts } from "@/lib/request-origin";
 import { safeNextPath } from "@/lib/safe-path";
 import type { FormState } from "@/lib/form";
 import { ERASED_DONOR, donationStatus, isDonationStatus, isErasedEmail, shownEmail } from "@/lib/charity/dashboard";
@@ -31,7 +32,7 @@ export async function thankOneDonor(charityId: string, donorId: string, back: st
   if (refused) return { ok: false, message: refused };
   if (charity.status !== "approved") return { ok: false, message: "You can thank donors once your page is live." };
   if (!isUuid(donorId)) return { ok: false, message: "We couldn't find that donor. Please reload the page." };
-  const checked = checkThankYou(String(formData.get("body") ?? ""));
+  const checked = checkThankYou(String(formData.get("body") ?? ""), ownSiteHosts());
   if (!checked.ok) return { ok: false, fieldErrors: { body: checked.message } };
   // "Personally" means a few at a time: a charity account can't be used to mass-mail donors in Givezy's name.
   if (await hitRateLimit("donor-thank", [`charity:${charityId}`], 20, 60)) {

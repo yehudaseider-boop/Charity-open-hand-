@@ -171,7 +171,7 @@ export async function contacts(charityId: string, donorIds: string[]): Promise<{
 export async function optedOutHashes(charityId: string, emails: string[], opts: { forDetailsReminder?: boolean } = {}): Promise<Set<string>> {
   const out = new Set<string>();
   for (let i = 0; i < emails.length; i += 100) {
-    // This charity's opt-outs and "no emails from charities" overall, as appeals check (stoppedEmails).
+    // This charity's opt-outs and "no emails from charities" overall, as appeals check (noNewsEmails).
     const chunk = emailHashesToMatch(emails.slice(i, i + 100));
     const [mine, any] = await Promise.all([
       (opts.forDetailsReminder

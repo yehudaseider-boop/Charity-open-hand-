@@ -139,7 +139,7 @@ export async function pickAudience(charityId: string, audience: Audience, now = 
   }
   const gaveOnGivezy = await donorsWhoGaveOnGivezy(charityId);
   const reachable = donors.filter((d) => gaveOnGivezy.has(d.donor_id));
-  const stopped = await stoppedEmails(charityId, reachable.map((d) => d.email));
+  const stopped = await noNewsEmails(charityId, reachable.map((d) => d.email));
   const allowed = reachable.filter((d) => !stopped.has(d.email.trim().toLowerCase()));
   const recent = await messagedThisWeek(charityId, allowed.map((d) => ({ donorId: d.donor_id, email: d.email })), now);
   // One email per inbox: someone who is two donors (themselves and their company) gets it once.
@@ -160,7 +160,7 @@ async function donorsWhoGaveOnGivezy(charityId: string): Promise<Set<string>> {
 }
 
 /** Which of these addresses said no: to this charity's news and appeals, or to thank-yous from any charity. */
-async function stoppedEmails(charityId: string, emails: string[]): Promise<Set<string>> {
+export async function noNewsEmails(charityId: string, emails: string[]): Promise<Set<string>> {
   const list = emails.filter((e) => e && e.trim());
   const byHash = new Map(list.map((e) => [emailHash(e), e.trim().toLowerCase()]));
   const out = new Set<string>();
@@ -358,7 +358,7 @@ export async function sendAppeal(args: { charityId: string; appealId: string; ch
     if (!ids.length) break;
     // This batch's donors whose email went, for the in-app copy below.
     const sentNow: string[] = [];
-    const stopped = await stoppedEmails(args.charityId, ids.map((id) => donorsById.get(id)?.email ?? "").filter(Boolean));
+    const stopped = await noNewsEmails(args.charityId, ids.map((id) => donorsById.get(id)?.email ?? "").filter(Boolean));
     // Checked again as each one goes ("Send the rest" can be days later): a donor who had another message from the
     // charity this week (a thank-you, a reminder, another email) is left out of this one. This email's own claims don't count.
     const recent = await messagedThisWeek(

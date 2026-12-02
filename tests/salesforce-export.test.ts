@@ -10,7 +10,7 @@ const donor = (o: Partial<DonorRow>): DonorRow => ({
 
 describe("Salesforce donor export", () => {
   it("uses Salesforce's own Contact field names", () => {
-    expect(SALESFORCE_HEADER).toEqual(["First Name", "Last Name", "Email", "Phone", "Account Name", "Lead Source", "Description"]);
+    expect(SALESFORCE_HEADER).toEqual(["First Name", "Last Name", "Email", "Phone", "Account Name", "Lead Source", "Description", "Email Opt Out"]);
   });
   it("splits a person's name and summarises their giving", () => {
     const [row] = salesforceRows([donor({})]);
