@@ -34,25 +34,31 @@ describe("Organisation step", () => {
     expect(msgs(organisationSchema.safeParse({ legal_name_en: "X", npo_number: "123-456 NPO" }), "name_en")).toEqual(["Enter the name donors will see"]);
   });
 
-  it("accepts NPO numbers in the shape the page shows (123-456 NPO), typed loosely", () => {
-    for (const npo of ["123-456 NPO", "123-456", "123 456 npo", "123456NPO", "123456", "123-456-NPO"]) {
+  // 02/12/2026, Yehuda: "make rules but not so harsh so hello wouldn't work but numbers would"; every charity is still
+  // checked against the public register by a person before approval.
+  it("accepts any NPO number made of digits, typed loosely", () => {
+    for (const npo of ["123-456 NPO", "123-456", "123 456 npo", "123456NPO", "123456", "123-456-NPO", "1234567 NPO", "012/345 NPO", "NPO 123-456", "999"]) {
       expect(organisationSchema.safeParse({ ...org, npo_number: npo }).success, npo).toBe(true);
     }
   });
 
-  it("refuses an NPO number that isn't one, in plain words", () => {
-    for (const npo of ["hello", "12-34", "1234567 NPO", "NPO"]) {
+  it("refuses words, letters mixed in, or too few digits, in plain words", () => {
+    for (const npo of ["hello", "12", "NPO", "12a456", "123-456 ABC", "--"]) {
       expect(msgs(organisationSchema.safeParse({ ...org, npo_number: npo }), "npo_number"), npo).toEqual([
-        "That doesn't look like an NPO number. It has 6 digits, for example 123-456 NPO.",
+        "That doesn't look like an NPO number. Type the number from your NPO certificate, for example 123-456 NPO.",
       ]);
     }
   });
 
-  it("a PBO reference number must have digits in it", () => {
-    expect(organisationSchema.safeParse({ ...org, pbo_number: "930012345" }).success).toBe(true);
-    expect(msgs(organisationSchema.safeParse({ ...org, pbo_number: "hello" }), "pbo_number")).toEqual([
-      "That doesn't look like a PBO reference number. Copy it from your PBO approval letter from SARS.",
-    ]);
+  it("a PBO reference number must be made of digits", () => {
+    for (const pbo of ["930012345", "930 012 345", "PBO 930012345"]) {
+      expect(organisationSchema.safeParse({ ...org, pbo_number: pbo }).success, pbo).toBe(true);
+    }
+    for (const pbo of ["hello", "93a0012345", "12"]) {
+      expect(msgs(organisationSchema.safeParse({ ...org, pbo_number: pbo }), "pbo_number"), pbo).toEqual([
+        "That doesn't look like a PBO reference number. Copy it from your PBO approval letter from SARS.",
+      ]);
+    }
   });
 });
 

@@ -11,15 +11,18 @@ const required = (label: string, max = 200) =>
     .max(max, tooLong(max));
 
 /**
- * An NPO number in the shape the application shows ("For example 123-456 NPO"; the /apply page's "it looks like 123-456
- * NPO"): 6 digits, with or without the dash, spaces and "NPO", in any case. Only that shape: nothing in Givezy states a
- * stricter official format (02/12/2026).
+ * NPO and PBO numbers (02/12/2026, Yehuda: "make rules but not so harsh so hello wouldn't work but numbers would"; every
+ * charity is checked against the public register by a person before approval). After taking out spaces, dashes,
+ * slashes, dots and the word NPO or PBO, what is left must be digits, at least 3 of them. No official length is assumed.
  */
-export function looksLikeNpoNumber(v: string): boolean {
-  return /^\d{6}(NPO)?$/.test(v.toUpperCase().replace(/[\s-]/g, ""));
+function registrationDigits(v: string, word: "NPO" | "PBO"): boolean {
+  const rest = v.toUpperCase().replace(new RegExp(`^${word}|${word}$`, "g"), "").replace(/[\s\-/.]/g, "").replace(new RegExp(`^${word}|${word}$`, "g"), "");
+  return /^\d{3,}$/.test(rest);
 }
-export const NPO_FORMAT = "That doesn't look like an NPO number. It has 6 digits, for example 123-456 NPO.";
-/** A PBO reference number: Givezy states no official format for it, so only that it has digits in it (02/12/2026). */
+export const looksLikeNpoNumber = (v: string): boolean => registrationDigits(v, "NPO");
+export const looksLikePboNumber = (v: string): boolean => registrationDigits(v, "PBO");
+export const NPO_FORMAT = "That doesn't look like an NPO number. Type the number from your NPO certificate, for example 123-456 NPO.";
+/** A PBO reference number: Givezy states no official format for it, so only that it is digits (02/12/2026). */
 export const PBO_FORMAT = "That doesn't look like a PBO reference number. Copy it from your PBO approval letter from SARS.";
 
 export const organisationSchema = z
@@ -28,7 +31,7 @@ export const organisationSchema = z
     name_en: required("Name donors will see", 120),
     legal_name_en: required("Registered legal name", 200),
     npo_number: optional(40).refine((v) => v === undefined || looksLikeNpoNumber(v), NPO_FORMAT),
-    pbo_number: optional(40).refine((v) => v === undefined || /\d/.test(v), PBO_FORMAT),
+    pbo_number: optional(40).refine((v) => v === undefined || looksLikePboNumber(v), PBO_FORMAT),
     s18a_reference: optional(40),
   })
   .refine((v) => v.npo_number || v.pbo_number, {
