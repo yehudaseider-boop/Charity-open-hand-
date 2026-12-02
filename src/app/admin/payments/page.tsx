@@ -241,7 +241,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
                   <ButtonForm action={markDonation.bind(null, donationId, "refunded")} label="Mark refunded" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation refunded? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the refund." />
                   <ButtonForm action={markDonation.bind(null, donationId, "charged_back")} label="Mark charged back" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation charged back? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the dispute was lost." />
                   {a.action === "donation.dispute_opened" || a.action === "donation.dispute_resolved" ? (
-                    <ButtonForm action={releaseHold.bind(null, donationId)} label="Dispute won: release the hold" what={`the hold on donation ${donationId.slice(0, 8)}`} confirmText="Release the hold this dispute put on the donation? It goes back on the charity's s18A receipts, and the donor may resume a monthly donation it paused. Only do this once the gateway shows the dispute was won." />
+                    <ButtonForm action={releaseHold.bind(null, donationId)} label="Dispute won: release the hold" what={`on donation ${donationId.slice(0, 8)}`} confirmText="Release the hold this dispute put on the donation? It goes back on the charity's s18A receipts, and the donor may resume a monthly donation it paused. Only do this once the gateway shows the dispute was won." />
                   ) : null}
                   {a.action === "donation.refund_review" && (leftById.get(donationId) ?? 0) > 0 ? (
                     <PartRefundForm donationId={donationId} leftCents={leftById.get(donationId) ?? 0} recorded={refundLines.get(donationId) ?? []} />
@@ -288,7 +288,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
               {h.leftCents !== h.amountCents ? ` · ${formatRand(h.leftCents)} left after refunds` : ""}
             </p>
             <div className="flex flex-wrap items-start gap-3 pt-1 text-xs">
-              <ButtonForm action={clearHold.bind(null, h.id)} label="Release the hold" what={`the s18A receipt hold on donation ${h.id.slice(0, 8)}`} confirmText={`Release the hold? ${formatRand(h.leftCents)} of this gift goes back on the charity's s18A receipts. Only do this once the gateway shows nothing more is owed back.`} />
+              <ButtonForm action={clearHold.bind(null, h.id)} label="Release the hold" what={`on the s18A receipt of donation ${h.id.slice(0, 8)}`} confirmText={`Release the hold? ${formatRand(h.leftCents)} of this gift goes back on the charity's s18A receipts. Only do this once the gateway shows nothing more is owed back.`} />
               {h.leftCents > 0 ? <PartRefundForm donationId={h.id} leftCents={h.leftCents} recorded={refundLines.get(h.id) ?? []} /> : null}
             </div>
           </div>
