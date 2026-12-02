@@ -3,7 +3,8 @@
  * receipt, so the PDF can always be reproduced exactly, whatever happens to
  * the charity's or donor's records later.
  */
-import { receiptConfig } from "@/config/receipts";
+import { keepDonorContactOnReceipts, keepFullIdNumbersOnReceipts, receiptConfig } from "@/config/receipts";
+import { isErasedAddress } from "@/lib/email";
 import { formatDate } from "@/lib/dates";
 import { donationReference } from "@/lib/donations/reference";
 import { RECORDED_METHODS } from "@/lib/charity/recorded-gifts";
@@ -35,6 +36,37 @@ export type DonorRow = {
   postal_code: string | null;
   id_number_last4: string | null;
   tax_reference_last4: string | null;
+  /** As typed with the gift (02/12/2026). Read for the snapshot's particulars; not printed yet. */
+  email?: string | null;
+  phone?: string | null;
+  /** Encrypted as at checkout; copied (never decrypted) only with RECEIPT_KEEP_FULL_ID_NUMBERS=yes. */
+  id_number_encrypted?: string | null;
+  tax_reference_encrypted?: string | null;
+};
+
+/**
+ * The kind of number that identifies the donor to SARS (GN 3631 lists the donor's identification or registration
+ * number): an SA ID number, only an income tax number (older gifts), or a company's or trust's registration number.
+ */
+export type DonorIdType = "sa_id_number" | "income_tax_number" | "company_registration" | "trust_registration";
+
+/**
+ * What SARS lists for an s18A receipt since 1 March 2023 (GN 3631) beyond what the receipt prints today, kept in the
+ * snapshot from 02/12/2026 so a receipt issued now can be printed in full later without re-issuing it. Only what the
+ * donor gave with the gift. NOT PRINTED until Yosef confirms what must print. The kind of ID number is always kept.
+ * Two parts wait for a decision, each behind its own setting (off), and are left out of the snapshot while off:
+ * - email and phone (RECEIPT_KEEP_DONOR_CONTACT=yes): an issued receipt can never be changed, so they would outlive
+ *   an erasure, which clears them from the gift itself (erase_donor_data);
+ * - the full ID and income tax numbers (RECEIPT_KEEP_FULL_ID_NUMBERS=yes): a POPIA decision, kept encrypted exactly
+ *   as stored at checkout, never in the clear.
+ * Receipts issued before 02/12/2026 have none of this.
+ */
+export type DonorParticulars = {
+  id_type: DonorIdType | null;
+  email?: string | null;
+  phone?: string | null;
+  id_number_encrypted?: string | null;
+  tax_reference_encrypted?: string | null;
 };
 
 /** The donor's name as printed on a receipt: a person's first and last name, or the organisation's. */
@@ -58,6 +90,8 @@ export type ReceiptDetails = {
     id_number_last4: string | null;
     tax_reference_last4: string | null;
     address: string[];
+    /** Added 02/12/2026; older receipts have none. Not printed yet (see DonorParticulars). */
+    particulars?: DonorParticulars;
   };
   /** reference and nature were added 30/10/2026; receipts issued before then have neither. */
   donations: { date: string; amount_cents: number; reference?: string; nature?: string }[];
@@ -159,6 +193,24 @@ export function adminCharityMissingWords(missing: string[]): string {
   return [said, ...fixes].join(" ");
 }
 
+/** The donor's particulars for the snapshot: only what they gave, trimmed; an erased address is never kept. Pure. */
+export function donorParticulars(d: DonorRow, keep: ParticularsToKeep): DonorParticulars {
+  const clean = (s: string | null | undefined) => s?.trim() || null;
+  const email = clean(d.email)?.toLowerCase() ?? null;
+  const idType: DonorIdType | null =
+    d.donor_type === "individual"
+      ? d.id_number_encrypted ? "sa_id_number" : d.tax_reference_encrypted ? "income_tax_number" : null
+      : clean(d.registration_number) ? (d.donor_type === "company" ? "company_registration" : "trust_registration") : null;
+  return {
+    id_type: idType,
+    ...(keep.contact ? { email: email && !isErasedAddress(email) ? email : null, phone: clean(d.phone) } : {}),
+    ...(keep.fullIdNumbers ? { id_number_encrypted: d.id_number_encrypted ?? null, tax_reference_encrypted: d.tax_reference_encrypted ?? null } : {}),
+  };
+}
+
+/** Which of the particulars waiting for a decision a new receipt keeps (see DonorParticulars). */
+export type ParticularsToKeep = { contact: boolean; fullIdNumbers: boolean };
+
 export function buildReceiptDetails(args: {
   charity: CharityRow;
   donor: DonorRow;
@@ -167,6 +219,8 @@ export function buildReceiptDetails(args: {
   periodStart: string; // yyyy-mm-dd
   periodEnd: string; // yyyy-mm-dd
   issuedAt: Date;
+  /** Defaults to the settings RECEIPT_KEEP_DONOR_CONTACT and RECEIPT_KEEP_FULL_ID_NUMBERS (both off). */
+  keep?: ParticularsToKeep;
 }): ReceiptDetails {
   const { charity: c, donor: d } = args;
   const fmt = (iso: string) => iso.split("-").reverse().join("/");
@@ -188,6 +242,7 @@ export function buildReceiptDetails(args: {
       id_number_last4: d.id_number_last4,
       tax_reference_last4: d.tax_reference_last4,
       address: lines(d.address_line1, d.address_line2, d.suburb, d.city, d.postal_code),
+      particulars: donorParticulars(d, args.keep ?? { contact: keepDonorContactOnReceipts(), fullIdNumbers: keepFullIdNumbersOnReceipts() }),
     },
     donations: sorted.map((x) => ({
       date: formatDate(x.paidAt),

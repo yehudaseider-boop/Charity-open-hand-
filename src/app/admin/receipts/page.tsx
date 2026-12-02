@@ -10,9 +10,10 @@ import { receiptsEnabled } from "@/config/receipts";
 import { leftOutText, remainingText } from "@/lib/receipts/issue";
 import { adminCharityMissingWords } from "@/lib/receipts/details";
 import { adminReceiptsReads } from "@/lib/receipts/admin-reads";
-import { getRun, runNeedsFinishing, STUCK_MINUTES } from "@/lib/receipts/runs";
-import { finishReceipts, markReceiptsStopped, receiptEmailArrived, receiptEmailSendAgain, sendBackReceipts, signOffReceipts, voidReceipt } from "./actions";
-import { EmailArrivedForm, EmailSendAgainForm, FinishForm, MarkStoppedForm, SendBackForm, SignOffForm, VoidForm } from "./forms";
+import { getRun, runNeedsFinishing, STUCK_MINUTES, type PlanSources } from "@/lib/receipts/runs";
+import { finishReceipts, markReceiptsStopped, receiptEmailArrived, receiptEmailSendAgain, resendWithdrawalNotice, sendBackReceipts, signOffReceipts, voidReceipt } from "./actions";
+import { EmailArrivedForm, EmailSendAgainForm, FinishForm, MarkStoppedForm, SendBackForm, SignOffForm, VoidForm, WithdrawalEmailAgainForm } from "./forms";
+import { withdrawalNotices, type WithdrawalNotice } from "@/lib/receipts/withdrawal-notice";
 import { Card } from "@/components/card";
 
 export const metadata: Metadata = { title: "Receipts" };
@@ -48,6 +49,8 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
   const { justRan, list, waiting, unfinished, years, unknownEmails, pending, plans } = await adminReceiptsReads({ runId: typeof rawRun === "string" ? rawRun : null, list: query });
   const { data: receipts, error } = list;
   if (error) throw error;
+  // Whether each withdrawn receipt's donor was emailed (02/12/2026). A failed read says so rather than hide it.
+  const notices = status === "void" ? await withdrawalNotices((receipts ?? []).map((r) => r.id as string)).catch(() => null) : new Map<string, WithdrawalNotice>();
   const detailsMissing = plans.map((p) => (p ? p.detailsMissing.length : null));
   // Receipts the charity declined (09/11/2026): left out of its list, and the donor asked to contact the charity.
   const declined = plans.map((p) => p?.counts.declined ?? 0);
@@ -86,6 +89,7 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
                 The charity declined {declined[i]} {declined[i] === 1 ? "receipt" : "receipts"} after checking {declined[i] === 1 ? "it" : "them"}: left out of this list, and each donor was asked to contact the charity.
               </p>
             ) : null}
+            {plans[i] ? <GiftSourcesBlock sources={plans[i]!.sources} /> : null}
             {pending[i] ? <p className="text-warning">{pending[i]} s18A {pending[i] === 1 ? "payment" : "payments"} from the last days of the year still pending. Check Payments first.</p> : null}
             {detailsMissing[i] ? (
               <p className="text-warning">
@@ -215,7 +219,10 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
                 </div>
               </div>
               {status === "void" ? (
-                <p className="mt-2 text-muted">Withdrawn {r.voided_at ? formatDate(r.voided_at) : ""}: {r.void_reason}</p>
+                <>
+                  <p className="mt-2 text-muted">Withdrawn {r.voided_at ? formatDate(r.voided_at) : ""}: {r.void_reason}</p>
+                  <WithdrawalNoticeLine receiptId={r.id as string} notice={notices === null ? "unread" : (notices.get(r.id as string) ?? null)} />
+                </>
               ) : (
                 <details className="mt-3">
                   <summary className="cursor-pointer text-danger">Withdraw this receipt</summary>
@@ -228,6 +235,57 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
       ) : (
         <p className="text-sm text-muted">{status === "issued" ? "No receipts have been issued yet." : "No receipts have been withdrawn."}</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * The gifts on a list paid online, and apart from them the gifts the charity recorded by hand: how many, the total,
+ * how they came in and who recorded them, to look at before signing off (02/12/2026). No proof is asked for yet.
+ */
+function GiftSourcesBlock({ sources: s }: { sources: PlanSources }) {
+  const gifts = (n: number) => `${n} ${n === 1 ? "gift" : "gifts"}`;
+  return (
+    <div className="space-y-1">
+      <p>Paid online through Givezy: {gifts(s.online.count)}, {formatRand(s.online.totalCents)}.</p>
+      {s.byHand.count === 0 ? (
+        <p className="text-muted">Recorded by hand by the charity: none.</p>
+      ) : (
+        <div className="space-y-1 rounded-control bg-warning-soft p-3">
+          <p className="font-medium text-navy">Recorded by hand by the charity: {gifts(s.byHand.count)}, {formatRand(s.byHand.totalCents)}. Givezy didn&apos;t take these payments: check them before you sign off.</p>
+          <p>How they came in: {s.byHand.methods.map((m) => `${m.label} ${m.count} (${formatRand(m.totalCents)})`).join(", ")}.</p>
+          <p>
+            Recorded by:{" "}
+            {s.byHand.recorders.map((r, k) => (
+              <span key={r.userId ?? `gone-${k}`}>
+                {k ? ", " : ""}
+                <bdi>{r.name}</bdi> {r.count} ({formatRand(r.totalCents)})
+              </span>
+            ))}
+            .
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Whether the donor was told their s18A receipt was withdrawn, with "Send the email again" when it didn't go. */
+function WithdrawalNoticeLine({ receiptId, notice }: { receiptId: string; notice: WithdrawalNotice | null | "unread" }) {
+  if (notice === "unread") return <p className="mt-1 text-warning">We couldn&apos;t check whether the donor was emailed just now. Refresh to try again.</p>;
+  if (!notice) return <p className="mt-1 text-muted">Donor not emailed about it (withdrawn before withdrawal emails were added).</p>;
+  if (notice.status === "sent") return <p className="mt-1"><Badge tone="success">Donor emailed {notice.sentAt ? formatDate(notice.sentAt) : ""}</Badge></p>;
+  if (notice.status === "skipped") return <p className="mt-1 text-muted">Donor not emailed: {notice.lastError ?? "no address to send to"}.</p>;
+  if (notice.status === "sending" && !notice.stuck) return <p className="mt-1 text-muted">Emailing the donor now. Refresh in a minute.</p>;
+  const mayHaveGone = notice.status === "unknown" || notice.status === "sending";
+  return (
+    <div className="mt-2 space-y-2 rounded-control bg-warning-soft p-3 text-warning">
+      <p>
+        {mayHaveGone
+          ? "The email telling the donor was cut off part-way, so it may or may not have gone. Ask the donor before sending it again."
+          : `The email telling the donor didn't go${notice.lastError ? ` (${notice.lastError})` : ""}. Nothing was sent.`}
+      </p>
+      <WithdrawalEmailAgainForm action={resendWithdrawalNotice.bind(null, receiptId)} mayHaveGone={mayHaveGone} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { formatRand } from "@/lib/money";
 import { remainingText } from "@/lib/receipts/issue";
 import { allowReceiptEmailAgain, cancelRun, finishRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, type NoticeResult } from "@/lib/receipts/withdrawal-notice";
 
 /**
  * Withdraw an issued receipt (a wrong address, a refunded donation, and so on).
@@ -38,8 +39,40 @@ export async function voidReceipt(id: string, _prev: FormState, formData: FormDa
     entityId: id,
     details: { reason, reference: (data[0].details as { receipt_reference?: string }).receipt_reference },
   });
+  // The donor is told (02/12/2026). Never throws; what happened is said here and kept on the Withdrawn tab.
+  const told = await notifyReceiptWithdrawn(id, "by_hand");
   revalidatePath("/admin/receipts");
-  return { ok: true, message: "Withdrawn. The charity's receipts page now lists this donor again: a replacement goes out once the charity approves it and you check and send the list." };
+  const next = "The charity's receipts page now lists this donor again: a replacement goes out once the charity approves it and you check and send the list.";
+  const ok = told === "sent" || told === "skipped";
+  return { ok, message: `Withdrawn. ${withdrawalNoticeText(told)} ${next}` };
+}
+
+/** What happened to the email telling the donor, for the page (the same words on the Withdrawn tab). */
+function withdrawalNoticeText(r: NoticeResult): string {
+  switch (r) {
+    case "sent":
+      return "The donor was emailed to say so.";
+    case "skipped":
+      return "The donor wasn't emailed: there is no address to send to, or email is switched off here.";
+    case "already":
+      return "The donor has already been emailed about it.";
+    case "unknown":
+      return "The email telling the donor was cut off part-way, so it may or may not have gone. Ask the donor before sending it again (Withdrawn tab).";
+    case "not_set_up":
+      return "The donor wasn't emailed: withdrawal emails aren't set up on this database yet (migration 20261202000001). Tell the donor yourself.";
+    default:
+      return "The email telling the donor didn't go, and nothing else was sent. Use “Send the email again” on the Withdrawn tab.";
+  }
+}
+
+/** Send the email telling the donor their s18A receipt was withdrawn again: only one that failed or may not have arrived. */
+export async function resendWithdrawalNotice(receiptId: string, _prev: FormState, _formData: FormData): Promise<FormState> {
+  await requirePlatformAdmin();
+  if (!isId(receiptId)) return { ok: false, message: "Receipt not found." };
+  const r = await sendWithdrawalNoticeAgain(receiptId);
+  revalidatePath("/admin/receipts");
+  if (r === "already") return { ok: false, message: "This email has already gone, or is being sent right now. Nothing more was sent." };
+  return { ok: r === "sent" || r === "skipped", message: withdrawalNoticeText(r) };
 }
 
 const isId = (id: string) => /^[0-9a-f-]{36}$/i.test(id);

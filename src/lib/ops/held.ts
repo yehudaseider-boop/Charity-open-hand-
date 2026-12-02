@@ -6,6 +6,9 @@ export const heldLabel: Record<string, string> = {
   "donation.refund_review": "Refund to check (partial, the amount was not given, or it came before the payment was confirmed)",
   "donation.gateway_mismatch": "Payment on a payment provider we no longer use: check it there",
   "refund.unmatched": "Refund for a payment we could not find",
+  "refund.gateway_mismatch": "A payment provider reported a refund for a gift paid through a different provider. Nothing was changed: check it at both providers",
+  "dispute.gateway_mismatch": "A payment provider reported a dispute for a gift paid through a different provider. Nothing was changed: check it at both providers",
+  "donation.reverse_wrong_gateway": "A refund or chargeback came from a different payment provider than the one the gift was paid through. Nothing was changed: check it at both providers",
   "donation.dispute_opened": "Dispute (chargeback) opened",
   "donation.dispute_resolved": "Dispute resolved: check who won",
   "monthly.paid_twice": "A monthly donation was paid twice for one month: refund one of the two payments",
@@ -15,5 +18,7 @@ export const heldLabel: Record<string, string> = {
   "monthly.charge_error": "A monthly collection could not be sent to the payment provider (not a declined card; the donor was not emailed). It is checked again on the next run: see the job log",
   "monthly.try_unconfirmed": "A monthly collection try the payment provider never received (or that was abandoned there) was counted as missed and the normal retry follows. The donor was not told their card was declined, and the card is kept",
   "monthly.waiting_on_provider": "A monthly collection is still waiting for the payment provider after 48 hours: nothing more is charged for that monthly donation until it is settled. Check it at the payment provider",
+  "receipt.withdrawal_notice_failed": "The email telling a donor their s18A receipt was withdrawn didn't go: send it again from s18A receipts, Withdrawn",
+  "receipt.withdrawal_notice_unknown": "The email telling a donor their s18A receipt was withdrawn was cut off and may not have arrived: ask the donor, then send it again from s18A receipts, Withdrawn",
   "receipt.needs_reissue": "An issued s18A receipt includes a refunded or charged-back donation: void and re-issue it",
 };

@@ -8,6 +8,7 @@ vi.mock("server-only", () => ({}));
 
 type Donation = {
   id: string;
+  gateway: string;
   gateway_ref: string;
   status: string;
   amount_cents: number;
@@ -25,6 +26,9 @@ const refundRecordedAt = "2027-03-10T08:00:00Z";
 /** The refunds record_partial_refund has counted, by source (the database's unique key). */
 let refundSources: Map<string, number>;
 const audits: { action: string; entityId?: string | null; details?: Record<string, unknown> }[] = [];
+/** Donors told by email that their s18A receipt was withdrawn (faked): receipt id and why. */
+const notices: [string, string][] = [];
+vi.mock("@/lib/receipts/withdrawal-notice", () => ({ notifyReceiptWithdrawn: async (id: string, why: string) => void notices.push([id, why]) }));
 
 /** record_partial_refund (migration 20261127000001), as the database answers it. */
 function recordPartialRefundInDb(a: { p_donation_id: string; p_amount_cents: number; p_source: string; p_same_amount?: string }): string {
@@ -64,10 +68,11 @@ vi.mock("@/lib/supabase/admin", () => ({
             if (f.source !== undefined) return { data: refundSources.has(String(f.source)) ? { id: "r", created_at: refundRecordedAt } : null, error: null };
             return { data: { created_at: refundRecordedAt }, error: null };
           }
-          const d = donations.find((x) => (f.gateway_ref === undefined || x.gateway_ref === f.gateway_ref) && (f.id === undefined || x.id === f.id));
+          const d = donations.find((x) => (f.gateway_ref === undefined || x.gateway_ref === f.gateway_ref) && (f.gateway === undefined || x.gateway === f.gateway) && (f.id === undefined || x.id === f.id));
           return { data: d ?? null, error: null };
         },
         in: (c: string, v: unknown[]) => ((f[`${c}:in`] = v), q),
+        limit: () => q,
         not: (c: string) => ((f[`${c}:set`] = true), q),
         then: (ok: (v: unknown) => unknown) => {
           if (table === "donation_refunds") {
@@ -76,8 +81,11 @@ vi.mock("@/lib/supabase/admin", () => ({
           }
           if (table === "s18a_receipt_donations") return Promise.resolve({ data: receiptLinks.filter((l) => l.donation_id === f.donation_id), error: null }).then(ok);
           if (table === "s18a_receipts") {
-            if (patch?.status === "void" && f.status === "issued") voided.push(String(f.id));
-            return Promise.resolve({ data: null, error: null }).then(ok);
+            if (patch?.status === "void" && f.status === "issued") {
+              voided.push(String(f.id));
+              return Promise.resolve({ data: [{ id: f.id }], error: null }).then(ok);
+            }
+            return Promise.resolve({ data: [], error: null }).then(ok);
           }
           if (table === "recurring_donations") {
             const allowed = (f["status:in"] as string[] | undefined) ?? (f.status ? [f.status] : null);
@@ -89,6 +97,7 @@ vi.mock("@/lib/supabase/admin", () => ({
           const hit = donations.filter(
             (d) =>
               d.id === f.id &&
+              (f.gateway === undefined || d.gateway === f.gateway) &&
               (f.status === undefined || d.status === f.status) &&
               (f.receipt_hold === undefined || d.receipt_hold === f.receipt_hold) &&
               (!("receipt_hold:is" in f) || d.receipt_hold === f["receipt_hold:is"]) &&
@@ -140,7 +149,7 @@ vi.mock("@/lib/donations/confirm", () => ({
 const { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, handleDispute, handleRefund, recordPartialRefund, releaseDisputeHold, reverseDonation } = await import("@/lib/donations/reverse");
 
 const gift = (over: Partial<Donation> = {}): Donation => ({
-  id: "d1", gateway_ref: "ref-1", status: "paid", amount_cents: 20_000, total_charged_cents: 20_000, refunded_cents: 0, receipt_hold: null, ...over,
+  id: "d1", gateway: "paystack", gateway_ref: "ref-1", status: "paid", amount_cents: 20_000, total_charged_cents: 20_000, refunded_cents: 0, receipt_hold: null, ...over,
 });
 
 beforeEach(() => {
@@ -152,29 +161,30 @@ beforeEach(() => {
   receiptLinks = [];
   voided = [];
   audits.length = 0;
+  notices.length = 0;
   confirmAnswer = "pending";
   confirmed.length = 0;
 });
 
 describe("refunds", () => {
   it("a full refund marks the donation refunded; a repeat changes nothing else", async () => {
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(donations[0].status).toBe("refunded");
     expect(audits.map((a) => a.action)).toEqual(["donation.refunded"]);
     // Only an unfinished event is ever processed again (finished ones are skipped by the webhook route).
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(donations[0].status).toBe("refunded");
     expect(audits.map((a) => a.action)).not.toContain("donation.refund_review");
   });
 
   it("an unknown amount changes nothing, is held for a person and keeps the gift off s18A receipts", async () => {
-    await handleRefund("ref-1", null, "evt");
+    await handleRefund("paystack", "ref-1", null, "evt");
     expect(donations[0]).toMatchObject({ status: "paid", refunded_cents: 0, receipt_hold: "refund being reviewed" });
     expect(audits.map((a) => a.action)).toEqual(["donation.refund_review"]);
   });
 
   it("a paid donation is not checked again with the provider", async () => {
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(confirmed).toEqual([]);
   });
 
@@ -184,13 +194,13 @@ describe("refunds", () => {
       audits.length = 0;
       providerSays = "success";
       confirmAnswer = "paid";
-      await handleRefund("ref-1", 20_000, "evt");
+      await handleRefund("paystack", "ref-1", 20_000, "evt");
       expect(donations[0].status).toBe("refunded");
       expect(audits.map((a) => a.action)).toEqual(["donation.refunded"]);
     }
     expect(confirmed).toEqual(["ref-1", "ref-1"]);
     // The late success event then changes nothing: a refunded donation never goes back to paid.
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(confirmed).toHaveLength(2);
     expect(donations[0].status).toBe("refunded");
   });
@@ -198,7 +208,7 @@ describe("refunds", () => {
   it("a refund for a payment the provider doesn't confirm is held for a person, as before", async () => {
     donations[0].status = "pending";
     providerSays = "pending";
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(donations[0].status).toBe("pending");
     expect(confirmed).toEqual([]);
     expect(audits.map((a) => a.action)).toEqual(["donation.refund_review"]);
@@ -208,7 +218,7 @@ describe("refunds", () => {
   it("a payment the provider already reversed is held, never recorded as a declined card", async () => {
     donations[0].status = "pending";
     providerSays = "reversed";
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(donations[0].status).toBe("pending");
     expect(confirmed).toEqual([]);
     expect(audits.map((a) => a.action)).toEqual(["donation.refund_review"]);
@@ -217,7 +227,7 @@ describe("refunds", () => {
   it("a payment the provider has never seen is held too", async () => {
     donations[0].status = "pending";
     providerSays = "not_found";
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(confirmed).toEqual([]);
     expect(audits.map((a) => a.action)).toEqual(["donation.refund_review"]);
   });
@@ -225,13 +235,13 @@ describe("refunds", () => {
   it("an outage while checking is thrown, so the event is sent again", async () => {
     donations[0].status = "pending";
     providerSays = new Error("provider down");
-    await expect(handleRefund("ref-1", 20_000, "evt")).rejects.toThrow("provider down");
+    await expect(handleRefund("paystack", "ref-1", 20_000, "evt")).rejects.toThrow("provider down");
     expect(audits).toEqual([]);
   });
 
   it("a refund for a payment we don't know is held, and changes nothing", async () => {
-    await handleRefund("nope", 20_000, "evt-9");
-    await handleRefund(null, 20_000, "evt-9");
+    await handleRefund("paystack", "nope", 20_000, "evt-9");
+    await handleRefund("paystack", null, 20_000, "evt-9");
     expect(audits.map((a) => a.action)).toEqual(["refund.unmatched", "refund.unmatched"]);
   });
 
@@ -246,7 +256,7 @@ describe("refunds", () => {
   it("a retry after a failed first try still flags the receipt", async () => {
     receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
     donations[0].status = "refunded"; // the first try changed it, then failed before logging
-    await handleRefund("ref-1", 20_000, "evt");
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
     expect(voided).toEqual(["rcpt-1"]);
     expect(audits.map((a) => a.action)).toEqual(["donation.refunded", "receipt.voided", "receipt.needs_reissue"]);
   });
@@ -261,48 +271,48 @@ describe("refunds", () => {
 describe("partial refunds (20/11/2026)", () => {
   it("a partial refund of a gift charged on its own comes off the gift, once per gateway event", async () => {
     donations = [gift({ amount_cents: 100_000, total_charged_cents: 100_000 })];
-    await handleRefund("ref-1", 40_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 40_000, "evt-a");
     expect(donations[0]).toMatchObject({ status: "paid", refunded_cents: 40_000, receipt_hold: null });
     // The same event delivered again (it failed part-way the first time) is not counted twice.
-    await handleRefund("ref-1", 40_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 40_000, "evt-a");
     expect(donations[0].refunded_cents).toBe(40_000);
     expect(audits.map((a) => a.action)).toEqual(["donation.partly_refunded"]);
     expect(audits[0].details).toMatchObject({ amountCents: 40_000, source: "gateway_event:evt-a" });
     // A second refund of the same amount is its own event, and counts.
-    await handleRefund("ref-1", 40_000, "evt-b");
+    await handleRefund("paystack", "ref-1", 40_000, "evt-b");
     expect(donations[0].refunded_cents).toBe(80_000);
   });
 
   it("a provider refund matching one an admin already recorded by hand is held for a person, not counted twice (fresh review, 25/11/2026)", async () => {
     donations = [gift({ amount_cents: 100_000, total_charged_cents: 100_000, refunded_cents: 40_000 })];
     refundSources.set("admin:entry-1", 40_000);
-    await handleRefund("ref-1", 40_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 40_000, "evt-a");
     expect(donations[0]).toMatchObject({ status: "paid", refunded_cents: 40_000, receipt_hold: "refund being reviewed" });
     expect(audits).toEqual([expect.objectContaining({ action: "donation.refund_review", details: expect.objectContaining({ matchesRecordedByHand: true }) })]);
     // A different amount is a different refund, and counts.
     audits.length = 0;
-    await handleRefund("ref-1", 10_000, "evt-b");
+    await handleRefund("paystack", "ref-1", 10_000, "evt-b");
     expect(donations[0].refunded_cents).toBe(50_000);
   });
 
   it("refunded in full in parts: the gift is marked refunded", async () => {
     donations = [gift({ amount_cents: 10_000, total_charged_cents: 10_000 })];
-    await handleRefund("ref-1", 6_000, "evt-a");
-    await handleRefund("ref-1", 4_000, "evt-b");
+    await handleRefund("paystack", "ref-1", 6_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 4_000, "evt-b");
     expect(donations[0]).toMatchObject({ status: "refunded", refunded_cents: 10_000 });
     expect(audits.map((a) => a.action)).toEqual(["donation.partly_refunded", "donation.partly_refunded", "donation.refunded"]);
   });
 
   it("a partial refund of a payment with a contribution or card charge on it is held: it can't tell how much came off the gift", async () => {
     donations = [gift({ amount_cents: 100_000, total_charged_cents: 105_000 })];
-    await handleRefund("ref-1", 40_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 40_000, "evt-a");
     expect(donations[0]).toMatchObject({ status: "paid", refunded_cents: 0, receipt_hold: "refund being reviewed" });
     expect(audits.map((a) => a.action)).toEqual(["donation.refund_review"]);
   });
 
   it("an issued s18A receipt with the gift on it is withdrawn for re-issue, also on a repeat", async () => {
     receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
-    await handleRefund("ref-1", 5_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 5_000, "evt-a");
     expect(voided).toEqual(["rcpt-1"]);
     expect(audits.map((a) => a.action)).toEqual(["donation.partly_refunded", "receipt.voided", "receipt.needs_reissue"]);
   });
@@ -322,7 +332,7 @@ describe("partial refunds (20/11/2026)", () => {
 
   it("a too-big refund is held for a person, never recorded", async () => {
     donations = [gift({ amount_cents: 10_000, total_charged_cents: 10_000, refunded_cents: 8_000 })];
-    await handleRefund("ref-1", 5_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 5_000, "evt-a");
     expect(donations[0]).toMatchObject({ refunded_cents: 8_000, receipt_hold: "refund being reviewed" });
     expect(audits.map((a) => a.action)).toEqual(["donation.refund_review"]);
   });
@@ -336,11 +346,60 @@ describe("partial refunds (20/11/2026)", () => {
   });
 });
 
+describe("the message's payment provider must be the gift's (code review 02/12/2026)", () => {
+  it("a refund from another provider with the same reference is refused and logged, and changes nothing", async () => {
+    receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
+    await handleRefund("stitch", "ref-1", 20_000, "evt-x");
+    expect(donations[0]).toMatchObject({ status: "paid", refunded_cents: 0, receipt_hold: null });
+    expect(voided).toEqual([]);
+    expect(notices).toEqual([]);
+    expect(audits.map((a) => [a.action, a.entityId])).toEqual([["refund.gateway_mismatch", "evt-x"]]);
+    expect(audits[0].details).toMatchObject({ reference: "ref-1", messageGateway: "stitch", giftGateway: "paystack", donationId: "d1" });
+  });
+
+  it("a part refund from another provider is refused too, never counted", async () => {
+    await handleRefund("stitch", "ref-1", 5_000, "evt-x");
+    expect(refundSources.size).toBe(0);
+    expect(audits.map((a) => a.action)).toEqual(["refund.gateway_mismatch"]);
+  });
+
+  it("a dispute from another provider never holds the gift", async () => {
+    await handleDispute("stitch", "ref-1", "opened", null, "evt-x");
+    expect(donations[0].receipt_hold).toBeNull();
+    expect(audits.map((a) => [a.action, a.entityId])).toEqual([["dispute.gateway_mismatch", "evt-x"], ["donation.dispute_opened", "evt-x"]]);
+  });
+
+  it("reverseDonation itself refuses a message from another provider, and logs it", async () => {
+    expect(await reverseDonation("d1", "refunded", null, "the payment provider refunded the full amount", { gateway: "stitch" })).toBe("wrong_gateway");
+    expect(donations[0].status).toBe("paid");
+    expect(audits.map((a) => [a.action, a.entityId])).toEqual([["donation.reverse_wrong_gateway", "d1"]]);
+    // The same provider goes through.
+    expect(await reverseDonation("d1", "refunded", null, "x", { gateway: "paystack" })).toBe("done");
+    expect(donations[0].status).toBe("refunded");
+  });
+});
+
+describe("the donor is told when an s18A receipt is withdrawn", () => {
+  it("each receipt withdrawn because of a refund or chargeback gets one notice, saying why", async () => {
+    receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
+    await reverseDonation("d1", "charged_back", "admin-1", "marked by an admin");
+    expect(notices).toEqual([["rcpt-1", "charged_back"]]);
+  });
+
+  it("a repeat that withdraws nothing new sends nothing", async () => {
+    receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
+    receiptLinks = [];
+    await handleRefund("paystack", "ref-1", 20_000, "evt");
+    expect(notices).toEqual([["rcpt-1", "refunded"]]);
+  });
+});
+
 describe("disputes", () => {
   it("never change a donation's status by themselves: held for a person, and kept off s18A receipts while open", async () => {
-    await handleDispute("ref-1", "opened", null, "evt");
+    await handleDispute("paystack", "ref-1", "opened", null, "evt");
     expect(donations[0].receipt_hold).toBe("dispute open");
-    await handleDispute("ref-1", "resolved", "declined", "evt");
+    await handleDispute("paystack", "ref-1", "resolved", "declined", "evt");
     expect(donations[0].status).toBe("paid");
     // Who won is for a person to read: the hold stays until they release it.
     expect(donations[0].receipt_hold).toBe("dispute open");
@@ -349,17 +408,17 @@ describe("disputes", () => {
 
   it("an open dispute is added to a hold set for another reason, never replaces it, and isn't added twice", async () => {
     donations[0].receipt_hold = "refund being reviewed";
-    await handleDispute("ref-1", "opened", null, "evt");
+    await handleDispute("paystack", "ref-1", "opened", null, "evt");
     expect(donations[0].receipt_hold).toBe("refund being reviewed; dispute open");
-    await handleDispute("ref-1", "opened", null, "evt-again");
+    await handleDispute("paystack", "ref-1", "opened", null, "evt-again");
     expect(donations[0].receipt_hold).toBe("refund being reviewed; dispute open");
   });
 
   it("releasing a won dispute keeps the gift held for a refund that came in meanwhile (review 20/11/2026)", async () => {
-    await handleDispute("ref-1", "opened", null, "evt");
+    await handleDispute("paystack", "ref-1", "opened", null, "evt");
     // The provider refunded part of a gift with a contribution: this needs a person, and must outlast the dispute.
     donations[0].total_charged_cents = 22_000;
-    await handleRefund("ref-1", 3_000, "ev-part", "ZAR");
+    await handleRefund("paystack", "ref-1", 3_000, "ev-part", "ZAR");
     expect(donations[0].receipt_hold).toBe("dispute open; refund being reviewed");
     expect(await releaseDisputeHold("d1", "admin-1")).toBe(true);
     expect(donations[0].receipt_hold).toBe("refund being reviewed");
@@ -367,7 +426,7 @@ describe("disputes", () => {
   });
 
   it("once a person releases it after a won dispute, the gift may be receipted again (no monthly donation needed)", async () => {
-    await handleDispute("ref-1", "opened", null, "evt");
+    await handleDispute("paystack", "ref-1", "opened", null, "evt");
     expect(await releaseDisputeHold("d1", "admin-1")).toBe(true);
     expect(donations[0].receipt_hold).toBeNull();
     expect(audits.at(-1)).toMatchObject({ action: "donation.receipt_hold_cleared", entityId: "d1" });
@@ -393,20 +452,20 @@ describe("monthly donations behind a reversed payment", () => {
   });
 
   it("an opened dispute pauses and holds it until a person has looked; a resolved one changes nothing", async () => {
-    await handleDispute("ref-1", "opened", null, "ev1");
+    await handleDispute("paystack", "ref-1", "opened", null, "ev1");
     expect(recurring[0].status).toBe("paused");
     expect(recurring[0].held_reason).toBe("a payment was disputed");
     expect(typeof recurring[0].paused_at).toBe("string");
     expect(donations[0].status).toBe("paid");
     recurring[0].status = "active";
-    await handleDispute("ref-1", "resolved", "won", "ev2");
+    await handleDispute("paystack", "ref-1", "resolved", "won", "ev2");
     expect(recurring[0].status).toBe("active");
   });
 
   it("a dispute holds a donation the donor had paused too (keeping when they paused it); a person releases the hold once it is won", async () => {
     recurring[0].status = "paused";
     recurring[0].paused_at = "2026-09-01T08:00:00.000Z";
-    await handleDispute("ref-1", "opened", null, "ev1");
+    await handleDispute("paystack", "ref-1", "opened", null, "ev1");
     expect(recurring[0].held_reason).toBe("a payment was disputed");
     expect(recurring[0].paused_at).toBe("2026-09-01T08:00:00.000Z");
     expect(audits.map((a) => a.action)).toContain("recurring.paused");
@@ -417,11 +476,11 @@ describe("monthly donations behind a reversed payment", () => {
   });
 
   it("a refund in another currency is never matched by its number alone", async () => {
-    await handleRefund("ref-1", 20_000, "ev3", "USD");
+    await handleRefund("paystack", "ref-1", 20_000, "ev3", "USD");
     expect(donations[0].status).toBe("paid");
     expect(donations[0].receipt_hold).toBe("refund being reviewed");
     expect(audits.at(-1)?.action).toBe("donation.refund_review");
-    await handleRefund("ref-1", 20_000, "ev4", null);
+    await handleRefund("paystack", "ref-1", 20_000, "ev4", null);
     expect(donations[0].status).toBe("paid");
   });
 });

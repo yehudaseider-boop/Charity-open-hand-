@@ -4,6 +4,7 @@ import { confirmPayment } from "@/lib/donations/confirm";
 import { GatewayError, gatewayForEvents } from "@/lib/gateway";
 import { alertGivezy } from "@/lib/ops/alert";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyReceiptWithdrawn } from "@/lib/receipts/withdrawal-notice";
 
 /**
  * Refunds and chargebacks (16/10/2026). A paid donation that is refunded or charged back stops counting:
@@ -13,7 +14,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  */
 
 export type ReverseKind = "refunded" | "charged_back";
-export type ReverseOutcome = "done" | "already" | "not_paid" | "not_found";
+/** "wrong_gateway": the message came from another payment provider than the gift's (code review 02/12/2026): refused, logged. */
+export type ReverseOutcome = "done" | "already" | "not_paid" | "not_found" | "wrong_gateway";
 /** What recording a partial refund did: see record_partial_refund (migration 20261127000001). */
 /** "other_amount": the gift already has a refund at a different amount (01/12/2026): maybe the same refund, held for a person. */
 export type PartialRefundOutcome = "done" | "already" | "not_paid" | "not_found" | "too_much" | "same_amount" | "other_amount";
@@ -33,34 +35,55 @@ export const RECEIPT_HOLD = { dispute: "dispute open", refundReview: "refund bei
 
 type Found = { id: string; status: string; amount_cents: number; total_charged_cents: number; gateway: string };
 
-async function findByReference(reference: string): Promise<Found | null> {
-  const { data, error } = await createAdminClient()
+/**
+ * The gift a provider's message is about: matched on the provider AND its reference (the database keeps references
+ * unique per provider only), so a message from one provider never touches a gift paid through another (code review
+ * 02/12/2026). A reference found only on another provider's gift comes back as `elsewhere`: refused and logged.
+ */
+async function findByReference(gateway: string, reference: string): Promise<Found | { elsewhere: { id: string; gateway: string } } | null> {
+  const db = createAdminClient();
+  const { data, error } = await db
     .from("donations")
     .select("id, status, amount_cents, total_charged_cents, gateway")
+    .eq("gateway", gateway)
     .eq("gateway_ref", reference)
     .maybeSingle();
   if (error) throw error;
-  return data
-    ? { id: data.id as string, status: data.status as string, amount_cents: Number(data.amount_cents), total_charged_cents: Number(data.total_charged_cents), gateway: String(data.gateway) }
-    : null;
+  if (data) {
+    return { id: data.id as string, status: data.status as string, amount_cents: Number(data.amount_cents), total_charged_cents: Number(data.total_charged_cents), gateway: String(data.gateway) };
+  }
+  const { data: other, error: otherError } = await db.from("donations").select("id, gateway").eq("gateway_ref", reference).limit(1).maybeSingle();
+  if (otherError) throw otherError;
+  return other ? { elsewhere: { id: other.id as string, gateway: String(other.gateway) } } : null;
 }
 
-/** Move one paid donation to refunded or charged back. Safe to repeat. */
-export async function reverseDonation(donationId: string, kind: ReverseKind, actorUserId: string | null, how: string): Promise<ReverseOutcome> {
+const isFound = (x: Awaited<ReturnType<typeof findByReference>>): x is Found => x !== null && !("elsewhere" in x);
+
+/**
+ * Move one paid donation to refunded or charged back. Safe to repeat. `from.gateway`: the payment provider whose
+ * message this is. The gift changes only when it was paid through that same provider; otherwise nothing changes,
+ * "wrong_gateway" is returned and it is logged for a person (code review 02/12/2026). Left out only when a person
+ * marks the gift in Admin, Payments.
+ */
+export async function reverseDonation(donationId: string, kind: ReverseKind, actorUserId: string | null, how: string, from?: { gateway: string }): Promise<ReverseOutcome> {
   const db = createAdminClient();
   const now = new Date().toISOString();
-  const { data, error } = await db
+  const q = db
     .from("donations")
     .update(kind === "refunded" ? { status: "refunded", refunded_at: now } : { status: "charged_back", charged_back_at: now })
-    .eq("id", donationId)
-    .eq("status", "paid")
-    .select("id");
+    .eq("id", donationId);
+  // Checked in the same write, so the provider can't differ between a check and the change.
+  const { data, error } = await (from ? q.eq("gateway", from.gateway) : q).eq("status", "paid").select("id");
   if (error) throw error;
   let outcome: ReverseOutcome = "done";
   if (!data?.length) {
-    const { data: row, error: readError } = await db.from("donations").select("status").eq("id", donationId).maybeSingle();
+    const { data: row, error: readError } = await db.from("donations").select("status, gateway").eq("id", donationId).maybeSingle();
     if (readError) throw readError;
     if (!row) return "not_found";
+    if (from && String(row.gateway) !== from.gateway) {
+      await logAudit({ actorUserId, action: "donation.reverse_wrong_gateway", entityType: "donation", entityId: donationId, details: { kind, how, messageGateway: from.gateway, giftGateway: String(row.gateway) } });
+      return "wrong_gateway";
+    }
     // Already moved by an earlier try that failed before it finished: finish the follow-up below again,
     // so a receipt that needs re-issuing is never missed.
     if (row.status !== kind) return "not_paid";
@@ -89,14 +112,18 @@ async function withdrawReceiptsFor(donationId: string, actorUserId: string | nul
     const issuedAt = (Array.isArray(l.s18a_receipts) ? l.s18a_receipts[0] : l.s18a_receipts) as { issued_at?: string | null } | null;
     if (issuedBefore && issuedAt?.issued_at && new Date(issuedAt.issued_at).getTime() >= new Date(issuedBefore).getTime()) continue;
     const reason = `Withdrawn automatically: ${what}. A corrected receipt follows.`;
-    const { error: voidError } = await db
+    const { data: voided, error: voidError } = await db
       .from("s18a_receipts")
       .update({ status: "void", voided_at: new Date().toISOString(), void_reason: reason })
       .eq("id", l.receipt_id as string)
-      .eq("status", "issued");
+      .eq("status", "issued")
+      .select("id");
     if (voidError) throw voidError;
     await logAudit({ actorUserId, action: "receipt.voided", entityType: "s18a_receipt", entityId: l.receipt_id as string, details: { reason, donationId, kind } });
     await logAudit({ actorUserId, action: "receipt.needs_reissue", entityType: "s18a_receipt", entityId: l.receipt_id as string, details: { donationId, kind } });
+    // The donor is told once, by the call that withdrew it (02/12/2026). Never throws: a failed email is recorded and
+    // shown on Admin, s18A receipts with "Send the email again"; it never undoes the withdrawal.
+    if (voided?.length) await notifyReceiptWithdrawn(l.receipt_id as string, kind);
   }
 }
 
@@ -250,8 +277,14 @@ async function pauseMonthlyFor(donationId: string): Promise<void> {
  * a person, and the gift is kept off s18A receipts until they have looked. A refund for a payment not yet
  * recorded as paid is first checked with the provider (confirmPayment); one the provider doesn't confirm is held too.
  */
-export async function handleRefund(reference: string | null, amountCents: number | null, eventRowId: string, currency: string | null = "ZAR"): Promise<void> {
-  let d = reference ? await findByReference(reference) : null;
+export async function handleRefund(gateway: string, reference: string | null, amountCents: number | null, eventRowId: string, currency: string | null = "ZAR"): Promise<void> {
+  const found = reference ? await findByReference(gateway, reference) : null;
+  if (found && "elsewhere" in found) {
+    // Signed by one provider, about a gift paid through another: never applied, held for a person (Admin, Payments).
+    await logAudit({ actorUserId: null, action: "refund.gateway_mismatch", entityType: "gateway_event", entityId: eventRowId, details: { reference, amountCents, currency, messageGateway: gateway, giftGateway: found.elsewhere.gateway, donationId: found.elsewhere.id } });
+    return;
+  }
+  let d = isFound(found) ? found : null;
   if (!d || !reference) {
     await logAudit({ actorUserId: null, action: "refund.unmatched", entityType: "gateway_event", entityId: eventRowId, details: { reference, amountCents } });
     return;
@@ -272,11 +305,14 @@ export async function handleRefund(reference: string | null, amountCents: number
     });
     if (seen?.status === "success") {
       const outcome = await confirmPayment(reference);
-      if (outcome === "paid") d = (await findByReference(reference)) ?? d;
+      if (outcome === "paid") {
+        const again = await findByReference(gateway, reference);
+        if (isFound(again)) d = again;
+      }
     }
   }
   if (currency === "ZAR" && amountCents !== null && amountCents === d.total_charged_cents) {
-    const outcome = await reverseDonation(d.id, "refunded", null, "the payment provider refunded the full amount");
+    const outcome = await reverseDonation(d.id, "refunded", null, "the payment provider refunded the full amount", { gateway });
     if (outcome === "done" || outcome === "already") return;
   }
   // The gateway event row is the refund's own: the adapter keys each refund event by the refund itself, so two
@@ -311,8 +347,13 @@ export async function handleRefund(reference: string | null, amountCents: number
  * opened dispute keeps the gift off s18A receipts until a person marks it charged back or releases the hold after
  * the dispute was won (each payment provider words the outcome its own way, so a person reads it).
  */
-export async function handleDispute(reference: string | null, stage: "opened" | "resolved", detail: string | null, eventRowId: string): Promise<void> {
-  const d = reference ? await findByReference(reference) : null;
+export async function handleDispute(gateway: string, reference: string | null, stage: "opened" | "resolved", detail: string | null, eventRowId: string): Promise<void> {
+  const found = reference ? await findByReference(gateway, reference) : null;
+  if (found && "elsewhere" in found) {
+    // Never holds a gift paid through another provider: logged for a person, and alerted below as unmatched.
+    await logAudit({ actorUserId: null, action: "dispute.gateway_mismatch", entityType: "gateway_event", entityId: eventRowId, details: { reference, stage, messageGateway: gateway, giftGateway: found.elsewhere.gateway, donationId: found.elsewhere.id } });
+  }
+  const d = isFound(found) ? found : null;
   if (d && stage === "opened") {
     await holdReceipt(d.id, RECEIPT_HOLD.dispute);
     await pauseMonthlyFor(d.id);

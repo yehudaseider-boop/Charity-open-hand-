@@ -56,7 +56,7 @@ export function supabaseReceiptStore(db: SupabaseClient): ReceiptStore {
         const q = db
           .from("donations")
           // A donor whose information was erased can no longer be given a receipt (their details are gone), so they are left out.
-          .select("id, charity_id, donor_id, tax_year, amount_cents, refunded_cents, receipt_hold, status, wants_18a, paid_at, donation_checkout_details!inner(receipt_identity, erased_at, donor_type, id_number_encrypted, tax_reference_encrypted, registration_number, address_line1)")
+          .select("id, charity_id, donor_id, tax_year, amount_cents, refunded_cents, receipt_hold, status, wants_18a, paid_at, recorded_method, recorded_by, donation_checkout_details!inner(receipt_identity, erased_at, donor_type, id_number_encrypted, tax_reference_encrypted, registration_number, address_line1)")
           .is("donation_checkout_details.erased_at", null)
           .eq("tax_year", taxYear)
           .eq("status", "paid")
@@ -78,6 +78,9 @@ export function supabaseReceiptStore(db: SupabaseClient): ReceiptStore {
           wants18a: r.wants_18a as boolean,
           paidAt: r.paid_at as string | null,
           detailsMissing: missingOf(r.donation_checkout_details),
+          // Gifts the charity recorded by hand, shown apart on Admin before sign-off (02/12/2026).
+          recordedMethod: (r.recorded_method as string | null) ?? null,
+          recordedBy: (r.recorded_by as string | null) ?? null,
         }),
       );
     },
@@ -131,7 +134,7 @@ export function supabaseReceiptStore(db: SupabaseClient): ReceiptStore {
         const { data, error } = await db
           .from("donations")
           .select(
-            "id, paid_at, amount_cents, refunded_cents, recorded_method, payment_channel, donation_checkout_details(donor_type, first_name, last_name, organisation_name, registration_number, address_line1, address_line2, suburb, city, postal_code, id_number_last4, tax_reference_last4)",
+            "id, paid_at, amount_cents, refunded_cents, recorded_method, payment_channel, donation_checkout_details(donor_type, first_name, last_name, organisation_name, registration_number, address_line1, address_line2, suburb, city, postal_code, id_number_last4, tax_reference_last4, email, phone, id_number_encrypted, tax_reference_encrypted)",
           )
           .in("id", chunk);
         if (error) throw new Error(error.message);

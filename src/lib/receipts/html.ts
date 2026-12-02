@@ -18,6 +18,8 @@ export function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+// The snapshot's d.donor.particulars (email, phone, kind of ID number, 02/12/2026) is deliberately not printed until
+// Yosef confirms what an s18A receipt must print (docs/go-live-checklist.md, SARS s18A receipt particulars).
 const masked = (last4: string | null, hide = false) => (last4 ? (hide ? "On file (not shown on the dashboard)" : `•••• ${esc(last4)}`) : "");
 
 export function buildReceiptHtml(args: {

@@ -20,6 +20,26 @@ export const receiptConfig = {
   // number would mean decrypting it at issue time and keeping it in the receipt.
 } as const;
 
+/**
+ * Keep the donor's FULL ID and income tax numbers in each new receipt's snapshot (encrypted as stored at checkout,
+ * never in the clear), so they could be printed later without re-issuing (02/12/2026). Off unless
+ * RECEIPT_KEEP_FULL_ID_NUMBERS=yes: keeping them is a POPIA decision for Yehuda and Yosef, and SARS's need for the full
+ * numbers on the receipt is for Yosef to confirm. Nothing is printed differently either way.
+ */
+export function keepFullIdNumbersOnReceipts(): boolean {
+  return process.env.RECEIPT_KEEP_FULL_ID_NUMBERS === "yes";
+}
+
+/**
+ * Keep the donor's email address and phone number in each new receipt's snapshot (02/12/2026; SARS lists the donor's
+ * contact details for an s18A receipt). Off unless RECEIPT_KEEP_DONOR_CONTACT=yes: an issued receipt can never be
+ * changed, so these would outlive an erasure, which clears them from the gift (erase_donor_data). For Yosef and
+ * Yehuda. Nothing is printed differently either way.
+ */
+export function keepDonorContactOnReceipts(): boolean {
+  return process.env.RECEIPT_KEEP_DONOR_CONTACT === "yes";
+}
+
 export function receiptWordingConfirmed(): boolean {
   return process.env.RECEIPT_WORDING_CONFIRMED === "yes";
 }

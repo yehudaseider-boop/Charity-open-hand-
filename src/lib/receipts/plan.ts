@@ -9,6 +9,7 @@
  * issue_s18a_receipt does. A gift paid while the charity couldn't issue s18A receipts (outside every one of its
  * approval periods) never goes on one, even once the charity can again (Yehuda, 23/11/2026).
  */
+import { RECORDED_METHODS } from "@/lib/charity/recorded-gifts";
 
 export type PlanDonation = {
   id: string;
@@ -31,7 +32,65 @@ export type PlanDonation = {
    * an SA ID or registration number, an address. Such a gift is not receiptable until they are added.
    */
   detailsMissing?: string[];
+  /** How a gift the charity recorded by hand came in (eft, cash, ...); null or left out for a gift paid online. */
+  recordedMethod?: string | null;
+  /** Who at the charity recorded it (their sign-in account); null when that account was removed. */
+  recordedBy?: string | null;
 };
+
+/**
+ * Where the gifts on a list came from (code review 02/12/2026): paid online through Givezy, or recorded by hand by the
+ * charity (EFT, cash and so on), so Givezy sees the hand-recorded ones before signing off. Only gifts on certificates
+ * that will be issued (not declined), counted as the receipts count them. No proof is asked for yet.
+ */
+export type GiftSources = {
+  online: { count: number; totalCents: number };
+  byHand: {
+    count: number;
+    totalCents: number;
+    /** Biggest total first. */
+    methods: { method: string; label: string; count: number; totalCents: number }[];
+    /** Biggest total first; userId null when the recorder's account was removed. */
+    recorders: { userId: string | null; count: number; totalCents: number }[];
+  };
+};
+
+const METHOD_LABELS: Record<string, string> = RECORDED_METHODS;
+
+export function giftSources(receipts: { donationIds: string[]; status?: string }[], donations: PlanDonation[]): GiftSources {
+  const byId = new Map(donations.map((d) => [d.id, d]));
+  const out: GiftSources = { online: { count: 0, totalCents: 0 }, byHand: { count: 0, totalCents: 0, methods: [], recorders: [] } };
+  const methods = new Map<string, GiftSources["byHand"]["methods"][number]>();
+  const recorders = new Map<string | null, GiftSources["byHand"]["recorders"][number]>();
+  for (const r of receipts) {
+    if (r.status === "declined") continue;
+    for (const id of r.donationIds) {
+      const d = byId.get(id);
+      if (!d) continue;
+      const cents = receiptableCents(d);
+      if (!d.recordedMethod) {
+        out.online.count += 1;
+        out.online.totalCents += cents;
+        continue;
+      }
+      out.byHand.count += 1;
+      out.byHand.totalCents += cents;
+      const m = methods.get(d.recordedMethod) ?? { method: d.recordedMethod, label: METHOD_LABELS[d.recordedMethod] ?? "Other", count: 0, totalCents: 0 };
+      m.count += 1;
+      m.totalCents += cents;
+      methods.set(d.recordedMethod, m);
+      const who = d.recordedBy ?? null;
+      const p = recorders.get(who) ?? { userId: who, count: 0, totalCents: 0 };
+      p.count += 1;
+      p.totalCents += cents;
+      recorders.set(who, p);
+    }
+  }
+  const biggest = <T extends { totalCents: number }>(a: T, b: T) => b.totalCents - a.totalCents;
+  out.byHand.methods = [...methods.values()].sort(biggest);
+  out.byHand.recorders = [...recorders.values()].sort(biggest);
+  return out;
+}
 
 /** A stretch of time the charity could issue s18A receipts: from startedAt, up to (not including) endedAt; null while it still can. */
 export type S18aPeriod = { startedAt: string; endedAt: string | null };
