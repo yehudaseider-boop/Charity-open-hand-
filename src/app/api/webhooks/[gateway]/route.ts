@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
   }
 
   const raw = await request.text();
-  const event = await gateway.parseWebhook(raw, request.headers);
+  let event = await gateway.parseWebhook(raw, request.headers);
   if (!event) return new NextResponse("Bad signature", { status: 401 });
 
   const db = createAdminClient();
@@ -54,6 +54,21 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
     if (lookupError || !earlier) return new NextResponse("Error", { status: 500 });
     if (earlier.processed_at) return NextResponse.json({ ok: true, duplicate: true });
     eventRowId = earlier.id;
+  }
+
+  // An event the gateway must be asked about first (a refund or dispute looked up by the gateway's own id) is looked up
+  // only now that it is stored (code review 27/11/2026). If the lookup fails (an outage, a missing permission) or the
+  // answer isn't final yet, the event stays stored and unfinished: listed in Admin, Payments and the daily email, and
+  // looked up again when the gateway sends it again. Never lost, and handled only once.
+  let lookedUp = false;
+  if (event.needsLookup && gateway.completeWebhook) {
+    try {
+      event = await gateway.completeWebhook(event);
+      lookedUp = true;
+    } catch (e) {
+      console.error(`[webhook] ${gateway.name} event ${event.eventId} not looked up yet`, e);
+      return new NextResponse("Still checking", { status: 503, headers: { "Retry-After": "60" } });
+    }
   }
 
   // confirmPayment is safe to repeat: a donation only moves pending -> paid/failed once.
@@ -100,7 +115,8 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
   }
   const { error: doneError } = await db
     .from("gateway_events")
-    .update({ processed_at: new Date().toISOString() })
+    // What the lookup found replaces what the message alone said.
+    .update({ processed_at: new Date().toISOString(), ...(lookedUp ? { event_type: event.type, payload: event.raw as object } : {}) })
     .eq("id", eventRowId);
   if (doneError) return new NextResponse("Error", { status: 500 });
   return NextResponse.json({ ok: true });

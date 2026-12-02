@@ -6,13 +6,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-type EventRow = { id: string; processed_at: string | null };
+type EventRow = { id: string; processed_at: string | null; event_type?: string; payload?: unknown };
 const events = new Map<string, EventRow>();
 const audits: unknown[] = [];
 let validSignature = true;
 let eventType = "payment_succeeded";
 let processedWriteFails = false;
 const confirmPayment = vi.fn(async (_ref: string): Promise<string> => "paid");
+/** An event that is only looked up at the gateway once it is stored (a refund or dispute), and the lookup. */
+let needsLookup = false;
+const completeWebhook = vi.fn(async (e: { type: string; reference: string | null }) => ({ ...e, type: "refund_processed", reference: "ref-1", amountCents: 5_000, currency: "ZAR", needsLookup: false, raw: { looked: "up" } }));
+const handleRefund = vi.fn(async (..._args: unknown[]) => {});
+vi.mock("@/lib/donations/reverse", () => ({ handleRefund: (...a: unknown[]) => handleRefund(...a), handleDispute: async () => {} }));
 
 vi.mock("@/lib/donations/confirm", () => ({ confirmPayment: (ref: string) => confirmPayment(ref) }));
 vi.mock("@/lib/audit", () => ({ logAudit: async (e: unknown) => void audits.push(e) }));
@@ -23,17 +28,18 @@ vi.mock("@/lib/gateway", () => ({
     parseWebhook: async (raw: string) => {
       if (!validSignature) return null;
       const body = JSON.parse(raw) as { id: string; reference: string };
-      return { eventId: body.id, type: eventType, reference: body.reference, raw: body };
+      return needsLookup ? { eventId: body.id, type: "refund_processed", reference: null, needsLookup: true, raw: body } : { eventId: body.id, type: eventType, reference: body.reference, raw: body };
     },
+    completeWebhook: (e: { type: string; reference: string | null }) => completeWebhook(e),
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
-      upsert: (row: { event_id: string }) => ({
+      upsert: (row: { event_id: string; event_type: string; payload: unknown }) => ({
         select: async () => {
           if (events.has(row.event_id)) return { data: [], error: null };
-          const stored = { id: `row-${row.event_id}`, processed_at: null };
+          const stored: EventRow = { id: `row-${row.event_id}`, processed_at: null, event_type: row.event_type, payload: row.payload };
           events.set(row.event_id, stored);
           return { data: [{ id: stored.id }], error: null };
         },
@@ -49,10 +55,10 @@ vi.mock("@/lib/supabase/admin", () => ({
         };
         return q;
       },
-      update: (patch: { processed_at: string }) => ({
+      update: (patch: Partial<EventRow>) => ({
         eq: async (_c: string, id: string) => {
           if (processedWriteFails) return { error: { message: "write refused" } };
-          for (const r of events.values()) if (r.id === id) r.processed_at = patch.processed_at;
+          for (const r of events.values()) if (r.id === id) Object.assign(r, patch);
           return { error: null };
         },
       }),
@@ -75,6 +81,9 @@ beforeEach(() => {
   processedWriteFails = false;
   confirmPayment.mockReset();
   confirmPayment.mockResolvedValue("paid");
+  needsLookup = false;
+  completeWebhook.mockClear();
+  handleRefund.mockClear();
 });
 
 describe("webhook retries", () => {
@@ -137,5 +146,37 @@ describe("webhook retries", () => {
     expect((await deliver("evt-8")).status).toBe(401);
     expect(events.size).toBe(0);
     expect(confirmPayment).not.toHaveBeenCalled();
+  });
+});
+
+describe("an event looked up at the gateway is stored first (code review 27/11/2026)", () => {
+  it("a lookup that fails (a missing permission, an outage) leaves the event stored and unhandled, never lost", async () => {
+    needsLookup = true;
+    completeWebhook.mockRejectedValueOnce(new Error("Stitch transaction lookup failed: 403"));
+    const first = await deliver("evt-r1");
+    expect(first.status).toBeGreaterThanOrEqual(500);
+    // Stored, not handled: listed in Admin, Payments ("Gateway messages not finished") and the daily email.
+    expect(events.get("evt-r1")).toMatchObject({ processed_at: null, event_type: "refund_processed" });
+    expect(handleRefund).not.toHaveBeenCalled();
+  });
+
+  it("the gateway's next delivery looks it up again and handles it once, with what the lookup found", async () => {
+    needsLookup = true;
+    completeWebhook.mockRejectedValueOnce(new Error("not finished"));
+    await deliver("evt-r2");
+    expect((await deliver("evt-r2")).status).toBe(200);
+    expect(handleRefund).toHaveBeenCalledTimes(1);
+    expect(handleRefund).toHaveBeenCalledWith("test", "ref-1", 5_000, "row-evt-r2", "ZAR");
+    expect(events.get("evt-r2")).toMatchObject({ event_type: "refund_processed", payload: { looked: "up" } });
+    expect(events.get("evt-r2")?.processed_at).not.toBeNull();
+    // A later repeat is acknowledged without looking up or counting again.
+    expect(await (await deliver("evt-r2")).json()).toEqual({ ok: true, duplicate: true });
+    expect(completeWebhook).toHaveBeenCalledTimes(2);
+    expect(handleRefund).toHaveBeenCalledTimes(1);
+  });
+
+  it("an event that needs no lookup is never looked up", async () => {
+    await deliver("evt-r3");
+    expect(completeWebhook).not.toHaveBeenCalled();
   });
 });

@@ -80,6 +80,12 @@ export type VerifiedTransaction = {
    * that doesn't name the charity's own account (fresh review, 25/11/2026: nothing checked where the money landed).
    */
   settledTo?: string[];
+  /**
+   * Each account the gateway says this payment was split to, with the amount it split to it in cents (null when it
+   * doesn't say). Only from a gateway that reports split amounts; left out, only the account is checked. confirm.ts
+   * holds a split payment whose amount to the charity's own account isn't the charity's line (code review 27/11/2026).
+   */
+  splits?: { account: string; cents: number | null }[];
 };
 
 export type ChargeRequest = {
@@ -111,6 +117,11 @@ export type WebhookEvent = {
   currency?: string | null;
   /** For a resolved dispute: the gateway's own word for the outcome, kept for the person who checks it. */
   detail?: string | null;
+  /**
+   * True when the event only counts once the gateway has been asked about it (`completeWebhook`), for example a refund
+   * or dispute looked up by the gateway's own id. Until then `type` and `reference` are only what the message says.
+   */
+  needsLookup?: boolean;
   raw: unknown;
 };
 
@@ -204,6 +215,13 @@ export interface PaymentGateway {
   verifyTransaction(reference: string): Promise<VerifiedTransaction>;
   /** Check a webhook's signature and read it. Returns null if the signature is wrong. */
   parseWebhook(rawBody: string, headers: Headers): Promise<WebhookEvent | null>;
+  /**
+   * Optional: finish an event that `needsLookup`, by asking the gateway. Called only after the event is stored (code
+   * review 27/11/2026), so a lookup that fails (an outage, a missing permission) or an answer that isn't final yet
+   * throws and leaves the event stored and unhandled: listed in Admin, Payments and the daily email, and tried again
+   * when the gateway sends it again. Never lost, never counted twice.
+   */
+  completeWebhook?(event: WebhookEvent): Promise<WebhookEvent>;
   /** Register a charity's settlement bank account. Returns the gateway's reference. */
   createCharityAccount(req: CharityAccountRequest): Promise<{ accountRef: string }>;
   /**

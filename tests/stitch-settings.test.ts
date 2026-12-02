@@ -4,7 +4,7 @@ import { checkoutOrigins } from "@/lib/gateway/checkout-origins";
 import { gatewaySettings } from "@/lib/gateway/settings";
 
 describe("the settings check for Stitch", () => {
-  const ok = { PAYMENT_GATEWAY: "stitch", STITCH_CLIENT_ID: "test-id", STITCH_CLIENT_SECRET: "secret", STITCH_WEBHOOK_SECRET: "whsec_abc", STITCH_SPLITS: "yes", STITCH_SAVED_CARDS: "yes" };
+  const ok = { PAYMENT_GATEWAY: "stitch", STITCH_CLIENT_ID: "test-id", STITCH_CLIENT_SECRET: "secret", STITCH_WEBHOOK_SECRET: "whsec_" + Buffer.from("a-signing-secret-of-32-bytes-ok!").toString("base64"), STITCH_SPLITS: "yes", STITCH_SAVED_CARDS: "yes" };
   const status = (env: Record<string, string | undefined>, name: string) => gatewaySettings(env, "test").find((c) => c.name === name)?.status;
 
   it("is all fine with everything set", () => {
@@ -16,6 +16,11 @@ describe("the settings check for Stitch", () => {
     expect(status({ PAYMENT_GATEWAY: "stitch" }, "STITCH_CLIENT_SECRET")).toBe("fix");
     expect(status({ PAYMENT_GATEWAY: "stitch" }, "STITCH_WEBHOOK_SECRET")).toBe("fix");
     expect(status({ ...ok, STITCH_WEBHOOK_SECRET: "not-a-signing-secret" }, "STITCH_WEBHOOK_SECRET")).toBe("fix");
+    // Too short to be safe, or not written in base64 as signing secrets are: never "Set" (code review 27/11/2026).
+    for (const weak of ["whsec_abc", "whsec_", "whsec_" + Buffer.from("fifteen bytes!!").toString("base64"), "whsec_not base64 at all!!!!!!!!!!!!"]) {
+      expect(status({ ...ok, STITCH_WEBHOOK_SECRET: weak }, "STITCH_WEBHOOK_SECRET")).toBe("fix");
+    }
+    expect(status({ ...ok, STITCH_WEBHOOK_SECRET: "whsec_" + Buffer.from("sixteen bytes!!!").toString("base64") }, "STITCH_WEBHOOK_SECRET")).toBe("ok");
     expect(status({ ...ok, STITCH_SPLITS: undefined }, "STITCH_SPLITS")).toBe("later");
     expect(status({ ...ok, STITCH_SAVED_CARDS: undefined }, "STITCH_SAVED_CARDS")).toBe("later");
     expect(JSON.stringify(gatewaySettings({ ...ok, STITCH_CLIENT_SECRET: "super-secret-value" }, "test"))).not.toContain("super-secret-value");

@@ -79,7 +79,7 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
   const db = createAdminClient();
   const { data: donation, error: readError } = await db
     .from("donations")
-    .select("id, status, gateway, total_charged_cents, recurring_id, created_at, charity_id, updated_at")
+    .select("id, status, gateway, total_charged_cents, amount_cents, processing_charge_cents, recurring_id, created_at, charity_id, updated_at")
     .eq("gateway_ref", reference)
     .maybeSingle();
   if (readError) throw new PersistenceError("read the donation", readError);
@@ -157,7 +157,7 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
     // Where the money went (fresh review, 25/11/2026): a split payment counts as paid only if the provider says it
     // went to this charity's own account. Otherwise (the split was ignored, or went elsewhere) the whole payment may
     // sit with Givezy: held for a person once, like an amount that doesn't match, never marked paid unchecked.
-    const split = opts.splitCheckedBy ? null : await splitProblem(donation as { charity_id: string; gateway: string }, tx);
+    const split = opts.splitCheckedBy ? null : await splitProblem(donation as Parameters<typeof splitProblem>[0], tx);
     if (opts.splitCheckedBy) {
       await logAudit({ actorUserId: opts.splitCheckedBy, action: "donation.split_accepted", entityType: "donation", entityId: donation.id, details: { reported: tx.settledTo ?? [] } });
     }
@@ -445,17 +445,25 @@ async function currentStatus(donationId: string): Promise<string> {
  * payments and says where a payment went (`reportsSplit`): the charity must have an account at that gateway, and the
  * provider must name it. The account is the charity's as it is now: a charity that changed bank account between the
  * gift and this check is held too, for a person to look at (safe, and rare).
+ *
+ * A provider that also says how much it split to each account (`splits`) is checked to the cent (code review
+ * 27/11/2026): the charity's account must get exactly the charity's line (the gift plus the donor's cover for the card
+ * charge, as sent to the provider at checkout), once. An amount it doesn't say, or any other amount, is held the same way.
  */
 export async function splitProblem(
-  donation: { charity_id: string; gateway: string },
-  tx: Pick<VerifiedTransaction, "settledTo">,
-): Promise<{ expected: string | null; reported: string[] } | null> {
+  donation: { charity_id: string; gateway: string; amount_cents?: number | string | null; processing_charge_cents?: number | string | null },
+  tx: Pick<VerifiedTransaction, "settledTo" | "splits">,
+): Promise<{ expected: string | null; reported: string[]; expectedCents?: number; reportedCents?: (number | null)[] } | null> {
   const gateway = gatewayByName(donation.gateway);
   if (!gateway.splitsPayments || !gateway.reportsSplit) return null;
   const { data, error } = await createAdminClient().from("charities").select("gateway, gateway_subaccount_ref").eq("id", donation.charity_id).maybeSingle();
   if (error) throw new PersistenceError("read the charity's payment account", error);
   const expected = data && data.gateway === gateway.name ? ((data.gateway_subaccount_ref as string | null) ?? null) : null;
   const reported = tx.settledTo ?? [];
-  if (expected && reported.includes(expected)) return null;
-  return { expected, reported };
+  if (!expected || !reported.includes(expected)) return { expected, reported };
+  if (!tx.splits) return null;
+  const expectedCents = Number(donation.amount_cents) + Number(donation.processing_charge_cents);
+  const reportedCents = tx.splits.filter((s) => s.account === expected).map((s) => s.cents);
+  if (Number.isSafeInteger(expectedCents) && reportedCents.length === 1 && reportedCents[0] === expectedCents) return null;
+  return { expected, reported, expectedCents, reportedCents };
 }

@@ -7,6 +7,19 @@ import { keyModeProblem } from "./key-mode";
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * The fewest bytes a webhook signing key may have before Settings says "Set" (code review 27/11/2026): 16 bytes (128
+ * bits) is our own floor for a key nobody can guess, not a figure from Stitch's docs (they don't give a length).
+ */
+const MIN_SIGNING_KEY_BYTES = 16;
+
+/** How many bytes a base64 key holds; 0 when it isn't base64. Worked out from the text, so this file needs no Node API. */
+function signingKeyBytes(b64: string): number {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4 === 1) return 0;
+  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return Math.floor(((b64.length - padding) * 3) / 4);
+}
+
 export function gatewaySettings(env: Env, site: "live" | "test" | "unknown"): SettingCheck[] {
   const gateway = env.PAYMENT_GATEWAY ?? "test";
   const out: SettingCheck[] = [];
@@ -35,7 +48,9 @@ export function gatewaySettings(env: Env, site: "live" | "test" | "unknown"): Se
     const secret = env.STITCH_WEBHOOK_SECRET ?? "";
     if (!secret) out.push({ name: "STITCH_WEBHOOK_SECRET", status: "fix", says: "Missing. Payment messages from Stitch can't be checked, so no gift would ever be marked paid by them." });
     else if (!secret.startsWith("whsec_")) out.push({ name: "STITCH_WEBHOOK_SECRET", status: "fix", says: "Doesn't look like Stitch's signing secret. It starts with whsec_." });
-    else out.push({ name: "STITCH_WEBHOOK_SECRET", status: "ok", says: "Set." });
+    else if (signingKeyBytes(secret.slice("whsec_".length)) < MIN_SIGNING_KEY_BYTES) {
+      out.push({ name: "STITCH_WEBHOOK_SECRET", status: "fix", says: "Too short to be safe, or not the whole secret. Paste the full signing secret from Stitch's webhook settings." });
+    } else out.push({ name: "STITCH_WEBHOOK_SECRET", status: "ok", says: "Set." });
     out.push({ name: "STITCH_SPLITS", status: env.STITCH_SPLITS === "yes" ? "ok" : "later", says: env.STITCH_SPLITS === "yes" ? "On: each gift is split to the charity's own Stitch account." : "Off: Stitch takes no gifts, because it only takes them as a split to a charity." });
     out.push({
       name: "STITCH_SAVED_CARDS",

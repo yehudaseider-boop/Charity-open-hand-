@@ -113,6 +113,22 @@ describe("a split payment is only paid when it reached the charity's own account
     expect(audits.filter((a) => a.action === "donation.split_mismatch")).toHaveLength(1);
   });
 
+  it("a provider that says how much went to the charity's account: only the charity's line to the cent counts (code review 27/11/2026)", async () => {
+    // The charity's line is the gift plus the donor's cover for the card charge; the contribution stays with Givezy.
+    Object.assign(donation, { amount_cents: 18_000, processing_charge_cents: 500, contribution_cents: 1_500 });
+    verify.mockResolvedValue({ ...paidTx(["ACCT_charity"]), splits: [{ account: "ACCT_charity", cents: 18_500 }] });
+    expect(await confirmPayment(REF)).toBe("paid");
+
+    for (const splits of [[{ account: "ACCT_charity", cents: 18_000 }], [{ account: "ACCT_charity", cents: null }], [{ account: "ACCT_charity", cents: 18_500 }, { account: "ACCT_charity", cents: 1 }]]) {
+      Object.assign(donation, { status: "pending" });
+      audits = [];
+      verify.mockResolvedValue({ ...paidTx(["ACCT_charity"]), splits });
+      expect(await confirmPayment(REF)).toBe("review");
+      expect(donation.status).toBe("pending");
+      expect(audits).toEqual([expect.objectContaining({ action: "donation.split_mismatch", details: expect.objectContaining({ expected: "ACCT_charity", expectedCents: 18_500 }) })]);
+    }
+  });
+
   it("not checked when payments aren't split, or the provider can't say where they went", async () => {
     gateway.splitsPayments = false;
     verify.mockResolvedValue(paidTx([]));

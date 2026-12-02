@@ -263,8 +263,8 @@ describe("starting a gift", () => {
     }
   });
 
-  it("a request Stitch turns down is a refusal, but our own sign-in or scope problem is not", async () => {
-    graphqlAnswers.push(() => ({ json: { errors: [{ message: "Split settlements are not allowed for this amount" }] } }));
+  it("a request Stitch turns down with a documented code is a refusal, but our own sign-in or scope problem is not", async () => {
+    graphqlAnswers.push(() => ({ json: { errors: [{ message: "Split settlements are not allowed for this amount", extensions: { code: "invalid_split_amount" } }] } }));
     await expect(stitchGateway.createCheckout(base)).rejects.toMatchObject({ refused: true, declined: false });
     graphqlAnswers.push(() => ({ json: { errors: [{ message: "Unauthorized: the token has no payment request scope" }] } }));
     await expect(stitchGateway.createCheckout(base)).rejects.toMatchObject({ refused: false });
@@ -515,7 +515,7 @@ describe("where a payment was split to (reportsSplit)", () => {
   it("names the charity merchant the payment request was split to, so the payment check can compare it", async () => {
     expect(stitchGateway.reportsSplit).toBe(true);
     graphqlAnswers.push((q) => {
-      expect(q).toMatch(/splitSettlements \{ merchantId \}/);
+      expect(q).toMatch(/splitSettlements \{ merchantId amount \}/);
       return completedWith([{ merchantId: base.charityAccountRef }]);
     });
     expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "success", settledTo: [base.charityAccountRef] });
@@ -620,12 +620,12 @@ describe("saved cards and monthly gifts", () => {
     expect(await stitchGateway.chargeAuthorization({ ...charge, reference: "r-4" })).toEqual({ status: "pending" });
   });
 
-  it("the same charge sent twice is refused by Stitch, never charged twice", async () => {
+  it("the same charge sent twice is turned down by Stitch, never charged twice, and never read as a refusal (code review 27/11/2026)", async () => {
     process.env.STITCH_SAVED_CARDS = "yes";
     graphqlAnswers.push(chargeAnswer({ __typename: "TransactionSuccess" }));
     await stitchGateway.chargeAuthorization(charge);
     graphqlAnswers.push(chargeAnswer({ __typename: "TransactionSuccess" }));
-    await expect(stitchGateway.chargeAuthorization(charge)).rejects.toMatchObject({ refused: true });
+    await expect(stitchGateway.chargeAuthorization(charge)).rejects.toMatchObject({ refused: false });
   });
 
   it("refuses to charge, and sends nothing, without a split it can make or a saved card", async () => {
@@ -668,6 +668,7 @@ describe("saved cards and monthly gifts", () => {
       authorization: { code: "Y29uc2VudC8x", reusable: true, last4: "1111", brand: "visa", expires: "03/2029" },
       channel: "card",
       settledTo: [base.charityAccountRef],
+      splits: [{ account: base.charityAccountRef, cents: null }],
     });
   });
 
@@ -697,10 +698,12 @@ describe("saved cards and monthly gifts", () => {
 
 describe("refunds, disputes and saved-card events", () => {
   const now = () => String(Math.floor(Date.now() / 1000));
-  const send = (body: unknown, id = "msg_r") => {
+  // Read, then (as the webhook route does once the event is stored) looked up at Stitch.
+  const send = async (body: unknown, id = "msg_r") => {
     const raw = JSON.stringify(body);
     const ts = now();
-    return stitchGateway.parseWebhook(raw, new Headers({ "svix-id": id, "svix-timestamp": ts, "svix-signature": `v1,${webhookSignature(SECRET, id, ts, raw)}` }));
+    const e = await stitchGateway.parseWebhook(raw, new Headers({ "svix-id": id, "svix-timestamp": ts, "svix-signature": `v1,${webhookSignature(SECRET, id, ts, raw)}` }));
+    return e && stitchGateway.completeWebhook ? stitchGateway.completeWebhook(e) : e;
   };
   const refundEvent = (status = "SUCCESS", kind = "CARD_REFUND") => ({ type: "transaction", id: "transaction:status:success:r", data: { id: "rf-1", type: kind, status, externalReference: "typed-in-dashboard" } });
   const byId = (node: Record<string, unknown> | null) => () => ({ json: { data: { node } } });
@@ -753,5 +756,144 @@ describe("refunds, disputes and saved-card events", () => {
     const e = await send({ type: "payment-consent-request", id: "payment-consent-request:status:revoked:1", data: { id: "c1", status: "REVOKED", type: "CARD", externalReference: base.reference, card: { last4: "4242" } } });
     expect(e).toMatchObject({ type: "other", reference: base.reference, raw: { status: "REVOKED" } });
     expect(JSON.stringify(e!.raw)).not.toContain("4242");
+  });
+});
+
+describe("code review 27/11/2026: only a known refusal is a refusal", () => {
+  const charge = {
+    reference: "44444444-4444-4444-4444-444444444444",
+    authorizationCode: "Y29uc2VudC8x",
+    email: base.email,
+    totalCents: 20_345,
+    lines: base.lines,
+    charityAccountRef: base.charityAccountRef,
+    feeBearer: "each" as const,
+    description: "Donation to Meals Fund",
+  };
+  beforeEach(() => {
+    process.env.STITCH_SPLITS = "yes";
+    process.env.STITCH_SAVED_CARDS = "yes";
+  });
+
+  it("'still pending', 'unavailable', a repeated nonce and an answer without a known code are never a refusal: the charge may still go through", async () => {
+    for (const error of [
+      { message: "The result is not ready yet", extensions: { code: "RESULT_PENDING" } },
+      { message: "Try again later", extensions: { code: "RESOURCE_UNAVAILABLE" } },
+      { message: "transactionExistsError: a transaction with this nonce already exists.", extensions: { code: "BAD_USER_INPUT" } },
+      { message: "Something we have never seen" },
+    ]) {
+      graphqlAnswers.push(() => ({ json: { errors: [error] } }));
+      await expect(stitchGateway.chargeAuthorization(charge)).rejects.toMatchObject({ refused: false, declined: false });
+    }
+  });
+
+  it("the same charge sent twice (a repeated nonce) is never a refusal: the first may still be going through", async () => {
+    graphqlAnswers.push(() => ({ json: { data: { initiateTransaction: { __typename: "CardTransaction", id: "tx-1", state: { __typename: "TransactionPending", reason: "waitingForBank" } } } } }));
+    await stitchGateway.chargeAuthorization(charge);
+    graphqlAnswers.push(() => ({ json: { data: { initiateTransaction: { __typename: "CardTransaction", id: "tx-2", state: { __typename: "TransactionSuccess" } } } } }));
+    await expect(stitchGateway.chargeAuthorization(charge)).rejects.toMatchObject({ refused: false });
+  });
+
+  it("Stitch's documented split errors are refusals (nothing was taken), each saying why", async () => {
+    for (const code of ["invalid_split_amount", "split_settlement_not_enabled", "unsupported_payment_method", "invalid_merchant", "duplicate_merchant", "splits_limit_exceeded", "merchant_id_with_split_settlements"]) {
+      graphqlAnswers.push(() => ({ json: { errors: [{ message: `Refused: ${code}`, extensions: { code } }] } }));
+      await expect(stitchGateway.chargeAuthorization({ ...charge, reference: `ref-${code}` })).rejects.toMatchObject({ refused: true, declined: false, said: `Refused: ${code}` });
+    }
+    // One known refusal beside an answer that isn't known is not known yet.
+    graphqlAnswers.push(() => ({ json: { errors: [{ message: "a", extensions: { code: "invalid_merchant" } }, { message: "b", extensions: { code: "RESULT_PENDING" } }] } }));
+    await expect(stitchGateway.chargeAuthorization(charge)).rejects.toMatchObject({ refused: false });
+  });
+});
+
+describe("code review 27/11/2026: refund and dispute events are stored before they are looked up", () => {
+  const now = () => String(Math.floor(Date.now() / 1000));
+  const read = (body: unknown, id = "msg_s") => {
+    const raw = JSON.stringify(body);
+    const ts = now();
+    return stitchGateway.parseWebhook(raw, new Headers({ "svix-id": id, "svix-timestamp": ts, "svix-signature": `v1,${webhookSignature(SECRET, id, ts, raw)}` }));
+  };
+  const refundEvent = (kind = "CARD_REFUND") => ({ type: "transaction", id: "transaction:status:success:r", data: { id: "rf-1", type: kind, status: "SUCCESS", externalReference: "typed" } });
+  const dispute = { type: "dispute.created", createdAt: "2026-11-26T10:00:00Z", data: { disputeId: "dsp_1", caseReference: "STDB100", status: "pending", transactions: [{ id: "tx-9" }] } };
+  const byId = (node: Record<string, unknown> | null) => () => ({ json: { data: { node } } });
+
+  it("reading the event asks Stitch nothing: the event can be stored first, and says it still needs a lookup", async () => {
+    const r = await read(refundEvent());
+    expect(r).toMatchObject({ type: "refund_processed", reference: null, needsLookup: true, eventId: "transaction:msg_s", raw: { transactionId: "rf-1" } });
+    const d = await read(dispute, "msg_d");
+    expect(d).toMatchObject({ type: "dispute_opened", reference: null, needsLookup: true, raw: { disputeId: "dsp_1", transactionId: "tx-9" } });
+    // A successful transaction of a kind Stitch doesn't name may be a refund: looked up too.
+    expect(await read(refundEvent("SOMETHING_NEW"))).toMatchObject({ type: "other", needsLookup: true });
+    // Nothing to look up: a payment, a failed refund, a dispute over several payments.
+    expect(await read({ type: "transaction", id: "t", data: { id: "x", type: "CARD", status: "SUCCESS", externalReference: base.reference } })).not.toHaveProperty("needsLookup", true);
+    expect(await read({ ...refundEvent(), data: { ...refundEvent().data, status: "FAILURE" } })).not.toHaveProperty("needsLookup", true);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("the lookup then finishes it, from what Stitch says", async () => {
+    graphqlAnswers.push(byId({ __typename: "CardRefundTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionSuccess" }, paymentInitiationRequest: { externalReference: base.reference } }));
+    const done = await stitchGateway.completeWebhook!((await read(refundEvent()))!);
+    expect(done).toMatchObject({ type: "refund_processed", reference: base.reference, amountCents: 5_000, needsLookup: false });
+    graphqlAnswers.push(byId({ __typename: "CardTransaction", id: "tx-9", amount: { quantity: "203.45", currency: "ZAR" }, state: { __typename: "TransactionSuccess" }, paymentInitiationRequest: { externalReference: base.reference } }));
+    expect(await stitchGateway.completeWebhook!((await read(dispute))!)).toMatchObject({ type: "dispute_opened", reference: base.reference, needsLookup: false });
+  });
+
+  it("a lookup Stitch won't answer (a missing scope) or can't answer yet throws, so the stored event stays unhandled and is tried again", async () => {
+    for (const answer of [
+      () => ({ status: 403, json: {} }),
+      () => ({ json: { errors: [{ message: "Missing scope client_refund", extensions: { code: "FORBIDDEN" } }] } }),
+      () => ({ json: { errors: [{ message: "pending", extensions: { code: "RESULT_PENDING" } }] } }),
+    ]) {
+      graphqlAnswers.push(answer);
+      await expect(stitchGateway.completeWebhook!((await read(refundEvent()))!)).rejects.toBeInstanceOf(GatewayError);
+    }
+  });
+
+  it("a refund whose lookup doesn't show a finished refund is never taken as handled: it is tried again", async () => {
+    for (const node of [
+      { __typename: "CardRefundTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionPending" }, paymentInitiationRequest: { externalReference: base.reference } },
+      { __typename: "CardRefundTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionFailure" }, paymentInitiationRequest: { externalReference: base.reference } },
+      // Stitch called it a refund, but its record is a payment.
+      { __typename: "CardTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionSuccess" } },
+    ]) {
+      graphqlAnswers.push(byId(node));
+      await expect(stitchGateway.completeWebhook!((await read(refundEvent()))!)).rejects.toThrow(/not finished|isn't a refund/);
+    }
+    // An unnamed kind whose record shows a refund still going through is tried again too.
+    graphqlAnswers.push(byId({ __typename: "WalletRefundTransaction", id: "rf-1", amount: { quantity: "1", currency: "ZAR" }, state: { __typename: "TransactionPending" } }));
+    await expect(stitchGateway.completeWebhook!((await read(refundEvent("SOMETHING_NEW")))!)).rejects.toBeInstanceOf(GatewayError);
+  });
+});
+
+describe("code review 27/11/2026: the split's amount, and several tries under one reference", () => {
+  beforeEach(() => {
+    process.env.STITCH_SPLITS = "yes";
+  });
+
+  it("the payment lookup reads the amount Stitch split to each merchant, as whole cents", async () => {
+    graphqlAnswers.push((q) => {
+      expect(q).toMatch(/splitSettlements \{ merchantId amount \}/);
+      return { json: { data: { client: { paymentInitiationRequests: { edges: [{ node: { id: "req-1", externalReference: base.reference, splitSettlements: [{ merchantId: base.charityAccountRef, amount: { quantity: "180.00", currency: "ZAR" } }], state: { __typename: "PaymentInitiationRequestCompleted", amount: { quantity: "203.45", currency: "ZAR" } } } }] } } } } };
+    });
+    expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ settledTo: [base.charityAccountRef], splits: [{ account: base.charityAccountRef, cents: 18_000 }] });
+    graphqlAnswers.push(() => ({ json: { data: { client: { paymentInitiationRequests: { edges: [{ node: { id: "req-1", externalReference: base.reference, splitSettlements: [{ merchantId: base.charityAccountRef, amount: null }], state: { __typename: "PaymentInitiationRequestCompleted", amount: { quantity: "203.45", currency: "ZAR" } } } }] } } } } }));
+    expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ splits: [{ account: base.charityAccountRef, cents: null }] });
+  });
+
+  it("a declined card then a good one under the same reference (the card page lets the donor try again) is the paid one", async () => {
+    process.env.STITCH_SAVED_CARDS = "yes";
+    const tx = (id: string, state: Record<string, unknown>) => ({ __typename: "CardTransaction", id, externalReference: base.reference, amount: { quantity: "203.45", currency: "ZAR" }, state, splitSettlements: [{ merchantId: base.charityAccountRef, amount: { quantity: "180.00", currency: "ZAR" } }] });
+    const answer = (nodes: unknown[]) => () => ({ json: { data: { client: { transactions: { edges: nodes.map((node) => ({ node })) } } } } });
+    const none = () => ({ json: { data: { client: { paymentInitiationRequests: { edges: [] } } } } });
+    graphqlAnswers.push(none, answer([tx("t1", { __typename: "TransactionFailure", reason: "insufficientFunds" }), tx("t2", { __typename: "TransactionSuccess", date: "2026-11-26T10:05:00Z" })]));
+    expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "success", gatewayTransactionId: "t2", amountCents: 20_345 });
+    // Still trying: pending, never failed.
+    graphqlAnswers.push(none, answer([tx("t1", { __typename: "TransactionFailure", reason: "insufficientFunds" }), tx("t2", { __typename: "TransactionPending" })]));
+    expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "pending" });
+    // Every try declined: failed.
+    graphqlAnswers.push(none, answer([tx("t1", { __typename: "TransactionFailure", reason: "insufficientFunds" }), tx("t2", { __typename: "TransactionFailure", reason: "restrictedCard" })]));
+    expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "failed" });
+    // Two successful charges under one reference: never "paid" without a person.
+    graphqlAnswers.push(none, answer([tx("t1", { __typename: "TransactionSuccess" }), tx("t2", { __typename: "TransactionSuccess" })]));
+    await expect(stitchGateway.verifyTransaction(base.reference)).rejects.toThrow(/more than one/);
   });
 });

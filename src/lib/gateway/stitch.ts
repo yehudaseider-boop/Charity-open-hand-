@@ -107,11 +107,24 @@ export function forgetTokens(): void {
 
 type GraphQLAnswer<T> = { data?: T; errors?: { message?: string; extensions?: { code?: string } }[] };
 
-/** Words that mean Stitch didn't accept who we are or what we may do (our set-up), not the request itself. */
-const NOT_ALLOWED = /unauthori[sz]ed|unauthenticated|forbidden|scope|token|permission|not enabled|not authori[sz]ed/i;
-/** Errors that mean our own query or variables are wrong (a bug here, never the donor's card or the amount). */
-const OUR_MISTAKE_CODES = new Set(["GRAPHQL_VALIDATION_FAILED", "GRAPHQL_PARSE_FAILED", "INTERNAL_SERVER_ERROR", "UNAUTHENTICATED", "FORBIDDEN"]);
-const OUR_MISTAKE_WORDS = /cannot query field|unknown (argument|type|field)|variable "?\$?\w+"? (of type|expected|got|is)|syntax error|must have a selection|is not defined by type/i;
+/**
+ * The only answers read as a refusal (Stitch turned the request down for what is in it, so nothing was taken): the
+ * split errors Stitch documents in `extensions.code` (docs.stitch.money split settlements; docs/stitch-docs-review.md).
+ * Every other answer is "not known yet", never a refusal (code review 27/11/2026): `RESULT_PENDING` and
+ * `RESOURCE_UNAVAILABLE` mean the outcome is still coming, a repeated nonce means the first try exists, and a code we
+ * don't know could be either. A refusal makes a saved-card gift fail and the donor pay again on the payment page, so
+ * reading "not known yet" as a refusal could charge them twice. Our own set-up (`UNAUTHENTICATED`, `FORBIDDEN`) and
+ * query mistakes are not refusals either.
+ */
+const REFUSAL_CODES = new Set([
+  "invalid_split_amount",
+  "split_settlement_not_enabled",
+  "unsupported_payment_method",
+  "invalid_merchant",
+  "duplicate_merchant",
+  "splits_limit_exceeded",
+  "merchant_id_with_split_settlements",
+]);
 
 /**
  * One GraphQL call. `idempotencyKey`: Stitch replays the first answer for a byte-identical retry within 24 hours
@@ -140,10 +153,9 @@ async function graphql<T>(what: string, scopes: string[], query: string, variabl
   }
   if (body.errors?.length) {
     const said = body.errors.map((e) => e.message ?? "").filter(Boolean).join("; ").slice(0, 300) || "an error";
-    // Stitch answered and turned the request down for what is in it (an amount, a split, a merchant): a refusal. When
-    // it says we may not do this at all, or our own query or variables are wrong, it is our set-up or a bug instead.
-    const ours = body.errors.some((e) => OUR_MISTAKE_CODES.has(String(e.extensions?.code ?? ""))) || OUR_MISTAKE_WORDS.test(said);
-    throw new GatewayError(`Stitch ${what} failed: ${said}`, { refused: !ours && !NOT_ALLOWED.test(said), said });
+    // A refusal only when every error is one Stitch documents as turning the request down; anything else is not known yet.
+    const refused = body.errors.every((e) => REFUSAL_CODES.has(String(e.extensions?.code ?? "")));
+    throw new GatewayError(`Stitch ${what} failed: ${said}`, { refused, said });
   }
   if (!body.data) throw new GatewayError(`Stitch ${what} gave no answer.`);
   return body.data;
@@ -240,7 +252,8 @@ mutation ChargeSavedCard($input: TransactionInitiateInput!) {
 /**
  * Look up a payment request by our own reference. `amount` is Stitch's `Money` scalar: it is asked for as a whole and
  * comes back as `{ quantity, currency }` (selecting sub-fields on it is refused before the query runs; fixed 26/11/2026,
- * see docs/stitch-docs-review.md). `splitSettlements` names the charity merchant the payment was split to.
+ * see docs/stitch-docs-review.md). `splitSettlements` names the charity merchant the payment was split to and the amount
+ * split to it (also a `Money`; the docs list `merchantId`, `amount`, `feeAmount` and `netAmount` on each split).
  * VERIFY in the test system: the docs list the `externalReference` filter but show no worked example for it.
  */
 const FIND_PAYMENT = `
@@ -249,7 +262,7 @@ query FindPayment($ref: String!) {
     paymentInitiationRequests(filter: { externalReference: { eq: $ref } }) {
       edges { node {
         id externalReference
-        splitSettlements { merchantId }
+        splitSettlements { merchantId amount }
         state {
           __typename
           ... on PaymentInitiationRequestCompleted { date amount payer { __typename ... on PaymentInitiationCardPayer { network last4 } ... on PaymentInitiationWalletPayer { network last4 } } }
@@ -273,7 +286,7 @@ query FindTransaction($ref: String!) {
         __typename id externalReference amount
         state { __typename ... on TransactionSuccess { date } ... on TransactionFailure { reason } ... on TransactionPending { reason } }
         paymentConsentRequest { id status { __typename } }
-        ... on CardTransaction { card { network last4 expiryMonth expiryYear } splitSettlements { merchantId } }
+        ... on CardTransaction { card { network last4 expiryMonth expiryYear } splitSettlements { merchantId amount } }
       } }
     }
   }
@@ -302,10 +315,12 @@ const SCOPE_TRANSACTION = ["transaction_initiate"];
 const SCOPE_CONSENT = ["client_recurringpaymentconsentrequest"];
 const SCOPE_REFUND = ["client_refund"];
 
+type SplitNode = { merchantId?: string | null; amount?: Money };
+
 type PaymentNode = {
   id?: string;
   externalReference?: string | null;
-  splitSettlements?: { merchantId?: string | null }[] | null;
+  splitSettlements?: SplitNode[] | null;
   state?: { __typename?: string; date?: string; amount?: Money; payer?: { network?: string | null; last4?: string | null } | null } | null;
 };
 
@@ -317,7 +332,7 @@ type TransactionNode = {
   state?: { __typename?: string; date?: string; reason?: string; reasonDescription?: string | null } | null;
   paymentConsentRequest?: { id?: string; status?: { __typename?: string } | null } | null;
   card?: { network?: string | null; last4?: string | null; expiryMonth?: number | null; expiryYear?: number | null } | null;
-  splitSettlements?: { merchantId?: string | null }[] | null;
+  splitSettlements?: SplitNode[] | null;
 };
 
 type ByIdNode = {
@@ -371,8 +386,19 @@ function hostedUrl(url: string, returnUrl: string): string {
 }
 
 /** The merchant ids a payment says it was split to (the charity's account, if all went as asked). */
-function merchantsOf(splits: { merchantId?: string | null }[] | null | undefined): string[] {
+function merchantsOf(splits: SplitNode[] | null | undefined): string[] {
   return (splits ?? []).map((s) => s.merchantId).filter((m): m is string => typeof m === "string" && m.length > 0);
+}
+
+/**
+ * Each merchant a payment was split to, with the amount Stitch says it split to it in whole cents (null when it doesn't
+ * say, or says it in another currency), so the payment check compares the amount as well as the account (code review
+ * 27/11/2026).
+ */
+function splitsOf(splits: SplitNode[] | null | undefined): { account: string; cents: number | null }[] {
+  return (splits ?? [])
+    .filter((s): s is SplitNode & { merchantId: string } => typeof s.merchantId === "string" && s.merchantId.length > 0)
+    .map((s) => ({ account: s.merchantId, cents: s.amount?.currency === "ZAR" ? quantityToCents(s.amount.quantity) : null }));
 }
 
 /** A saved card's details for our records: the consent id is what we charge later. */
@@ -397,6 +423,7 @@ function authorizationOf(node: TransactionNode): CardAuthorization | null {
 function fromPaymentRequest(reference: string, node: PaymentNode): VerifiedTransaction {
   const state = node.state?.__typename ?? "";
   const settledTo = merchantsOf(node.splitSettlements);
+  const splits = splitsOf(node.splitSettlements);
   if (state === "PaymentInitiationRequestCompleted") {
     const cents = quantityToCents(node.state?.amount?.quantity);
     if (cents === null) throw new GatewayError("Stitch gave a payment amount we can't read.");
@@ -410,6 +437,7 @@ function fromPaymentRequest(reference: string, node: PaymentNode): VerifiedTrans
       authorization: null,
       channel: "card",
       settledTo,
+      splits,
     };
   }
   // Cancelled, expired, or "completed by hand" (Stitch's words: "No payment exists"): not paid, and never a declined
@@ -418,7 +446,7 @@ function fromPaymentRequest(reference: string, node: PaymentNode): VerifiedTrans
   // switches on cancel-on-close), which is why every request has an expiry. A card turned down on Stitch's page also
   // leaves it open for another try.
   const left = state === "PaymentInitiationRequestCancelled" || state === "PaymentInitiationRequestExpired" || state === "PaymentInitiationRequestManuallyCompleted";
-  return { reference, status: "pending", amountCents: 0, currency: "ZAR", gatewayTransactionId: String(node.id ?? ""), paidAt: null, authorization: null, channel: null, abandoned: left, settledTo };
+  return { reference, status: "pending", amountCents: 0, currency: "ZAR", gatewayTransactionId: String(node.id ?? ""), paidAt: null, authorization: null, channel: null, abandoned: left, settledTo, splits };
 }
 
 /** A charge on a saved card (or a consent's first charge), as a verified transaction. */
@@ -427,6 +455,7 @@ function fromTransaction(reference: string, node: TransactionNode): VerifiedTran
   const id = String(node.id ?? "");
   const authorization = authorizationOf(node);
   const settledTo = merchantsOf(node.splitSettlements);
+  const splits = splitsOf(node.splitSettlements);
   if (state === "TransactionSuccess") {
     const cents = quantityToCents(node.amount?.quantity);
     if (cents === null) throw new GatewayError("Stitch gave a payment amount we can't read.");
@@ -440,28 +469,63 @@ function fromTransaction(reference: string, node: TransactionNode): VerifiedTran
       authorization,
       channel: "card",
       settledTo,
+      splits,
     };
   }
   if (state === "TransactionFailure") {
-    return { reference, status: "failed", amountCents: 0, currency: "ZAR", gatewayTransactionId: id, paidAt: null, authorization, channel: null, settledTo };
+    return { reference, status: "failed", amountCents: 0, currency: "ZAR", gatewayTransactionId: id, paidAt: null, authorization, channel: null, settledTo, splits };
   }
   // Pending (for example waiting for a 3DS step), or cancelled (only a preauthorisation can be): not paid, not declined.
-  return { reference, status: "pending", amountCents: 0, currency: "ZAR", gatewayTransactionId: id, paidAt: null, authorization, channel: null, abandoned: state === "TransactionCancelled", settledTo };
+  return { reference, status: "pending", amountCents: 0, currency: "ZAR", gatewayTransactionId: id, paidAt: null, authorization, channel: null, abandoned: state === "TransactionCancelled", settledTo, splits };
 }
 
 /**
  * Our reference for the payment a refund or a dispute is about, looked up at Stitch by Stitch's own id. For a refund the
  * gift is the original payment; for a dispute the transaction is the payment itself. Null when Stitch has no such
- * transaction or doesn't say. An outage is thrown, so the event is sent again.
+ * transaction. Anything else that goes wrong (an outage, a missing scope, an answer not ready yet) is thrown: the event
+ * is already stored, so it stays unhandled for a person to see and is tried again when Stitch sends it again.
  */
 async function lookUpById(id: string, scopes: string[]): Promise<ByIdNode | null> {
-  try {
-    const data = await graphql<{ node?: ByIdNode | null }>("transaction lookup", scopes, FIND_BY_ID, { id });
-    return data.node ?? null;
-  } catch (e) {
-    if (e instanceof GatewayError && !e.unreachable && e.refused) return null;
-    throw e;
+  const data = await graphql<{ node?: ByIdNode | null }>("transaction lookup", scopes, FIND_BY_ID, { id });
+  return data.node ?? null;
+}
+
+/**
+ * Finish a refund or dispute event once it is stored (`completeWebhook`): look the transaction up at Stitch. A refund
+ * counts only when Stitch's record is a finished refund; one still going through, failed, or not a refund at all is
+ * thrown, so it stays stored and unhandled (code review 27/11/2026: it was marked handled and dropped).
+ */
+async function completeStitchEvent(event: WebhookEvent): Promise<WebhookEvent> {
+  if (!event.needsLookup) return event;
+  const raw = event.raw as { type?: string; transactionId?: string | null; transactionKind?: string | null } & Record<string, unknown>;
+  const id = typeof raw.transactionId === "string" && raw.transactionId ? raw.transactionId : null;
+  const done = (changes: Partial<WebhookEvent>): WebhookEvent => {
+    const next = { ...event, ...changes, needsLookup: false };
+    return { ...next, raw: { ...raw, reference: next.reference } };
+  };
+  if (!id) return done({});
+  if (raw.type === "transaction") {
+    const saidRefund = /REFUND/.test(String(raw.transactionKind ?? ""));
+    const found = await lookUpById(id, SCOPE_REFUND);
+    // Stitch has no such transaction: a refund it named is still a refund, held for a person (no reference).
+    if (!found) return done(saidRefund ? { type: "refund_processed", reference: null } : { type: "other", reference: null });
+    if (REFUND_TYPENAMES.has(String(found.__typename ?? ""))) {
+      const state = found.state?.__typename ?? "";
+      if (state !== "TransactionSuccess") throw new GatewayError(`Stitch's refund ${id} is not finished (${state || "no state"}): the message is kept, not handled, and tried again.`);
+      return done({
+        type: "refund_processed",
+        reference: found.paymentInitiationRequest?.externalReference ?? found.originalTransaction?.paymentInitiationRequest?.externalReference ?? found.originalTransaction?.externalReference ?? null,
+        amountCents: quantityToCents(found.amount?.quantity),
+        currency: typeof found.amount?.currency === "string" ? found.amount.currency : null,
+      });
+    }
+    if (saidRefund) throw new GatewayError(`Stitch's message names a refund, but its record of ${id} isn't a refund: the message is kept for a person and tried again.`);
+    return done({ type: "other", reference: null });
   }
+  // A dispute: the disputed payment, by Stitch's own id, gives our reference. One Stitch can't place is held (no reference).
+  const found = await lookUpById(id, SCOPE_TRANSACTION);
+  const reference = found && PAYMENT_TYPENAMES.has(String(found.__typename ?? "")) ? (found.paymentInitiationRequest?.externalReference ?? found.externalReference ?? null) : null;
+  return done({ reference });
 }
 
 /** Stitch's webhook signature (Svix): HMAC-SHA256 of "id.timestamp.body" with the secret's bytes, base64, "v1,<sig>". */
@@ -610,8 +674,17 @@ export const stitchGateway: PaymentGateway = {
     // Stitch has nothing under this reference: it never received it.
     if (charges.length === 0) throw new GatewayError("Stitch has no record of this payment.", { notFound: true });
     const mine = charges.filter((n) => n.externalReference === reference);
-    if (mine.length !== 1) throw new GatewayError(mine.length === 0 ? "Stitch answered about a different payment." : "Stitch holds more than one payment under this reference.");
-    return fromTransaction(reference, mine[0]);
+    if (mine.length === 0) throw new GatewayError("Stitch answered about a different payment.");
+    if (mine.length === 1) return fromTransaction(reference, mine[0]);
+    // Several tries under one reference (code review 27/11/2026): a card turned down on Stitch's card page, then another
+    // card. The one that went through is the gift; while one is still going it is pending; only when every try failed
+    // is it failed. Two that went through is two charges: never "paid" without a person.
+    const stateOf = (n: TransactionNode) => n.state?.__typename ?? "";
+    const paid = mine.filter((n) => stateOf(n) === "TransactionSuccess");
+    if (paid.length > 1) throw new GatewayError("Stitch holds more than one payment under this reference.");
+    if (paid.length === 1) return fromTransaction(reference, paid[0]);
+    const going = mine.find((n) => stateOf(n) !== "TransactionFailure");
+    return fromTransaction(reference, going ?? mine[mine.length - 1]);
   },
 
   async parseWebhook(rawBody, headers): Promise<WebhookEvent | null> {
@@ -653,9 +726,11 @@ export const stitchGateway: PaymentGateway = {
     const eventId = `${type}:${id}`;
     let reference: string | null = null;
     let kind: WebhookEvent["type"] = "other";
-    let amountCents: number | null = null;
-    let currency: string | null = null;
+    // A refund's amount and currency come only from the lookup at Stitch (completeWebhook), never from the message.
+    const amountCents: number | null = null;
+    const currency: string | null = null;
     let detail: string | null = null;
+    let needsLookup = false;
     const extra: Record<string, string | null> = {};
 
     if (type === "payment") {
@@ -675,16 +750,11 @@ export const stitchGateway: PaymentGateway = {
         // Possibly a refund (card refunds come as "CARD_REFUND"; Stitch doesn't name the wallet one). Never taken on the
         // event's word: the transaction is looked up at Stitch, and only a successful refund counts, with Stitch's amount
         // and the reference of the gift it refunds (the refund's own reference is whatever was typed when it was made).
-        const found = await lookUpById(d.id, SCOPE_REFUND);
-        if (found && REFUND_TYPENAMES.has(String(found.__typename ?? "")) && found.state?.__typename === "TransactionSuccess") {
-          kind = "refund_processed";
-          reference = found.paymentInitiationRequest?.externalReference ?? found.originalTransaction?.paymentInitiationRequest?.externalReference ?? found.originalTransaction?.externalReference ?? null;
-          amountCents = quantityToCents(found.amount?.quantity);
-          currency = typeof found.amount?.currency === "string" ? found.amount.currency : null;
-        } else if (!found && /REFUND/.test(kindSaid)) {
-          // Stitch says it's a refund but the lookup found nothing: still a refund, held for a person (no reference).
-          kind = "refund_processed";
-        }
+        // The lookup is made only once the event is stored (completeWebhook), so one that fails is never lost.
+        kind = /REFUND/.test(kindSaid) ? "refund_processed" : "other";
+        needsLookup = true;
+        extra.transactionId = d.id;
+        extra.transactionKind = kindSaid || null;
       }
     } else if (type === "payment-consent-request") {
       // A saved card's consent changed (granted, revoked, paused…). The money comes on the `transaction` event; a
@@ -703,10 +773,9 @@ export const stitchGateway: PaymentGateway = {
       const txs = Array.isArray(d?.transactions) ? d.transactions : [];
       const only = txs.length === 1 && typeof txs[0]?.id === "string" ? txs[0].id : null;
       if (only) {
-        const found = await lookUpById(only, SCOPE_TRANSACTION);
-        if (found && PAYMENT_TYPENAMES.has(String(found.__typename ?? ""))) {
-          reference = found.paymentInitiationRequest?.externalReference ?? found.externalReference ?? null;
-        }
+        // Looked up once the event is stored (completeWebhook).
+        needsLookup = true;
+        extra.transactionId = only;
       }
     }
     return {
@@ -716,10 +785,13 @@ export const stitchGateway: PaymentGateway = {
       amountCents,
       currency,
       detail,
+      needsLookup,
       // What we keep of the event: never the whole body (a transaction carries the card's details).
       raw: { type, id, reference, ...extra },
     };
   },
+
+  completeWebhook: completeStitchEvent,
 
   async createCharityAccount() {
     // Stitch sets each charity up itself (Admin types in the Stitch merchant id once Stitch has made it). The
