@@ -115,7 +115,7 @@ describe.skipIf(!canSignIn)("a charity filling in its application", () => {
     await page.getByLabel("Street address").fill("1 Test Street");
     await page.getByLabel("City").fill("Johannesburg");
     await page.getByLabel("Postal code").fill("12");
-    await save("Save", { message: /Postal code is 4 digits/ });
+    await save("Save", { message: /Postal codes have 4 digits/ });
     expect(await page.getByLabel("Street address").inputValue()).toBe("1 Test Street");
     await page.getByLabel("Postal code").fill("2000");
     await save("Save", { saved: true });

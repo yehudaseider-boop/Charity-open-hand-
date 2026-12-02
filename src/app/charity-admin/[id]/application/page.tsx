@@ -116,7 +116,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           <div className="space-y-3 rounded-card border-2 border-border bg-surface p-5 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
               <span className="font-display text-lg font-bold text-indigo">{doneCount} of {dataSteps} steps done</span>
-              <span className="text-muted">You can stop and come back any time. Everything saves as you go.</span>
+              <span className="text-muted">Each step saves when you press Save. You can stop and come back any time.</span>
             </div>
             <div className="h-2 rounded-full bg-honey-soft" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={dataSteps} aria-label="Application progress">
               <div className="h-2 rounded-full bg-sage" style={{ width: `${Math.round((doneCount / dataSteps) * 100)}%` }} />

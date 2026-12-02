@@ -10,12 +10,25 @@ const required = (label: string, max = 200) =>
     .min(1, `Enter the ${label.toLowerCase()}`)
     .max(max, tooLong(max));
 
+/**
+ * An NPO number in the shape the application shows ("For example 123-456 NPO"; the /apply page's "it looks like 123-456
+ * NPO"): 6 digits, with or without the dash, spaces and "NPO", in any case. Only that shape: nothing in Givezy states a
+ * stricter official format (02/12/2026).
+ */
+export function looksLikeNpoNumber(v: string): boolean {
+  return /^\d{6}(NPO)?$/.test(v.toUpperCase().replace(/[\s-]/g, ""));
+}
+export const NPO_FORMAT = "That doesn't look like an NPO number. It has 6 digits, for example 123-456 NPO.";
+/** A PBO reference number: Givezy states no official format for it, so only that it has digits in it (02/12/2026). */
+export const PBO_FORMAT = "That doesn't look like a PBO reference number. Copy it from your PBO approval letter from SARS.";
+
 export const organisationSchema = z
   .object({
-    name_en: required("Display name", 120),
+    // The message names the box as the person sees it ("Name donors will see"), 02/12/2026.
+    name_en: required("Name donors will see", 120),
     legal_name_en: required("Registered legal name", 200),
-    npo_number: optional(40),
-    pbo_number: optional(40),
+    npo_number: optional(40).refine((v) => v === undefined || looksLikeNpoNumber(v), NPO_FORMAT),
+    pbo_number: optional(40).refine((v) => v === undefined || /\d/.test(v), PBO_FORMAT),
     s18a_reference: optional(40),
   })
   .refine((v) => v.npo_number || v.pbo_number, {
@@ -32,7 +45,8 @@ export const addressSchema = z.object({
   address_line2: optional(),
   suburb: optional(80),
   city: required("City", 80),
-  postal_code: required("Postal code", 4).regex(/^\d{4}$/, "Postal code is 4 digits"),
+  // South African postal codes are 4 digits: "12345" is told that, not "keep it to 4 characters" (02/12/2026).
+  postal_code: required("Postal code", 40).regex(/^\d{4}$/, "Postal codes have 4 digits"),
 });
 
 export const contactSchema = z.object({
@@ -100,7 +114,9 @@ export const documentTypes = {
 export type DocumentType = keyof typeof documentTypes;
 
 // 4 MB: the hosting (Vercel) refuses any request over 4.5 MB before our code sees it, so the limit sits below that.
-export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+// The one limit: the file picker (src/components/forms/fields.tsx) checks the same number before uploading.
+export const MAX_UPLOAD_MB = 4;
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 export const DOCUMENT_MIME = ["application/pdf", "image/jpeg", "image/png"] as const;
 export const IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
 

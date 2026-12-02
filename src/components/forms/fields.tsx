@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useFieldError } from "./action-form";
 import { shapeTypedDay, showDay, TYPED_DAY_PLACEHOLDER } from "@/lib/typed-date";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/charity/validation";
 
 /** A page-unique id, so two forms with the same field name never share a label. */
 export function useFieldId(name: string) {
@@ -201,9 +202,6 @@ export function SelectField({
   );
 }
 
-/** Files over this are refused on the phone or laptop, before uploading (the server says the same). */
-export const MAX_FILE_MB = 5;
-
 export function FileField({ accept, ...base }: Base & { accept: string }) {
   const serverError = useFieldError(base.name);
   const id = useFieldId(base.name);
@@ -220,8 +218,9 @@ export function FileField({ accept, ...base }: Base & { accept: string }) {
         required={base.required}
         onChange={(e) => {
           const f = e.currentTarget.files?.[0];
-          if (f && f.size > MAX_FILE_MB * 1024 * 1024) {
-            setTooBig(`This file is ${(f.size / 1024 / 1024).toFixed(1)} MB. Files must be ${MAX_FILE_MB} MB or smaller. Choose a smaller one.`);
+          // Over the server's own limit (one number for both): refused on the phone or laptop, before uploading.
+          if (f && f.size > MAX_UPLOAD_BYTES) {
+            setTooBig(`This file is ${(f.size / 1024 / 1024).toFixed(1)} MB. Files must be ${MAX_UPLOAD_MB} MB or smaller. Choose a smaller one.`);
             e.currentTarget.value = "";
           } else setTooBig(null);
         }}

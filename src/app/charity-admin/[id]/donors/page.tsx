@@ -103,6 +103,8 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
         .map((c) => ({ kind: "contact", id: c.id, name: contactName(c), totalCents: 0, firstAt: null, lastAt: null, c }));
   const donors = sortDonors([...donorLines, ...contactLines], sort);
   const contactsShown = contactLines.length;
+  // "Email these donors" only for a list with someone on it Givezy can email (02/12/2026: an empty Lapsed list offered it).
+  const emailableOnList = donorLines.length > 0;
   // Someone imported who has since given through Givezy (the same email): both lines show, not merged.
   const gaveEmails = new Set(all.flatMap((d) => (d.email ? [d.email.trim().toLowerCase()] : [])));
   const pages = Math.max(1, Math.ceil(donors.length / PAGE));
@@ -235,7 +237,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
           </nav>
         ) : null}
 
-        <LiveFilterForm action={base} className="flex flex-wrap gap-2">
+        <LiveFilterForm action={base} className="flex flex-wrap items-end gap-2">
           {group ? <input type="hidden" name="group" value={group} /> : null}
           {tag ? <input type="hidden" name="tag" value={tag} /> : null}
           {s18a ? <input type="hidden" name="s18a" value={s18a} /> : null}
@@ -247,9 +249,10 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
             aria-label="Search by donor name or email"
             className={`${field} min-w-0 flex-[1_1_12rem]`}
           />
-          <label className="flex min-w-0 flex-[1_1_14rem] items-center gap-2 text-sm font-semibold text-navy">
-            <span className="shrink-0">Sort by</span>
-            <select key={sort ?? "usual"} name="sort" defaultValue={sort ?? ""} className={`${field} min-w-0 flex-1`}>
+          {/* The box sits under its words and takes the row, so the chosen order reads in full at 375px (02/12/2026). */}
+          <label className="flex min-w-0 basis-full flex-col gap-1 text-sm font-semibold text-navy sm:basis-auto sm:flex-[1_1_16rem]">
+            <span>Sort by</span>
+            <select key={sort ?? "usual"} name="sort" defaultValue={sort ?? ""} className={`${field} w-full min-w-0`}>
               <option value="">Usual order (most given first)</option>
               {Object.entries(DONOR_SORTS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -367,7 +370,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
         <Card title="Keep this list">
           <SaveListForm action={saveDonorList.bind(null, id, { ...(group ? { group } : {}), ...(tag ? { tag } : {}), ...(q ? { q } : {}) })} />
           {/* One group or one tag can be emailed straight away; other mixes are saved as a list first. */}
-          {(group && !tag && !q) || (tag && !group && !q) ? (
+          {emailableOnList && ((group && !tag && !q) || (tag && !group && !q)) ? (
             <div className="mt-4 border-t border-border pt-4">
               <ActionLink href={`/charity-admin/${id}/email-donors?to=${group ? `group:${group}` : `tag:${tag}`}`}>Email these donors</ActionLink>
               {contactsShown ? <p className="mt-2 text-xs text-muted">{contactsShown} imported {contactsShown === 1 ? "donor on this list isn't" : "donors on this list aren't"} emailed: Givezy never emails people you imported.</p> : null}
