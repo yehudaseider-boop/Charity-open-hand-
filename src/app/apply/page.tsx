@@ -12,6 +12,7 @@ import { reviewWithin } from "@/lib/charity/review-time";
 import { sendLoginLink } from "@/app/login/actions";
 import { StartForm } from "./start-form";
 import { signInMessage } from "@/lib/sign-in";
+import { typedEmail as typedEmailCookie } from "@/lib/sign-in-email";
 import { SafeForm } from "@/components/forms/safe-form";
 import { PendingButton } from "@/components/forms/pending-button";
 import { BotCheck } from "@/components/forms/bot-check";
@@ -36,7 +37,7 @@ const papers: { icon: IconName; title: string; body: string; when?: string }[] =
 
 export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
   const viewer = await getViewer();
-  const sp = (await searchParams) as { invite?: string; name?: string; error?: string; email?: string };
+  const sp = (await searchParams) as { invite?: string; name?: string; error?: string };
   const token = isInviteToken(sp.invite) ? sp.invite : undefined;
   const invite = await findOpenInvite(token);
   const typedName = typeof sp.name === "string" ? sp.name.slice(0, 120) : "";
@@ -44,7 +45,8 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
   // Sent back by the sign-in action (an address it can't use, too many links, a failed send): the same plain
   // message as on Sign in, here with both fields still filled in.
   const signInError = signInMessage(sp.error);
-  const typedEmail = typeof sp.email === "string" ? sp.email.slice(0, 200) : "";
+  // The address comes back in the sign-in action's short-lived cookie, never in the page address (review 02/12/2026).
+  const typedEmail = signInError ? (await typedEmailCookie()).slice(0, 200) : "";
   // The bot check on asking for the sign-in email (23/11/2026): null while it is off.
   const botKey = viewer ? null : botCheckSiteKey();
   const back = (name: string) => `/apply?${new URLSearchParams({ ...(token ? { invite: token } : {}), ...(name ? { name } : {}) }).toString()}`;

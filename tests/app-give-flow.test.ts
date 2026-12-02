@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { APP_RETURN_LINK, inAppGivingEnabled, openGivingPage, refreshAfterGiving, REFRESH_AFTER_GIVING_MS } from "../apps/mobile/src/lib/give-flow";
+import { APP_RETURN_LINK, givingSwitchOn, inAppGivingEnabled, openGivingPage, refreshAfterGiving, REFRESH_AFTER_GIVING_MS } from "../apps/mobile/src/lib/give-flow";
 import { APP_RETURN_LINK as WEBSITE_RETURN_LINK } from "@/lib/donations/reference";
 
 describe("the in-app giving switch", () => {
@@ -9,6 +11,52 @@ describe("the in-app giving switch", () => {
     expect(inAppGivingEnabled("true")).toBe(false);
     expect(inAppGivingEnabled("YES")).toBe(false);
     expect(inAppGivingEnabled("yes")).toBe(true);
+  });
+});
+
+describe("the giving switches on the store app's update channel (review 02/12/2026)", () => {
+  // `eas update` takes its settings from the EAS environment and the local shell, not from eas.json's build
+  // profile, so the store channel refuses in-app giving and saved cards by itself unless the separate
+  // stores-approved setting is also "yes".
+  it("stays off on the production channel even when the switch says yes", () => {
+    expect(givingSwitchOn("yes", "production", undefined)).toBe(false);
+    expect(givingSwitchOn("yes", "production", "")).toBe(false);
+    expect(givingSwitchOn("yes", "production", "true")).toBe(false);
+  });
+
+  it("turns on in the store app only with the stores-approved setting too", () => {
+    expect(givingSwitchOn("yes", "production", "yes")).toBe(true);
+    expect(givingSwitchOn("no", "production", "yes")).toBe(false);
+    expect(givingSwitchOn(undefined, "production", "yes")).toBe(false);
+  });
+
+  it("follows the switch alone on the preview channel and in development (no channel)", () => {
+    expect(givingSwitchOn("yes", "preview", undefined)).toBe(true);
+    expect(givingSwitchOn("yes", null, undefined)).toBe(true);
+    expect(givingSwitchOn("no", "preview", "yes")).toBe(false);
+  });
+
+  it("treats an unknown channel like the store app", () => {
+    expect(givingSwitchOn("yes", "production-2", undefined)).toBe(false);
+    expect(givingSwitchOn("yes", "", undefined)).toBe(false);
+  });
+});
+
+describe("the app reads its giving switches only through the channel check", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
+
+  it("passes both switches and the update channel to givingSwitchOn", () => {
+    const src = readFileSync("apps/mobile/src/lib/giving-switches.ts", "utf8");
+    expect(src).toMatch(/IN_APP_GIVING = givingSwitchOn\(process\.env\.EXPO_PUBLIC_IN_APP_GIVING, Updates\.channel, STORES_APPROVED\)/);
+    expect(src).toMatch(/SAVED_CARDS = givingSwitchOn\(process\.env\.EXPO_PUBLIC_SAVED_CARDS, Updates\.channel, STORES_APPROVED\)/);
+  });
+
+  it("reads the raw settings nowhere else in the app", () => {
+    const others = files("apps/mobile/src").filter((f) => !f.endsWith("giving-switches.ts"));
+    for (const f of others) {
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/process\.env\.EXPO_PUBLIC_(IN_APP_GIVING|SAVED_CARDS|STORES_APPROVED_GIVING)\b/);
+    }
   });
 });
 

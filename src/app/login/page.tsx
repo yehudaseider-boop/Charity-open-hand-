@@ -15,6 +15,7 @@ import { sentProofMatches, signInMessage } from "@/lib/sign-in";
 import { ErrorMark } from "@/components/forms/fields";
 import { BotCheck } from "@/components/forms/bot-check";
 import { botCheckSiteKey } from "@/lib/bot-check";
+import { typedEmail } from "@/lib/sign-in-email";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -23,9 +24,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sent = params.sent === "1";
   const error = signInMessage(params.error);
   const next = typeof params.next === "string" ? params.next : "/account";
-  const typed = typeof params.email === "string" ? params.email.slice(0, 254) : "";
+  // What was typed comes back in the sign-in action's short-lived cookie, never in the page address (review 02/12/2026).
+  const typed = await typedEmail();
   // "We sent a link to …" names the address only when our own server just sent to it (a signed, short-lived proof
-  // from the sign-in action): a link anyone makes with ?sent=1&email=… shows no address and no code box.
+  // from the sign-in action): a link anyone makes with ?sent=1 shows no address and no code box.
   const email = sent ? (sentProofMatches(typed, params.s) ? typed : "") : typed.slice(0, 200);
   const viewer = await getViewer();
   // The bot check on asking for a sign-in email (23/11/2026): null while it is off.

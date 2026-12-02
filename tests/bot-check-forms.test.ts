@@ -8,7 +8,16 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+/** The browser's cookies (the sign-in action keeps the typed address in one, never in the page address). */
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
 vi.mock("@/lib/client-ip", () => ({ clientIp: () => "198.51.100.9" }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw Object.assign(new Error("NEXT_REDIRECT"), { url }); } }));
 vi.mock("@/lib/rate-limit", () => ({
@@ -106,7 +115,8 @@ describe("sign-in email (fails closed)", () => {
     turnOn();
     const url = new URL(await askLink(), "https://x.test");
     expect(url.searchParams.get("error")).toBe("check");
-    expect(url.searchParams.get("email")).toBe("dana@example.com");
+    expect(url.searchParams.has("email")).toBe(false);
+    expect([...jar.values()]).toContain("dana@example.com");
     expect(sentTo).toEqual([]);
   });
 

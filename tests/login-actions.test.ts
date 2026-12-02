@@ -11,7 +11,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 let ip = "198.51.100.1";
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+/** The browser's cookies, as the actions set them (the typed address rides here, never in the page address). */
+const jar = new Map<string, { value: string; options?: Record<string, unknown> }>();
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)!.value } : undefined),
+    set: (name: string, value: string, options?: Record<string, unknown>) => void jar.set(name, { value, options }),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
 vi.mock("@/lib/client-ip", () => ({ clientIp: () => ip }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw Object.assign(new Error("NEXT_REDIRECT"), { url }); } }));
 
@@ -65,6 +74,7 @@ vi.mock("@/lib/donors/link", () => ({ linkDonorsToUser: async () => {}, linkDono
 
 const { sendLoginLink, verifyLoginCode } = await import("@/app/login/actions");
 const { sentProofMatches, sentProof, signInMessages } = await import("@/lib/sign-in");
+const { TYPED_EMAIL_COOKIE, typedEmail } = await import("@/lib/sign-in-email");
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -83,6 +93,7 @@ const askLink = (email: string, extra: Record<string, string> = {}) => whereTo(s
 const tryCode = (email: string, code = "123456", s?: string) => whereTo(verifyLoginCode(form({ email, code, next: "/account", s: s ?? sentProof(email) ?? "" })));
 
 beforeEach(() => {
+  jar.clear();
   events.length = 0;
   sentTo.length = 0;
   codeIsRight = false;
@@ -111,9 +122,12 @@ describe("asking for a sign-in link", () => {
     expect(await askLink("dana@example.com")).toContain("error=busy");
   });
 
-  it("sends to the 'Check your email' page with a proof for that address", async () => {
+  it("sends to the 'Check your email' page with a proof for that address, the address itself in a short-lived cookie", async () => {
     const url = new URL(await askLink("dana@example.com"), "https://x.test");
-    expect(url.searchParams.get("email")).toBe("dana@example.com");
+    expect(url.searchParams.has("email")).toBe(false);
+    expect(url.toString()).not.toContain("dana");
+    expect(await typedEmail()).toBe("dana@example.com");
+    expect(jar.get(TYPED_EMAIL_COOKIE)?.options).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 });
     expect(sentProofMatches("dana@example.com", url.searchParams.get("s"))).toBe(true);
     expect(sentProofMatches("someone@example.com", url.searchParams.get("s"))).toBe(false);
   });
@@ -207,7 +221,8 @@ describe("the apply page's form", () => {
     const url = new URL(await askLink("a@b", { apply_name: "Soup Kitchen", next: "/apply" }), "https://x.test");
     expect(url.pathname).toBe("/apply");
     expect(url.searchParams.get("error")).toBe("email");
-    expect(url.searchParams.get("email")).toBe("a@b");
+    expect(url.searchParams.has("email")).toBe(false);
+    expect(await typedEmail()).toBe("a@b");
     expect(url.searchParams.get("name")).toBe("Soup Kitchen");
     expect(sentTo).toEqual([]);
   });
@@ -217,8 +232,26 @@ describe("the apply page's form", () => {
     expect(url.searchParams.get("invite")).toBe("abc");
   });
 
-  it("a bad email from Sign in itself stays on Sign in", async () => {
-    expect(await askLink("a@b")).toMatch(/^\/login\?error=email/);
+  it("a bad email from Sign in itself stays on Sign in, the address kept out of the page address (review 02/12/2026)", async () => {
+    const url = await askLink("a@b");
+    expect(url).toMatch(/^\/login\?error=email/);
+    expect(url).not.toMatch(/email=|a%40b|a@b/);
+    expect(await typedEmail()).toBe("a@b");
+  });
+
+  it("no sign-in redirect ever carries the address", async () => {
+    supabaseError = { status: 429 };
+    expect(await askLink("dana@example.com")).not.toMatch(/dana/);
+    supabaseError = null;
+    expect(await askLink("dana@example.com")).not.toMatch(/dana/);
+    expect(await tryCode("dana@example.com", "123456")).not.toMatch(/dana/);
+  });
+
+  it("a right code forgets the typed address", async () => {
+    await askLink("dana@example.com");
+    codeIsRight = true;
+    expect(await tryCode("dana@example.com")).toBe("/account");
+    expect(await typedEmail()).toBe("");
   });
 
   it("has one wording for every message", () => {

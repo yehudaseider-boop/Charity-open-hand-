@@ -74,7 +74,10 @@ export function phoneKeysFor(userId: string): string[] {
   // Stored names are unchanged on purpose (renaming them would lose people's saved data), also the older giving-target one.
   const bases = [
     "nediv-lev.giving-goals",
+    // The copies kept aside when a record could not be read ("Set the old goals aside", "start a new log"): review 02/12/2026.
+    "nediv-lev.giving-goals.set-aside",
     "nediv-lev.income-log",
+    "nediv-lev.income-log.set-aside",
     "nediv-lev.pending-gifts",
     "nediv-lev.s18a-details-later",
     "nediv-lev.donor-details",

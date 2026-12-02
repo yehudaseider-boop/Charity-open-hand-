@@ -13,16 +13,26 @@ export const APP_RETURN_LINK = "nedivlev://giving";
  * The in-app payment sheet is a switch, off unless EXPO_PUBLIC_IN_APP_GIVING is "yes" when the
  * app is built or published. Off, "Give" opens the phone's browser instead. Keep it off in builds
  * sent to the app stores until the stores' rules for donations inside apps have been checked.
+ * Saving a card for once-off gifts is a second switch, EXPO_PUBLIC_SAVED_CARDS (and the server's SAVED_CARDS).
+ * The app reads both through `giving-switches.ts`.
  */
 export const inAppGivingEnabled = (value: string | undefined): boolean => value === "yes";
-export const IN_APP_GIVING = inAppGivingEnabled(process.env.EXPO_PUBLIC_IN_APP_GIVING);
+
+/** Update channels where a giving switch follows its own setting alone: test builds. No channel is Expo Go or a development build. */
+const TEST_CHANNELS: readonly (string | null)[] = [null, "preview"];
 
 /**
- * Saving a card for once-off gifts is a second switch, off unless EXPO_PUBLIC_SAVED_CARDS is "yes" (and the
- * server's SAVED_CARDS too). Keep it off in builds sent to the app stores until the consent wording and the
- * stores' answers are in (see docs/go-live-checklist.md).
+ * Whether a giving switch (in-app giving, saved cards) is on, given the update channel the app was built for.
+ * In the store app (the production channel, or any channel that is not a test one) a switch also needs
+ * EXPO_PUBLIC_STORES_APPROVED_GIVING to be "yes": `eas update` takes its settings from the EAS environment and
+ * the local shell, never from eas.json's build profile, so a "yes" left in either would otherwise reach every
+ * store phone over the air (review 02/12/2026). Set the approval only once Apple and Google have said yes in writing.
  */
-export const SAVED_CARDS = inAppGivingEnabled(process.env.EXPO_PUBLIC_SAVED_CARDS);
+export function givingSwitchOn(value: string | undefined, channel: string | null, storesApproved: string | undefined): boolean {
+  if (!inAppGivingEnabled(value)) return false;
+  if (TEST_CHANNELS.includes(channel)) return true;
+  return storesApproved === "yes";
+}
 
 export type BrowserOutcome = { type: string };
 export type OpenInAppBrowser = (url: string, returnTo: string) => Promise<BrowserOutcome>;

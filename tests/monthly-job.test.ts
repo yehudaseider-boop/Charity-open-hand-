@@ -712,6 +712,50 @@ describe("review 20/11/2026: sending again and a charity that stops mid-run", ()
     expect(s.paid).toBe(1);
   });
 
+  describe("review 02/12/2026: a stuck retry asks about the month's earlier tries before sending again", () => {
+    const first = attemptDonationId("rec1", "2026-11", 0);
+    const second = attemptDonationId("rec1", "2026-11", 1);
+    const stuckSecond = (earlier: CollectionOutcome) => {
+      world.due = [row({ attemptPeriod: "2026-11", failedAttempts: 1 })];
+      world.attempts.set(first, "failed");
+      world.attempts.set(second, "pending");
+      world.born = new Date(NOW.getTime() - 30 * 60_000);
+      let secondKnown = false;
+      confirmWith = (r) => {
+        if (r === first) return earlier;
+        if (!secondKnown) {
+          secondKnown = true;
+          throw new Error("Transaction reference not found");
+        }
+        return "paid";
+      };
+    };
+
+    it("an earlier try that went through after all: nothing sent again, the month recorded paid, the stuck try removed", async () => {
+      stuckSecond("paid");
+      const s = await runMonthlyCharges(deps());
+      expect(charges).toEqual([]);
+      expect(s.paid).toBe(1);
+      expect(world.paid).toEqual([{ id: "rec1", period: "2026-11", next: chargeTime("2026-12", 15).toISOString() }]);
+      expect(dropped).toEqual([second]);
+    });
+
+    it("an earlier try still unsettled: nothing sent again, the donation waits", async () => {
+      stuckSecond("pending");
+      const s = await runMonthlyCharges(deps());
+      expect(charges).toEqual([]);
+      expect(world.paid).toEqual([]);
+      expect(s.waiting).toEqual([{ id: "rec1", reason: "an earlier attempt this month is not settled yet" }]);
+    });
+
+    it("earlier tries all turned down: the stuck try is sent again as before", async () => {
+      stuckSecond("failed");
+      const s = await runMonthlyCharges(deps());
+      expect(charges).toEqual([{ reference: second, total: 20_000 }]);
+      expect(s.paid).toBe(1);
+    });
+  });
+
   it("a charity that stops taking donations just before the charge: nothing sent, the attempt removed, no try counted", async () => {
     stopsAtCharge = true;
     const s = await runMonthlyCharges(deps());

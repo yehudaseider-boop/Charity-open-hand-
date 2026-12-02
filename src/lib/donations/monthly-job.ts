@@ -374,6 +374,24 @@ export async function runMonthlyCharges(deps: MonthlyDeps): Promise<MonthlySumma
         const stuck =
           existing !== null && existing.status === "pending" && now.getTime() - existing.createdAt.getTime() > STUCK_AFTER_MS && deps.isNotFound(e);
         if (!stuck) throw e;
+        // A stuck retry: ask about this month's earlier tries first, as a new retry does. One that went through
+        // after all means this month is paid, and sending this one would charge the donor twice (review
+        // 02/12/2026). The stuck try never reached the provider, so it is removed; one still unsettled holds it.
+        if (attempt > 0) {
+          const earlier = await earlierAttemptsOutcome(r.id, period, attempt, deps);
+          if (earlier.kind === "paid") {
+            if (store.dropUnsent) await store.dropUnsent(donationId);
+            else await store.failAttempt(donationId);
+            await store.recordPaid(r.id, period, next);
+            summary.paid += 1;
+            continue;
+          }
+          if (earlier.kind === "unsettled") {
+            if (oldEnough(earlier.createdAt)) await hold(earlier.donationId);
+            else summary.waiting.push({ id: r.id, reason: "an earlier attempt this month is not settled yet" });
+            continue;
+          }
+        }
         const sentAgain = await send();
         if (sentAgain !== "sent") {
           notSent(sentAgain);

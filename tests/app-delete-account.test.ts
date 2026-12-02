@@ -2,6 +2,7 @@
  * The app's side of deleting your own account (25/11/2026): the calls, how each answer reads, when the button is ready,
  * and what this phone forgets. The screen itself is checked by eye (see docs/decisions.md); these are its pure parts.
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkDeletion, deleteReady, mayDeleteAs, phoneKeysFor, requestDeletion, stageAfterRefusal } from "../apps/mobile/src/lib/delete-account";
 import { DELETE_MESSAGES, type DeleteCode } from "@/lib/delete-account";
@@ -115,6 +116,29 @@ describe("what the phone forgets", () => {
     expect(keys).toContain("nediv-lev.giving-goals.u.user-1");
     expect(keys).toContain("nediv-lev.income-log.u.user-1");
     expect(keys).toContain("nediv-lev.seen.user-1");
+  });
+});
+
+describe("the set-aside copies are forgotten too (review 02/12/2026)", () => {
+  it("includes the goals and income log kept aside after an unreadable record", () => {
+    const keys = phoneKeysFor("user-1");
+    expect(keys).toContain("nediv-lev.giving-goals.set-aside.u.user-1");
+    expect(keys).toContain("nediv-lev.income-log.set-aside.u.user-1");
+  });
+
+  it("covers every store in the app that keeps a set-aside copy", () => {
+    const dir = "apps/mobile/src/lib";
+    const keys = phoneKeysFor("user-1");
+    let found = 0;
+    for (const f of readdirSync(dir)) {
+      const src = readFileSync(`${dir}/${f}`, "utf8");
+      const key = /const KEY = "([^"]+)";/.exec(src)?.[1];
+      if (!key || !src.includes("const BACKUP_KEY = `${KEY}.set-aside`;")) continue;
+      found += 1;
+      expect(keys, f).toContain(`${key}.u.user-1`);
+      expect(keys, f).toContain(`${key}.set-aside.u.user-1`);
+    }
+    expect(found).toBeGreaterThanOrEqual(3);
   });
 });
 

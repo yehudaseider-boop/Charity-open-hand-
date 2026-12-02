@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useAccount } from "@/lib/account";
-import { SAVED_CARDS } from "@/lib/give-flow";
+import { SAVED_CARDS } from "@/lib/giving-switches";
 import { haptic } from "@/lib/haptics";
 import { confirmThen, notify } from "@/lib/open-site";
 import { cardLabel, fetchSavedCard, removeSavedCard, type SavedCard } from "@/lib/pay-api";

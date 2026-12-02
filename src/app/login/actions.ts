@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { linkDonorsToUser } from "@/lib/donors/link";
 import { verifyBotCheck } from "@/lib/bot-check";
 import { botCheckConfig } from "@/config/bot-check";
+import { forgetTypedEmail, keepTypedEmail } from "@/lib/sign-in-email";
 
 const safeNext = (next: FormDataEntryValue | null) => safeNextPath(next);
 const guard = platformConfig.signInGuard;
@@ -32,15 +33,16 @@ export async function sendLoginLink(formData: FormData) {
     next = `${url.pathname}${url.search}`;
   }
   // Keep what they typed if we send them back with a message: to the apply page when they started there (both
-  // fields kept), otherwise to Sign in.
+  // fields kept), otherwise to Sign in. The address goes in a short-lived cookie, never in the page address
+  // (review 02/12/2026), so it is kept before anything can send them back.
+  await keepTypedEmail(email.slice(0, 200));
   const back = (error: string) => {
     if (fromApply) {
       const url = new URL(next, "https://givezy.invalid");
       url.searchParams.set("error", error);
-      url.searchParams.set("email", email.slice(0, 200));
       return `${url.pathname}${url.search}`;
     }
-    return `/login?error=${error}&next=${encodeURIComponent(next)}&email=${encodeURIComponent(email.slice(0, 200))}`;
+    return `/login?error=${error}&next=${encodeURIComponent(next)}`;
   };
   if (email.length > 254 || !looksLikeEmail(email)) redirect(back("email"));
   const requestHeaders = await headers();
@@ -77,7 +79,7 @@ export async function sendLoginLink(formData: FormData) {
   // in a minute", which would never work (24/11/2026).
   if (error) redirect(back(supabaseRefusal(error) === "address" ? "email" : "send"));
   // The address shows on "Check your email" only with our own short-lived proof (lib/sign-in.ts), so a link
-  // someone else makes can't say we sent an email to any address they like.
+  // someone else makes can't say we sent an email to any address they like. The address itself is in the cookie.
   redirect(sentPageUrl(email, next));
 }
 
@@ -130,8 +132,9 @@ export async function verifyLoginCode(formData: FormData) {
     redirect(back(refusal === "busy" ? "code-busy" : "code-down"));
   }
   if (error || !data.user) redirect(back("code"));
-  // A right code: its count is taken back, so it never uses up the allowance.
+  // A right code: its count is taken back, so it never uses up the allowance. The typed address is no longer needed.
   await forgetAttempts(counted);
+  await forgetTypedEmail();
   // Signing in proves they own this email address: attach their past donations.
   try {
     if (data.user.email) await linkDonorsToUser(data.user.id, data.user.email);

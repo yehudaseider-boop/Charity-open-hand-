@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { IN_APP_GIVING } from "./give-flow";
+import { IN_APP_GIVING } from "./giving-switches";
 import { supabase } from "./supabase";
 import { SITE_URL } from "./website";
 
