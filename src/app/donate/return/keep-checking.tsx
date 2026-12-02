@@ -9,7 +9,7 @@ import { APP_RETURN_LINK } from "@/lib/donations/reference";
  * While a payment is still being confirmed, check again every few seconds (up to about a minute).
  * After that, say plainly that closing the payment page without paying charged nothing, and offer to try again.
  */
-export function KeepChecking({ retryHref, fromApp = false }: { retryHref: string; fromApp?: boolean }) {
+export function KeepChecking({ retryHref, fromApp = false, reference }: { retryHref: string; fromApp?: boolean; reference?: string }) {
   const router = useRouter();
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -28,6 +28,13 @@ export function KeepChecking({ retryHref, fromApp = false }: { retryHref: string
       <p className="text-sm">
         Your payment hasn&apos;t come through yet. If you paid, it can take a few minutes: refresh this page later, and your confirmation email will follow.
         If you closed the payment page without paying, nothing was charged.
+      </p>
+      <p className="text-sm">
+        {reference ? (
+          <>If money left your account and no confirmation email comes, send us your reference, <span className="font-mono">{reference}</span>, and we&apos;ll find it.</>
+        ) : (
+          <>If money left your account and no confirmation email comes, send us the date and the amount and we&apos;ll find it.</>
+        )}
       </p>
       {fromApp ? (
         <a href={APP_RETURN_LINK} className="pressable block rounded-control bg-brand px-4 py-3.5 text-center font-bold text-brand-contrast">

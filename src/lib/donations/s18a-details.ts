@@ -171,6 +171,12 @@ const text = (v: unknown, max: number) => {
 /** Registration numbers compared as SARS and the receipt identity compare them: no spaces, slashes or dashes, any case. */
 export const sameRegistration = (a: string, b: string) => a.replace(/[\s/-]/g, "").toUpperCase() === b.replace(/[\s/-]/g, "").toUpperCase();
 
+/** The line over the completion form's field errors: the same from the server and from the form's own check. */
+export function fixFieldsMessage(fieldErrors: Record<string, string>): string {
+  const n = Object.keys(fieldErrors).length;
+  return n === 1 ? "Please fix the field marked in red." : `Please fix the ${n} fields marked in red.`;
+}
+
 /**
  * The completion form, checked like checkout checks the same boxes: a person's SA ID number (13 digits, a real
  * date, the citizenship digit and the check digit, spaces ignored exactly as at checkout), a company's CIPC number

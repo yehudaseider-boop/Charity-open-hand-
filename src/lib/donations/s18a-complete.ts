@@ -12,6 +12,7 @@ import {
   canCompleteS18a,
   checkS18aCompletion,
   completionWindow,
+  fixFieldsMessage,
   lateDetailsDeadline,
   monthlyGiftsToComplete,
   s18aDetailsMissing,
@@ -161,8 +162,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
 
   const checked = checkS18aCompletion(args.form, row.donor_type, now, missing);
   if (!checked.ok) {
-    const n = Object.keys(checked.fieldErrors).length;
-    return { ok: false, message: n === 1 ? "Please fix the field marked in red." : `Please fix the ${n} fields marked in red.`, fieldErrors: checked.fieldErrors };
+    return { ok: false, message: fixFieldsMessage(checked.fieldErrors), fieldErrors: checked.fieldErrors };
   }
   const keys = "token" in args.who ? [`donation:${args.donationId}`, ...ipKeys(args.ip)] : [`user:${args.who.userId}`];
   if (await hitRateLimit("s18a-details", keys, 10, 60)) {

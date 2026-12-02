@@ -1,12 +1,12 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { addS18aDetails } from "@/app/donate/s18a/actions";
 import { FormStateProvider } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
 import type { S18aFormState } from "@/lib/donations/s18a-complete";
-import type { MissingDetail } from "@/lib/donations/s18a-details";
-import { initialFormState } from "@/lib/form";
+import { checkS18aCompletion, fixFieldsMessage, type MissingDetail } from "@/lib/donations/s18a-details";
+import { formToObject, initialFormState } from "@/lib/form";
 
 /** The question asked before saving: the numbers can't be changed here afterwards (only by asking a person). */
 export function confirmQuestion(missing: MissingDetail[]): string {
@@ -17,8 +17,9 @@ export function confirmQuestion(missing: MissingDetail[]): string {
 
 /**
  * "Add my details after paying" (decided 04/11/2026): the short form on the thank-you page and on the account page
- * that completes a paid gift's s18A receipt. It asks only for what the gift is missing, asks first before saving
- * (the numbers can't be changed here afterwards), says what it is doing while it saves, keeps what was typed after
+ * that completes a paid gift's s18A receipt. It asks only for what the gift is missing, checks the boxes with the
+ * server's own rules and messages, then asks first before saving (the numbers can't be changed here afterwards; it
+ * never asks about empty or wrong details, 02/12/2026), says what it is doing while it saves, keeps what was typed after
  * a refusal or a lost connection, and once saved shows what is now on file and how to have a mistake put right.
  * The ID number is sent once and never kept here.
  */
@@ -54,6 +55,17 @@ export function S18aDetailsForm({
   };
   const [state, dispatch, pending] = useActionState(safeAction, initialFormState as S18aFormState);
   const [asking, setAsking] = useState<FormData | null>(null);
+  // The form's own check before asking (the same rules and messages as the server); cleared when the details pass.
+  const [checked, setChecked] = useState<S18aFormState | null>(null);
+  const shown = checked ?? state;
+  const formRef = useRef<HTMLFormElement>(null);
+  // After a refusal, take the person to the first thing to fix.
+  useEffect(() => {
+    if (!shown.fieldErrors) return;
+    const first = formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+    first?.focus();
+    first?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [shown]);
   const org = donorType !== "individual";
   const askNumber = missing.includes(org ? "registration_number" : "id_number");
   const askAddress = missing.includes("address");
@@ -78,13 +90,22 @@ export function S18aDetailsForm({
   }
 
   return (
-    <FormStateProvider state={state}>
+    <FormStateProvider state={shown}>
       <form
+        ref={formRef}
         noValidate
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          setAsking(new FormData(e.currentTarget));
+          const form = new FormData(e.currentTarget);
+          const result = checkS18aCompletion(formToObject(form), donorType, new Date(), missing);
+          if (!result.ok) {
+            setAsking(null);
+            setChecked({ ok: false, message: fixFieldsMessage(result.fieldErrors), fieldErrors: result.fieldErrors });
+            return;
+          }
+          setChecked(null);
+          setAsking(form);
         }}
       >
         {intro ? <p className="text-sm text-navy">{intro}</p> : null}
@@ -142,7 +163,7 @@ export function S18aDetailsForm({
           </button>
           {pending ? <p role="status" className="text-sm text-muted">Saving, please wait…</p> : null}
         </div>
-        {state.message && !pending ? <p role="alert" className="text-sm font-semibold text-danger">{state.message}</p> : null}
+        {shown.message && !pending ? <p role="alert" className="text-sm font-semibold text-danger">{shown.message}</p> : null}
       </form>
     </FormStateProvider>
   );

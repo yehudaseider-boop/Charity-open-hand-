@@ -22,7 +22,7 @@ import { dedicationFrom, dedicationLine } from "@/lib/donations/dedication";
 import { SOURCE_PARAM, tagOf } from "@/lib/donations/source";
 import { getViewer } from "@/lib/auth";
 import { impactLine, impactSource, impactUnitFrom } from "@/lib/charity/impact";
-import { cardUpdateFor, newCardPath } from "@/lib/donations/new-card";
+import { cardUpdateFor, monthlyScheduleFor, newCardPath } from "@/lib/donations/new-card";
 import { ConfettiBurst } from "@/components/confetti-burst";
 import { ClearFormDraft } from "@/components/forms/use-form-draft";
 import { currentFocus } from "@/lib/focus-server";
@@ -147,6 +147,10 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
     const toComplete = loaded === "unavailable" ? null : loaded;
     const s18aUnchecked = loaded === "unavailable";
     const charityNote = thankYouNoteToShow(charity.thank_you_en);
+    // A new monthly donation: when it is next collected (the date saved when it started, never worked out here) and
+    // where to pause or cancel it. Left out when it isn't active (say its card can't be used again).
+    const schedule = d.recurring_id && !cardUpdate ? await monthlyScheduleFor(d.recurring_id).catch((e) => (console.error(e), "unknown" as const)) : null;
+    const newMonthly = schedule === "unknown" || schedule?.active ? { nextChargeAt: schedule === "unknown" ? null : schedule.nextChargeAt } : null;
     return (
       <Result
         tone="paid"
@@ -195,6 +199,12 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
             {cardUpdate.active
               ? `Your new card is saved for your monthly donation, which carries on as before${cardUpdate.nextChargeAt ? `. Next on ${formatDate(cardUpdate.nextChargeAt)}` : ""}.`
               : "This month's donation is paid. Your monthly donation is not active, so nothing more will be collected."}
+          </p>
+        ) : null}
+        {newMonthly ? (
+          <p className="mt-3 rounded-control bg-honey-soft p-3 text-sm text-navy">
+            {newMonthly.nextChargeAt ? `Next collection on ${formatDate(newMonthly.nextChargeAt)}. ` : null}
+            You can pause or cancel it at any time in your account, under Your monthly donations.
           </p>
         ) : null}
         {toComplete ? (
@@ -297,7 +307,10 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
     return (
       <Result tone="wait" title="We're confirming your payment">
         <p>This can take a minute. Please don&apos;t pay again.</p>
-        <KeepChecking retryHref={retryHref} fromApp={fromApp} />
+        {/* The reference only for whoever may see the gift (d is read only for the donor). */}
+        <KeepChecking retryHref={retryHref} fromApp={fromApp} reference={d ? donationReference(d.id) : undefined} />
+        {d ? <p className="mt-4 text-sm text-muted">Your reference: <span className="font-mono">{donationReference(d.id)}</span></p> : null}
+        <p className={`${d ? "mt-2" : "mt-4"} text-sm text-muted`}>Need help: <HelpLine /></p>
       </Result>
     );
   }

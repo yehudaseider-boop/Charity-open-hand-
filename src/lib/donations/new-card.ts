@@ -56,8 +56,16 @@ export async function cardUpdateFor(donationId: string): Promise<{ recurringId: 
   const { data, error } = await db.from("monthly_card_updates").select("recurring_id").eq("donation_id", donationId).maybeSingle();
   if (error) throw new Error(`Could not read the card update: ${error.message}`);
   if (!data) return null;
-  const r = await db.from("recurring_donations").select("status, next_charge_at").eq("id", data.recurring_id).maybeSingle();
-  return { recurringId: data.recurring_id, nextChargeAt: r.data?.next_charge_at ? new Date(r.data.next_charge_at) : null, active: r.data?.status === "active" };
+  return { recurringId: data.recurring_id, ...(await monthlyScheduleFor(data.recurring_id)) };
+}
+
+/**
+ * When a monthly donation is next collected, as saved when it started or was last paid (never worked out here), and
+ * whether it is active. The thank-you page shows it for a card update and for a new monthly donation alike.
+ */
+export async function monthlyScheduleFor(recurringId: string): Promise<{ nextChargeAt: Date | null; active: boolean }> {
+  const r = await createAdminClient().from("recurring_donations").select("status, next_charge_at").eq("id", recurringId).maybeSingle();
+  return { nextChargeAt: r.data?.next_charge_at ? new Date(r.data.next_charge_at) : null, active: r.data?.status === "active" };
 }
 
 /** A link we signed, for this monthly donation, not yet expired. */
