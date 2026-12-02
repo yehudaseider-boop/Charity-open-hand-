@@ -15,7 +15,8 @@ import { MessageCard } from "@/components/charity-message";
 import { useCharityMessages } from "@/lib/charity-messages-live";
 import { HOME_MESSAGES, unreadCount } from "@/lib/charity-messages";
 import { GoalRing } from "@/components/goal-ring";
-import { ChevronIcon, ReceiptsIcon } from "@/components/icons";
+import { AccountIcon, ChevronIcon, ReceiptsIcon } from "@/components/icons";
+import { UndoToast, type UndoMessage } from "@/components/undo-toast";
 import { useStatusCover } from "@/components/status-cover";
 import { Logo } from "@/components/logo";
 import { EmptyState, ErrorState, LoadingNote, OfflineNote, SkeletonBlock } from "@/components/states";
@@ -35,7 +36,7 @@ import { loadIncome } from "@/lib/income-store";
 import { inCause, savedCharities } from "@/lib/live-charities";
 import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, nextChargeText } from "@/lib/live-giving";
 import { loadCausePrefs } from "@/lib/cause-prefs";
-import { dismissGoalCard, goalCardDismissed } from "@/lib/first-run";
+import { dismissGoalCard, goalCardDismissed, undoDismissGoalCard } from "@/lib/first-run";
 import { useReminder } from "@/lib/reminder";
 import type { IncomeEntry } from "@/lib/ledger";
 import { useSaved } from "@/lib/saved";
@@ -100,6 +101,13 @@ export default function Home() {
   // While the choice is being read it stays hidden, so it never flashes up and away.
   const reminder = useReminder();
   const [cardGone, setCardGone] = useState<boolean | null>(null);
+  // "Not now" can be taken back (QA 02/12/2026): what just happened, with Undo, as on Progress.
+  const [undo, setUndo] = useState<UndoMessage | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [undo]);
   useEffect(() => {
     goalCardDismissed().then(setCardGone);
   }, []);
@@ -109,7 +117,8 @@ export default function Home() {
   const progress = goal ? goalProgress(goal, [...gifts, ...elsewhere], income.value, jhbToday()) : null;
   const counted = goal && progress ? [...gifts, ...elsewhere].filter((g) => g.date >= progress.window.start && g.date <= progress.window.end && counts(goal, g.label)).length : 0;
   const pct = progress?.targetCents ? Math.floor((progress.givenCents * 100) / progress.targetCents) : 0;
-  const initial = (account.email ?? (preview ? "Sarah" : "?")).slice(0, 1).toUpperCase();
+  // Signed out, the person icon, not a "?" that reads as Help (QA 02/12/2026).
+  const initial = (account.email ?? (preview ? "Sarah" : "")).slice(0, 1).toUpperCase();
   // News from the charities they gave to (08/11/2026): only when there is some, so Home never shows an empty box.
   const gaveTo = charitiesGivenTo(gifts, monthlyList);
   // "Your first gift" only when we know there are none (firstGift); "give again" once their gifts are here; otherwise
@@ -127,6 +136,18 @@ export default function Home() {
   const news = charityNews.news && !(preview && demoState !== "ready") ? newsFeed(gaveTo, charityNews.news, jhbToday(), charityNews.live ? undefined : Infinity) : [];
   // Live campaign bars from the charities they gave to or saved (11/11/2026): real campaigns only, and only when there are some.
   const raising = preview && demoState !== "ready" ? [] : yourCampaigns(all, gaveTo.map((c) => c.slug), saved.map((c) => c.slug));
+  const hideReminderOffer = async () => {
+    const before = reminder.settings;
+    if (!(await reminder.notNow())) return setUndo({ text: "We couldn't save that on this phone, so the offer may show again. Nothing else was changed." });
+    setUndo({
+      text: "No payday reminder. You can choose a day in Account any time.",
+      label: "Undo",
+      run: () => {
+        setUndo(null);
+        if (before) void reminder.restore(before).then((ok) => setUndo({ text: ok ? "Taken back. The offer is back." : "We couldn't put it back. Choose a day in Account instead." }));
+      },
+    });
+  };
   const refreshing = directory.refreshing || account.refreshing;
   const refresh = () => {
     void directory.refresh();
@@ -140,7 +161,7 @@ export default function Home() {
         <View style={[styles.gutter, styles.top]}>
           <Logo width={104} />
           <Pressable onPress={() => router.push("/account")} accessibilityRole="button" accessibilityLabel="Your account" style={styles.avatar}>
-            <Text style={styles.avatarText}>{initial}</Text>
+            {initial ? <Text style={styles.avatarText}>{initial}</Text> : <AccountIcon size={22} color={colors.blue} />}
           </Pressable>
         </View>
 
@@ -251,6 +272,15 @@ export default function Home() {
                     onPress={() => {
                       setCardGone(true);
                       void dismissGoalCard();
+                      setUndo({
+                        text: "Goal card hidden. You can set a goal on Progress any time.",
+                        label: "Undo",
+                        run: () => {
+                          setCardGone(false);
+                          setUndo({ text: "Taken back. The goal card is back." });
+                          void undoDismissGoalCard();
+                        },
+                      });
                     }}
                     style={styles.notNow}
                   >
@@ -271,7 +301,7 @@ export default function Home() {
               <Text style={styles.reminderTitle}>Want a nudge on payday?</Text>
               <Text variant="bodyMuted">Once a month, on the day you choose. Never more, and not in a month you&apos;ve already given.</Text>
               <Button label="Choose a day" onPress={() => router.push("/reminder")} />
-              <Pressable accessibilityRole="button" accessibilityLabel="Not now: hide the reminder offer" hitSlop={8} onPress={() => void reminder.notNow()} style={styles.notNowDark}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Not now: hide the reminder offer" hitSlop={8} onPress={() => void hideReminderOffer()} style={styles.notNowDark}>
                 <Text style={styles.notNowDarkText}>Not now</Text>
               </Pressable>
             </View>
@@ -309,7 +339,7 @@ export default function Home() {
         <View style={{ gap: 12 }}>
           <View style={[styles.gutter, styles.sectionHead]}>
             <Text variant="h2" accessibilityRole="header">Your causes</Text>
-            <Pressable onPress={() => router.push("/discover")} accessibilityRole="link" hitSlop={12}>
+            <Pressable onPress={() => router.push("/discover")} accessibilityRole="link" accessibilityLabel="See all charities" hitSlop={12}>
               <Text style={styles.seeAll}>See all</Text>
             </Pressable>
           </View>
@@ -370,6 +400,7 @@ export default function Home() {
           </Pressable>
         </View>
       </ScrollView>
+      <UndoToast message={undo} />
       {status.cover}
     </>
   );

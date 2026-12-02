@@ -29,7 +29,7 @@ vi.mock("../apps/mobile/src/lib/supabase", () => ({
   },
 }));
 
-const { isFirstGift, shouldInviteGoal, goalInvited, markGoalInvited, goalCardDismissed, dismissGoalCard } = await import("../apps/mobile/src/lib/first-run");
+const { isFirstGift, shouldInviteGoal, goalInvited, markGoalInvited, goalCardDismissed, dismissGoalCard, undoDismissGoalCard } = await import("../apps/mobile/src/lib/first-run");
 const { cleanGiverType, saveGiverType, syncGiverType, GIVER_TYPES } = await import("../apps/mobile/src/lib/giver-type");
 const { causesFirst } = await import("../apps/mobile/src/lib/live-charities");
 
@@ -66,6 +66,11 @@ describe("the goal invitation after a first gift", () => {
     expect(await goalCardDismissed()).toBe(false);
     await dismissGoalCard();
     expect(await goalCardDismissed()).toBe(true);
+  });
+  it("brings the Home goal card back when Not now is undone (QA 02/12/2026)", async () => {
+    await dismissGoalCard();
+    expect(await undoDismissGoalCard()).toBe(true);
+    expect(await goalCardDismissed()).toBe(false);
   });
 });
 

@@ -77,7 +77,7 @@ export function QuickGive({ onDone }: { onDone: () => void }) {
             {matches.slice(0, 8).map((c, i) => <Row key={c.slug} charity={c} live={directory.live} last={i === Math.min(matches.length, 8) - 1} onPress={() => pick(c)} />)}
           </View>
         ) : (
-          <EmptyState title="No charities found" body={`Nothing matches “${query.trim()}”. Try another name or a different cause.`} action={{ label: "Clear search", onPress: () => setQuery("") }} />
+          <EmptyState title="No charities found" body={`Nothing matches “${query.trim()}”. Try another name, cause or area.`} action={{ label: "Clear search", onPress: () => setQuery("") }} />
         )
       ) : (
         <>

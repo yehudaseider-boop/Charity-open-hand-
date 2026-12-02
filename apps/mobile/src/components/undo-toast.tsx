@@ -25,7 +25,8 @@ export function UndoToast({ message }: { message: UndoMessage | null }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: "absolute", left: 16, right: 16, bottom: 12 },
+  // Clear of the raised Give button in the middle of the tab bar (QA 02/12/2026: it overlapped the bar by a few points).
+  wrap: { position: "absolute", left: 16, right: 16, bottom: 28 },
   bar: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.control, backgroundColor: colors.navy, shadowColor: colors.navy, shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   text: { flex: 1, fontSize: 16, lineHeight: 22, color: colors.onInk },
   btn: { minHeight: touch, justifyContent: "center", paddingHorizontal: 6 },

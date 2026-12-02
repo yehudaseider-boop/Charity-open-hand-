@@ -124,12 +124,17 @@ const styles = StyleSheet.create({
 });
 
 /** Shown while offline: the screen is the giving the phone saved last time. */
-export function OfflineNote({ savedAt }: { savedAt: Date }) {
+export function OfflineNote({ savedAt, onRetry }: { savedAt: Date | null; onRetry?: () => void }) {
+  // A screen without pull to refresh (a charity's page) passes onRetry and gets a "Try again" link instead.
+  const tail = onRetry ? "" : " Pull down to try again.";
   return (
-    <View accessibilityRole="alert" style={{ padding: 12, borderRadius: radius.control, backgroundColor: colors.lilacSoft }}>
+    <View accessibilityRole="alert" style={{ padding: 12, borderRadius: radius.control, backgroundColor: colors.lilacSoft, gap: 2 }}>
       <Text style={{ fontSize: 15, lineHeight: 21 }}>
-        We couldn&apos;t refresh, so this is what was saved on {ddmmyyyy(jhbDay(savedAt))} at {hhmm(savedAt)}. Pull down to try again.
+        {savedAt
+          ? `We couldn't refresh, so this is what was saved on ${ddmmyyyy(jhbDay(savedAt))} at ${hhmm(savedAt)}.${tail}`
+          : `We couldn't load everything on this page. Check your connection.${tail}`}
       </Text>
+      {onRetry ? <View style={{ alignItems: "flex-start" }}><TextLink label="Try again" onPress={onRetry} /></View> : null}
     </View>
   );
 }

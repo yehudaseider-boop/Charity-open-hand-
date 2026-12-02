@@ -31,6 +31,15 @@ export const isNewDonor = () => flag(NEW_DONOR);
 export const markNewDonor = () => setFlag(NEW_DONOR);
 export const goalCardDismissed = () => flag(CARD_DISMISSED);
 export const dismissGoalCard = () => setFlag(CARD_DISMISSED);
+/** Undo of "Not now" on the Home goal card (QA 02/12/2026). False when the phone wouldn't forget it (the card stays hidden next time). */
+export async function undoDismissGoalCard(): Promise<boolean> {
+  try {
+    await secureStorage.removeItem(CARD_DISMISSED);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Whether this gift is the donor's first, as far as the phone can tell: signed in, only when their giving

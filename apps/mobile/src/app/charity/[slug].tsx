@@ -24,7 +24,7 @@ import { ShareButton } from "@/components/share-button";
 import { ScreenStatusBar } from "@/components/screen-status-bar";
 import { CHARITY_LIGHT_UNTIL, statusBarStyle, type BarStyle } from "@/lib/status-bar";
 import { donateUrl, SITE_URL } from "@/lib/website";
-import { EmptyState, ErrorState, LoadingNote, SkeletonBlock } from "@/components/states";
+import { EmptyState, ErrorState, LoadingNote, OfflineNote, SkeletonBlock } from "@/components/states";
 import { Text } from "@/components/text";
 import { ddmmyyyy, jhbDay, rand } from "@/lib/format";
 import { causeList, useCharity } from "@/lib/directory";
@@ -52,7 +52,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 export default function CharityDetail() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ slug: string; sheet?: string; saved?: string; label?: string; campaign?: string }>();
-  const { live, charity, failed, retry } = useCharity(params.slug);
+  const { live, charity, failed, retry, savedAt } = useCharity(params.slug);
   const [sheetOpen, setSheetOpen] = useState(params.sheet === "give");
   const savedList = useSaved();
   const [pop] = useState(() => new Animated.Value(1));
@@ -115,6 +115,8 @@ export default function CharityDetail() {
         </View>
 
         <View style={styles.sheet}>
+          {/* Shown from the list or the phone's saved copy because the page couldn't load (QA 02/12/2026): said, with a way to try again. */}
+          {failed ? <OfflineNote savedAt={savedAt} onRetry={retry} /> : null}
           {kicker ? <View style={styles.kickerPill}><Text style={styles.kickerCaps} numberOfLines={1}>{kicker}</Text></View> : null}
           <Text accessibilityRole="header" style={styles.name}>{charity.nameEn}</Text>
           {charity.focus && focusTo ? <FocusCard focus={charity.focus} giveLabel={focusTo.label} onGive={giveFromFocus} /> : null}

@@ -443,6 +443,17 @@ export default function Give() {
   const websiteUrl = slug ? donateUrl(SITE_URL, slug, label, campaignParam, { amountCents: parseRandToCents(amount), monthly }) : null;
   // The preview and the demo always show the form (nothing is charged there); live, the switch decides.
   const closedHere = !preview && (!GIVE_IN_APP || (ready && !ready.ok && ready.closed));
+  // A link to a charity that isn't in the directory (QA 02/12/2026): said here, not sent to a website page that doesn't exist.
+  if (closedHere && charity === null) {
+    return (
+      <View style={styles.screen}>
+        <TopBar title="Give" />
+        <View style={{ padding: space.gutter }}>
+          <EmptyState title="Charity not found" body="It may have been removed from the directory." action={{ label: "Back to Discover", onPress: leave }} />
+        </View>
+      </View>
+    );
+  }
   if (closedHere) {
     return (
       <View style={styles.screen}>

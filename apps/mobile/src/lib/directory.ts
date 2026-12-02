@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import { causes as sampleCauses, charities as sampleCharities, findCharity, type Cause, type Charity, type CharityUpdate } from "@/data/sample";
 import { CHARITY_COLUMNS, markFeatured, raisingNow, weekStartJhb, toCampaigns, toCauses, toCharity, toPhotos, toUpdates, type CampaignRow, type CategoryRow, type CharityRow, type RaisingNow, type PhotoRow, type ProgressRow, type UpdateRow } from "./live-charities";
 import { supabase } from "./supabase";
-import { secureStorage } from "./secure-storage";
+import { readSaved, savedCharity, writeSaved, type Directory } from "./directory-saved";
 import { newsKey } from "./charity-news";
 import { requestNewsOptOuts } from "./pay-api";
 import { SITE_URL } from "./website";
@@ -16,49 +16,9 @@ import { UPDATE_VIDEO_COLUMNS, withUpdateVideos } from "@shared/charity/video";
  * security only ever returns approved ones to the public). Preview: sample data.
  */
 const base = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
-type Directory = { charities: Charity[]; causes: Cause[]; raising: RaisingNow[] };
 let cached: Directory | null = null;
 /** When `cached` came from the phone's saved copy, the time it was saved; null once fresh from the server. */
 let cachedSavedAt: Date | null = null;
-
-/**
- * The last directory seen, kept on the phone so Discover and Home still open without a connection.
- * Public information only (approved charities), so it is kept after sign-out. Capped so it stays small.
- */
-const SAVED_KEY = "nediv-lev.directory";
-const SAVED_MAX_CHARITIES = 120;
-let lastSaved = "";
-
-async function readSaved(): Promise<{ savedAt: Date; data: Directory } | null> {
-  try {
-    const raw = await secureStorage.getItem(SAVED_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as { savedAt?: string; data?: Directory };
-    const savedAt = new Date(v.savedAt ?? "");
-    if (!v.data || !Array.isArray(v.data.charities) || !Array.isArray(v.data.causes) || Number.isNaN(savedAt.getTime())) return null;
-    lastSaved = JSON.stringify(v.data);
-    // Dates come back from JSON as text: put them back as dates.
-    const raising = (Array.isArray(v.data.raising) ? v.data.raising : []).map((r) => ({
-      ...r,
-      campaign: { ...r.campaign, endsAt: r.campaign.endsAt ? new Date(r.campaign.endsAt as unknown as string) : null },
-    }));
-    return { savedAt, data: { charities: v.data.charities, causes: v.data.causes, raising } };
-  } catch {
-    return null;
-  }
-}
-
-async function writeSaved(d: Directory): Promise<void> {
-  const trimmed: Directory = { charities: d.charities.slice(0, SAVED_MAX_CHARITIES), causes: d.causes, raising: d.raising.slice(0, 10) };
-  const json = JSON.stringify(trimmed);
-  if (json === lastSaved) return;
-  try {
-    await secureStorage.setItem(SAVED_KEY, JSON.stringify({ savedAt: new Date().toISOString(), data: trimmed }));
-    lastSaved = json;
-  } catch {
-    // Not saved: offline, Discover shows "Try again" instead of the last list.
-  }
-}
 
 /** The preview's campaigns, from the sample charities. */
 function sampleRaising(): RaisingNow[] {
@@ -220,17 +180,44 @@ export function useCharity(slug: string | undefined) {
   const live = supabase !== null && !demo;
   const [charity, setCharity] = useState<Charity | null | undefined>(live ? (cached?.charities.find((c) => c.slug === slug) ?? undefined) : (findCharity(slug) ?? null));
   const [failed, setFailed] = useState(false);
+  // Shown from the list or the phone's saved copy because the page itself couldn't load: when that copy was saved
+  // (null when the list came fresh from the server this time).
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!live || !slug) return;
     let current = true;
+    // Opened from a link or a notice before the list has loaded (QA 02/12/2026): the phone's saved copy shows at once
+    // while the server answers, as Discover does, and stays (with when it was saved) if the server can't be reached.
+    const fromPhone = cached ? Promise.resolve(null) : savedCharity(slug);
+    void fromPhone.then((saved) => {
+      if (current && saved) setCharity((c) => (c === undefined ? saved.charity : c));
+    });
     loadCharity(slug).then(
       (next) => {
         if (!current) return;
         setCharity(next);
+        setSavedAt(null);
         setFailed(false);
       },
-      () => current && setFailed(true),
+      () => {
+        if (!current) return;
+        const listed = cached?.charities.find((c) => c.slug === slug);
+        if (listed) {
+          setCharity((c) => (c === undefined ? listed : c));
+          setSavedAt(cachedSavedAt);
+          setFailed(true);
+          return;
+        }
+        void fromPhone.then((saved) => {
+          if (!current) return;
+          if (saved) {
+            setCharity((c) => (c === undefined ? saved.charity : c));
+            setSavedAt(saved.savedAt);
+          }
+          setFailed(true);
+        });
+      },
     );
     return () => {
       current = false;
@@ -240,8 +227,8 @@ export function useCharity(slug: string | undefined) {
     setFailed(false);
     setAttempt((n) => n + 1);
   }, []);
-  if (!live) return { live, charity: findCharity(slug) ?? null, failed: false, retry };
-  return { live, charity, failed, retry };
+  if (!live) return { live, charity: findCharity(slug) ?? null, failed: false, retry, savedAt: null };
+  return { live, charity, failed, retry, savedAt };
 }
 
 /**
