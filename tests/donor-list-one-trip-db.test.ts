@@ -58,7 +58,15 @@ describe("charity_donor_list_all", () => {
                'd-' || g.id || '@example.invalid', 'First', 'Last', 'Org ' || left(g.id::text, 3), '071' || left(g.id::text, 4)
         from gifts g`, [charity]);
       await run("update public.donations set refunded_cents = 1000 where id in (select id from public.donations where charity_id = $1 order by id limit 8)", [charity]);
-      await run("update public.donations set status = 'refunded', refunded_cents = amount_cents where id = (select id from public.donations where charity_id = $1 order by id desc limit 1)", [charity]);
+      // The fully refunded gift belongs to a donor with other gifts: a donor whose only gift is refunded rightly leaves
+      // the list, and gift ids are random, so picking any gift made this fail now and then (02/12/2026, 59 of 60).
+      await run(
+        `update public.donations set status = 'refunded', refunded_cents = amount_cents where id = (
+           select d.id from public.donations d
+           where d.charity_id = $1 and (select count(*) from public.donations x where x.charity_id = $1 and x.donor_id = d.donor_id) > 1
+           order by d.id desc limit 1)`,
+        [charity],
+      );
       await as(admin);
       const paged = (await run(`select to_jsonb(l) as r from public.charity_donor_list($1) l ${ORDER}`, [charity])).rows.map((x) => x.r);
       const one = (await run("select public.charity_donor_list_all($1) as all", [charity])).rows[0].all;
