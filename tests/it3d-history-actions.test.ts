@@ -138,7 +138,7 @@ describe("marking a download as uploaded to SARS", () => {
     await expect(mark(MINE)).rejects.toThrow(/redirect:/);
     await expect(unmark(MINE)).rejects.toThrow(`redirect:/charity-admin/${C1}/receipts/sars?year=2027&period=full_year&unmarked=${MINE}#sars-history`);
     expect(entries[MINE]).toMatchObject({ uploadedOn: null, reference: null });
-    expect(await unmark(MINE)).toEqual({ ok: false, message: "The mark has already been taken off. Reload the page to see it." });
+    expect(await unmark(MINE)).toEqual({ ok: false, message: "The mark has already been taken off. Refresh the page to see it." });
   });
 
   it("an entry already marked isn't marked again", async () => {

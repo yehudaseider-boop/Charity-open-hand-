@@ -10,7 +10,7 @@ import { hitRateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { onIssuedReceipt as onIssuedReceiptOf } from "@/lib/donations/s18a-complete";
 
-const TRY_AGAIN = "We couldn't save your ID number. Nothing has changed. Please try again.";
+const TRY_AGAIN = "We couldn't save your ID number. Nothing was changed. Please try again.";
 
 /**
  * A signed-in donor adds their SA ID number to one of their own monthly donations (set up with only an
@@ -39,7 +39,7 @@ export async function addMonthlyId(_prev: FormState, formData: FormData): Promis
     .eq("id", recurringId)
     .maybeSingle();
   if (recError) return { ok: false, message: TRY_AGAIN };
-  if (!rec || !donorIds.has(rec.donor_id as string)) return { ok: false, message: "We couldn't find that monthly donation on your account. Nothing has changed." };
+  if (!rec || !donorIds.has(rec.donor_id as string)) return { ok: false, message: "We couldn't find that monthly donation on your account. Nothing was changed." };
   const { data: source, error: sourceError } = await db
     .from("donation_checkout_details")
     .select("donation_id, donor_type, id_number_encrypted, tax_reference_encrypted, address_line1, erased_at")
@@ -47,7 +47,7 @@ export async function addMonthlyId(_prev: FormState, formData: FormData): Promis
     .maybeSingle();
   if (sourceError) return { ok: false, message: TRY_AGAIN };
   if (!needsIdNudge(rec, source)) {
-    return { ok: false, message: "This monthly donation doesn't need an ID number added. Nothing has changed. Refresh the page to see it as it is now." };
+    return { ok: false, message: "This monthly donation doesn't need an ID number added. Nothing was changed. Refresh the page to see it as it is now." };
   }
 
   // Exactly as checkout records an individual's ID number: encrypted, its last four digits, and the

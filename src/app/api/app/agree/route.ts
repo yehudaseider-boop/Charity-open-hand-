@@ -31,6 +31,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("[app-agree]", e instanceof Error ? e.message : e);
-    return NextResponse.json({ ok: false, message: "We couldn't save that. Nothing has changed. Please try again." }, { status: 503 });
+    return NextResponse.json({ ok: false, message: "We couldn't save that. Nothing was changed. Please try again." }, { status: 503 });
   }
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { Card, Notice } from "@/components/card";
-import { PageHeader, secondaryAction } from "@/components/dash";
+import { LoadError, PageHeader, secondaryAction } from "@/components/dash";
 import { ActionForm } from "@/components/forms/action-form";
 import { requireViewer } from "@/lib/auth";
 import { WINBACK_PRESS_CAP, WINBACK_SCREEN_CAP, chosenDonors, existingSkippedSentence, firstDue } from "@/lib/charity/journey";
@@ -62,12 +62,10 @@ export default async function WinbackPage({ params, searchParams }: PageProps<"/
     }
   }
   if (readFailed) {
+    // Try again opens this same page, with the same donors chosen.
+    const same = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x])));
     return shell(
-      <section role="alert" className="space-y-3 rounded-card border-2 border-border bg-surface p-5">
-        <h2 className="font-display text-xl font-bold text-indigo">We couldn&apos;t load that list</h2>
-        <p className="text-sm text-navy">Nothing was changed. It&apos;s usually a dropped connection: go back and try again in a moment.</p>
-        <Link href={back.href} className={secondaryAction}>Back to the list</Link>
-      </section>,
+      <LoadError title="We couldn't load that list" retryHref={`${base}/journey/winback?${same}`} back={{ href: back.href, label: "Back to the list" }} />,
     );
   }
   if (!source || !plan) {

@@ -84,7 +84,7 @@ export async function saveProfile(charityId: string, _prev: FormState, formData:
     const known = await createAdminClient().from("categories").select("id").in("id", categoryIds);
     if (known.error) return failed(known.error);
     if ((known.data ?? []).length !== categoryIds.length) {
-      return { ok: false, message: "Please fix the highlighted fields. Nothing was saved.", fieldErrors: { category_ids: "One of these categories no longer exists. Reload the page and choose again." } };
+      return { ok: false, message: "Please fix the highlighted fields. Nothing was saved.", fieldErrors: { category_ids: "One of these categories no longer exists. Refresh the page and choose again." } };
     }
   }
 

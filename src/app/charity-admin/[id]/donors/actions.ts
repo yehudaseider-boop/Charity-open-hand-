@@ -31,7 +31,7 @@ export async function thankOneDonor(charityId: string, donorId: string, back: st
   const refused = await refusal(charityId, "message");
   if (refused) return { ok: false, message: refused };
   if (charity.status !== "approved") return { ok: false, message: "You can thank donors once your page is live." };
-  if (!isUuid(donorId)) return { ok: false, message: "We couldn't find that donor. Please reload the page." };
+  if (!isUuid(donorId)) return { ok: false, message: "We couldn't find that donor. Please refresh the page." };
   const checked = checkThankYou(String(formData.get("body") ?? ""), ownSiteHosts());
   if (!checked.ok) return { ok: false, fieldErrors: { body: checked.message } };
   // "Personally" means a few at a time: a charity account can't be used to mass-mail donors in Givezy's name.

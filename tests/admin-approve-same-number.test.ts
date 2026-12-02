@@ -142,7 +142,7 @@ describe("approving an application that changed since it was opened (review 23/1
   it("refuses, changes nothing and records nothing, so a changed bank account is never marked as checked unseen", async () => {
     currentVersion = "v2";
     const r = await approveCharity("c1", { ok: false }, form());
-    expect(r).toEqual({ ok: false, message: "This application changed since you opened it. Reload and check it again." });
+    expect(r).toEqual({ ok: false, message: "This application changed since you opened it. Refresh the page and check it again." });
     expect(updates).toBe(0);
     expect(audits).toHaveLength(0);
   });

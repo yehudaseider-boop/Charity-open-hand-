@@ -21,7 +21,7 @@ export async function DonorStory(props: { charityId: string; donorId: string; er
     return (
       <Card title="Their story with you">
         <p role="alert" className="text-sm text-muted">
-          We couldn&apos;t load their history just now. Nothing has changed, and the rest of this page is up to date. Please refresh the page in a moment.
+          We couldn&apos;t load their history just now. Nothing was changed, and the rest of this page is up to date. Please refresh the page in a moment.
         </p>
       </Card>
     );

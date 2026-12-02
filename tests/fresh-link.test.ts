@@ -117,7 +117,7 @@ describe("email me a fresh link", () => {
   it("a failed send says so, keeps nothing new, and puts the old link back so the donor can ask again", async () => {
     const r = await ask({ send: async () => Promise.reject(new Error("provider down")) });
     expect(r.ok).toBe(false);
-    expect(r.message).toContain("Nothing has changed");
+    expect(r.message).toContain("Nothing was changed");
     expect(restored).toEqual([{ donation_id: ID, token_hash: "a".repeat(64), created_at: "2026-09-01T10:00:00Z" }]);
   });
 
@@ -136,7 +136,7 @@ describe("the fresh link email", () => {
     expect(m.text).toContain("your donation to Hillside Kitchen");
     expect(m.text).toContain("works for 30 days");
     expect(m.text).toContain("s18A receipt");
-    expect(m.text).toContain("Nothing has changed");
+    expect(m.text).toContain("Nothing was changed");
     expect(m.text).not.toMatch(/!|—/);
   });
 });

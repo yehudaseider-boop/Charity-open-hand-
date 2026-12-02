@@ -88,6 +88,6 @@ describe("POST /api/app/agree", () => {
     state.insert = { code: "08006", message: "connection lost" };
     const res = await call("code", { version: legalConfig.policyVersion });
     expect(res.status).toBe(503);
-    expect((await res.json()).message).toMatch(/Nothing has changed/);
+    expect((await res.json()).message).toMatch(/Nothing was changed/);
   });
 });

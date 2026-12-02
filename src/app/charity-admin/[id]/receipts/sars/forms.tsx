@@ -57,7 +57,7 @@ async function download(url: string, init: RequestInit, done: (name: string) => 
     const res = await fetch(url, { ...init, credentials: "same-origin", cache: "no-store" });
     if (!res.ok) {
       const plain = (res.headers.get("Content-Type") ?? "").startsWith("text/plain");
-      return { kind: "error", message: plain ? await res.text() : "That download didn't work, and nothing was downloaded. Reload the page and try again." };
+      return { kind: "error", message: plain ? await res.text() : "That download didn't work, and nothing was downloaded. Refresh the page and try again." };
     }
     const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "download";
     const blob = await res.blob();

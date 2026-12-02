@@ -30,7 +30,7 @@ export async function authoriseIt3d(charityId: string): Promise<{ userId: string
     supabase.rpc("is_platform_admin"),
   ]);
   if (!manages && !isAdmin) return { status: 404, message: "This download isn't available to you. Nothing was downloaded." };
-  if (!(await hasSecondStep())) return { status: 403, message: "Please complete your second step first (reload this page), then try again. Nothing was downloaded." };
+  if (!(await hasSecondStep())) return { status: 403, message: "Please complete your second step first (refresh this page), then try again. Nothing was downloaded." };
   if (!can(await memberRole(charityId, user.userId), "export")) return { status: 403, message: "Your role doesn't include the SARS files, because they hold donors' ID numbers. Nothing was downloaded." };
   if (await hitRateLimit("charity-export", [`user:${user.userId}`], 10, 10)) {
     return { status: 429, message: "Too many downloads in a few minutes. Nothing was downloaded. Please wait a few minutes and try again." };

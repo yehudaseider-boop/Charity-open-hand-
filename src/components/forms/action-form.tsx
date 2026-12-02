@@ -152,7 +152,7 @@ export function connectionTroubleMessage(e: unknown, opts: { nothingTyped?: bool
   // An admin button that changes a record (Admin, Payments, 02/12/2026): offline, nothing reached us, so nothing changed.
   if (opts.nothingChanged) {
     return offline
-      ? "No connection. Nothing was changed. Press it again when you're back online."
+      ? "You're offline, so nothing was changed. Press it again when you're back online."
       : "We couldn't reach Givezy, so this may not have gone through. Refresh the page to see where it stands, then try again.";
   }
   // A button with nothing to type (Undo, Remove, Stop emails) says nothing about typing (21/11/2026).

@@ -36,7 +36,7 @@ export function freshLinkEmail(to: string, link: string, charityName: string | n
       "",
       `For your safety the link works for ${days} days, and only for this donation. You can also see all your giving by signing in with this email address.`,
       "",
-      "If you didn't ask for this, you can ignore this email. Nothing has changed.",
+      "If you didn't ask for this, you can ignore this email. Nothing was changed.",
       "",
       "The Givezy team",
     ].join("\n"),
@@ -106,7 +106,7 @@ export async function requestFreshConfirmationLink(args: { donationId: string; t
     if (e instanceof EmailMaybeSent) {
       return { ok: false, message: "The email may not have gone. Check your inbox in a few minutes. If nothing arrives, sign in with the email you gave with to see this donation in your account." };
     }
-    return { ok: false, message: "We couldn't send the email just now. Nothing has changed. Please try again in a few minutes." };
+    return { ok: false, message: "We couldn't send the email just now. Nothing was changed. Please try again in a few minutes." };
   }
   return { ok: true, message: FRESH_LINK_SENT };
 }

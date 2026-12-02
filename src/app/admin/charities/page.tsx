@@ -71,7 +71,7 @@ export default async function AdminCharitiesPage({ searchParams }: PageProps<"/a
           </Link>
         ))}
       </nav>
-      {charities.length === 0 ? <p className="text-sm text-muted">Nothing here.</p> : null}
+      {charities.length === 0 ? <p className="text-sm text-muted">No charities with this status. Choose another one above.</p> : null}
       <ul className="space-y-2">
         {charities.map((c) => (
           <li key={c.id}>

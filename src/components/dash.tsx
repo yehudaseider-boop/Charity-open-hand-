@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { glow } from "@/components/card";
+import { SupportContact } from "@/components/legal";
 
 /**
  * The charity dashboard's building blocks (29/10/2026), so every page has the same header, buttons, tabs,
@@ -106,5 +107,33 @@ export function EmptyState({ title, children, action }: { title: string; childre
       {children ? <div className="mx-auto mt-1 max-w-md text-sm text-muted">{children}</div> : null}
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
     </div>
+  );
+}
+
+/**
+ * A dashboard page or list that couldn't load (states sweep, 02/12/2026: four pages each wrote their own): what
+ * happened, that nothing was changed, Try again, the way back, and a person to reach. `retry` is for the error page,
+ * which retries in place; `retryHref` reopens the page.
+ */
+export function LoadError({ title, children, retry, retryHref, back, heading = "h2" }: {
+  title: string;
+  children?: React.ReactNode;
+  retry?: () => void;
+  retryHref?: string;
+  back: { href: string; label: string };
+  heading?: "h1" | "h2";
+}) {
+  const H = heading;
+  return (
+    <section role="alert" className="space-y-3 rounded-card border-2 border-border bg-surface p-5 sm:p-6">
+      <H className="font-display text-xl font-bold text-indigo sm:text-2xl">{title}</H>
+      <p className="text-sm text-navy">{children ?? <>Nothing was changed. It&apos;s usually a dropped connection: try again in a moment.</>}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {retry ? <button type="button" onClick={() => retry()} className={blueAction}>Try again</button> : null}
+        {retryHref ? <a href={retryHref} className={blueAction}>Try again</a> : null}
+        <Link href={back.href} className={secondaryAction}>{back.label}</Link>
+      </div>
+      <p className="text-xs text-muted">If it keeps happening: <SupportContact />.</p>
+    </section>
   );
 }

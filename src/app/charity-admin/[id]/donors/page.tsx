@@ -206,10 +206,10 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
           </p>
         ) : null}
         {noNews === null ? (
-          <p role="status" className="rounded-card bg-warning-soft p-3 text-sm text-warning">We couldn&apos;t check which donors asked for no news or appeals just now. Nothing has changed, and Email donors still leaves them out. Refresh the page to try again.</p>
+          <p role="status" className="rounded-card bg-warning-soft p-3 text-sm text-warning">We couldn&apos;t check which donors asked for no news or appeals just now. Nothing was changed, and Email donors still leaves them out. Refresh the page to try again.</p>
         ) : null}
         {missingRead === null ? (
-          <p role="status" className="rounded-card bg-warning-soft p-3 text-sm text-warning">We couldn&apos;t check which donors have s18A details missing just now. Nothing has changed. Refresh the page to try again.</p>
+          <p role="status" className="rounded-card bg-warning-soft p-3 text-sm text-warning">We couldn&apos;t check which donors have s18A details missing just now. Nothing was changed. Refresh the page to try again.</p>
         ) : null}
 
         {tags.length ? (

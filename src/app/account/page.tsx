@@ -134,7 +134,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         </div>
         {giving === "unavailable" ? (
           <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">
-            We couldn&apos;t load your gifts just now. Nothing has changed. Refresh the page to try again.
+            We couldn&apos;t load your gifts just now. Nothing was changed. Refresh the page to try again.
           </p>
         ) : giving && giving.lines.length > 0 ? (
           <>
@@ -171,7 +171,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       {needS18a === "unavailable" ? (
         <section className="space-y-2 rounded-card border-2 border-border bg-surface p-5 sm:p-6">
           <h2 className="font-display text-xl font-bold text-indigo">s18A details still needed</h2>
-          <p className="text-sm text-muted" role="status">We couldn&apos;t check whether any of your gifts still need s18A details. Nothing has changed. Refresh the page to try again.</p>
+          <p className="text-sm text-muted" role="status">We couldn&apos;t check whether any of your gifts still need s18A details. Nothing was changed. Refresh the page to try again.</p>
         </section>
       ) : needS18a.length > 0 ? (
         <section id="s18a-details" aria-labelledby="s18a-needed" className="space-y-3 rounded-card border-2 border-brand bg-surface p-5 sm:p-6">
@@ -205,7 +205,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       {monthlyFailed ? (
         <section className="rounded-card border-2 border-border bg-surface p-5 sm:p-6 space-y-2">
           <h2 className="font-display text-xl font-bold text-indigo">Your monthly donations</h2>
-          <p className="text-sm text-muted" role="status">We couldn&apos;t load your monthly donations just now. Nothing has changed. Refresh the page to try again.</p>
+          <p className="text-sm text-muted" role="status">We couldn&apos;t load your monthly donations just now. Nothing was changed. Refresh the page to try again.</p>
         </section>
       ) : monthlyGifts && monthlyGifts.length > 0 ? (
         <section className="rounded-card border-2 border-border bg-surface p-5 sm:p-6 space-y-3">
@@ -248,7 +248,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       <section className="rounded-card border-2 border-border bg-surface p-5 sm:p-6 space-y-3">
         <h2 className="font-display text-xl font-bold text-indigo">Your s18A receipts</h2>
         {receiptsFailed ? (
-          <p className="text-sm text-muted" role="status">We couldn&apos;t load your s18A receipts just now. Nothing has changed. Refresh the page to try again.</p>
+          <p className="text-sm text-muted" role="status">We couldn&apos;t load your s18A receipts just now. Nothing was changed. Refresh the page to try again.</p>
         ) : receipts && receipts.length > 0 ? (
           <ul className="space-y-2">
             {receipts.map((r) => (

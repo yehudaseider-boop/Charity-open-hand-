@@ -22,7 +22,7 @@ import {
   type S18aDetailsRow,
 } from "./s18a-details";
 
-const NOTHING_CHANGED = "We couldn't save your details just now. Nothing has changed. Please try again.";
+const NOTHING_CHANGED = "We couldn't save your details just now. Nothing was changed. Please try again.";
 const DETAILS_COLUMNS =
   "donation_id, donor_type, id_number_encrypted, id_number_last4, tax_reference_encrypted, registration_number, receipt_identity, address_line1, address_line2, suburb, city, postal_code, erased_at";
 
@@ -133,10 +133,10 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
     // The link works for platformConfig.confirmationLink.days (23/11/2026): an expired one adds nothing.
     const access = await confirmationAccess(args.donationId, args.who.token, now).catch(() => "none" as const);
     if (access === "expired") {
-      return { ok: false, message: "This link has expired, so your details weren't saved. Nothing has changed. Refresh the page and press \"Email me a fresh link\", or sign in with the email you gave with and add them from your account." };
+      return { ok: false, message: "This link has expired, so your details weren't saved. Nothing was changed. Refresh the page and press \"Email me a fresh link\", or sign in with the email you gave with and add them from your account." };
     }
     if (access !== "valid") {
-      return { ok: false, message: "This link can't be used to add details. Sign in with the email you gave with, and add them from your account. Nothing has changed." };
+      return { ok: false, message: "This link can't be used to add details. Sign in with the email you gave with, and add them from your account. Nothing was changed." };
     }
   } else {
     const { data: donors, error } = await db.from("donors").select("id").eq("user_id", args.who.userId);
@@ -155,7 +155,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   const issued = gift ? await onIssuedReceipt(db, [gift.id as string]).catch(() => null) : new Set<string>();
   if (!issued) return { ok: false, message: NOTHING_CHANGED };
   if (!gift || !canCompleteS18a(gift as Parameters<typeof canCompleteS18a>[0], details as DetailsRow | null, { window, onIssuedReceipt: issued, donorIds })) {
-    return { ok: false, message: "This donation doesn't need s18A details added. Nothing has changed. Refresh the page to see it as it is now." };
+    return { ok: false, message: "This donation doesn't need s18A details added. Nothing was changed. Refresh the page to see it as it is now." };
   }
   const row = details as DetailsRow;
   const missing = s18aDetailsMissing(row);
@@ -166,7 +166,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   }
   const keys = "token" in args.who ? [`donation:${args.donationId}`, ...ipKeys(args.ip)] : [`user:${args.who.userId}`];
   if (await hitRateLimit("s18a-details", keys, 10, 60)) {
-    return { ok: false, message: "You've tried this several times in the last hour. Nothing has changed. Please wait a while and try again." };
+    return { ok: false, message: "You've tried this several times in the last hour. Nothing was changed. Please wait a while and try again." };
   }
   const v = checked.value;
 
@@ -180,12 +180,12 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
       return { ok: false, message: NOTHING_CHANGED };
     }
     if (stored !== v.idNumber) {
-      const msg = `This gift already has an ID number ending in ${row.id_number_last4 || last4(stored)}. If that's wrong, ${contactUs()} and we'll correct it. Nothing has changed.`;
+      const msg = `This gift already has an ID number ending in ${row.id_number_last4 || last4(stored)}. If that's wrong, ${contactUs()} and we'll correct it. Nothing was changed.`;
       return { ok: false, message: msg, fieldErrors: { id_number: "This doesn't match the ID number we have for this gift" } };
     }
   }
   if (v.registrationNumber && row.registration_number?.trim() && !sameRegistration(v.registrationNumber, row.registration_number)) {
-    const msg = `This gift already has the registration number ${row.registration_number}. If that's wrong, ${contactUs()} and we'll correct it. Nothing has changed.`;
+    const msg = `This gift already has the registration number ${row.registration_number}. If that's wrong, ${contactUs()} and we'll correct it. Nothing was changed.`;
     return { ok: false, message: msg, fieldErrors: { registration_number: "This doesn't match the registration number we have for this gift" } };
   }
 
@@ -225,16 +225,16 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   const issuedNow = await onIssuedReceipt(db, allIds).catch(() => null);
   if (!issuedNow) return { ok: false, message: NOTHING_CHANGED };
   if (issuedNow.has(args.donationId)) {
-    return { ok: false, message: "This donation is now on an issued s18A receipt, so its details can't be changed here. Nothing has changed. Refresh the page to see it as it is now." };
+    return { ok: false, message: "This donation is now on an issued s18A receipt, so its details can't be changed here. Nothing was changed. Refresh the page to see it as it is now." };
   }
 
   // This gift first: nothing else is written unless it is.
   const mine = patchFor(row, v);
-  if (!mine) return { ok: false, message: "This donation doesn't need s18A details added. Nothing has changed. Refresh the page to see it as it is now." };
+  if (!mine) return { ok: false, message: "This donation doesn't need s18A details added. Nothing was changed. Refresh the page to see it as it is now." };
   const own = await writeDetails(db, [args.donationId], row.donor_type, mine);
   if (!own.ok) return { ok: false, message: NOTHING_CHANGED };
   if (!own.updated.includes(args.donationId)) {
-    return { ok: false, message: "These details were added already, perhaps in another window. Nothing has changed here. Refresh the page to see what is on file." };
+    return { ok: false, message: "These details were added already, perhaps in another window. Nothing was changed here. Refresh the page to see what is on file." };
   }
 
   // Then the first gift (future gifts), then the others, each only where its own fields are still empty.

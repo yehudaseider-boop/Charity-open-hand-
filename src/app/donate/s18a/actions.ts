@@ -17,6 +17,6 @@ export async function addS18aDetails(_prev: S18aFormState, formData: FormData): 
   const ip = clientIp(await headers());
   if (token) return completeS18aDetails({ donationId, who: { token }, form, ip });
   const viewer = await getViewer();
-  if (!viewer) return { ok: false, message: "Please sign in with the email you gave with, then add your details from your account. Nothing has changed." };
+  if (!viewer) return { ok: false, message: "Please sign in with the email you gave with, then add your details from your account. Nothing was changed." };
   return completeS18aDetails({ donationId, who: { userId: viewer.userId }, form, ip });
 }

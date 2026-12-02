@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function checkQuestion(body: AssistantRequest, limits = assistantConfig): Checked {
   const demo = body.demo === true;
   const charityId = typeof body.charityId === "string" && UUID.test(body.charityId) ? body.charityId.toLowerCase() : null;
-  if (!demo && !charityId) return { ok: false, message: "We couldn't tell which charity this is for. Please reload the page." };
+  if (!demo && !charityId) return { ok: false, message: "We couldn't tell which charity this is for. Please refresh the page." };
   if (!Array.isArray(body.messages) || body.messages.length === 0) return { ok: false, message: "Type a question first." };
 
   const turns: ChatTurn[] = [];

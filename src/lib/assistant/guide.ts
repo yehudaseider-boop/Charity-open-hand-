@@ -735,7 +735,7 @@ Anyone else in the team sees a note to ask the owner.`,
     title: "Activity: who did what",
     path: "/charity-admin/[id]/activity",
     roles: "Everyone in the team",
-    body: `Activity shows who did what on your dashboard, newest first: for example receipts approved or declined, downloads, the SARS files, bank and team changes and the donor journey. The latest 100 things are shown. If it can't load, it says so and nothing is changed: reload the page to try again.`,
+    body: `Activity shows who did what on your dashboard, newest first: for example receipts approved or declined, downloads, the SARS files, bank and team changes and the donor journey. The latest 100 things are shown. If it can't load, it says so and nothing is changed: refresh the page to try again.`,
   },
 
   // Your page

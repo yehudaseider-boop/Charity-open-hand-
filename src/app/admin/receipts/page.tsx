@@ -95,7 +95,7 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
               <p className="text-warning">
                 Details missing: {detailsMissing[i]} {detailsMissing[i] === 1 ? "gift" : "gifts"} held back, because the donor asked for an s18A receipt but hasn&apos;t added the ID or registration number and address yet. They are not on this list and get no receipt until they do.
               </p>
-            ) : detailsMissing[i] === null ? <p className="text-muted">We couldn&apos;t check for gifts with missing s18A details just now. Refresh to try again.</p> : null}
+            ) : detailsMissing[i] === null ? <p className="text-muted">We couldn&apos;t check for gifts with missing s18A details just now. Refresh the page to try again.</p> : null}
             {plans[i]?.charityMissing.length ? (
               <p className="font-medium text-warning">
                 Every receipt on this list would be refused, so signing off issues nothing yet. {adminCharityMissingWords(plans[i]!.charityMissing)}{" "}
@@ -278,7 +278,7 @@ function GiftSourcesBlock({ sources: s }: { sources: PlanSources }) {
 
 /** Whether the donor was told their s18A receipt was withdrawn, with "Send the email again" when it didn't go. */
 function WithdrawalNoticeLine({ receiptId, voidedAt, notice }: { receiptId: string; voidedAt: string | null; notice: WithdrawalNotice | null | "unread" }) {
-  if (notice === "unread") return <p className="mt-1 text-warning">We couldn&apos;t check whether the donor was emailed just now. Refresh to try again.</p>;
+  if (notice === "unread") return <p className="mt-1 text-warning">We couldn&apos;t check whether the donor was emailed just now. Refresh the page to try again.</p>;
   if (!notice && missingNotice(voidedAt) === "before_emails") return <p className="mt-1 text-muted">Donor not emailed about it (withdrawn before withdrawal emails were added).</p>;
   // Withdrawn since, with nothing recorded: it stopped before the email was started, so nothing was sent (02/12/2026).
   if (!notice) {

@@ -25,7 +25,7 @@ export default async function ActivityPage({ params }: { params: Promise<{ id: s
     <div className="space-y-5">
       <PageHeader title="Activity" intro="Who did what on your dashboard, newest first. The latest 100 things are shown." />
       {lines === null ? (
-        <Notice>We couldn&apos;t load your activity just now. Nothing was changed. Please reload the page to try again.</Notice>
+        <Notice>We couldn&apos;t load your activity just now. Nothing was changed. Refresh the page to try again.</Notice>
       ) : lines.length ? (
         <Card>
           <ul className="divide-y divide-border text-sm">

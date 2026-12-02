@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DonorJourneyTabs } from "@/components/donor-journey-tabs";
 import Link from "next/link";
-import { ActionLink, blueAction, EmptyState, MiniStat, PageHeader, secondaryAction, Tabs } from "@/components/dash";
+import { ActionLink, blueAction, EmptyState, LoadError, MiniStat, PageHeader, secondaryAction, Tabs } from "@/components/dash";
 import { requireViewer } from "@/lib/auth";
 import {
   keepingDetails,
@@ -88,17 +88,13 @@ export default async function KeepingDonorsPage({ params, searchParams }: PagePr
       <Tabs label="Tax year" items={keepingYears.map((y) => ({ href: href({ year: y.key, list }), label: y.label, active: w.key === y.key }))} />
 
       {rows === null ? (
-        <section role="alert" className="space-y-3 rounded-card border-2 border-border bg-surface p-5 sm:p-6">
-          <h2 className="font-display text-xl font-bold text-indigo">{notSetUp ? "This page isn't switched on yet" : "We couldn't load this page"}</h2>
-          <p className="text-sm text-navy">
-            {notSetUp ? "Nothing is wrong with your donors or donations. Givezy is finishing setting this up; check back soon." : "Nothing was changed. It's usually a dropped connection: try again in a moment."}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {notSetUp ? null : <a href={href({ page: current })} className={blueAction}>Try again</a>}
-            <Link href={`${base}/donors`} className={secondaryAction}>Back to donors</Link>
-          </div>
-          <p className="text-xs text-muted">If it keeps happening, reply to any email we&apos;ve sent you and a person will help.</p>
-        </section>
+        <LoadError
+          title={notSetUp ? "This page isn't switched on yet" : "We couldn't load this page"}
+          retryHref={notSetUp ? undefined : href({ page: current })}
+          back={{ href: `${base}/donors`, label: "Back to donors" }}
+        >
+          {notSetUp ? "Nothing is wrong with your donors or donations. Givezy is finishing setting this up; check back soon." : undefined}
+        </LoadError>
       ) : rows.length === 0 ? (
         <EmptyState title="No donors from earlier tax years yet" action={<ActionLink href={`${base}/donors`}>See your donors</ActionLink>}>
           Once you have donors from one tax year to the next, this page shows who gave again and who to get in touch with.

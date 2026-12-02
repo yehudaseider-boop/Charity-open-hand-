@@ -120,7 +120,7 @@ export default async function SarsPage({ params, searchParams }: PageProps<"/cha
         </form>
         <p className="mt-3 text-sm text-muted">
           Showing {periodName}. First six months is 1 March to 31 August; the full tax year is 1 March to the end of February.
-          Checked {formatDateTime(now)}; reload the page to check again.
+          Checked {formatDateTime(now)}; refresh the page to check again.
         </p>
       </Card>
 

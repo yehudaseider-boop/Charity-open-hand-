@@ -92,7 +92,7 @@ describe("a Payments button pressed offline (02/12/2026)", () => {
     await act(async () => button.click());
     expect(ctl.sent).toEqual(["releaseHold"]);
     const form = button.closest("form")!;
-    expect(form.querySelector('[role="alert"]')?.textContent).toBe("No connection. Nothing was changed. Press it again when you're back online.");
+    expect(form.querySelector('[role="alert"]')?.textContent).toBe("You're offline, so nothing was changed. Press it again when you're back online.");
     // The page is still there, with the button ready again.
     expect(host.textContent).toContain("Held for a person");
     expect(button.disabled).toBe(false);

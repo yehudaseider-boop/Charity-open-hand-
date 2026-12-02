@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BackLink } from "@/components/back-link";
-import { ActionLink, blueAction, EmptyState, MiniStat, PageHeader, secondaryAction, Tabs } from "@/components/dash";
+import { ActionLink, EmptyState, LoadError, MiniStat, PageHeader, secondaryAction, Tabs } from "@/components/dash";
 import { requireViewer } from "@/lib/auth";
 import { lapsedDetails, lapsedPeriod, lapsedPeriodKey, lapsedPeriods, lapsedReasonLabel, lapsedSummary, type LapsedPeriodKey, type LapsedRow } from "@/lib/charity/lapsed-monthly";
 import { loadLapsedMonthly } from "@/lib/charity/lapsed-monthly-queries";
@@ -61,15 +61,7 @@ export default async function StoppedMonthlyPage({ params, searchParams }: PageP
       <Tabs label="Period" items={lapsedPeriods.map((p) => ({ href: href({ period: p.key }), label: p.label, active: period.key === p.key }))} />
 
       {rows === null ? (
-        <section role="alert" className="space-y-3 rounded-card border-2 border-border bg-surface p-5 sm:p-6">
-          <h2 className="font-display text-xl font-bold text-indigo">We couldn&apos;t load this list</h2>
-          <p className="text-sm text-navy">Nothing was changed. It&apos;s usually a dropped connection: try again in a moment.</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <a href={href({ page: current })} className={blueAction}>Try again</a>
-            <Link href={`${base}/monthly`} className={secondaryAction}>Back to monthly donations</Link>
-          </div>
-          <p className="text-xs text-muted">If it keeps happening, reply to any email we&apos;ve sent you and a person will help.</p>
-        </section>
+        <LoadError title="We couldn't load this list" retryHref={href({ page: current })} back={{ href: `${base}/monthly`, label: "Back to monthly donations" }} />
       ) : rows.length === 0 ? (
         <EmptyState title="No monthly donors stopped in this period" action={<ActionLink href={`${base}/monthly`}>See all monthly donations</ActionLink>}>
           When a monthly donation is cancelled or its card keeps failing, the donor appears here.

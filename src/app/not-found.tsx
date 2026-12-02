@@ -1,14 +1,21 @@
 import Link from "next/link";
+import { ErrorPanel, errorPanelSecondary } from "@/components/error-panel";
 
+/** The same card as the error pages (states sweep, 02/12/2026), with the way on and a person to reach. */
 export default function NotFound() {
   return (
-    <div className="space-y-4 rounded-card border border-border bg-surface p-5">
-      <h1 className="text-xl font-semibold">Page not found</h1>
-      <p className="text-sm text-muted">This page doesn&apos;t exist, or you don&apos;t have access to it.</p>
-      <div className="flex flex-wrap gap-3">
-        <Link href="/charities" className="pressable inline-flex min-h-11 items-center rounded-control bg-coral px-5 font-bold text-navy">Find a charity</Link>
-        <Link href="/" className="inline-flex min-h-11 items-center rounded-control border-2 border-outline px-5 font-bold text-navy hover:border-brand">Go to the home page</Link>
-      </div>
-    </div>
+    <ErrorPanel
+      alert={false}
+      title="Page not found"
+      help="If a link from us brought you here:"
+      actions={
+        <>
+          <Link href="/charities" className="pressable inline-flex min-h-12 items-center rounded-[1.125rem] bg-coral px-5 font-bold text-navy">Find a charity</Link>
+          <Link href="/" className={errorPanelSecondary}>Go to the home page</Link>
+        </>
+      }
+    >
+      This page doesn&apos;t exist, or you don&apos;t have access to it.
+    </ErrorPanel>
   );
 }

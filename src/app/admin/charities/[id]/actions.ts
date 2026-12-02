@@ -102,7 +102,7 @@ export async function approveCharity(id: string, _prev: FormState, formData: For
   // Only if nobody else decided in the meantime.
   const { data, error } = await createAdminClient().from("charities").update(update).eq("id", id).eq("status", "pending_review").eq("updated_at", seen.charityUpdatedAt).select("id");
   if (error) return failed(error);
-  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Reload the page to see where it stands." };
+  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Refresh the page to see where it stands." };
   // The vetting tick covers the bank confirmation letter too: record it, so the charity can be connected. Only for the
   // private details that were seen: if the bank account changed in the meantime it stays unchecked.
   const { error: bankError } = await createAdminClient().from("charity_private").update({ bank_verified_at: now }).eq("charity_id", id).eq("updated_at", seen.privUpdatedAt).is("bank_verified_at", null);
@@ -146,7 +146,7 @@ export async function rejectCharity(id: string, _prev: FormState, formData: Form
     .eq("status", "pending_review")
     .select("id");
   if (error) return failed(error);
-  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Reload the page to see where it stands." };
+  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Refresh the page to see where it stands." };
   await logAudit({ actorUserId: admin.userId, action: "charity.rejected", entityType: "charity", entityId: id, details: { reason } });
   const emailed = priv?.contact_email ? await notifyCharity(sentBackEmail(priv.contact_email, charity.name_en, id, reason)) : false;
   await refresh(id);
@@ -168,7 +168,7 @@ export async function suspendCharity(id: string, _prev: FormState, formData: For
     .eq("status", "approved")
     .select("id");
   if (error) return failed(error);
-  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Reload the page to see where it stands." };
+  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Refresh the page to see where it stands." };
   await logAudit({ actorUserId: admin.userId, action: "charity.suspended", entityType: "charity", entityId: id, details: { reason } });
   const emailed = priv?.contact_email ? await notifyCharity(suspendedEmail(priv.contact_email, charity.name_en, id, reason)) : false;
   await refresh(id, charity.slug);
@@ -189,7 +189,7 @@ export async function reinstateCharity(id: string, _prev: FormState): Promise<Fo
     .eq("status", "suspended")
     .select("id");
   if (error) return failed(error);
-  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Reload the page to see where it stands." };
+  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Refresh the page to see where it stands." };
   await logAudit({ actorUserId: admin.userId, action: "charity.reinstated", entityType: "charity", entityId: id });
   const emailed = priv?.contact_email ? await notifyCharity(reinstatedEmail(priv.contact_email, charity.name_en, id, Boolean(charity.gateway_subaccount_ref))) : false;
   await refresh(id, charity.slug);

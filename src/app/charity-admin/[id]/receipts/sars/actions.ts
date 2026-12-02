@@ -82,8 +82,8 @@ export async function markUploadedToSars(charityId: string, historyId: string, y
   const notAllowed = await refusal(charityId, "export");
   if (notAllowed) return { ok: false, message: notAllowed };
   const entry = isUuid(historyId) ? await loadIt3dHistoryEntry(charityId, historyId) : null;
-  if (!entry) return { ok: false, message: "We couldn't find that download in your history, so nothing was changed. Reload the page and try again." };
-  if (entry.uploadedOn) return { ok: false, message: "This one is already marked as uploaded, so nothing was changed. Reload the page to see it." };
+  if (!entry) return { ok: false, message: "We couldn't find that download in your history, so nothing was changed. Refresh the page and try again." };
+  if (entry.uploadedOn) return { ok: false, message: "This one is already marked as uploaded, so nothing was changed. Refresh the page to see it." };
   const mark = checkUploadMark({ uploadedOn: formData.get("uploaded_on"), reference: formData.get("upload_reference"), producedAt: entry.createdAt });
   if (!mark.ok) return { ok: false, message: "Please fix the highlighted fields. Nothing was saved, and what you typed is still here.", fieldErrors: mark.fieldErrors };
   let saved: boolean;
@@ -93,7 +93,7 @@ export async function markUploadedToSars(charityId: string, historyId: string, y
     console.error("[it3d history]", e instanceof Error ? e.message : "mark failed");
     return { ok: false, message: "That didn't save, so nothing was changed. What you typed is still here. Please try again." };
   }
-  if (!saved) return { ok: false, message: "This one was marked as uploaded a moment ago, so nothing was changed. Reload the page to see it." };
+  if (!saved) return { ok: false, message: "This one was marked as uploaded a moment ago, so nothing was changed. Refresh the page to see it." };
   toHistory(charityId, year, period, { marked: historyId });
 }
 
@@ -111,6 +111,6 @@ export async function unmarkUploadedToSars(charityId: string, historyId: string,
     console.error("[it3d history]", e instanceof Error ? e.message : "unmark failed");
     return { ok: false, message: "That didn't work, so the mark is still there. Please try again." };
   }
-  if (!cleared) return { ok: false, message: "The mark has already been taken off. Reload the page to see it." };
+  if (!cleared) return { ok: false, message: "The mark has already been taken off. Refresh the page to see it." };
   toHistory(charityId, year, period, { unmarked: historyId });
 }

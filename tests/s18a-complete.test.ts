@@ -137,7 +137,7 @@ describe("who may add the details", () => {
     const r = await run({ token: "old-credential" });
     expect(r.ok).toBe(false);
     expect(r.message).toContain("This link has expired");
-    expect(r.message).toContain("Nothing has changed");
+    expect(r.message).toContain("Nothing was changed");
     expect(r.message).toContain("Email me a fresh link");
     expect(updates).toHaveLength(0);
   });
@@ -165,7 +165,7 @@ describe("which gifts", () => {
       change();
       const r = await run();
       expect(r.ok).toBe(false);
-      expect(r.message).toMatch(/Nothing has changed/);
+      expect(r.message).toMatch(/Nothing was changed/);
       expect(updates).toHaveLength(0);
       tables.donations = [giftRow(ID)];
       tables.donation_checkout_details = [emptyDetails(ID)];
@@ -232,7 +232,7 @@ describe("what is written", () => {
     Object.assign(details(ID), { id_number_encrypted: "enc(8001015009087)", id_number_last4: "9087" });
     const r = await run(undefined, { ...form, id_number: "9001014800089" });
     expect(r.ok).toBe(false);
-    expect(r.message).toMatch(/^This gift already has an ID number ending in 9087\. If that's wrong, .* and we'll correct it\. Nothing has changed\.$/);
+    expect(r.message).toMatch(/^This gift already has an ID number ending in 9087\. If that's wrong, .* and we'll correct it\. Nothing was changed\.$/);
     expect(r.fieldErrors).toHaveProperty("id_number");
     expect(updates).toHaveLength(0);
   });
@@ -349,7 +349,7 @@ describe("a monthly donation", () => {
     });
     const r = await run();
     expect(r.ok).toBe(false);
-    expect(r.message).toMatch(/now on an issued s18A receipt.*Nothing has changed/);
+    expect(r.message).toMatch(/now on an issued s18A receipt.*Nothing was changed/);
     expect(updates).toHaveLength(0);
   });
 });
@@ -373,7 +373,7 @@ describe("every failed read or write changes nothing", () => {
     failures = f;
     const r = await run();
     expect(r.ok).toBe(false);
-    expect(r.message).toBe("We couldn't save your details just now. Nothing has changed. Please try again.");
+    expect(r.message).toBe("We couldn't save your details just now. Nothing was changed. Please try again.");
     expect(updates).toHaveLength(0);
     expect(details(ID).id_number_encrypted).toBeNull();
     expect(audits).toHaveLength(0);
