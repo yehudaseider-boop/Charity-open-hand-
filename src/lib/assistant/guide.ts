@@ -169,7 +169,7 @@ If nothing needs you, it says "Nothing needs you this week." If part of it could
     title: "Your application",
     path: "/charity-admin/[id]/application",
     roles: "Owner and admin; the contact person and bank account steps are the owner's",
-    body: `The application has five steps and then Submit. Everything saves as you go, so you can stop and come back.
+    body: `The application has five steps and then Submit. Each step saves when you press Save, so you can stop and come back.
 1. "Your organisation": the name donors will see, your registered legal name, and your NPO or PBO number (and s18A reference number if you have one).
 2. "Registered address": it appears on s18A receipts.
 3. "Contact person": who we email about your application and your page.

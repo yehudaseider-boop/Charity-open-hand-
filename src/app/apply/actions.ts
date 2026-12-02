@@ -1,8 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { logAudit } from "@/lib/audit";
+import { startSchema } from "@/lib/charity/start-schema";
 import { requireViewer } from "@/lib/auth";
 import { randomCode, slugify } from "@/lib/charity/slug";
 import { formToObject, zodErrors, type FormState } from "@/lib/form";
@@ -10,10 +10,6 @@ import { hitRateLimit } from "@/lib/rate-limit";
 import { claimInvite } from "@/lib/charity/invites";
 import { isMissingFunction } from "@/lib/charity/keeping-donors-queries";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const startSchema = z.object({
-  name_en: z.string({ error: "Enter your organisation's name" }).min(2, "Enter your organisation's name").max(120),
-});
 
 /** Create a draft application and make the applicant its owner. */
 export async function startApplication(_prev: FormState, formData: FormData): Promise<FormState> {

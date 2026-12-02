@@ -96,7 +96,7 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
                   </p>
                 ) : null}
                 <StartForm defaultName={startName || undefined} invite={invite ? token : undefined} />
-                <p className="text-sm text-muted">Signed in as {viewer.email}. Everything saves as you go.</p>
+                <p className="text-sm text-muted">Signed in as {viewer.email}. Each step saves when you press Save.</p>
               </div>
             ) : (
               <SafeForm action={sendLoginLink} className="space-y-4">

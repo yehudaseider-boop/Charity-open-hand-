@@ -35,8 +35,13 @@ vi.mock("@/app/thanks/stop/actions", () => ({ confirmStop: ctl.make("confirmStop
 vi.mock("@/lib/charity/thank-you-send", () => ({ thankYousStopped: async () => false }));
 vi.mock("@/lib/charity/appeals", () => ({ appealsStopped: async () => false }));
 vi.mock("@/app/account/monthly/actions", () => ({ changeMonthly: ctl.make("changeMonthly") }));
+const enrolAnswer = vi.hoisted(() => ({ value: undefined as undefined | { error?: string; expired?: boolean } }));
 vi.mock("@/app/mfa/actions", () => ({
   verifyCode: ctl.make("verifyCode"),
+  confirmEnrol: async (fd: FormData) => {
+    await ctl.make("confirmEnrol")(fd);
+    return enrolAnswer.value ?? {};
+  },
   startEnrol: async () => {
     ctl.state.sent.push({ name: "startEnrol", data: undefined });
     if (ctl.state.fail) throw new TypeError("Failed to fetch");
@@ -238,9 +243,53 @@ describe("Second step (authenticator set-up and code)", () => {
     });
     online = false;
     await submit();
-    expect(ctl.state.sent.at(-1)?.name).toBe("verifyCode");
+    expect(ctl.state.sent.at(-1)?.name).toBe("confirmEnrol");
     expect(ctl.state.sent.at(-1)?.data?.get("factorId")).toBe("00000000-0000-0000-0000-000000000001");
     expect(alertText()).toBe(OFFLINE);
     expect(host.querySelector<HTMLInputElement>("input[name=code]")!.value).toBe("123456");
+  });
+
+  it("a wrong code (02/12/2026): the same QR code and key stay, with plain words, and no new key is made", async () => {
+    ctl.state.fail = false;
+    await render(createElement(Enrol, { next: "/charity-admin" }));
+    await submit();
+    enrolAnswer.value = { error: "That code didn't work. Check the time on your phone and type the newest code." };
+    await act(async () => {
+      const code = host.querySelector<HTMLInputElement>("input[name=code]")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(code, "123456");
+      code.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    try {
+      await submit();
+      expect(alertText()).toBe("That code didn't work. Check the time on your phone and type the newest code.");
+      expect(host.querySelector("img[alt^='QR code']")).not.toBeNull();
+      expect(host.textContent).toContain("ABC");
+      expect(host.querySelector<HTMLInputElement>("input[name=factorId]")!.value).toBe("00000000-0000-0000-0000-000000000001");
+      expect(ctl.state.sent.filter((s) => s.name === "startEnrol")).toHaveLength(1);
+      // A fresh key only when asked for.
+      expect(host.textContent).toContain("Get a new key");
+    } finally {
+      enrolAnswer.value = undefined;
+    }
+  });
+
+  it("a set-up that has expired goes back to Set up, saying a new key is needed", async () => {
+    ctl.state.fail = false;
+    await render(createElement(Enrol, { next: "/charity-admin" }));
+    await submit();
+    enrolAnswer.value = { expired: true, error: "This set-up has expired. Get a new key and scan it again." };
+    await act(async () => {
+      const code = host.querySelector<HTMLInputElement>("input[name=code]")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(code, "123456");
+      code.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    try {
+      await submit();
+      expect(alertText()).toBe("This set-up has expired. Get a new key and scan it again.");
+      expect(host.querySelector("img[alt^='QR code']")).toBeNull();
+      expect(host.textContent).toContain("Get a new key");
+    } finally {
+      enrolAnswer.value = undefined;
+    }
   });
 });
