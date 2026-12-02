@@ -3,9 +3,58 @@
  * and nothing else, while test.givezy.co.za and the hosting company's own address stay the full site.
  *
  * It is a switch in the environment, not in the code: COMING_SOON_HOSTS lists the addresses (comma-separated, for
- * example "givezy.co.za"). Unset or empty, nothing changes anywhere. Pure and dependency-free so the proxy and the
- * tests share one rule. See docs/decisions.md and docs/go-live-checklist.md ("Launch day").
+ * example "givezy.co.za"). Since 02/12/2026 the hosted production site also fails closed: until SITE_LAUNCHED=yes, every
+ * address but the test site's own shows the holding page (isHoldingHost below). Pure and dependency-free so the proxy
+ * and the tests share one rule. See docs/decisions.md and docs/go-live-checklist.md ("Launch day").
  */
+
+/**
+ * Fails closed (review 02/12/2026). On the hosted production site every address shows the holding page until launch,
+ * whatever COMING_SOON_HOSTS says, except the test site's own address: SITE_URL, when it is a test address
+ * (test.<domain>, a vercel.app address). So test.givezy.co.za keeps the full site with no new setting, while
+ * givezy.co.za, www and every vercel.app address of the project hold even if COMING_SOON_HOSTS is lost or SITE_URL is
+ * moved early. SITE_LAUNCHED=yes (exactly "yes") opens the site; from then on only COMING_SOON_HOSTS hold, as before.
+ */
+export type HoldingSettings = { hosts: string | undefined; siteUrl: string | undefined; launched: string | undefined };
+
+/** The settings as the proxy reads them. */
+export function holdingSettings(env: Record<string, string | undefined>): HoldingSettings {
+  return { hosts: env.COMING_SOON_HOSTS, siteUrl: env.SITE_URL, launched: env.SITE_LAUNCHED };
+}
+
+/** Whether SITE_LAUNCHED opens the site: exactly "yes", so a typo or "true" keeps the holding page. */
+export function siteLaunched(value: string | undefined): boolean {
+  return value === "yes";
+}
+
+/** A test address: test.<domain>, a vercel.app address, or this computer. Never the public address. */
+export function isTestAddress(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  return host.startsWith("test.") || host.endsWith(".vercel.app") || host === "localhost" || host === "127.0.0.1";
+}
+
+/** The host of SITE_URL when it is an https address, else null. */
+function siteHost(siteUrl: string | undefined): string | null {
+  try {
+    const url = new URL(siteUrl ?? "");
+    return url.protocol === "https:" ? url.hostname.toLowerCase().replace(/\.$/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether this address shows the holding page (on the hosted production site; the caller checks that). A plain string
+ * is the COMING_SOON_HOSTS list alone (the rule before 02/12/2026, kept for callers that only ask about the list).
+ */
+export function isHoldingHost(hostname: string, setting: string | undefined | HoldingSettings): boolean {
+  if (typeof setting !== "object") return isComingSoonHost(hostname, setting);
+  if (isComingSoonHost(hostname, setting.hosts)) return true;
+  if (siteLaunched(setting.launched)) return false;
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  const own = siteHost(setting.siteUrl);
+  return !(own && host === own && isTestAddress(own));
+}
 
 /** What the proxy does with a request. */
 export type ComingSoonAction =
@@ -67,6 +116,24 @@ const DELETE_INFO_PATH = "/delete-account";
 /** The policies and the launch list's unsubscribe link: open while charities can apply or givers can join the list. */
 const POLICY_PATHS = ["/privacy", "/terms", "/launch-list/stop"];
 
+/**
+ * What a holding address still answers in /api (02/12/2026): the health check (GET and HEAD), the payment provider's
+ * messages and the scheduled jobs (any method). Each checks its own caller (the provider's signature, CRON_SECRET), and
+ * Vercel's scheduler may call the project's vercel.app address, so refusing them would silently stop the daily job.
+ */
+const OPEN_API_PATHS = ["/api/webhooks", "/api/jobs"];
+const HEALTH_PATH = "/api/health";
+
+/** The policies and the deletion page are shown in the holding page's own frame on a holding address (src/app/holding). */
+export const HOLDING_CHROME_ROOT = "/holding";
+const HOLDING_CHROME_PAGES = ["/privacy", "/terms", "/delete-account"];
+
+/** Where the proxy sends an open page on a holding address so it gets the holding page's header, or null. */
+export function holdingChromeRoute(pathname: string, method: string): string | null {
+  if (method !== "GET" && method !== "HEAD") return null;
+  return HOLDING_CHROME_PAGES.includes(pathname) ? `${HOLDING_CHROME_ROOT}${pathname}` : null;
+}
+
 const under = (list: string[], pathname: string) => list.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 /**
@@ -97,9 +164,12 @@ function isAllowedFile(pathname: string): boolean {
  * What to do with a request. `deployed` is true only on the hosted production site (like the one-address rule in
  * canonical-host.ts), so a developer's own machine and every preview behave normally.
  */
-export function comingSoonAction(url: URL, method: string, setting: string | undefined, deployed: boolean, open: ComingSoonOpen = CLOSED, serverAction = false): ComingSoonAction {
-  if (!deployed || !isComingSoonHost(url.hostname, setting)) return "pass-through";
+export function comingSoonAction(url: URL, method: string, setting: string | undefined | HoldingSettings, deployed: boolean, open: ComingSoonOpen = CLOSED, serverAction = false): ComingSoonAction {
+  if (!deployed || !isHoldingHost(url.hostname, setting)) return "pass-through";
   const pathname = url.pathname;
+  // What must keep working on any address the scheduler or the payment provider might use (see OPEN_API_PATHS).
+  if (pathname === HEALTH_PATH && (method === "GET" || method === "HEAD")) return "pass-through";
+  if (under(OPEN_API_PATHS, pathname)) return "pass-through";
   // Technical files first, so robots.txt and the logo work for any method a browser or crawler uses.
   if ((isAllowedFile(pathname) || pathname === DELETE_INFO_PATH) && (method === "GET" || method === "HEAD")) return "pass-through";
   // The charity sign-up path (see above), and the one call its header makes to know who is signed in.
@@ -121,8 +191,8 @@ export function comingSoonAction(url: URL, method: string, setting: string | und
  * A coming-soon address keeps its visitors: its open pages are never moved on to SITE_URL (the test site until launch),
  * so nobody is sent from givezy.co.za into the full test site (19/11/2026: Privacy there went to test.givezy.co.za).
  */
-export function staysOnComingSoonHost(url: URL, setting: string | undefined, deployed: boolean): boolean {
-  return deployed && isComingSoonHost(url.hostname, setting);
+export function staysOnComingSoonHost(url: URL, setting: string | undefined | HoldingSettings, deployed: boolean): boolean {
+  return deployed && isHoldingHost(url.hostname, setting);
 }
 
 /**

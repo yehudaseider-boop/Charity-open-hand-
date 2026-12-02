@@ -4,6 +4,7 @@
  * can see the admin pages. Pure: give it the environment.
  */
 import { gatewaySettings } from "@/lib/gateway/settings";
+import { comingSoonHosts, isComingSoonHost, siteLaunched } from "@/lib/coming-soon";
 
 export type SettingCheck = { name: string; status: "ok" | "fix" | "later"; says: string };
 
@@ -44,6 +45,29 @@ export function settingsCheck(env: Env): SettingCheck[] {
   if (!site_url) add("SITE_URL", "fix", "Missing. Set it once the domain works, for example https://test.givezy.co.za. Sign-in links and payments need it.");
   else if (!/^https:\/\/[a-z0-9.-]+$/.test(site_url)) add("SITE_URL", "fix", "Should be https:// and the address only, with no slash or path at the end.");
   else add("SITE_URL", "ok", site === "test" ? "The test site." : "The live site.");
+
+  // The holding page (02/12/2026, src/lib/coming-soon.ts): on the hosted site every address but the test site's own
+  // shows it until SITE_LAUNCHED=yes. Only exactly "yes" opens the site, so anything else is reported.
+  const launched = env.SITE_LAUNCHED ?? "";
+  if (launched && !siteLaunched(launched)) add("SITE_LAUNCHED", "fix", "Only yes opens the site. Anything else keeps the holding page on every address but the test site's own. Use yes on launch day, or remove it.");
+  else if (siteLaunched(launched) && site === "live") add("SITE_LAUNCHED", "ok", "On: the site is open on every address.");
+  else if (siteLaunched(launched)) add("SITE_LAUNCHED", "later", "On, on the test site: every address this project answers on (givezy.co.za too, if it is connected here, and the vercel.app address) now opens the full test site. Remove it unless the site has launched.");
+  else if (site === "test") add("SITE_LAUNCHED", "ok", "Off: only the test site's own address shows the full site; every other address of this project (givezy.co.za, the vercel.app address) shows the holding page.");
+  else add("SITE_LAUNCHED", "later", "Off: every address shows the holding page. Set SITE_LAUNCHED=yes on launch day (docs/go-live-checklist.md).");
+  const soonHosts = comingSoonHosts(env.COMING_SOON_HOSTS);
+  let ownHost = "";
+  try {
+    ownHost = new URL(site_url).hostname;
+  } catch {
+    // SITE_URL is reported above.
+  }
+  if (soonHosts.length === 0) add("COMING_SOON_HOSTS", "ok", siteLaunched(launched) ? "Not set: no address shows the holding page." : "Not set. Not needed before launch: every address but the test site's own already shows the holding page.");
+  else if (soonHosts.some((h) => !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h))) add("COMING_SOON_HOSTS", "fix", "Should be address names only, separated by commas, for example givezy.co.za.");
+  // Before launch the live address holds anyway, so listing it then is harmless; on the test site or after launch it
+  // would hide the full site everywhere.
+  else if (ownHost && isComingSoonHost(ownHost, env.COMING_SOON_HOSTS) && (site === "test" || siteLaunched(launched))) add("COMING_SOON_HOSTS", "fix", "Lists this site's own address (SITE_URL), so no address shows the full site and sign-in links land on the holding page. Remove it from the list.");
+  else if (siteLaunched(launched)) add("COMING_SOON_HOSTS", "later", "Still set after launch: the addresses listed keep the holding page. Remove it on launch day.");
+  else add("COMING_SOON_HOSTS", "ok", `Set (${soonHosts.length === 1 ? "one address" : `${soonHosts.length} addresses`}): the holding page, as on every address but the test site's own.`);
 
   // Host details
   if (env.VERCEL) {

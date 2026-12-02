@@ -3,6 +3,7 @@ import { platformConfig } from "@/config/platform";
 import { CharityHeaderNav } from "@/components/charity-header-nav";
 import { HeaderNav } from "@/components/header-nav";
 import { legalConfig } from "@/config/legal";
+import { whatsAppChat } from "@/lib/whatsapp";
 
 /**
  * The site header. It reads nothing from the request, so public pages can be built once and served from cache
@@ -12,9 +13,12 @@ import { legalConfig } from "@/config/legal";
  *   <ChromeMark kind="focus" /> (the /c/[slug] layout and the thank-you page);
  * - the dashboard demo: a closed room with no way off to the rest of Givezy (<ChromeMark kind="demo" />);
  * - the charity side (apply, a charity's sign-in, the dashboard): no donor links (<ChromeMark kind="charity" />,
- *   Yehuda 30/11/2026, option 1).
+ *   Yehuda 30/11/2026, option 1);
+ * - a holding address's open pages (privacy, terms, account deletion): the holding page's header
+ *   (<ChromeMark kind="holding" />, 02/12/2026).
  */
 export function SiteHeader() {
+  const whatsApp = whatsAppChat(legalConfig.supportWhatsApp, `Hi ${platformConfig.appName}, I have a question.`);
   return (
     <>
       {/* Stays at the top while the page scrolls, so Charities and Sign in are always one tap away. */}
@@ -55,6 +59,22 @@ export function SiteHeader() {
             <span className="rounded-full bg-honey-soft px-2.5 py-0.5 text-[13px] font-semibold text-navy max-sm:hidden">For charities</span>
           </Link>
           <CharityHeaderNav supportEmail={legalConfig.supportEmail} />
+        </div>
+      </header>
+
+      {/* A holding address (givezy.co.za until launch): the holding page's own header on the pages it still opens
+          (privacy, terms, account deletion), so no link leads to a page that address keeps closed (02/12/2026). */}
+      <header className="chrome-holding sticky top-0 z-40 border-b border-white/10 bg-brand print:hidden">
+        <div className="mx-auto flex min-h-16 max-w-[80rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 sm:min-h-[4.5rem] sm:px-6">
+          <Link href="/" prefetch={false} aria-label={`${platformConfig.appName} front page`} className="-ml-1.5 flex shrink-0 items-center rounded-full bg-white px-3 py-1.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt={platformConfig.appName} width={97} height={32} className="h-7 w-auto sm:h-8" />
+          </Link>
+          {whatsApp ? (
+            <a href={whatsApp} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-white hover:bg-white/10">
+              Chat to us
+            </a>
+          ) : null}
         </div>
       </header>
 
