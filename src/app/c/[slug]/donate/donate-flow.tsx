@@ -430,7 +430,7 @@ export function DonateFlow({
             {[...contributionPresets, "other" as const].map((c) => (
               <label
                 key={c}
-                className="flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-outline bg-surface px-1 py-1.5 text-center font-bold tabular-nums text-navy transition hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-coral"
+                className="flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-outline bg-surface px-1 py-1.5 text-center font-bold tabular-nums text-navy transition hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-brand"
               >
                 <input
                   type="radio"
@@ -450,7 +450,7 @@ export function DonateFlow({
               </label>
             ))}
           </div>
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand underline underline-offset-4 has-checked:no-underline has-checked:text-navy has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-coral">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand underline underline-offset-4 has-checked:no-underline has-checked:text-navy has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-brand">
             <input
               type="radio"
               name="contribution_choice"

@@ -173,7 +173,7 @@ export function Doors({ give, charity }: { give: React.ReactNode; charity: React
                 }
               }}
               data-door={d.id}
-              className={`door group relative isolate flex min-h-[13.5rem] flex-col justify-between overflow-hidden rounded-[2rem] p-7 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-coral sm:min-h-[17rem] sm:p-9 ${i === 0 ? "md:order-1" : "md:order-2"} ${d.tone} ${d.text}`}
+              className={`door group relative isolate flex min-h-[13.5rem] flex-col justify-between overflow-hidden rounded-[2rem] p-7 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-brand sm:min-h-[17rem] sm:p-9 ${i === 0 ? "md:order-1" : "md:order-2"} ${d.tone} ${d.text}`}
             >
               {/* A ring and a dot bleeding off the edge, as on the app's colour blocks: kept in the corners, clear of the words. */}
               <span aria-hidden className="door-glow -z-10" />

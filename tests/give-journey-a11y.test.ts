@@ -118,9 +118,9 @@ describe("pressing Give with the keyboard", () => {
 
 describe("the contribution choices", () => {
   const flow = read("src/app/c/[slug]/donate/donate-flow.tsx");
-  it("show keyboard focus with the site's orange ring, not the pale lilac one", () => {
+  it("show keyboard focus with the site's focus ring (blue since 02/12/2026), not the pale lilac one", () => {
     expect(flow).not.toContain("has-focus-visible:ring-brand-soft");
-    expect(flow.match(/has-focus-visible:outline-coral/g)?.length).toBe(2); // the amounts and Other, and No thanks
+    expect(flow.match(/has-focus-visible:outline-brand/g)?.length).toBe(2); // the amounts and Other, and No thanks (blue focus ring, 02/12/2026)
   });
   it("can shrink to a narrow screen at large text (a fieldset is as wide as its widest row unless told otherwise)", () => {
     expect(flow).toMatch(/<fieldset className=\{part\("min-w-0 space-y-3"\)\}/);
@@ -176,5 +176,15 @@ describe("finding a charity: the results line", () => {
   it("has one status line that is always on the page, for results and for no match", () => {
     expect(view.match(/role="status"/g)?.length).toBe(1);
     expect(view).toMatch(/<p role="status" className=\{empty \? "sr-only"/);
+  });
+});
+
+describe("keyboard focus ring colour (02/12/2026, Yehuda: choose what looks nice)", () => {
+  it("is blue on white pages and white on blue colour blocks; orange stays for the one call to action", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toMatch(/:focus-visible \{\s*outline: 3px solid var\(--brand\);/);
+    expect(css).toMatch(/\.bg-brand :focus-visible \{\s*outline-color: #fff(fff)?;/);
+    expect(css).not.toMatch(/:focus-visible \{\s*outline: 3px solid var\(--coral\)/);
   });
 });

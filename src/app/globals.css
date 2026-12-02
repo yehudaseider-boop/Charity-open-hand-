@@ -183,10 +183,15 @@ input[type="radio"] {
   }
 }
 
-/* Keyboard focus: an orange ring, the same on every page (style guide). */
+/* Keyboard focus: a blue ring, the same on every page (02/12/2026, Yehuda chose the look: orange was 2.3:1 on white,
+   under the 3:1 a focus ring needs, and orange is kept for the one call to action). Blue is 7.0:1 on white. On a blue
+   colour block the ring turns white (7.0:1 on the blue). */
 :focus-visible {
-  outline: 3px solid var(--coral);
+  outline: 3px solid var(--brand);
   outline-offset: 3px;
+}
+.bg-brand :focus-visible {
+  outline-color: #fff;
 }
 
 /* A field that draws its own focus ring (or sits in a box that does) says outline-none: that must win over the ring above,

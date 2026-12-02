@@ -251,7 +251,7 @@ export function HelpAssistant({
           aria-haspopup="dialog"
           aria-label="Ask Givy, your Givezy helper"
           title="Ask Givy"
-          className="group fixed bottom-4 right-4 z-40 grid h-16 w-16 place-items-center rounded-full border-2 border-border bg-white shadow-[0_5px_0_var(--border),0_16px_34px_rgba(14,27,61,0.22)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_7px_0_var(--border),0_20px_40px_rgba(14,27,61,0.26)] active:translate-y-1 active:shadow-[0_1px_0_var(--border),0_8px_18px_rgba(14,27,61,0.2)] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-coral motion-reduce:transition-none sm:bottom-6 sm:right-6"
+          className="group fixed bottom-4 right-4 z-40 grid h-16 w-16 place-items-center rounded-full border-2 border-border bg-white shadow-[0_5px_0_var(--border),0_16px_34px_rgba(14,27,61,0.22)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_7px_0_var(--border),0_20px_40px_rgba(14,27,61,0.26)] active:translate-y-1 active:shadow-[0_1px_0_var(--border),0_8px_18px_rgba(14,27,61,0.2)] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-brand motion-reduce:transition-none sm:bottom-6 sm:right-6"
         >
           {/* The splash from the logo, cut from the logo file (never redrawn). A soft ring breathes once on arrival. */}
           <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full ring-4 ring-honey/50 animate-[helper-hello_1.6s_ease-out_1] motion-reduce:animate-none" />
