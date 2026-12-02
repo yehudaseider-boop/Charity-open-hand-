@@ -297,6 +297,8 @@ export function DonateFlow({
         className="space-y-6"
         onSubmit={(e) => {
           e.preventDefault();
+          // Busy: the button keeps keyboard focus (aria-disabled, not disabled) but a second press sends nothing.
+          if (pending || opening) return;
           if (!quote) {
             // Nothing is sent with an amount we can't take: say what to fix, next to the box.
             setAmountTouched(true);
@@ -420,14 +422,15 @@ export function DonateFlow({
 
         {/* The contribution to Givezy: amount buttons, Other, and No thanks, one radio group (decided 09/11/2026).
             The preselected amount always shows as its own line in the total below, so it is never hidden. */}
-        <fieldset className={part("space-y-3")} aria-describedby="contribution-about">
+        <fieldset className={part("min-w-0 space-y-3")} aria-describedby="contribution-about">
           <legend className="float-left w-full font-semibold text-navy">Contribution to Givezy</legend>
           <p id="contribution-about" className="clear-both text-sm text-muted">{CONTRIBUTION_EXPLAINER}</p>
-          <div className="grid grid-cols-4 gap-2">
+          {/* Four in a row on a phone; two rows when the text is made large, instead of breaking "a month" mid-word. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4rem),1fr))] gap-2">
             {[...contributionPresets, "other" as const].map((c) => (
               <label
                 key={c}
-                className="flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-outline bg-surface px-1 py-1.5 text-center font-bold tabular-nums text-navy transition hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:ring-4 has-focus-visible:ring-brand-soft"
+                className="flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-outline bg-surface px-1 py-1.5 text-center font-bold tabular-nums text-navy transition hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-coral"
               >
                 <input
                   type="radio"
@@ -447,7 +450,7 @@ export function DonateFlow({
               </label>
             ))}
           </div>
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand underline underline-offset-4 has-checked:no-underline has-checked:text-navy has-focus-visible:ring-4 has-focus-visible:ring-brand-soft">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand underline underline-offset-4 has-checked:no-underline has-checked:text-navy has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-coral">
             <input
               type="radio"
               name="contribution_choice"
@@ -495,13 +498,16 @@ export function DonateFlow({
           {contribChoice === "none" ? <p className="text-sm text-muted" aria-live="polite">{NO_CONTRIBUTION_NOTE}</p> : null}
         </fieldset>
 
-        {/* The total, always as it stands: it changes as the amount, the contribution or the card charge box changes. */}
-        <div aria-live="polite">
+        {/* The total, always as it stands: it changes as the amount, the contribution or the card charge box changes.
+            A screen reader hears one short line when it changes ("Total R260"), not the whole breakdown on every key
+            press, and never a bare figure without saying what it is (accessibility pass, 02/12/2026). */}
+        <div>
           {quote ? <Breakdown q={quote} charityName={charityName} monthly={monthlyOn} /> : (
             <p className="rounded-control bg-honey-soft p-4 text-[15px] text-muted">
               {!live.ok && live.field === "contribution" ? "Your total shows here once the contribution above is fixed." : "Your total shows here once you choose an amount."}
             </p>
           )}
+          <p role="status" data-total-spoken className="sr-only">{total ? `${monthlyOn ? "Total each month" : "Total"} ${total}` : ""}</p>
         </div>
         {campaign ? <p className="text-sm text-muted">For the campaign: <span className="font-medium text-text">{campaign.title}</span></p> : null}
 
@@ -694,9 +700,12 @@ export function DonateFlow({
           </p>
         ) : null}
         <button
-          disabled={pending || !ready || Boolean(opening)}
+          // Only disabled before the page has loaded. While the gift starts it is aria-disabled instead, so keyboard
+          // focus stays on it rather than falling to the top of the page (accessibility pass, 02/12/2026).
+          disabled={!ready}
+          aria-disabled={pending || Boolean(opening) || undefined}
           aria-busy={pending || Boolean(opening)}
-          className={`pressable relative w-full overflow-hidden rounded-control bg-coral px-4 py-3.5 text-lg font-bold text-navy ${pending && !gaveUp ? "" : "disabled:opacity-60"}`}
+          className={`pressable relative w-full overflow-hidden rounded-control bg-coral px-4 py-3.5 text-lg font-bold text-navy disabled:opacity-60 ${pending && !gaveUp ? "" : "aria-disabled:opacity-60"}`}
         >
           {(pending && !gaveUp) || opening ? <span aria-hidden className="give-sweep" /> : null}
           <span className="relative">{giveButtonLabel({ pending, slow: slowGive, ready, total, monthly: monthly && !campaign, opening: Boolean(opening), gaveUp })}</span>

@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { addS18aDetails } from "@/app/donate/s18a/actions";
 import { FormStateProvider } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
@@ -59,6 +60,8 @@ export function S18aDetailsForm({
   const [checked, setChecked] = useState<S18aFormState | null>(null);
   const shown = checked ?? state;
   const formRef = useRef<HTMLFormElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const questionId = `s18a-confirm-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   // After a refusal, take the person to the first thing to fix.
   useEffect(() => {
     if (!shown.fieldErrors) return;
@@ -136,8 +139,8 @@ export function S18aDetailsForm({
           </fieldset>
         ) : null}
         {asking ? (
-          <div role="alertdialog" aria-label="Please confirm" className="space-y-3 rounded-control border-2 border-honey bg-surface p-3 text-sm">
-            <p className="font-medium text-navy">{confirmQuestion(missing)}</p>
+          <div role="alertdialog" aria-label="Please confirm" aria-describedby={questionId} className="space-y-3 rounded-control border-2 border-honey bg-surface p-3 text-sm">
+            <p id={questionId} className="font-medium text-navy">{confirmQuestion(missing)}</p>
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -151,14 +154,21 @@ export function S18aDetailsForm({
               >
                 Yes, save them
               </button>
-              <button type="button" onClick={() => setAsking(null)} className="px-2 py-2.5 font-medium text-brand underline">
+              <button
+                type="button"
+                onClick={() => {
+                  // Back to the Save button it replaced, not the top of the page (accessibility pass, 02/12/2026).
+                  flushSync(() => setAsking(null));
+                  saveRef.current?.focus();
+                }}
+                className="px-2 py-2.5 font-medium text-brand underline">
                 Not yet
               </button>
             </div>
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
-          <button disabled={pending} hidden={Boolean(asking)} className="pressable inline-flex min-h-12 items-center rounded-control bg-brand px-5 font-bold text-brand-contrast disabled:opacity-60">
+          <button ref={saveRef} disabled={pending} hidden={Boolean(asking)} className="pressable inline-flex min-h-12 items-center rounded-control bg-brand px-5 font-bold text-brand-contrast disabled:opacity-60">
             {pending ? "Saving…" : "Save my s18A details"}
           </button>
           {pending ? <p role="status" className="text-sm text-muted">Saving, please wait…</p> : null}

@@ -20,11 +20,12 @@ export function KeepChecking({ retryHref, fromApp = false, reference }: { retryH
     }, 5_000);
     return () => clearTimeout(t);
   }, [tries, router]);
-  if (tries < 12) {
-    return <p className="mt-2 flex items-center gap-2 text-sm text-muted" aria-live="polite"><span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-coral" />Checking again automatically…</p>;
-  }
-  return (
-    <div className="mt-3 space-y-2" aria-live="polite">
+  // One live area for both states, so a screen reader hears the change from "Checking again" to "hasn't come through
+  // yet" (a new live area put in its place is often not read; accessibility pass, 02/12/2026).
+  return <div aria-live="polite">{tries < 12 ? (
+    <p className="mt-2 flex items-center gap-2 text-sm text-muted"><span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-coral" />Checking again automatically…</p>
+  ) : (
+    <div className="mt-3 space-y-2">
       <p className="text-sm">
         Your payment hasn&apos;t come through yet. If you paid, it can take a few minutes: refresh this page later, and your confirmation email will follow.
         If you closed the payment page without paying, nothing was charged.
@@ -46,5 +47,5 @@ export function KeepChecking({ retryHref, fromApp = false, reference }: { retryH
         </Link>
       )}
     </div>
-  );
+  )}</div>;
 }

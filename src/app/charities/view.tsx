@@ -151,12 +151,18 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
       {featured ? <CauseOfTheWeek charity={featured} causes={causesOf(featured)} /> : null}
 
       <section className="mx-auto max-w-[75rem] space-y-5 px-4 pb-12 pt-8 sm:px-6 sm:pt-10" aria-label="Results">
+        {/* One status line, always on the page, so a screen reader hears each new result as the search changes, "no
+            match" included (accessibility pass, 02/12/2026: it was a heading marked as a status, added only once the
+            list was empty, so it was seldom read). With no match, the card below says it on screen. */}
+        <p role="status" className={empty ? "sr-only" : "text-[15px] font-semibold text-muted"}>
+          {empty ? empty.title : nearNames ? nearNamesLine(q) : near.length ? nearCausesLine(q, near) : resultsLine(charities.length, q, category?.name_en ?? null)}
+        </p>
         {empty ? (
           <div className="relative isolate flex flex-col items-start gap-3 overflow-hidden rounded-[1.5rem] bg-honey-soft p-6 sm:p-8">
             <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 -z-10 h-32 w-32 rounded-full bg-peach" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/drop-lilac.png" alt="" aria-hidden className="h-12 w-auto" />
-            <h2 role="status" className="font-display text-[1.5rem] leading-tight">{empty.title}</h2>
+            <h2 className="font-display text-[1.5rem] leading-tight">{empty.title}</h2>
             <p className="max-w-[34rem] text-muted">{empty.body}</p>
             {empty.actions.length ? (
               <div className="flex flex-wrap gap-3 pt-1">
@@ -172,11 +178,7 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
               </div>
             ) : null}
           </div>
-        ) : (
-          <p role="status" className="text-[15px] font-semibold text-muted">
-            {nearNames ? nearNamesLine(q) : near.length ? nearCausesLine(q, near) : resultsLine(charities.length, q, category?.name_en ?? null)}
-          </p>
-        )}
+        ) : null}
         {charities.length ? (
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {charities.map((c, i) => (
