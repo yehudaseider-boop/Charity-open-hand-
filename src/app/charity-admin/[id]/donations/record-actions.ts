@@ -24,6 +24,27 @@ import type { FormState } from "@/lib/form";
 import { formatRand } from "@/lib/money";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { refusal } from "@/lib/charity/team";
+import { checkProofFile, saveProof } from "@/lib/charity/gift-proof-store";
+
+/** A proof file chosen with the gift(s), or null when none was chosen. */
+function chosenProof(formData: FormData): File | null {
+  const f = formData.get("proof");
+  return f instanceof File && f.size > 0 ? f : null;
+}
+
+/**
+ * Keep the proof chosen with newly recorded gifts (02/12/2026). The gifts are already saved; if the proof can't be, they
+ * stay recorded and the panel says so, with the way to add it.
+ */
+async function proofFor(charityId: string, userId: string, file: File | null, ids: string[]): Promise<Record<string, string>> {
+  if (!file || !ids.length) return {};
+  const saved = await saveProof({ charityId, userId, file, donationIds: ids }).catch((e) => {
+    console.error("[gift-proof] after recording", e instanceof Error ? e.message : e);
+    return { ok: false as const, message: "" };
+  });
+  if (saved.ok) return { proof: "added", proofFile: file.name.slice(0, 200) };
+  return { proof: "notSetUp" in saved && saved.notSetUp ? "off" : "failed" };
+}
 
 const FIELDS: GiftField[] = [
   "date", "amount", "method", "donor_type", "first_name", "last_name", "organisation_name", "registration_number", "email", "phone",
@@ -42,7 +63,16 @@ export async function recordOneGift(charityId: string, _prev: FormState, formDat
   for (const k of FIELDS) f[k] = String(formData.get(k) ?? "");
   f.wants_18a = formData.get("wants_18a") === "on" ? "yes" : "no";
   const checked = checkGift(f, { today: isoDateInJhb() });
-  if (!checked.ok) return { ok: false, message: "Some details need fixing. Nothing was recorded yet.", fieldErrors: checked.errors as Record<string, string> };
+  // The proof file is checked before anything is saved, so a wrong file never leaves a gift without it by surprise.
+  const proof = chosenProof(formData);
+  const proofProblem = proof ? await checkProofFile(proof) : null;
+  if (!checked.ok || proofProblem) {
+    return {
+      ok: false,
+      message: "Some details need fixing. Nothing was recorded yet.",
+      fieldErrors: { ...(checked.ok ? {} : (checked.errors as Record<string, string>)), ...(proofProblem ? { proof: `${proofProblem}. Choose another file` } : {}) },
+    };
+  }
   const g = checked.gift;
 
   // The campaign is chosen from the charity's own list.
@@ -66,6 +96,7 @@ export async function recordOneGift(charityId: string, _prev: FormState, formDat
   }
   const r = await recordGifts({ charityId, userId: viewer.userId, gifts: [{ ...g, campaignId: campaign }] });
   if (!r.ok) return { ok: false, message: r.message };
+  const proofDone = await proofFor(charityId, viewer.userId, proof, r.ids);
   revalidatePath(`/charity-admin/${charityId}/donations`);
   // The donor record it went to, kept on the "what just happened" row, so erasing that donor finds the row even after
   // the gift is taken back (review 30/11/2026). Never in the way of the gift: without it, the row is kept as before.
@@ -75,7 +106,7 @@ export async function recordOneGift(charityId: string, _prev: FormState, formDat
     charityId,
     viewer.userId,
     "gift_recorded",
-    { amount: formatRand(g.amountCents), name: giftName(g), date: formatDate(`${g.date}T12:00:00+02:00`), s18a: g.wants18a, ...(donorId ? { donorId } : {}) },
+    { amount: formatRand(g.amountCents), name: giftName(g), date: formatDate(`${g.date}T12:00:00+02:00`), s18a: g.wants18a, giftId: r.ids[0], ...proofDone, ...(donorId ? { donorId } : {}) },
     { type: "remove_recorded", donationIds: r.ids },
   );
   redirect(`/charity-admin/${charityId}/donations?done=${done}`);
@@ -186,6 +217,9 @@ export async function importGifts(charityId: string, _prev: FormState, formData:
   if (formData.get("confirm") !== "on") {
     return { ok: false, fieldErrors: { confirm: "Please confirm, so we know these gifts may be recorded and receipted through Givezy" } };
   }
+  const proof = chosenProof(formData);
+  const proofProblem = proof ? await checkProofFile(proof) : null;
+  if (proofProblem) return { ok: false, message: "Nothing was imported yet.", fieldErrors: { proof: `${proofProblem}. Choose another file, or leave it out and add proof later` } };
   const { file, campaigns } = await checkUpload(charityId, text, String(formData.get("method") ?? ""));
   if (!file.ok) return { ok: false, message: file.message };
   const gifts = file.rows.flatMap((r) => (r.check.ok && !r.duplicateOf ? [{ ...r.check.gift, campaignId: r.check.gift.campaign ? campaigns.get(r.check.gift.campaign.toLowerCase()) ?? null : null }] : []));
@@ -193,12 +227,13 @@ export async function importGifts(charityId: string, _prev: FormState, formData:
   const fileName = String(formData.get("file_name") ?? "file.csv").replace(/[\u0000-\u001f]/g, "").slice(0, 200) || "file.csv";
   const r = await recordGifts({ charityId, userId: viewer.userId, gifts, importOf: { fileName, fingerprint: fileFingerprint(text), confirmedAt: new Date().toISOString() } });
   if (!r.ok) return { ok: false, message: r.message };
+  const proofDone = await proofFor(charityId, viewer.userId, proof, r.ids);
   revalidatePath(`/charity-admin/${charityId}/donations`);
   const done = await recordAction(
     charityId,
     viewer.userId,
     "gifts_imported",
-    { gifts: gifts.length, file: fileName, total: formatRand(gifts.reduce((t, g) => t + g.amountCents, 0)), leftOut: file.bad },
+    { gifts: gifts.length, file: fileName, total: formatRand(gifts.reduce((t, g) => t + g.amountCents, 0)), leftOut: file.bad, s18a: gifts.filter((g) => g.wants18a).length, ...proofDone },
     { type: "remove_recorded", importId: r.importId ?? undefined },
   );
   redirect(`/charity-admin/${charityId}/donations?done=${done}`);

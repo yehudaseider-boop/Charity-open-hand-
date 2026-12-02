@@ -35,6 +35,7 @@ export const NONCE_AREAS = [
   "/donate",
   "/receipts",
   "/documents",
+  "/proofs",
   "/monthly",
   "/thanks",
   "/news",

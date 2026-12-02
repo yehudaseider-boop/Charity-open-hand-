@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, Notice } from "@/components/card";
 import { SupportContact } from "@/components/legal";
 import { formatDate, taxYearLabel } from "@/lib/dates";
@@ -38,7 +39,7 @@ export function YearRun({ charityId, taxYear, open, latest, plan, pending, canCh
     const held = plan && (plan.detailsMissing.length || plan.leftOut.length) ? (
       <div className="space-y-3">
         {plan.detailsMissing.length ? <DetailsMissing lines={plan.detailsMissing} /> : null}
-        {plan.leftOut.length ? <LeftOut groups={plan.leftOut} /> : null}
+        {plan.leftOut.length ? <LeftOut groups={plan.leftOut} charityId={charityId} /> : null}
       </div>
     ) : null;
     // Only declined receipts left (or none at all): nothing to approve, but each declined one can be reopened.
@@ -107,7 +108,7 @@ export function YearRun({ charityId, taxYear, open, latest, plan, pending, canCh
             Someone missing, or an amount wrong? Record or correct the gift on Donations, or tell us (<SupportContact />).
           </p>
           {plan.detailsMissing.length ? <DetailsMissing lines={plan.detailsMissing} /> : null}
-          {plan.leftOut.length ? <LeftOut groups={plan.leftOut} /> : null}
+          {plan.leftOut.length ? <LeftOut groups={plan.leftOut} charityId={charityId} /> : null}
           {blocked ? (
             <p className="rounded-control bg-warning-soft p-3 font-medium text-warning">
               Approve all is off until your charity&apos;s {andList(plan.charityMissing.map((m) => m.replace(/^the charity's /, "")))} {plan.charityMissing.length === 1 ? "is" : "are"} on your record (see above).
@@ -151,7 +152,7 @@ export function CharityMissingNotice({ missing, toIssue, total }: { missing: str
  * checked, paid after the donor's receipt was issued, or paid before the mandate was signed. Counted and grouped, with
  * what happens next, so no donor looks forgotten. Names, dates and amounts only: never an email, phone or address.
  */
-function LeftOut({ groups }: { groups: Plan["leftOut"] }) {
+function LeftOut({ groups, charityId }: { groups: Plan["leftOut"]; charityId: string }) {
   const gifts = groups.reduce((t, g) => t + g.lines.length, 0);
   return (
     <div className="space-y-3 rounded-control bg-honey-soft p-3 text-sm">
@@ -168,7 +169,15 @@ function LeftOut({ groups }: { groups: Plan["leftOut"] }) {
               </span>
               <span className="shrink-0 tabular-nums">{formatRand(g.amountCents)}</span>
             </p>
-            <p className="text-muted">{w.next}</p>
+            <p className="text-muted">
+              {w.next}
+              {g.reason === "proof_missing" ? (
+                <>
+                  {" "}
+                  <Link href={`/charity-admin/${charityId}/donations/proof`} className="font-semibold text-brand underline">Add proof</Link>
+                </>
+              ) : null}
+            </p>
             <ul className="divide-y divide-border">
               {g.lines.map((l, i) => (
                 <li key={i} className="flex items-start justify-between gap-3 py-2">

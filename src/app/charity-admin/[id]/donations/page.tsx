@@ -23,6 +23,7 @@ import { showDay } from "@/lib/typed-date";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/charity/permissions";
 import { viewerRole } from "@/lib/charity/team";
+import { ProofWaitingNotice } from "./proof-notice";
 
 export const metadata: Metadata = { title: "Donations" };
 
@@ -97,6 +98,7 @@ export default async function DonationsPage({ params, searchParams }: PageProps<
           </>
         }
       />
+      <ProofWaitingNotice charityId={id} />
 
       <Card>
         <LiveFilterForm action={base} className="space-y-3">

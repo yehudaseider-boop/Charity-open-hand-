@@ -135,7 +135,7 @@ describe("the year's card while the charity's record lacks what SARS needs (revi
     detailsMissing: [],
     leftOut: [],
     charityMissing: ["the charity's address"],
-    sources: { online: { count: 0, totalCents: 0 }, byHand: { count: 0, totalCents: 0, methods: [], recorders: [] } },
+    sources: { online: { count: 0, totalCents: 0 }, byHand: { count: 0, totalCents: 0, methods: [], recorders: [], gifts: [] } },
   };
   const sentBack = { id: "r1", charity_id: "c1", tax_year: 2027, status: "cancelled" as const, plan_fingerprint: "fp", receipts_planned: 1, total_cents: 75_000, charity_approved_at: "2027-03-02T08:00:00Z", signed_off_at: null, finished_at: null, summary: null, cancelled_at: "2027-03-03T08:00:00Z", cancelled_reason: "Please check Thandi's address." };
   const html = renderToStaticMarkup(createElement(YearRun, { charityId: "c1", taxYear: 2027, open: null, latest: sentBack, plan, pending: 0, canCheck: true }));

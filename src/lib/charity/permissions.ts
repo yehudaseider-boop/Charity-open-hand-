@@ -188,6 +188,8 @@ export function permissionForAction(kind: string): Permission {
     case "gift_recorded":
     case "gifts_imported":
     case "gifts_removed":
+    case "proof_added":
+    case "proof_removed":
       return "gifts";
     case "bank_saved":
       return "bank_edit";

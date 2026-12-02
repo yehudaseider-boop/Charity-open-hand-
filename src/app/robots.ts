@@ -22,7 +22,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/charity-admin", "/account", "/api/", "/auth/", "/login", "/mfa", "/agree", "/donate/return", "/thanks/", "/news/", "/test-gateway", "/documents/", "/receipts/", "/monthly/"],
+      disallow: ["/admin", "/charity-admin", "/account", "/api/", "/auth/", "/login", "/mfa", "/agree", "/donate/return", "/thanks/", "/news/", "/test-gateway", "/documents/", "/proofs/", "/receipts/", "/monthly/"],
     },
     ...(origin && !soon ? { sitemap: `${origin}/sitemap.xml` } : {}),
   };

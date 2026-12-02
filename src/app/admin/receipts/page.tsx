@@ -11,8 +11,8 @@ import { leftOutText, remainingText } from "@/lib/receipts/issue";
 import { adminCharityMissingWords } from "@/lib/receipts/details";
 import { adminReceiptsReads } from "@/lib/receipts/admin-reads";
 import { getRun, runNeedsFinishing, STUCK_MINUTES, type PlanSources } from "@/lib/receipts/runs";
-import { finishReceipts, markReceiptsStopped, receiptEmailArrived, receiptEmailSendAgain, resendWithdrawalNotice, sendBackReceipts, signOffReceipts, voidReceipt } from "./actions";
-import { EmailArrivedForm, EmailSendAgainForm, FinishForm, MarkStoppedForm, SendBackForm, SignOffForm, VoidForm, WithdrawalEmailAgainForm } from "./forms";
+import { finishReceipts, markReceiptsStopped, notAcceptProof, receiptEmailArrived, receiptEmailSendAgain, resendWithdrawalNotice, sendBackReceipts, signOffReceipts, voidReceipt } from "./actions";
+import { EmailArrivedForm, EmailSendAgainForm, FinishForm, MarkStoppedForm, NotAcceptProofForm, SendBackForm, SignOffForm, VoidForm, WithdrawalEmailAgainForm } from "./forms";
 import { missingNotice, withdrawalNotices, type WithdrawalNotice } from "@/lib/receipts/withdrawal-notice";
 import { Card } from "@/components/card";
 
@@ -89,7 +89,7 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
                 The charity declined {declined[i]} {declined[i] === 1 ? "receipt" : "receipts"} after checking {declined[i] === 1 ? "it" : "them"}: left out of this list, and each donor was asked to contact the charity.
               </p>
             ) : null}
-            {plans[i] ? <GiftSourcesBlock sources={plans[i]!.sources} /> : null}
+            {plans[i] ? <GiftSourcesBlock sources={plans[i]!.sources} runId={w.status === "issuing" ? null : w.id} /> : null}
             {pending[i] ? <p className="text-warning">{pending[i]} s18A {pending[i] === 1 ? "payment" : "payments"} from the last days of the year still pending. Check Payments first.</p> : null}
             {detailsMissing[i] ? (
               <p className="text-warning">
@@ -247,9 +247,11 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
 
 /**
  * The gifts on a list paid online, and apart from them the gifts the charity recorded by hand: how many, the total,
- * how they came in and who recorded them, to look at before signing off (02/12/2026). No proof is asked for yet.
+ * how they came in and who recorded them, and each one with its proof to open (02/12/2026: every hand-recorded gift on
+ * a list has proof; one without waits off the list). A document can be marked not accepted with a note while the list
+ * waits for the check (`runId`): its gifts wait for proof again and the list goes back to the charity.
  */
-function GiftSourcesBlock({ sources: s }: { sources: PlanSources }) {
+function GiftSourcesBlock({ sources: s, runId }: { sources: PlanSources; runId: string | null }) {
   const gifts = (n: number) => `${n} ${n === 1 ? "gift" : "gifts"}`;
   return (
     <div className="space-y-1">
@@ -270,9 +272,62 @@ function GiftSourcesBlock({ sources: s }: { sources: PlanSources }) {
             ))}
             .
           </p>
+          <HandRecordedProof gifts={s.byHand.gifts} runId={runId} />
         </div>
       )}
     </div>
+  );
+}
+
+/** Each hand-recorded gift on the list with its proof document(s), to open before signing off. */
+function HandRecordedProof({ gifts, runId }: { gifts: PlanSources["byHand"]["gifts"]; runId: string | null }) {
+  // One document can cover several gifts: each is shown once, with the gifts it covers on this list.
+  const docs = new Map<string, { id: string; fileName: string; status: string; note: string | null; gifts: typeof gifts }>();
+  const none: typeof gifts = [];
+  for (const g of gifts) {
+    const ok = g.proofs.filter((p) => p.status === "submitted");
+    if (!ok.length) none.push(g);
+    for (const p of ok) {
+      const d = docs.get(p.id) ?? { ...p, gifts: [] };
+      d.gifts.push(g);
+      docs.set(p.id, d);
+    }
+  }
+  return (
+    <details className="pt-1" open={gifts.length <= 10}>
+      <summary className="cursor-pointer font-medium text-brand">Proof for each gift recorded by hand ({gifts.length})</summary>
+      <ul className="mt-2 space-y-3">
+        {[...docs.values()].map((d) => (
+          <li key={d.id} className="space-y-1 rounded-control border border-border bg-surface p-3">
+            <p className="flex flex-wrap items-center gap-2">
+              <a href={`/proofs/${d.id}`} target="_blank" rel="noopener" className="font-semibold text-brand underline [overflow-wrap:anywhere]" dir="auto">{d.fileName}</a>
+              <span className="text-muted">covers {d.gifts.length} {d.gifts.length === 1 ? "gift" : "gifts"} here</span>
+            </p>
+            <ul className="space-y-0.5">
+              {d.gifts.map((g) => (
+                <li key={g.id} className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <bdi>{g.donorName}</bdi> <span className="text-muted">{g.paidAt ? formatDate(g.paidAt) : ""} · {g.label} · recorded by <bdi>{g.recorderName}</bdi></span>
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatRand(g.amountCents)}</span>
+                </li>
+              ))}
+            </ul>
+            {runId ? (
+              <details>
+                <summary className="cursor-pointer text-danger">Not accepted?</summary>
+                <div className="mt-2"><NotAcceptProofForm action={notAcceptProof.bind(null, runId, d.id)} /></div>
+              </details>
+            ) : null}
+          </li>
+        ))}
+        {none.length ? (
+          <li className="rounded-control bg-danger-soft p-3 text-danger">
+            No proof found for {none.length} {none.length === 1 ? "gift" : "gifts"} on this list: {none.map((g) => g.donorName).join(", ")}. Don&apos;t sign off: send the list back to the charity.
+          </li>
+        ) : null}
+      </ul>
+    </details>
   );
 }
 

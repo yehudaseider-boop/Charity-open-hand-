@@ -36,6 +36,21 @@ export function SendBackForm({ action }: { action: (s: FormState, f: FormData) =
   );
 }
 
+/** Givezy doesn't accept a proof document, with a short note the charity sees (02/12/2026). */
+export function NotAcceptProofForm({ action }: { action: (s: FormState, f: FormData) => Promise<FormState> }) {
+  return (
+    <ActionForm
+      action={action}
+      submitLabel="Mark not accepted"
+      pendingLabel="Saving…"
+      confirm="Mark this document not accepted? Its gifts wait for proof again, and this list goes back to the charity with your note."
+      confirmLabel="Yes, not accepted"
+    >
+      <TextArea name="note" label="Why (the charity sees this)" required rows={2} minLength={1} maxLength={300} hint="For example: the amount on the slip doesn't match the gift." />
+    </ActionForm>
+  );
+}
+
 export function FinishForm({ action }: { action: (s: FormState, f: FormData) => Promise<FormState> }) {
   return <ActionForm action={action} submitLabel="Finish" pendingLabel="Finishing…" />;
 }

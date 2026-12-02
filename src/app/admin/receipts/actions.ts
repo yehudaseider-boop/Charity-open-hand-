@@ -10,6 +10,8 @@ import { remainingText } from "@/lib/receipts/issue";
 import { allowReceiptEmailAgain, cancelRun, finishRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, type NoticeResult } from "@/lib/receipts/withdrawal-notice";
+import { checkNotAcceptedNote } from "@/lib/charity/gift-proof";
+import { markProofNotAccepted } from "@/lib/charity/gift-proof-store";
 
 /**
  * Withdraw an issued receipt (a wrong address, a refunded donation, and so on).
@@ -162,6 +164,31 @@ export async function sendBackReceipts(runId: string, totalCents: number, _prev:
   revalidatePath("/admin/receipts");
   if (!ok) return { ok: false, message: "This list is no longer waiting for your check. Nothing was changed." };
   return { ok: true, message: `Sent back. The charity sees your reason and the list (${formatRand(totalCents)}) to approve again.` };
+}
+
+/**
+ * Givezy doesn't accept a proof document for gifts the charity recorded by hand (02/12/2026): those gifts wait for proof
+ * again, so the list the charity approved has changed. It goes back to the charity with the note, which the charity
+ * also sees beside the document on its proof page.
+ */
+export async function notAcceptProof(runId: string, proofId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requirePlatformAdmin();
+  if (!isId(runId) || !isId(proofId)) return { ok: false, message: "Not found. Refresh the page." };
+  const checked = checkNotAcceptedNote(String(formData.get("note") ?? ""));
+  if (!checked.ok) return { ok: false, fieldErrors: { note: checked.message } };
+  const r = await markProofNotAccepted({ proofId, userId: admin.userId, note: checked.note });
+  if (!r.ok) {
+    revalidatePath("/admin/receipts");
+    return { ok: false, message: r.why === "already" ? "This document is already marked not accepted. Nothing was changed." : "This document has been removed. Nothing was changed." };
+  }
+  const sentBack = await cancelRun({ runId, userId: admin.userId, reason: `Givezy didn't accept a proof document: ${checked.note.replace(/[.\s]+$/, "")}. Add other proof for its ${r.gifts === 1 ? "gift" : `${r.gifts} gifts`}, then approve the list again.`.slice(0, 300) });
+  revalidatePath("/admin/receipts");
+  // The list left this page: the run's own record says what happened, with the note (as "Send it back" does).
+  if (sentBack) redirect(`/admin/receipts?run=${runId}`);
+  return {
+    ok: true,
+    message: `Marked not accepted. ${r.gifts === 1 ? "Its gift waits" : `Its ${r.gifts} gifts wait`} for proof again, and the charity sees your note.${sentBack ? " The list went back to the charity to approve again without them." : ""}`,
+  };
 }
 
 /** A sign-off that stopped part way: mark it done so Finish can make the rest. Never issues anything. */

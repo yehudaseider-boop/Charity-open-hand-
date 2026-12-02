@@ -83,6 +83,8 @@ describe("recorded gifts", () => {
       // The charity could issue s18A receipts when the gift was paid (approval periods, 23/11/2026).
       await run("update public.charity_s18a_periods set started_at = '2025-01-01' where charity_id = $1 and ended_at is null", [charity]);
 
+      // Proof first (02/12/2026): a gift recorded by hand goes on an s18A receipt only with it.
+      await run("select public.add_gift_proof($1, null, $2, 'slip.pdf', 'application/pdf', 10, $3::uuid[])", [charity, `${charity}/${crypto.randomUUID()}.pdf`, [b]]);
       await run("select * from public.issue_s18a_receipt($1, $2, 2027, $3::uuid[], 'MEALS', '{}'::jsonb)", [charity, d, [b]]);
       await refused("delete from public.donations where id = $1", [b], /cannot be deleted/);
       const online = (await recorded(d, { gateway: "test", method: null, came: "website" })).rows[0].id;

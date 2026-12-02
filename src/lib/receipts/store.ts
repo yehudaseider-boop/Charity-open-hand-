@@ -31,6 +31,31 @@ function missingOf(embed: unknown): string[] {
   return row ? s18aDetailsMissing(row) : [];
 }
 
+/** A table whose migration hasn't run yet. */
+const isMissingTable = (e: { code?: string } | null | undefined) => e?.code === "PGRST205" || e?.code === "42P01";
+
+/**
+ * Which of these gifts recorded by hand have proof that came in and that Givezy didn't mark "not accepted" (02/12/2026).
+ * Before the proof migration has run there is no proof anywhere, so none is covered and every such gift waits (the
+ * charity is told proof isn't switched on yet): never receipted without it.
+ */
+export async function provenDonationIds(db: SupabaseClient, ids: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db
+      .from("gift_proof_donations")
+      .select("donation_id, gift_proofs!inner(status)")
+      .in("donation_id", ids.slice(i, i + 200))
+      .eq("gift_proofs.status", "submitted");
+    if (error) {
+      if (isMissingTable(error)) return out;
+      throw new Error(error.message);
+    }
+    for (const r of data ?? []) out.add(r.donation_id as string);
+  }
+  return out;
+}
+
 /** A receipt_plan_decisions row as the review code uses it. */
 export function decisionFromRow(r: Record<string, unknown>): StoredDecision {
   return {
@@ -63,6 +88,8 @@ export function supabaseReceiptStore(db: SupabaseClient): ReceiptStore {
           .eq("wants_18a", true);
         return (charityId ? q.eq("charity_id", charityId) : q).order("id").range(from, to);
       });
+      // Every gift recorded by hand needs proof before it is receipted (02/12/2026).
+      const proven = await provenDonationIds(db, rows.filter((r) => r.recorded_method).map((r) => r.id as string));
       return rows.map(
         (r): PlanDonation => ({
           id: r.id as string,
@@ -81,6 +108,7 @@ export function supabaseReceiptStore(db: SupabaseClient): ReceiptStore {
           // Gifts the charity recorded by hand, shown apart on Admin before sign-off (02/12/2026).
           recordedMethod: (r.recorded_method as string | null) ?? null,
           recordedBy: (r.recorded_by as string | null) ?? null,
+          proofMissing: Boolean(r.recorded_method) && !proven.has(r.id as string),
         }),
       );
     },

@@ -17,6 +17,7 @@ import { applyDecisions, certificateFingerprint, countStatuses, type Certificate
 import { completionWindow, inCompletionWindow } from "@/lib/donations/s18a-details";
 import type { CharityRow } from "./details";
 import { supabaseReceiptStore } from "./store";
+import { proofsForGifts } from "@/lib/charity/gift-proof-store";
 
 /**
  * The yearly receipt run with two approvals (21/10/2026, Yehuda): the charity checks its list and
@@ -89,8 +90,14 @@ export type Plan = {
 };
 
 export type PlanSources = Omit<GiftSources, "byHand"> & {
-  byHand: Omit<GiftSources["byHand"], "recorders"> & { recorders: (GiftSources["byHand"]["recorders"][number] & { name: string })[] };
+  byHand: Omit<GiftSources["byHand"], "recorders" | "gifts"> & {
+    recorders: (GiftSources["byHand"]["recorders"][number] & { name: string })[];
+    /** Each hand-recorded gift with its donor's name, date, who recorded it and its proof documents (02/12/2026). */
+    gifts: (GiftSources["byHand"]["gifts"][number] & { donorName: string; paidAt: string; recorderName: string; proofs: GiftProofLine[] })[];
+  };
 };
+/** A proof document as Givezy sees it before signing off: open it, or mark it not accepted. */
+export type GiftProofLine = { id: string; fileName: string; status: "submitted" | "not_accepted"; note: string | null };
 
 /**
  * A fingerprint of exactly what would be issued: each receipt's donor, identity, donations and amount, and
@@ -160,12 +167,15 @@ export async function loadPlan(charityId: string, taxYear: number, now: Date = n
     leftOut,
     // Only when there is something to receipt: a charity with no s18A gifts that year is never asked for anything.
     charityMissing: receipts.length && charity ? missingForCharity(charity) : [],
-    sources: await withRecorderNames(giftSources(receipts, donations)),
+    sources: await withRecorderNames(giftSources(receipts, donations), names),
   };
 }
 
-/** Who recorded each hand-recorded gift, by name (Admin reads it before signing off). One read, only when there are any. */
-async function withRecorderNames(s: GiftSources): Promise<PlanSources> {
+/**
+ * Who recorded each hand-recorded gift, by name, and each gift's proof (Admin reads it before signing off). One read
+ * each, only when there are any.
+ */
+async function withRecorderNames(s: GiftSources, donors: Map<string, { paidAt: string; name: string }>): Promise<PlanSources> {
   const ids = s.byHand.recorders.map((r) => r.userId).filter((id): id is string => id !== null);
   const names = new Map<string, string>();
   if (ids.length) {
@@ -174,7 +184,22 @@ async function withRecorderNames(s: GiftSources): Promise<PlanSources> {
     for (const p of data ?? []) names.set(p.id as string, String((p.full_name as string | null)?.trim() || p.email || ""));
   }
   const gone = "an account no longer on Givezy";
-  return { ...s, byHand: { ...s.byHand, recorders: s.byHand.recorders.map((r) => ({ ...r, name: (r.userId && names.get(r.userId)) || gone })) } };
+  const nameOf = (userId: string | null) => (userId && names.get(userId)) || gone;
+  const proofs = s.byHand.gifts.length ? await proofsForGifts(s.byHand.gifts.map((g) => g.id)) : new Map<string, GiftProofLine[]>();
+  return {
+    ...s,
+    byHand: {
+      ...s.byHand,
+      recorders: s.byHand.recorders.map((r) => ({ ...r, name: nameOf(r.userId) })),
+      gifts: s.byHand.gifts.map((g) => ({
+        ...g,
+        donorName: donors.get(g.id)?.name || "Name missing",
+        paidAt: donors.get(g.id)?.paidAt ?? "",
+        recorderName: nameOf(g.recordedBy),
+        proofs: proofs.get(g.id) ?? [],
+      })),
+    },
+  };
 }
 
 /**

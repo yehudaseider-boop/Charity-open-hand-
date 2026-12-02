@@ -9,6 +9,7 @@ import { formatRand } from "@/lib/money";
 import type { ImportPreview } from "./record-actions";
 import { blueAction, field } from "@/components/dash";
 import { decodeCsvBytes } from "@/lib/csv-file";
+import { ProofFileField } from "./proof-forms";
 
 const methods = Object.entries(RECORDED_METHODS).map(([value, label]) => ({ value, label }));
 
@@ -85,6 +86,15 @@ export function RecordGiftForm({
             <TextField name="postal_code" label="Postal code" required inputMode="numeric" maxLength={4} />
           </>
         ) : null}
+      </fieldset>
+      <fieldset className="space-y-3">
+        <legend className="font-display text-lg font-bold text-indigo">Proof</legend>
+        <p className="text-sm text-muted">
+          {wants
+            ? "A gift recorded by hand goes on an s18A receipt only once you add proof that the money came in."
+            : "Proof is needed only for gifts that go on an s18A receipt, but you can keep it here for your records."}
+        </p>
+        <ProofFileField optional />
       </fieldset>
     </ActionForm>
   );
@@ -195,6 +205,16 @@ export function ImportGiftsForm({
                 </span>
               </label>
               <ConfirmError />
+              <details className="rounded-control border-2 border-border bg-surface p-3">
+                <summary className="cursor-pointer font-semibold text-brand">Add one proof document for all of these (optional)</summary>
+                <div className="mt-3 space-y-2">
+                  <p className="text-muted">
+                    For example the bank statement these gifts are on. Gifts for s18A receipts go on them only once they have proof. You can also add proof
+                    afterwards, one document for any of your gifts. If your files are large, import first and add proof afterwards.
+                  </p>
+                  <ProofFileField label="Proof for these gifts" optional />
+                </div>
+              </details>
             </ActionForm>
           ) : null}
         </section>
