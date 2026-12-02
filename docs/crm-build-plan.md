@@ -4,6 +4,12 @@ Source: Yossi's "Givezy CRM — Feature Requirements (Charity Side)", 09/11/2026
 Order: tax-time value first, then retention, then extras. Each step is one chunk: built, tested, pushed to the
 test site, and checked by Yehuda before the next starts. Steps marked **Decision** or **Approval** wait for that.
 
+> Updated 02/12/2026: steps 4 (stopped monthly donors), 5 (thank-you wording, "Back to Givezy's wording"), 12 and 13
+> (profile video, focus card) and 15 (IT3(d) history) are also built, on the test project (migrations
+> `20261110000003`, `5` and `6`; see `docs/decisions.md`, 10/11/2026), though their entries below were not updated at
+> the time. Still waiting: step 3 (Yosef), step 10 (push to real people needs Yehuda's yes) and step 11 (Yosef). Since
+> 01/12/2026 the wording is that the charity issues its own s18A receipts and Givezy checks the list and sends them.
+
 ## Phase 1: s18A receipts at tax time
 
 1. **Preview, approve, decline or edit each certificate** (Yossi 2.3).
@@ -122,7 +128,7 @@ Also added to the go-live checklist: load-test the busy times (end of February r
 
 | Question | Who | Our current answer |
 |---|---|---|
-| s18A fields; Givezy issuing on the charity's behalf | Yosef / accountant | Built per SARS; mandate draft with Yosef |
+| s18A fields; who issues the receipt | Yosef / accountant | Built per SARS; the charity issues, Givezy checks and sends (01/12/2026); legal wording with Yosef |
 | One annual certificate or per donation | Decided | One per donor per tax year (built) |
 | Can a third party submit IT3(d) | Accountant | No; the charity uploads (step 15) |
 | ID and tax number on import | Decided 10/11/2026 | Not taken; donors add their own |

@@ -1,5 +1,7 @@
 # Paystack test-mode script
 
+> Updated 02/12/2026: Givezy is moving from Paystack to Stitch (decided 18/11/2026). Paystack is kept only until Stitch passes testing, so run this script only if Paystack is still needed by then. The same checks apply to Stitch with its own test system; what was read from Stitch's documentation is in `docs/stitch-docs-review.md`.
+
 For Yehuda. Nothing here moves real money: every step uses Paystack's test mode. Tick each box and write down what you saw. If something does not match, stop and tell Claude exactly what the screen or message said.
 
 Why this exists: the Paystack connection was written from Paystack's published instructions and has never run against Paystack (the build environment cannot reach it). This script is how we find out.
@@ -8,8 +10,8 @@ Why this exists: the Paystack connection was written from Paystack's published i
 
 - [ ] **Free Paystack account** at paystack.com, country South Africa. You only need test mode, not business verification. (Confirm that this is still true when you sign up.)
 - [ ] **Switch the dashboard to Test mode** (the toggle at the top). Settings, API Keys & Webhooks, then copy the **Test Secret Key** (starts `sk_test_`). Never paste it into chat or commit it. It goes only in the website's settings (below).
-- [ ] **A test copy of the website on the internet.** Paystack must reach us at a public address to send payment messages (webhooks). Claude cannot deploy for you, so this needs a hosting choice (see "Open items" in the go-live checklist: domain, registrar and hosting). A temporary test site is fine. Do NOT use the real live site or real database.
-- [ ] **Fee payer is decided: each side on its own share (`gatewayChargePaidBy` = `"each"`, 09/11/2026).
+- [ ] **A test copy of the website on the internet.** Paystack must reach us at a public address to send payment messages (webhooks). The test site test.givezy.co.za is this. Do NOT use the real live site or real database.
+- [x] **Fee payer is decided:** each side on its own share (`gatewayChargePaidBy` = `"each"`, 09/11/2026).
 
 ## Settings on the test copy of the website
 
@@ -84,11 +86,11 @@ The job normally runs on the charge day. To test now, ask Claude to move that mo
 ### 9. Refunds and disputes
 
 - [ ] Refund one paid test donation in full from the Paystack dashboard. Expect: within a minute the donation shows Refunded on the charity's Donations page and drops out of its totals. If it doesn't, Admin, Payments shows "Refund for a payment we could not find": send Claude the refund event from the Paystack dashboard (Settings, API keys and webhooks, the webhook log), because the field names for refunds are not confirmed yet.
-- [ ] Refund part of another donation. Expect: nothing changes by itself; Admin, Payments shows "Refund to check" with buttons to mark it.
+- [ ] Refund part of another donation. Expect: the part refund is recorded on the gift and the gift is held off s18A receipts until a person clears it in Admin, Payments (since 20/11/2026). If the refund amount is missing, Admin, Payments shows "Refund to check".
 - [ ] If Paystack's test mode can open a dispute, open one. Expect: "Dispute (chargeback) opened" on Admin, Payments. Nothing changes by itself.
 
 ## What to send back to Claude
 
 For each step: passed or failed, and for any failure the exact message, plus the Paystack dashboard's description of the transaction. Never send the secret key.
 
-When everything passes, tick the Paystack items in `docs/go-live-checklist.md` and decide who pays the fee for real. Then switching to live is a separate step, done with live keys and real verification.
+When everything passes, tick the Paystack items in `docs/go-live-checklist.md`. Then switching to live is a separate step, done with live keys and real verification.

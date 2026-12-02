@@ -19,7 +19,7 @@ Build the live systems next to the test ones, and **keep the public seeing only 
 | Vercel | Team `givezy` (team_JrK31XpFyI53fQZzqGYs3Exr), on Pro. One project, `charity-open-hand` (prj_7Z5RIEBpNNDeCX9iaeEPxx7hRHra), serves **both** test.givezy.co.za and givezy.co.za from the same deployment. givezy.co.za shows the coming-soon page because `COMING_SOON_HOSTS=givezy.co.za` is set there. Region fra1. Deploys wait for GitHub's Checks (the go-live gate) |
 | Supabase | Organisation "givezy", on Pro (the plan includes USD 10 of compute credit, which covers one project). One project: **TEST**, `bodfyjskiwrwxhagtkxt`, eu-central-1. There is no live project yet |
 | Phone app | Expo project `charity-app` (owner yehudaleib). EAS environments `preview` and `production` both point at the TEST project and test.givezy.co.za today |
-| Migrations | 124 files in `supabase/migrations`, all applied on TEST |
+| Migrations | 124 files in `supabase/migrations` on 25/11/2026, all applied on TEST (130 on 02/12/2026: check which are on TEST before starting) |
 
 If anything here doesn't match what you see, stop and tell Yehuda before going on.
 
@@ -41,7 +41,7 @@ If anything here doesn't match what you see, stop and tell Yehuda before going o
 ### 1. Live Supabase project (LIVE)
 1. Create it in the "givezy" organisation, region eu-central-1 (same as TEST), name "Givezy live". The Supabase tools ask to confirm the cost: confirm only after his yes.
 2. Signing keys: keep the new asymmetric key (ES256). The website's local token check needs it (go-live list).
-3. Apply all 124 migrations in file order. Stop at the first error and report it. Then compare the applied list with the folder.
+3. Apply every migration in `supabase/migrations` in file order. Stop at the first error and report it. Then compare the applied list with the folder.
 4. Security and performance advisors: expect only the items already known on TEST (compare the two). Anything new: stop and report.
 5. Authentication settings, to match TEST (read TEST's first; `supabase/config.toml` shows the intended values):
    - email code of 8 digits that lasts 10 minutes (`otp_length = 8`, `otp_expiry = 600`);
@@ -68,7 +68,7 @@ Background: decided 24/11/2026 (Yehuda chose to leave the switch for launch). Th
    - `SITE_URL=https://givezy.co.za`;
    - `COMING_SOON_HOSTS=givezy.co.za`;
    - no test payment settings (`TEST_GATEWAY_SECRET`, `ALLOW_TEST_GATEWAY`), and no `EMAIL_ALLOWLIST`;
-   - leave payment, email, `APP_GIVING`, `SAVED_CARDS`, `CHARITY_SIGNUP` and the Givy switches unset. The payment provider is not chosen yet (team file), so no payment keys this week.
+   - leave payment, email, `APP_GIVING`, `SAVED_CARDS`, `CHARITY_SIGNUP` and the Givy switches unset. No payment keys this week: the provider is moving from Paystack to Stitch (decided 18/11/2026) and Stitch has not passed testing yet.
 3. Turn on the same go-live gate as the test project (deploys wait for GitHub's Checks).
 4. Domains, with Yehuda watching:
    - move givezy.co.za and www from `charity-open-hand` to the live project;
@@ -84,7 +84,7 @@ Background: decided 24/11/2026 (Yehuda chose to leave the switch for launch). Th
 - How to reach Admin on LIVE while the coming-soon page is on is not solved yet (the page sends every other path to the front page). Work it out with Yehuda; don't loosen the coming-soon page on your own.
 
 ## Not this week (leave alone, and say so if asked)
-- Real payments or a payment provider on LIVE (not chosen: Paystack or Stitch).
+- Real payments or a payment provider on LIVE (Stitch is the chosen provider, but it has not passed testing yet).
 - Switching the phone app's `production` EAS environment to LIVE (only right before the first store build).
 - Email sending on LIVE, unless Yehuda already has the email service and the domain's SPF, DKIM and DMARC records ready.
 - `CHARITY_SIGNUP=yes`, the launch list, or turning the coming-soon page off.
@@ -94,7 +94,7 @@ Background: decided 24/11/2026 (Yehuda chose to leave the switch for launch). Th
 - `docs/vercel-settings.md`: every setting, test and live.
 - `docs/decisions.md`: why things are the way they are (newest first).
 - `supabase/config.toml`: the intended auth settings (local and CI).
-- The team file: the locked facts (price R200 a month, launch January 2027, provider not chosen).
+- The team file: the locked facts (launch January 2027; check its price and provider lines against `docs/decisions.md`, which says the monthly fee is not yet set and the provider is moving to Stitch).
 
 ## End of each session
 Give Yehuda: Done, Check it (numbered taps, with what he should see), Blocked, Next, Decisions needed. Add the team log line.

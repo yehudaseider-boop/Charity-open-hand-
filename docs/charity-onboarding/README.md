@@ -1,5 +1,7 @@
 # Charity onboarding pack (draft 10/11/2026)
 
+> Updated 02/12/2026: the card-fee rates are now filled in in `src/config/platform.ts`, so step 2 below stops on purpose until someone checks what the pack says about fees and updates that check in `build.mjs`. Also check the pack against the monthly fee charities now pay Givezy (amount not yet set) before it goes to a charity.
+
 A 5-page fillable PDF for a charity joining Givezy, cut to what a charity needs (Yehuda, 11/11/2026: "do we need so many pages?"): the cover; one page with what Givezy is and the five steps (live within 5 working days); one page of documents to tick off; two pages of boxes the charity types into on screen, ending with sign-off and where to send it back. Draft for Yehuda to review; words in square brackets (the contact email and number) are still to be filled in.
 
 Source: Yossi's "Givezy Charity Onboarding Process" document (10/11/2026), checked against what the product does today.

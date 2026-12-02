@@ -21,7 +21,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run lint and typecheck before declaring any task done. In this project that is `npx tsc --noEmit && npx eslint src` from `apps/mobile` (the same check GitHub runs, with the React Compiler rules; see `CLAUDE.md`).
 
 ## Navigation & Routing
 

@@ -1,5 +1,7 @@
 # Givezy launch plan (written 22/10/2026)
 
+> Updated 02/12/2026: this plan is a snapshot of October and is kept for its step-by-step instructions (test site, email sending). Much has moved since: the payment provider is moving from Paystack to Stitch (Paystack is kept only until Stitch passes testing); Paystack's rates are in `src/config/platform.ts` (13/11/2026); Givezy (Pty) Ltd is registered (30/11/2026); the support email is set in `src/config/legal.ts`; part refunds now count on s18A receipts (20/11/2026); monthly donations are collected every hour (24/11/2026). The timetable below has passed. For what is still open, use `docs/go-live-checklist.md`.
+
 Goal: live before January 2027. This is the plan from here to launch, with the step-by-step for the first session on the payment provider and the domain. The full list of every item is still `docs/go-live-checklist.md`; this page is the order to do them in.
 
 Nothing here costs money until a step says **Approval needed**. Claude stops at every one of those.

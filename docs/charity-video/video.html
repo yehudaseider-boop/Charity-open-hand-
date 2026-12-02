@@ -188,8 +188,7 @@ p.sub { font-size: 34px; line-height: 1.38; color: var(--slate); }
   <h2 id="s7h" class="abs big" style="left:140px;top:250px;width:760px;color:#fff">Paid straight to your bank.</h2>
   <p id="s7p" class="abs sub" style="left:140px;top:480px;width:700px;color:#fff;opacity:.92">Gifts go to your charity&apos;s own bank account. Givezy never holds the money.</p>
   <div id="pills" class="abs" style="left:140px;top:690px;display:flex;gap:18px">
-    <span id="pl1" class="pill" style="background:#fff;color:var(--blue);font-size:28px;padding:14px 28px">Free to list</span>
-    <span id="pl2" class="pill" style="background:#fff;color:var(--blue);font-size:28px;padding:14px 28px">No monthly fee</span>
+    <span id="pl1" class="pill" style="background:#fff;color:var(--blue);font-size:28px;padding:14px 28px">R0 through Givezy</span>
     <span id="pl3" class="pill" style="background:var(--orange);color:var(--ink);font-size:28px;padding:14px 28px">Every charity checked</span>
   </div>
   <div id="dep" class="abs card" style="left:1080px;top:270px;width:640px;padding:46px 50px;border:0">
@@ -221,7 +220,7 @@ p.sub { font-size: 34px; line-height: 1.38; color: var(--slate); }
     <img src="%SPLASH%" style="height:190px" alt=""><img src="%LOGO%" style="height:110px" alt="">
   </div>
   <h2 id="s9h" class="abs big" style="left:0;right:0;top:480px;text-align:center;color:#fff;font-size:120px">Giving made easy.</h2>
-  <div id="s9b" class="abs" style="left:0;right:0;top:680px;text-align:center"><span class="btn btn-orange" style="height:100px;padding:0 54px;font-size:40px;border-radius:26px">List your charity for free</span></div>
+  <div id="s9b" class="abs" style="left:0;right:0;top:680px;text-align:center"><span class="btn btn-orange" style="height:100px;padding:0 54px;font-size:40px;border-radius:26px">List your charity</span></div>
   <div id="s9u" class="abs d" style="left:0;right:0;top:850px;text-align:center;color:#fff;font-size:50px;font-weight:700">givezy.co.za</div>
 </section>
 
@@ -398,7 +397,7 @@ function render(t) {
     const c = ease.out(P(t, 34.6, 1.4));
     $("n7").textContent = rand(4920 * c);
     set("depbar", { sx: c, sy: 1 });
-    rise("pl1", t, 35.6, { pop: true }); rise("pl2", t, 35.85, { pop: true }); rise("pl3", t, 36.1, { pop: true });
+    rise("pl1", t, 35.6, { pop: true }); rise("pl3", t, 36.1, { pop: true });
   }
 
   // ---------- 8. three steps

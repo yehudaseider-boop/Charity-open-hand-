@@ -4,8 +4,13 @@ Charity giving for South Africa. Donors find registered charities on the website
 (`apps/mobile`), give once or every month, and get one s18A receipt a year per charity. Each payment has
 two separate lines: the gift to the charity and an optional contribution to Givezy. Payments are split by
 the payment provider, so each gift goes straight into the chosen charity's own account (decided
-13/10/2026); the charity pays the provider's fee out of its gift (14/10/2026). Charities get a dashboard;
-Givezy staff get an admin area.
+13/10/2026). Givezy takes nothing from a gift; charities pay Givezy a monthly fee (amount not yet set).
+The provider's card charge is paid by each side on its own share (the charity on its gift, Givezy on the
+contribution; 09/11/2026), and the donor may choose to cover it. Charities get a dashboard; Givezy staff
+get an admin area.
+
+Payment provider: Givezy is moving from Paystack to Stitch; Paystack is kept only until Stitch passes
+testing (`PAYMENT_GATEWAY` in `.env.example`). The test site is test.givezy.co.za.
 
 Decisions and why: `docs/decisions.md`. What is left before going live: `docs/go-live-checklist.md`.
 
@@ -26,8 +31,10 @@ Sign-in emails don't go out locally: read them at http://127.0.0.1:54324.
 |---|---|
 | admin@nedivlev.test | Givezy admin |
 | meals.admin@nedivlev.test | Owner, Northcliff Meals Fund |
-| shul.admin@nedivlev.test | Owner, Glenhazel Shul Fund (no s18A) |
+| hall.admin@nedivlev.test | Owner, Glenhazel Community Hall Trust (no s18A) |
 | donor@nedivlev.test | Donor with an account |
+
+(The made-up `nedivlev.test` addresses still carry the old name; they only exist on your computer.)
 
 ## Running the phone app
 
@@ -64,7 +71,7 @@ the test project first, then live, in filename order. Nothing goes live without 
 | `src/app/account/` | The donor's own area: giving, monthly donations, tax pack, their data |
 | `src/app/charity-admin/[id]/` | The charity dashboard (donations, donors, campaigns, emails, receipts, team) |
 | `src/app/admin/` | Givezy staff: charities, payments, receipts, privacy requests, cause of the week |
-| `src/app/api/app/` | What the phone app calls on the server (quote, checkout, status) |
+| `src/app/api/app/` | What the phone app calls on the server (ready, checkout, status, delete account and more) |
 | `src/app/api/jobs/`, `api/webhooks/` | Scheduled jobs (monthly charges, payouts) and the payment provider's messages |
 | `src/components/` | Shared website parts: cards, form fields, the "what just happened" panel, badges |
 | `src/config/` | `platform.ts` (every fee, VAT, minimum and tax-year value), legal and receipt settings |
@@ -80,9 +87,8 @@ the test project first, then live, in filename order. Nothing goes live without 
 | `tests/` | `*-db.test.ts` need the local database; `app-*.test.ts` test the phone app's logic |
 | `docs/` | Decisions, the go-live checklist, the payment-provider test script, previews |
 
-Shared between the website and the app (kept free of other packages): `src/lib/money.ts`,
-`charity/initials.ts`, `charity/suggested-amounts.ts`, `donations/labels.ts`, `glossary.ts`,
-`policy.ts`, `sa-id.ts`.
+Shared between the website and the app (kept free of other packages): the full list is in `CLAUDE.md`
+under "Phone app" (for example `src/lib/money.ts`, `fees.ts`, `sa-id.ts`, `policy.ts`, `glossary.ts`).
 
 Colours live only in `src/app/globals.css` (website), `apps/mobile/src/theme/tokens.ts` (app) and
 `src/lib/brand-colors.ts` (receipt PDFs and emails); change all three together.

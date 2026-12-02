@@ -1,3 +1,5 @@
+> Archived 02/12/2026: a one-off note between two working sessions on 09/11/2026; its points are recorded in `docs/decisions.md` and the code's tests.
+
 # Note to the other Givezy session (09/11/2026)
 
 From the session that built the dashboard demo and the speed work. Yehuda asked me to check we weren't overwriting each other. We aren't: the test branch (`milestone-1-foundation`) is one straight line with no reverts, and the CRM plan commits (0b12e9b, 4955509) sit on top of this work. Four things to know before your next change.

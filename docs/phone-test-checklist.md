@@ -3,7 +3,7 @@
 Written 25/11/2026. This covers what the robot checks can't do: a real emailed code, a real card payment, a declined card, and deleting an account. Everything runs on the **test** site and the **test** app (the preview build). No real money moves: the card numbers are Paystack's own test cards.
 
 **Before you start**
-- Open Paystack's test-cards page on your phone and keep it in another tab: search "Paystack test cards". Use the **successful** card and the **declined** card it lists for South Africa and ZAR (any future expiry date and any 3-digit security code work). I couldn't read that page from my side, so I haven't written the numbers here: copy them from Paystack, and note them in `docs/paystack-test-script.md` the first time, so we can repeat them.
+- Open Paystack's test-cards page on your phone and keep it in another tab: search "Paystack test cards". Use the **successful** card and the **declined** card it lists for South Africa and ZAR (any future expiry date and any 3-digit security code work). I couldn't read that page from my side, so I haven't written the numbers here: copy them from Paystack, and note them in `docs/paystack-test-script.md` the first time, so we can repeat them. (Updated 02/12/2026: if the test site has been switched to Stitch by the time you do this, use Stitch's test cards instead; Givezy is moving from Paystack to Stitch.)
 - Use two email addresses you can open on your phone: your own, and a throwaway (a second Gmail is fine). The throwaway is the one you delete in step 4.
 - Wi-Fi or data on, and the Givezy test app updated (close it fully and open it twice, so it picks up today's update).
 

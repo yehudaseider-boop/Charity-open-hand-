@@ -7,7 +7,7 @@ What Stitch's own documentation says, set against our Stitch connection. Nothing
 ## What was read, and how
 
 - **Stitch's docs.** Every page Stitch lists in its sitemap (1 037 pages), plus one sidebar page the sitemap misses (`/payment-products/payins/card/secure-fields`), fetched on 26/11/2026. 156 of these are guide pages (everything in the sidebar: payments, wallets, cards, splits, refunds, subscriptions, webhooks, disputes, sign-in, test mode, payouts and so on). These were read in full, partly by three helper reviewers working from the same downloaded copies. The exceptions: the in-person (card machine) pages, about 15, were skimmed by heading because they don't apply to online giving, and the open-source licence list was only checked to be just that. The other 882 are the generated API reference (one page per type or field). These were not read one by one. They were used to check every query, mutation, input and field our code uses.
-- **Our connection.** `src/lib/gateway/stitch.ts`, with `types.ts`, `settings.ts`, `checkout-origins.ts` and `index.ts`, on the `milestone-1-foundation` branch (newest commit 26/11/2026). This branch (`claude/modest-franklin-11rwqz`, from `main`) has no Stitch code. The adapter was first committed on 18/11/2026 and changed on 23/11/2026, not 20/11/2026. Also `docs/decisions.md` and `docs/go-live-checklist.md` from the same branch.
+- **Our connection.** `src/lib/gateway/stitch.ts`, with `types.ts`, `settings.ts`, `checkout-origins.ts` and `index.ts`, on the `milestone-1-foundation` branch (newest commit 26/11/2026). The adapter was first committed on 18/11/2026 and changed on 23/11/2026. Also `docs/decisions.md` and `docs/go-live-checklist.md` from the same branch.
 - **Not checked live.** Stitch's API (`api.stitch.money`) is blocked from this sandbox, so nothing was run against Stitch. The schema was checked against the API reference pages only.
 - **Docs change.** Stitch updates these pages often (several say "contact Stitch to enable"). Anything here could change after 26/11/2026.
 
@@ -173,6 +173,8 @@ Ordered by how much they matter. "Certain" means the docs say so plainly. "Likel
 11. When does our client secret expire (two years from issue)?
 
 ## Next steps (not done here)
+
+> Updated 02/12/2026: items 1 to 3 (and the rest of the list) were built on 26/11/2026, see the note at the top. What is left is running it against Stitch's test system and the questions above.
 
 - Fix items 1 to 3 above before any test payment. They are small, and item 1 alone would make every test payment look unpaid.
 - Add the go-live points from "Questions for Stitch" to `docs/go-live-checklist.md`, and update the "refund and dispute details are not known" note in `docs/decisions.md`. Left unchanged, as asked.

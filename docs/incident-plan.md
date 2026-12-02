@@ -14,7 +14,7 @@ One page for a bad day: the site is down, payments fail, money looks wrong, or d
 **What tells us today:**
 - The daily check emails `ADMIN_NOTIFY_EMAIL` every morning (08:15 Johannesburg time) with anything that needs a person: payments stuck, chargebacks, failed monthly collections.
 - The end-to-end robot fails on GitHub (Actions, End-to-end checks) when the site or sign-in breaks after an update.
-- **Gap:** nothing tells you within minutes that the site is down. An uptime check on `/api/health` with a phone alert is on the go-live list and needs your choice of service.
+- **Gap:** nothing tells you within minutes that the site is down until an uptime check is set up. Recommended 19/11/2026: Better Stack's free plan (a check on `/api/health`, and a check-in address for `HEARTBEAT_DAILY_URL`); setting it up is on the go-live list.
 
 ## 1. The site is down or showing errors
 
@@ -36,7 +36,7 @@ One page for a bad day: the site is down, payments fail, money looks wrong, or d
 1. Don't change anything in the database. Note the gift's reference (GZ-...) and the time.
 2. Admin, Payments: the gift shows what the provider confirmed. A gift whose amount didn't match is already held for a person.
 3. Refunds are made in the payment provider's dashboard, then recorded in Admin, Payments (**Mark refunded**).
-4. **Monthly collections:** if a collection is charging wrongly, stop the daily job: Vercel, Settings, **Cron Jobs**, disable `/api/jobs/daily`. This also stops the morning check and its email, so turn it back on as soon as the cause is fixed.
+4. **Monthly collections:** if a collection is charging wrongly, use the pause switch first (section 5): monthly collections wait while it is on. Or stop the scheduled jobs: Vercel, Settings, **Cron Jobs**, disable `/api/jobs/monthly-giving` (every hour, since 24/11/2026) and `/api/jobs/daily`. Stopping the daily job also stops the morning check and its email, so turn both back on as soon as the cause is fixed.
 
 ## 4. Data may have leaked, or a charity isn't real
 

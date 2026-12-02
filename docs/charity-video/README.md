@@ -1,11 +1,13 @@
 # Givezy for charities: 45-second motion graphic (draft 10/11/2026)
 
+> Updated 02/12/2026: charities now pay Givezy a monthly fee (amount not yet set), so scene 7 can no longer say "free to list" or "no monthly fee". Check `video.html` and render the video again before it is used.
+
 An original SaaS-style explainer for charities, 1920 x 1080, 30 frames a second, silent. Made from code, so words,
 timing and colours are easy to change. The style follows the brand rules in CLAUDE.md; every number and name on screen
 is sample data, the same made-up donors as the website's sample screens.
 
 Scenes: 1 logo, "Giving made easy." · 2 the paperwork problem · 3 the dashboard · 4 giving on a phone · 5 s18A receipts ·
-6 donors and thank-yous · 7 paid to your bank, free to list · 8 live in about 10 working days · 9 close with givezy.co.za.
+6 donors and thank-yous · 7 paid to your bank · 8 live in about 10 working days · 9 close with givezy.co.za.
 
 ## Make the video
 

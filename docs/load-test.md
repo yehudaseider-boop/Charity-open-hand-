@@ -20,7 +20,7 @@ It sends many pretend donors at a **test** site and reports how many requests fa
 
 - The **test site** only: a copy with a **test** database holding no real donors, `PAYMENT_GATEWAY=test`, `APP_GIVING=yes` and `TEST_GATEWAY_SECRET` set. The script stops at once if checkout hands back anything other than the stand-in test payment page.
 - The run **records real rows** (pending gifts, gateway events) in that test database. Clean it afterwards.
-- A signed-in charity user on the test site and its session cookie, plus the charity's slug and id. Use the load-test charity seed (`npm run db:seed` on the test database) so the pages have many gifts.
+- A signed-in charity user on the test site and its session cookie, plus the charity's slug and id. Use the "Load test charity (made-up data)" already on the TEST project (`load-test-charity`, added 19/11/2026) so the pages have many gifts. (Updated 02/12/2026: this used to say `npm run db:seed`, which only fills a local database with a few test charities; never run it against the test site's database.)
 - **The site's own limits will bite.** One email may start 5 gifts in 10 minutes and one address 30 in 10 minutes (`src/lib/donations/checkout.ts`). The script uses a new email each time, but one machine is one address. Expect `rate_limited` in the checkout results. Either run from several machines, or raise the address limit **on the test site only** for the run. Do not change the live limits.
 - Secrets are read from the environment, never from a file: `TEST_GATEWAY_SECRET` and `LOADTEST_COOKIE`.
 - `--base-url` must be exactly the test site's own `SITE_URL` (the stand-in payment page is built from it; any other address and every checkout stops the run, safely).

@@ -29,7 +29,7 @@ Code: `src/lib/receipts/it3d.ts` (pure builder), `src/lib/receipts/it3d-store.ts
 | Unique File ID (5) | A random UUID (letters, digits, dashes; no underscores) | p.205-206, open question 22 |
 | Submission Tax Year (203) | The year the year of assessment ends (1 March 2026 to 28 February 2027 = 2027). Matches the project's own convention: `taxYearFor`/`taxYearRange` in `src/lib/dates.ts` and `s18a_receipts.tax_year` already name a tax year by the year it ends | p.210, open question 14 |
 | Periods | "First six months" (1 March to 31 August) and "Full tax year" (1 March to end of February), in 204/205. Only gifts whose Johannesburg paid date is inside the period go in | Guide p.3, p.27; open question 15 |
-| Unique Numbers | RE = `RE-<charity id>-<tax year>`; DE = `DE-<charity id>-<key>`, key = the receipt's donor identity fingerprint in hex (first 40 characters), or the donor record id for a receipt without one; DR = `DR-<donation id>`. Stable across files so a re-send is recognised. One DE per donor identity in a file, even across two receipts | p.215, p.222, p.232 |
+| Unique Numbers | RE = `RE-<charity id>-<tax year>`; DE = `DE-<charity id>-<tax year>-<key>`, key = the receipt's donor identity fingerprint in hex (first 40 characters), or the donor record id for a receipt without one; DR = `DR-<donation id>`. Stable across files so a re-send is recognised. One DE per donor identity in a file, even across two receipts | p.215, p.222, p.232 |
 | Record Status | Always N. Corrections (C) and deletions (D) are not built yet: a correction today is made on eFiling (Guide p.36-39) | p.214 |
 | Row Number | 1..n across all B records | p.215-216 |
 | Header (GH) | Test Data Indicator chosen at download (default Live); I3D; HTTPS; version 1; create date now, Johannesburg time; Source System "Givezy", version from package.json; contact person = the charity's contact (first names / last word as surname) | p.205-209 |
@@ -59,7 +59,7 @@ Code: `src/lib/receipts/it3d.ts` (pure builder), `src/lib/receipts/it3d-store.ts
 
 ## Who can do what
 
-Owner only (as for thank-donors and contact imports), with the second step, rate-limited like other exports (10 in 10 minutes), audit-logged (`charity.it3d_file_downloaded`, `charity.it3d_capture_sheet_downloaded`, `charity.sars_details_saved`: counts and which fields changed, never an ID number or the Source Identifier). Full ID numbers appear only in the downloaded files; the page shows the last 4 digits.
+The roles with downloads (owner, admin and finance, since team roles came in on 10/11/2026; it was owner only when written), with the second step, rate-limited like other exports (10 in 10 minutes), audit-logged (`charity.it3d_file_downloaded`, `charity.it3d_capture_sheet_downloaded`, `charity.sars_details_saved`: counts and which fields changed, never an ID number or the Source Identifier). Full ID numbers appear only in the downloaded files; the page shows the last 4 digits.
 
 ## Open, to confirm with SARS's test environment or an accountant
 
@@ -70,7 +70,7 @@ Owner only (as for thank-donors and contact imports), with the second step, rate
 5. How an association, other entity or government body identifies itself as submitting entity.
 6. Company donors: listed or unlisted, close corporations.
 7. Whether old tax-number-only receipts should be reported on eFiling by hand, or left out.
-8. The first-six-months file: Givezy issues s18A receipts once a year after the tax year ends, so a first-six-months file for the current year is empty. Ask whether SARS expects a bi-annual IT3(d) for annual receipts.
+8. The first-six-months file: s18A receipts are issued once a year after the tax year ends, so a first-six-months file for the current year is empty. Ask whether SARS expects a bi-annual IT3(d) for annual receipts.
 9. Record Status C and D (corrections and deletions) in the file.
 10. The date MW and CW fields (603, 414) become mandatory.
 11. The privacy wording: the home page and Privacy Policy say charities never see a donor's ID or tax number. The owner now downloads them for SARS. Yosef to approve new wording before charities use this.

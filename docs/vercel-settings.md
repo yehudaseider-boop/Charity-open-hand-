@@ -1,5 +1,7 @@
 # Vercel settings sheet (23/10/2026)
 
+> Updated 02/12/2026: the payment provider is moving from Paystack to Stitch (decided 18/11/2026); Paystack stays only until Stitch passes testing, so the Stitch rows are added below. Later settings (for example `COMING_SOON_HOSTS`, the bot check and `GIVING_PAUSED`) are explained in `.env.example`, and Admin, Settings check lists what the site expects.
+
 For session 1 (see `docs/launch-plan.md`). Vercel, project `charity-open-hand`, Settings, Environment Variables. Add each one for **Production** (and Preview if you want preview links to work). Never paste a secret into chat: paste it straight into Vercel's box.
 
 Where a value is "generate", Claude gives you a one-line command or a way to make it that never leaves your screen. Where it is "copy from", you open that page and copy.
@@ -15,10 +17,13 @@ Where a value is "generate", Claude gives you a one-line command or a way to mak
 | `SITE_URL` | `https://test.givezy.co.za` | After the domain works. No slash at the end |
 | `CLIENT_IP_HEADER` | `x-real-ip` | Fixed value |
 | `CRON_SECRET` | long random string | Generate. Vercel then sends it to the daily job by itself |
-| `PAYMENT_GATEWAY` | `test` first, then `paystack` | Switch after the first checks |
+| `PAYMENT_GATEWAY` | `test` first, then `paystack` or `stitch` | Switch after the first checks. `stitch` once Stitch is set up |
 | `PAYSTACK_SECRET_KEY` | `sk_test_...` | Paystack, test mode, Settings, API Keys & Webhooks |
 | `PAYSTACK_SPLITS` | `yes` | Only on this test site |
-| `TEST_GATEWAY_SECRET`, `ALLOW_TEST_GATEWAY` | only while `PAYMENT_GATEWAY=test` | Remove both once on `paystack` |
+| `STITCH_CLIENT_ID`, `STITCH_CLIENT_SECRET` | from Stitch | Stitch, with Givezy's own onboarding. Never in chat |
+| `STITCH_WEBHOOK_SECRET` | `whsec_...` | The Stitch webhook set up for `https://test.givezy.co.za/api/webhooks/stitch` |
+| `STITCH_SPLITS`, `STITCH_SAVED_CARDS` | `yes` only once Stitch has switched each on | See `.env.example` |
+| `TEST_GATEWAY_SECRET`, `ALLOW_TEST_GATEWAY` | only while `PAYMENT_GATEWAY=test` | Remove both once on a real provider |
 | `EMAIL_TRANSPORT` | `resend` | After the email service is set up |
 | `RESEND_API_KEY` | key | Resend, API Keys |
 | `EMAIL_FROM` | for example `Givezy <hello@givezy.co.za>` | Your choice, on the verified domain |
@@ -34,7 +39,7 @@ Leave empty on Vercel (they are for your own computer): `CHROME_PATH`, `CHROME_N
 
 Same list, with these differences:
 - A separate Supabase project (the live one), so the three Supabase settings and `ENCRYPTION_KEY` are **new** (never reuse the test key).
-- `SITE_URL=https://givezy.co.za`, `PAYSTACK_SECRET_KEY` is the **live** key (`sk_live_...`), `PAYMENT_GATEWAY=paystack`.
+- `SITE_URL=https://givezy.co.za`, and the payment provider's **live** keys (Stitch's, once it has passed testing), with `PAYMENT_GATEWAY` set to match.
 - Remove `TEST_GATEWAY_SECRET`, `ALLOW_TEST_GATEWAY` and `EMAIL_ALLOWLIST`.
 - The code refuses the test payment gateway on the live site whatever the settings say.
 
@@ -46,7 +51,6 @@ In the Expo project's environment (production): `EXPO_PUBLIC_SUPABASE_URL`, `EXP
 
 Redeploy, sign in as admin and open Admin, **Settings check** (`/admin/settings`). It ticks each setting or says in plain words what to fix, and never shows a value.
 
-
 1. Redeploy (Deployments, the latest one, Redeploy).
 2. Open `/api/health`. Expect `{"ok":true}`.
-3. Settings, Cron Jobs: one job, `/api/jobs/daily`. (If Vercel refuses the schedule on the free plan, tell Claude what it says.)
+3. Settings, Cron Jobs: two jobs, `/api/jobs/daily` (once a day) and `/api/jobs/monthly-giving` (every hour, added 24/11/2026, `vercel.json`).
