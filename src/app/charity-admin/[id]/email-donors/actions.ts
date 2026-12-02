@@ -13,6 +13,7 @@ import { refusal } from "@/lib/charity/team";
 import { getEmailTransport } from "@/lib/email";
 import type { FormState } from "@/lib/form";
 import { hitRateLimit } from "@/lib/rate-limit";
+import { ownSiteHosts } from "@/lib/request-origin";
 
 export type AppealCheck =
   | { state: "idle" }
@@ -30,7 +31,7 @@ async function ready(charityId: string, formData: FormData) {
   const notAllowed = await refusal(charityId, "message");
   if (notAllowed) return { refused: notAllowed };
   if (charity.status !== "approved") return { refused: "You can email your donors once your page is live." } as const;
-  const checked = checkAppeal({ subject: formData.get("subject"), body: formData.get("body") });
+  const checked = checkAppeal({ subject: formData.get("subject"), body: formData.get("body") }, ownSiteHosts());
   const audience = parseAudience(formData.get("audience"));
   if (!checked.ok || !audience) {
     return { refused: "Some details need fixing. Nothing was sent.", fieldErrors: { ...(checked.ok ? {} : checked.fieldErrors), ...(audience ? {} : { audience: "Choose who it goes to" }) } } as const;

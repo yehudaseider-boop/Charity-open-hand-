@@ -13,8 +13,10 @@ import { createClient } from "@/lib/supabase/server";
 import { dedicationFrom, dedicationLine } from "@/lib/donations/dedication";
 import { donationReference } from "@/lib/donations/reference";
 import { donationAmountColumns } from "@/lib/charity/donation-export";
+import { noNewsEmails } from "@/lib/charity/appeals";
+import { NO_NEWS_LABEL, noNewsText } from "@/lib/charity/appeals-rules";
 
-const HEADER = ["Date", "Reference", "Status", "Tax year", "Donor", "Donor type", "Registration number", "Email", "Phone", "Address", "Amount (R)", "Refunded (R)", "s18A receipt requested", "Anonymous publicly", "Dedication", "Message", "How it came in", "Your reference", "Campaign", "Came from"];
+const HEADER = ["Date", "Reference", "Status", "Tax year", "Donor", "Donor type", "Registration number", "Email", "Phone", "Address", "Amount (R)", "Refunded (R)", "s18A receipt requested", "Anonymous publicly", "Dedication", "Message", "How it came in", "Your reference", "Campaign", "Came from", NO_NEWS_LABEL];
 
 /**
  * A charity's donations as a CSV, for their bookkeeper. Paid donations only unless asked
@@ -46,6 +48,9 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/charity-admi
 
   const campaigns = await loadCampaignTitles(id).catch(() => null);
   if (!campaigns) return new NextResponse("Could not read the campaigns.", { status: 500 });
+  // Who asked not to get this charity's news and appeals (review 02/12/2026), so a list mailed from elsewhere leaves them out.
+  const stopped = await noNewsEmails(id, [...new Set(rows.flatMap((d) => (shownEmail(d.email) ? [d.email!] : [])))]).catch(() => null);
+  if (!stopped) return new NextResponse("Could not check who asked for no news. Nothing was downloaded. Please try again.", { status: 500 });
   const xlsx = params.format === "xlsx";
   await audit({ actorUserId: who.userId, action: "charity.donations_exported", entityType: "charity", entityId: id, details: { rows: rows.length, format: xlsx ? "xlsx" : "csv", status, period: periodText(filters), search: Boolean(filters.q), campaign: filters.campaign || null, source: filters.source || null } });
   const table = rows.map((d) => [
@@ -71,6 +76,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/charity-admi
       d.external_ref,
       d.campaign_id ? campaigns.get(d.campaign_id) ?? "" : "",
       giftSourceLabel(d.came_from),
+      noNewsText(d.email, stopped),
     ]);
   const name = `donations-${status ?? "all"}${filters.fromDate ? `-${filters.fromDate}-to-${filters.toDate}` : ""}`;
   if (xlsx) return xlsxResponse(toXlsx("Donations", HEADER, table, [HEADER.indexOf("Amount (R)"), HEADER.indexOf("Refunded (R)")]), `${name}.xlsx`);

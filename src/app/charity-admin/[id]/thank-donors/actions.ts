@@ -6,6 +6,7 @@ import { recordAction } from "@/lib/charity/charity-actions";
 import { requireViewer } from "@/lib/auth";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { refusal } from "@/lib/charity/team";
+import { ownSiteHosts } from "@/lib/request-origin";
 import { checkThankYou, monthLabel, recentMonths } from "@/lib/charity/thank-you";
 import { continueThankYou, sendThankYou } from "@/lib/charity/thank-you-send";
 import { carryOnStateOf } from "@/lib/charity/carry-on-sends";
@@ -35,7 +36,7 @@ export async function sendThankDonors(charityId: string, month: string, _prev: F
   if (notAllowed) return { ok: false, message: notAllowed };
   if (charity.status !== "approved") return { ok: false, message: "You can thank donors once your page is live." };
   if (!recentMonths(new Date()).includes(month)) return { ok: false, message: "Choose one of the last three months." };
-  const checked = checkThankYou(String(formData.get("body") ?? ""));
+  const checked = checkThankYou(String(formData.get("body") ?? ""), ownSiteHosts());
   if (!checked.ok) return { ok: false, fieldErrors: { body: checked.message } };
   const r = await sendThankYou({ charityId, charityName: charity.name_en, month, body: checked.body, userId: viewer.userId, replyTo: priv?.contact_email ?? null });
   revalidatePath(`/charity-admin/${charityId}/thank-donors`);

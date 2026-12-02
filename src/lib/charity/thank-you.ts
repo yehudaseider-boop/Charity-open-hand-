@@ -5,7 +5,9 @@
 import { cleanDedicationName } from "@/lib/donations/dedication";
 import type { EmailMessage } from "@/lib/email";
 import { oneClickStopHeaders } from "@/lib/email/headers";
+import { OUTSIDE_LINK_REFUSAL } from "./appeals-rules";
 import { saDate } from "./dashboard";
+import { hasOutsideWebAddress } from "./thank-you-note";
 
 export const THANK_YOU_MAX = 1000;
 export const THANK_YOU_MIN = 10;
@@ -34,13 +36,15 @@ export function monthPeriod(month: string): { from: string; to: string } {
   return { from: `${month}T00:00:00+02:00`, to: `${next}T00:00:00+02:00` };
 }
 
-export function checkThankYou(raw: string): { ok: true; body: string } | { ok: false; message: string } {
+/** What was typed. ownHosts: the site's own addresses (ownSiteHosts), the only links let through. */
+export function checkThankYou(raw: string, ownHosts: readonly string[] = []): { ok: true; body: string } | { ok: false; message: string } {
   const body = raw
     .replace(/\r\n/g, "\n")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim();
   if (body.length < THANK_YOU_MIN) return { ok: false, message: "Write a few words of thanks." };
   if (body.length > THANK_YOU_MAX) return { ok: false, message: `Please keep it to ${THANK_YOU_MAX} characters or fewer.` };
+  if (hasOutsideWebAddress(body, ownHosts)) return { ok: false, message: OUTSIDE_LINK_REFUSAL };
   return { ok: true, body };
 }
 

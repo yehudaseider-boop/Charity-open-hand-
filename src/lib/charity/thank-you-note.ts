@@ -31,6 +31,24 @@ export function hasWebAddress(text: string): boolean {
   return OTHER_ADDRESS.test(rest) || BARE_DOMAIN.test(rest) || COMMON_ENDING.test(rest);
 }
 
+const escapeHost = (h: string) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Like hasWebAddress, but a link to one of the given hosts (the site's own addresses, "www." of them too) is let
+ * through: for a charity's news, appeals and thank-yous, which may point donors to its page on Givezy (review
+ * 02/12/2026). The own link must end at the host or carry a plain path: "givezy.co.za.evil.com",
+ * "givezy.co.za@evil.com" and "?next=https://..." still count as outside addresses. With no hosts, any address does.
+ */
+export function hasOutsideWebAddress(text: string, ownHosts: readonly string[]): boolean {
+  const hosts = ownHosts.map((h) => h.trim().toLowerCase()).filter(Boolean);
+  if (hosts.length === 0) return hasWebAddress(text);
+  const own = new RegExp(
+    `(^|[^A-Za-z0-9.@_-])(?:https?:\\/\\/)?(?:www\\.)?(?:${hosts.map(escapeHost).join("|")})(?::\\d+)?(?:\\/[A-Za-z0-9\\-._~/%]*)?(?=$|[\\s)>"',;:!?]|\\.(?:$|\\s))`,
+    "gi",
+  );
+  return hasWebAddress(text.replace(own, "$1 "));
+}
+
 /**
  * The note as it is kept and shown: no hidden or control characters, line breaks kept (at most one empty
  * line in a row), no spaces at the ends of lines, trimmed. Null when nothing is left.
