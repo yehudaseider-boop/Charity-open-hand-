@@ -6,7 +6,7 @@
 - List 3, looks already done or out of date: 23 items, each with the words that show it.
 - Unclear, ask Yehuda: 13 items, each with the exact question.
 - Top launch blocker 1: Givezy's registered company name and number are missing (line 119); Paystack, Stitch, the Privacy Policy and the Terms all wait on them.
-- Top launch blocker 2: no payment provider is ready to take real money. Stitch is untested and needs test access and written rates (lines 40, 41), its refunds and disputes are not built (line 443), and live Paystack sign-up needs the company details.
+- Top launch blocker 2: no payment provider is ready to take real money. Stitch is untested and needs test access and written rates (lines 40, 41), its refunds and disputes are built but untested (updated 02/12/2026), and live Paystack sign-up needs the company details.
 - Top launch blocker 3: Yosef's legal approvals: Privacy Policy and Terms (line 120), the checkout agreement tick (lines 97, 98), what an erasure keeps (line 100), and POPIA registration and agreements (line 75).
 - Top launch blocker 4: the fee wording and the charity monthly fee in the agreement and Terms are not approved, and every "free" claim is hidden (lines 71, 257, 258).
 - Top launch blocker 5: the live accounts and their safety settings do not exist yet: Supabase Pro, Vercel Pro, exact sign-in addresses, refusing password sign-ins, live settings checked (lines 125, 122, 240, 318, 308); fake-charity checks (line 62) and the support email (line 135) follow close behind.
@@ -55,7 +55,7 @@ Placement rules used:
 - “Refund that donation and check what the system does (see the refund decision in A).” (no bold title in the checklist) (line 406). First live day: refund that donation and check what the system does. Blocks: calling payments live. Who: Yehuda.
 - “Send the webhook twice (or replay it from the gateway) and check nothing is counted twice.” (no bold title in the checklist) (line 407). First live day: send the webhook twice (or replay it from the gateway) and check nothing is counted twice. Blocks: calling payments live. Who: Yehuda, Claude.
 - “Yosef approves the launch list consent wording (draft in src/lib/launch-list.ts) and the ...” (no bold title in the checklist) (line 432). Yosef approves the launch list consent wording and the Privacy and Terms pages before the two sign-up links go live (same as lines 72 and 120). Blocks: the sign-up links. Who: Yosef.
-- **Stitch refunds and disputes are not built (23/11/2026):** (line 443). Stitch refunds and disputes are not built: a Stitch refund or chargeback would never reach Admin, Payments; build and test against Stitch's test system, and move each monthly donation still on Paystack over before the switch. Blocks: switching to Stitch. Who: Claude, Yehuda.
+- **Stitch refunds and disputes: built 26/11/2026, still to test against Stitch (updated 02/12/2026).** Refund and dispute events are looked up at Stitch and reach Admin, Payments (tests against a pretend Stitch pass). Left: test them in Stitch's test system once Yehuda has test access (see the checklist item "Stitch refunds and disputes: built 26/11/2026"), and move each monthly donation still on Paystack over before the switch. Blocks: switching to Stitch. Who: Yehuda (test access), then Claude.
 
 ### 1b. Should be done before launch (112)
 
