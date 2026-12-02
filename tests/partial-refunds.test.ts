@@ -192,7 +192,8 @@ describe("an admin records part of a gift refunded", () => {
     await expect(clearHold(DONATION)).rejects.toThrow("not allowed");
     expect(recorded).toEqual([]);
     admin = true;
-    await clearHold(DONATION);
+    // Since 02/12/2026 every Admin, Payments button goes back to the page saying what happened (a redirect).
+    await expect(clearHold(DONATION)).rejects.toThrow("NEXT_REDIRECT");
     expect(recorded).toEqual([["clear", DONATION, "admin-1"]]);
   });
 });

@@ -11,6 +11,7 @@ export type PaymentActionKey =
   | "charged_back_already"
   | "not_paid"
   | "not_found"
+  | "wrong_gateway"
   | "hold_released"
   | "no_dispute_hold"
   | "closed_unpaid"
@@ -39,6 +40,7 @@ const WORDS: Record<PaymentActionKey, { tone: Tone; text: (d: string) => string 
   charged_back_already: { tone: "success", text: (d) => `${d} was already marked charged back. Nothing more was changed.` },
   not_paid: { tone: "warning", text: (d) => `${d} is no longer paid, so nothing was changed. Its current state is shown below.` },
   not_found: { tone: "warning", text: (d) => `We couldn't find ${lower(d)}. Nothing was changed. Refresh the page to see the latest list.` },
+  wrong_gateway: { tone: "warning", text: (d) => `${d} was paid through a different payment provider from the one this refers to, so nothing was changed. Check the gift at the provider it was paid through.` },
   hold_released: { tone: "success", text: (d) => `The dispute hold on ${lower(d)} was released. The gift goes back on the charity's s18A receipts, and the donor may resume a monthly donation it paused.` },
   no_dispute_hold: { tone: "warning", text: (d) => `${d} had no dispute hold left to release. Nothing was changed.` },
   closed_unpaid: { tone: "success", text: (d) => `${d} was closed unpaid. Nothing is owed, and it isn't counted as a declined card.` },
