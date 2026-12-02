@@ -4,6 +4,9 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **02/12/2026, night:** Yehuda: "Deploy". Takes proof for hand-recorded gifts (charities add a deposit slip, EFT
+  confirmation or statement before those gifts go on an s18A receipt; database change already on the test database)
+  to the test site. The phone app fixes in the same push are not part of the website.
 - **02/12/2026, evening:** Yehuda: "deploy". Takes the states sweep (one wording and one card for loading, empty, error
   and offline; the "Checking your payment" wait) to the test site.
 - **02/12/2026, later:** Yehuda: "deploy". Takes the looser NPO and PBO number check, the keyboard and screen-reader
