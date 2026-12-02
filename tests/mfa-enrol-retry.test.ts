@@ -46,7 +46,8 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { confirmEnrol, WRONG_SETUP_CODE } = await import("@/app/mfa/actions");
+const { confirmEnrol } = await import("@/app/mfa/actions");
+const { WRONG_SETUP_CODE } = await import("@/lib/mfa-messages");
 
 const form = (code: string, factorId = FACTOR) => {
   const f = new FormData();

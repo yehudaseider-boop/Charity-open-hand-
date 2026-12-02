@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { logAudit } from "@/lib/audit";
 import { signedInWithPassword } from "@/lib/auth";
 import { safeNextPath } from "@/lib/mfa";
+import { SET_UP_EXPIRED, WRONG_SETUP_CODE } from "@/lib/mfa-messages";
 import { hitRateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,8 +30,6 @@ export async function startEnrol(): Promise<EnrolState> {
 }
 
 /** What a mistyped (or out-of-date) code says while setting up: the same key stays, so they can simply try again. */
-export const WRONG_SETUP_CODE = "That code didn't work. Check the time on your phone is set automatically, and type the newest code your app shows.";
-const SET_UP_EXPIRED = "This set-up has expired, so the key you scanned won't work. Get a new key and scan it again.";
 const TOO_MANY_TRIES = "Too many tries. Please wait 15 minutes and try again.";
 
 /**
