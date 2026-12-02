@@ -12,7 +12,7 @@ import { runReceiptsJob, type IssuedReceipt, type JobSummary } from "./issue";
 import { markRetryUnknown, recordFailedEmail } from "@/lib/email/retry";
 import { wasCutOff } from "@/lib/email/retry-plan";
 import { groupLeftOut, type LeftOutReason } from "./left-out";
-import { planReceipts, receiptableCents, type PlanCharity, type PlanDonation, type PlannedReceipt, type Skipped } from "./plan";
+import { giftSources, planReceipts, receiptableCents, type GiftSources, type PlanCharity, type PlanDonation, type PlannedReceipt, type Skipped } from "./plan";
 import { applyDecisions, certificateFingerprint, countStatuses, type CertificateStatus, type DecidedReceipt } from "./review";
 import { completionWindow, inCompletionWindow } from "@/lib/donations/s18a-details";
 import type { CharityRow } from "./details";
@@ -84,6 +84,12 @@ export type Plan = {
    * While anything is listed, the list can't be approved or signed off: every receipt on it would be refused.
    */
   charityMissing: string[];
+  /** Gifts paid online and gifts the charity recorded by hand, apart, with who recorded them (02/12/2026). */
+  sources: PlanSources;
+};
+
+export type PlanSources = Omit<GiftSources, "byHand"> & {
+  byHand: Omit<GiftSources["byHand"], "recorders"> & { recorders: (GiftSources["byHand"]["recorders"][number] & { name: string })[] };
 };
 
 /**
@@ -154,7 +160,21 @@ export async function loadPlan(charityId: string, taxYear: number, now: Date = n
     leftOut,
     // Only when there is something to receipt: a charity with no s18A gifts that year is never asked for anything.
     charityMissing: receipts.length && charity ? missingForCharity(charity) : [],
+    sources: await withRecorderNames(giftSources(receipts, donations)),
   };
+}
+
+/** Who recorded each hand-recorded gift, by name (Admin reads it before signing off). One read, only when there are any. */
+async function withRecorderNames(s: GiftSources): Promise<PlanSources> {
+  const ids = s.byHand.recorders.map((r) => r.userId).filter((id): id is string => id !== null);
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const { data, error } = await createAdminClient().from("profiles").select("id, full_name, email").in("id", ids);
+    if (error) throw error;
+    for (const p of data ?? []) names.set(p.id as string, String((p.full_name as string | null)?.trim() || p.email || ""));
+  }
+  const gone = "an account no longer on Givezy";
+  return { ...s, byHand: { ...s.byHand, recorders: s.byHand.recorders.map((r) => ({ ...r, name: (r.userId && names.get(r.userId)) || gone })) } };
 }
 
 /**

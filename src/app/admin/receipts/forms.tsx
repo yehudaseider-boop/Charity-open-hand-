@@ -9,7 +9,7 @@ export function VoidForm({ action }: { action: (state: FormState, formData: Form
     <ActionForm
       action={action}
       submitLabel="Withdraw receipt"
-      confirm="Withdraw this receipt? The donor can no longer download it. It stays on record."
+      confirm="Withdraw this receipt? The donor can no longer download it, and is emailed to say so. It stays on record."
     >
       <TextArea name="reason" label="Reason (kept on record)" required rows={2} minLength={5} maxLength={2000} hint="At least 5 characters." />
     </ActionForm>
@@ -60,6 +60,23 @@ export function EmailSendAgainForm({ action }: { action: (s: FormState, f: FormD
       pendingLabel="Saving…"
       confirm="Has the donor confirmed they did not get it? The receipt will be emailed again the next time Finish runs. If the first copy turns up late, they get two."
       confirmLabel="Yes, send it again"
+    />
+  );
+}
+
+/** The email telling a donor their s18A receipt was withdrawn, sent again (02/12/2026). */
+export function WithdrawalEmailAgainForm({ action, mayHaveGone }: { action: (s: FormState, f: FormData) => Promise<FormState>; mayHaveGone: boolean }) {
+  return (
+    <ActionForm
+      action={action}
+      submitLabel="Send the email again"
+      pendingLabel="Sending…"
+      confirm={
+        mayHaveGone
+          ? "Has the donor confirmed they didn't get it? If the first email turns up late, they get two."
+          : "Send the email telling the donor this s18A receipt was withdrawn?"
+      }
+      confirmLabel="Yes, send it"
     />
   );
 }
