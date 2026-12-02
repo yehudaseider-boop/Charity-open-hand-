@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 let row: Record<string, unknown> | null;
-let gateway: { name: string; splitsPayments: boolean } | null;
+let gateway: { name: string; splitsPayments: boolean; practiceOnly?: boolean } | null;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: row }) };
@@ -70,18 +70,33 @@ describe("a real gateway (direct to the charity)", () => {
 
 describe("the test gateway", () => {
   it("takes payments with no account when it is not set to split (local development)", async () => {
-    gateway = { name: "test", splitsPayments: false };
+    gateway = { name: "test", splitsPayments: false, practiceOnly: true };
     row = charity({ gateway: null, gateway_subaccount_ref: null });
     bearer(null);
     expect((await loadDonatableCharity("meals"))?.acceptingPayments).toBe(true);
   });
 
   it("when set to split, needs the charity's test account like a real gateway", async () => {
-    gateway = { name: "test", splitsPayments: true };
+    gateway = { name: "test", splitsPayments: true, practiceOnly: true };
     row = charity({ gateway: null, gateway_subaccount_ref: null });
     expect((await loadDonatableCharity("meals"))?.acceptingPayments).toBe(false);
     row = charity({ gateway: "test", gateway_subaccount_ref: "test_acct_1" });
     expect((await loadDonatableCharity("meals"))?.acceptingPayments).toBe(true);
+  });
+});
+
+describe("the practice gateway is known by what the adapter says, never by its name (review 02/12/2026)", () => {
+  it("a gateway that says it moves no real money takes payments without an account, whatever it is called", async () => {
+    gateway = { name: "pretend", splitsPayments: false, practiceOnly: true };
+    row = charity({ gateway: null, gateway_subaccount_ref: null });
+    bearer(null);
+    expect((await loadDonatableCharity("meals"))?.acceptingPayments).toBe(true);
+  });
+  it("a gateway that doesn't say so is held to the real rules, even if it is called test", async () => {
+    gateway = { name: "test", splitsPayments: false, practiceOnly: false };
+    row = charity({ gateway: null, gateway_subaccount_ref: null });
+    bearer(null);
+    expect((await loadDonatableCharity("meals"))?.acceptingPayments).toBe(false);
   });
 });
 

@@ -9,15 +9,9 @@ export type SettingCheck = { name: string; status: "ok" | "fix" | "later"; says:
 
 type Env = Record<string, string | undefined>;
 
-/** The live site, the test site, or not known yet (SITE_URL not set). */
-export function siteKind(env: Env): "live" | "test" | "unknown" {
-  try {
-    const host = new URL(env.SITE_URL ?? "").hostname;
-    return host.startsWith("test.") || host.endsWith(".vercel.app") || host === "localhost" || host === "127.0.0.1" ? "test" : "live";
-  } catch {
-    return "unknown";
-  }
-}
+/** The live site, the test site, or not known yet (SITE_URL not set). Shared with the payment adapters, which refuse the wrong kind of key. */
+export { siteKind } from "@/lib/gateway/key-mode";
+import { siteKind } from "@/lib/gateway/key-mode";
 
 const email = (s: string) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 

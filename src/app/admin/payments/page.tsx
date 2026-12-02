@@ -11,6 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { RemoveButton } from "@/components/forms/remove-button";
 import { ActionForm } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
+import { paymentActionNotice } from "@/lib/admin/payment-action-notice";
 import { acceptSplit, clearHold, closeRefundedEarly, closeSplit, markDonation, recordPartRefund, releaseHold } from "./actions";
 import { givingGuardSummary } from "@/lib/donations/giving-guard";
 import { GUARD_REASON_LABEL } from "@/lib/donations/giving-guard-rules";
@@ -49,8 +50,11 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
 }
 
 /** Payment health for the platform team: what is stuck, what needs a person, and what came in. */
-export default async function PaymentsPage() {
+export default async function PaymentsPage({ searchParams }: PageProps<"/admin/payments">) {
   await requirePlatformAdmin();
+  // What the last button did (review 02/12/2026): only words from our own list, keyed by the address.
+  const sp = await searchParams;
+  const notice = paymentActionNotice(sp.done, sp.d);
   const db = createAdminClient();
   const now = new Date();
   const since = new Date(now.getTime() - 30 * 24 * 3_600_000).toISOString();
@@ -141,6 +145,14 @@ export default async function PaymentsPage() {
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl text-indigo">Payments</h1>
+      {notice ? (
+        <p
+          role={notice.tone === "danger" ? "alert" : "status"}
+          className={`rounded-control p-3 text-sm ${notice.tone === "success" ? "bg-success-soft text-success" : notice.tone === "warning" ? "bg-warning-soft text-warning" : "bg-danger-soft text-danger"}`}
+        >
+          {notice.text}
+        </p>
+      ) : null}
       <p className={`rounded-control p-3 text-sm ${needsAttention ? "bg-warning-soft text-warning" : "bg-success-soft text-success"}`} role="status">
         {needsAttention ? `${needsAttention} ${needsAttention === 1 ? "thing needs" : "things need"} a look below.` : "Nothing is stuck. All payments are settled."}
       </p>

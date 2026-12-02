@@ -4,7 +4,7 @@ import { checkoutOrigins } from "@/lib/gateway/checkout-origins";
 import { gatewaySettings } from "@/lib/gateway/settings";
 
 describe("the settings check for Stitch", () => {
-  const ok = { PAYMENT_GATEWAY: "stitch", STITCH_CLIENT_ID: "id", STITCH_CLIENT_SECRET: "secret", STITCH_WEBHOOK_SECRET: "whsec_abc", STITCH_SPLITS: "yes", STITCH_SAVED_CARDS: "yes" };
+  const ok = { PAYMENT_GATEWAY: "stitch", STITCH_CLIENT_ID: "test-id", STITCH_CLIENT_SECRET: "secret", STITCH_WEBHOOK_SECRET: "whsec_abc", STITCH_SPLITS: "yes", STITCH_SAVED_CARDS: "yes" };
   const status = (env: Record<string, string | undefined>, name: string) => gatewaySettings(env, "test").find((c) => c.name === name)?.status;
 
   it("is all fine with everything set", () => {

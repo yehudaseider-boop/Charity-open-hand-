@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, recordPartialRefund, releaseDisputeHold, reverseDonation, refundsOnGift, sameAmountRefunds, type ReverseKind } from "@/lib/donations/reverse";
 import type { FormState } from "@/lib/form";
@@ -9,37 +10,64 @@ import { COMMA_THOUSANDS_MESSAGE, formatRand, looksLikeAmount, parseRandToCents,
 import { createAdminClient } from "@/lib/supabase/admin";
 import { confirmPayment } from "@/lib/donations/confirm";
 import { splitStillHeld, SPLIT_CLOSED_ACTIONS } from "@/lib/admin/held-splits";
+import type { PaymentActionKey } from "@/lib/admin/payment-action-notice";
+import type { ConfirmOutcome } from "@/lib/donations/confirm";
+
+/**
+ * Every button here ends on the page with what happened (code review 02/12/2026): the outcome's key and the donation's
+ * short id go in the address, and the page shows the matching words (lib/admin/payment-action-notice.ts). A failure on
+ * our side says so too, instead of a silent reload or the error page. Next's redirect is called outside the try.
+ */
+async function finish(donationId: string, work: () => Promise<PaymentActionKey>): Promise<never> {
+  let key: PaymentActionKey;
+  try {
+    key = isUuid(donationId) ? await work() : "out_of_date";
+  } catch (e) {
+    console.error("[admin payments] action failed", e);
+    key = "error";
+  }
+  revalidatePath("/admin/payments");
+  const d = isUuid(donationId) ? `&d=${donationId.slice(0, 8)}` : "";
+  redirect(`/admin/payments?done=${key}${d}`);
+}
+
+const SPLIT_OUTCOME: Record<ConfirmOutcome, PaymentActionKey> = {
+  paid: "split_paid",
+  pending: "split_pending",
+  failed: "split_failed",
+  review: "split_review",
+  reversed: "split_reversed",
+  not_found: "not_found",
+};
 
 /** A platform admin marks a paid donation refunded or charged back, after checking it in the gateway's dashboard. Logged. */
 export async function markDonation(donationId: string, kind: ReverseKind): Promise<void> {
   const viewer = await requirePlatformAdmin();
-  if (!isUuid(donationId) || (kind !== "refunded" && kind !== "charged_back")) return;
-  await reverseDonation(donationId, kind, viewer.userId, "marked by a platform admin");
-  revalidatePath("/admin/payments");
+  await finish(donationId, async () => {
+    if (kind !== "refunded" && kind !== "charged_back") return "out_of_date";
+    const outcome = await reverseDonation(donationId, kind, viewer.userId, "marked by a platform admin");
+    if (outcome === "done") return kind;
+    if (outcome === "already") return kind === "refunded" ? "refunded_already" : "charged_back_already";
+    return outcome;
+  });
 }
 
 /** A dispute was won: the donor may resume the monthly donation it paused, and the gift may be receipted. Checked in the gateway first. Logged. */
 export async function releaseHold(donationId: string): Promise<void> {
   const viewer = await requirePlatformAdmin();
-  if (!isUuid(donationId)) return;
-  await releaseDisputeHold(donationId, viewer.userId);
-  revalidatePath("/admin/payments");
+  await finish(donationId, async () => ((await releaseDisputeHold(donationId, viewer.userId)) ? "hold_released" : "no_dispute_hold"));
 }
 
 /** A payment refunded before it was confirmed, checked in the gateway: closed unpaid, never as a declined card. Logged. */
 export async function closeRefundedEarly(donationId: string): Promise<void> {
   const viewer = await requirePlatformAdmin();
-  if (!isUuid(donationId)) return;
-  await closeRefundedBeforeConfirm(donationId, viewer.userId);
-  revalidatePath("/admin/payments");
+  await finish(donationId, async () => ((await closeRefundedBeforeConfirm(donationId, viewer.userId)) === "done" ? "closed_unpaid" : "not_waiting"));
 }
 
 /** A held gift was checked: it may go on an s18A receipt again. Logged. */
 export async function clearHold(donationId: string): Promise<void> {
   const viewer = await requirePlatformAdmin();
-  if (!isUuid(donationId)) return;
-  await clearReceiptHold(donationId, viewer.userId);
-  revalidatePath("/admin/payments");
+  await finish(donationId, async () => ((await clearReceiptHold(donationId, viewer.userId)) ? "hold_cleared" : "no_hold"));
 }
 
 /**
@@ -102,22 +130,21 @@ export async function recordPartRefund(donationId: string, entry: string, _prev:
  */
 export async function acceptSplit(donationId: string): Promise<void> {
   const viewer = await requirePlatformAdmin();
-  if (!isUuid(donationId)) return;
-  const db = createAdminClient();
-  const { data } = await db.from("donations").select("gateway_ref, status").eq("id", donationId).maybeSingle();
-  if (!data?.gateway_ref) return;
-  // Waiting (pending, or a monthly try already marked failed) and not closed as refunded by a person (review 27/11/2026).
-  const { count, error } = await db.from("audit_log").select("id", { count: "exact", head: true }).in("action", SPLIT_CLOSED_ACTIONS).eq("entity_id", donationId);
-  if (error) throw error;
-  if (!splitStillHeld(data.status as string, (count ?? 0) > 0)) return;
-  await confirmPayment(data.gateway_ref as string, { splitCheckedBy: viewer.userId });
-  revalidatePath("/admin/payments");
+  await finish(donationId, async () => {
+    const db = createAdminClient();
+    const { data, error: readError } = await db.from("donations").select("gateway_ref, status").eq("id", donationId).maybeSingle();
+    if (readError) throw readError;
+    if (!data?.gateway_ref) return "not_found";
+    // Waiting (pending, or a monthly try already marked failed) and not closed as refunded by a person (review 27/11/2026).
+    const { count, error } = await db.from("audit_log").select("id", { count: "exact", head: true }).in("action", SPLIT_CLOSED_ACTIONS).eq("entity_id", donationId);
+    if (error) throw error;
+    if (!splitStillHeld(data.status as string, (count ?? 0) > 0)) return "split_handled";
+    return SPLIT_OUTCOME[await confirmPayment(data.gateway_ref as string, { splitCheckedBy: viewer.userId })];
+  });
 }
 
 /** A held split payment the person refunded to the donor at the provider: closed unpaid, never a declined card. Logged. */
 export async function closeSplit(donationId: string): Promise<void> {
   const viewer = await requirePlatformAdmin();
-  if (!isUuid(donationId)) return;
-  await closeHeldSplit(donationId, viewer.userId);
-  revalidatePath("/admin/payments");
+  await finish(donationId, async () => ((await closeHeldSplit(donationId, viewer.userId)) === "done" ? "split_closed" : "split_handled"));
 }
