@@ -45,3 +45,32 @@ export function heldForPerson(
   }
   return [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
+
+/**
+ * Where one "Held for a person" row stands, which decides what the row shows and whether the count at the top of
+ * Admin, Payments includes it (real-person pass 02/12/2026: rows already handled were counted).
+ * - paid: a paid gift with the buttons to mark it (refunded, charged back, dispute won, part refunded);
+ * - refunded_early: refunded before it was confirmed, still waiting for "Close: nothing owed";
+ * - split_open: waiting for the check of where its money landed;
+ * - split_closed / closed_unpaid: closed by a person (refunded to the donor, or refunded before it was confirmed);
+ * - settled: the gift has moved on (refunded, charged back, failed) and nothing is left to do here;
+ * - unmatched: about no donation we hold (a gateway reference to look up), or one we can't find: a person looks.
+ */
+export type HeldRowState = "paid" | "refunded_early" | "split_open" | "split_closed" | "closed_unpaid" | "settled" | "unmatched";
+
+export function heldRowState(item: HeldItem, status: string | undefined, closedByPerson: boolean): HeldRowState {
+  const donationId = item.entity_type === "donation" ? item.entity_id : null;
+  if (!donationId || !status) return "unmatched";
+  if (status === "paid") return "paid";
+  if (status === "pending" && item.action === "donation.refund_review") return "refunded_early";
+  if (item.action === "donation.split_mismatch") {
+    if (splitStillHeld(status, closedByPerson)) return "split_open";
+    if (closedByPerson) return "split_closed";
+  }
+  // "Close: nothing owed" ends a payment as failed (the only unpaid end the database allows) and logs the close.
+  if (status === "failed" && closedByPerson) return "closed_unpaid";
+  return "settled";
+}
+
+/** Whether a row still needs a person (counted at the top of Admin, Payments). */
+export const heldRowNeedsPerson = (state: HeldRowState): boolean => state !== "split_closed" && state !== "closed_unpaid" && state !== "settled";

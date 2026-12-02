@@ -51,6 +51,23 @@ export function readVetting(formData: FormData): VettingResult {
   return { ok: true, ticked: vettingChecks.map((c) => c.key), spokeTo: spokeTo.slice(0, SPOKE_TO_MAX) };
 }
 
+/** A check's short name, as "Still to tick" lists it ("registration", "a person"). */
+const shortName = (label: string) => label.split(":")[0].toLowerCase();
+
+/**
+ * What is still to do on the approval form, checked on the page before "Approve this charity?" is asked (real-person
+ * pass 02/12/2026: it asked first, and with nothing ticked the browser's popup pointed at the text box). Null when
+ * everything is there. The server checks it all again (readVetting, readSameNumberNote).
+ */
+export function approvalStillToDo(formData: FormData, sameNumber: boolean): string | null {
+  const untick = vettingChecks.filter((c) => formData.get(vettingField(c.key)) !== "on").map((c) => shortName(c.label));
+  const fill: string[] = [];
+  if (String(formData.get(SPOKE_TO_FIELD) ?? "").replace(/\s+/g, " ").trim().length < SPOKE_TO_MIN) fill.push("who you spoke to, and when");
+  if (sameNumber && String(formData.get(SAME_NUMBER_FIELD) ?? "").replace(/\s+/g, " ").trim().length < SAME_NUMBER_MIN) fill.push("why it's fine that another charity has the same number");
+  const parts = [untick.length ? `Still to tick: ${untick.join(", ")}.` : "", fill.length ? `Still to fill in: ${fill.join(", ")}.` : ""].filter(Boolean);
+  return parts.length ? parts.join(" ") : null;
+}
+
 /** A registration number reduced to its letters and digits, upper case, for comparing ("930-012 345" = "930012345"). */
 export function registrationKey(value: unknown): string {
   return typeof value === "string" ? value.replace(/[^0-9a-z]/gi, "").toUpperCase() : "";
