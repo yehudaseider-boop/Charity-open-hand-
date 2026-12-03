@@ -3,6 +3,7 @@
 import { ActionForm } from "@/components/forms/action-form";
 import { TextArea } from "@/components/forms/fields";
 import type { FormState } from "@/lib/form";
+import { checkNotAcceptedNote } from "@/lib/charity/gift-proof";
 
 export function VoidForm({ action }: { action: (state: FormState, formData: FormData) => Promise<FormState> }) {
   return (
@@ -45,6 +46,11 @@ export function NotAcceptProofForm({ action }: { action: (s: FormState, f: FormD
       pendingLabel="Saving…"
       confirm="Mark this document not accepted? Its gifts wait for proof again, and this list goes back to the charity with your note."
       confirmLabel="Yes, not accepted"
+      // Our own words, not the browser's popup, for an empty note (break-it pass 03/12/2026); the server checks again.
+      checkFirst={(f) => {
+        const checked = checkNotAcceptedNote(String(f.get("note") ?? ""));
+        return checked.ok ? null : `${checked.message}.`;
+      }}
     >
       <TextArea name="note" label="Why (the charity sees this)" required rows={2} minLength={1} maxLength={300} hint="For example: the amount on the slip doesn't match the gift." />
     </ActionForm>
