@@ -4,6 +4,8 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **03/12/2026, later:** Yehuda: "deploy". Takes the proof page fix (a long gift list scrolls in its own box, so Add
+  proof stays close) and Givezy's own message for an empty "not accepted" note to the test site.
 - **03/12/2026:** Yehuda: "deploy". Takes the file picker fix (a file over 4 MB now shows one message, not two, when
   the form is sent) to the test site.
 - **02/12/2026, night:** Yehuda: "Deploy". Takes proof for hand-recorded gifts (charities add a deposit slip, EFT
