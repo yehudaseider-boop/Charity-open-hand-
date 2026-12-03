@@ -42,3 +42,27 @@ describe("the file picker's size limit", () => {
     expect(await choose(MAX_UPLOAD_BYTES)).toBeNull();
   });
 });
+
+describe("one message at a time (03/12/2026, break-it pass on proof uploads)", () => {
+  it("a too-big file stays the only message when the form is sent and the server says 'Choose a file'", async () => {
+    const { FormStateContext } = await import("@/components/forms/action-form");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const field = createElement(FileField, { name: "proof", label: "Proof", accept: "application/pdf" });
+    const withServer = (fieldErrors: Record<string, string>) =>
+      createElement(FormStateContext.Provider, { value: { ok: false, message: "Some things need fixing.", fieldErrors } }, field);
+    await act(async () => root.render(withServer({})));
+    const input = host.querySelector<HTMLInputElement>("input[type=file]")!;
+    const file = new File(["x"], "slip.pdf", { type: "application/pdf" });
+    Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    await act(async () => root.render(withServer({ proof: "Choose a file" })));
+    const alerts = [...host.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+    expect(alerts).toEqual(["This file is 5.0 MB. Files must be 4 MB or smaller. Choose a smaller one."]);
+    expect(host.querySelectorAll(`[id$="-error"]`)).toHaveLength(1);
+    await act(async () => root.unmount());
+    host.remove();
+  });
+});

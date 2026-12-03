@@ -21,8 +21,20 @@ type Base = {
   required?: boolean;
 };
 
-function Wrapper({ id, name, label, hint, required, children, localError }: Base & { id: string; children: React.ReactNode; localError?: string | null }) {
-  const error = useFieldError(name) ?? localError ?? undefined;
+function Wrapper({
+  id,
+  name,
+  label,
+  hint,
+  required,
+  children,
+  localError,
+  firstError,
+}: Base & { id: string; children: React.ReactNode; localError?: string | null; firstError?: string | null }) {
+  const serverError = useFieldError(name);
+  // One message at a time: firstError (a check made on the device, still true) wins over the server's answer, which
+  // wins over localError.
+  const error = firstError ?? serverError ?? localError ?? undefined;
   return (
     <div className="space-y-1">
       <label htmlFor={id} className="block text-sm font-semibold">
@@ -205,11 +217,12 @@ export function SelectField({
 export function FileField({ accept, ...base }: Base & { accept: string }) {
   const serverError = useFieldError(base.name);
   const id = useFieldId(base.name);
-  // Checked as soon as a file is chosen: a too-big file never leaves the device, and nothing typed is lost.
+  // Checked as soon as a file is chosen: a too-big file never leaves the device, and nothing typed is lost. While it
+  // stands it is the only message (03/12/2026: sending the form after it also showed the server's "Choose a file").
   const [tooBig, setTooBig] = useState<string | null>(null);
   const error = tooBig ?? serverError;
   return (
-    <Wrapper {...base} id={id}>
+    <Wrapper {...base} id={id} firstError={tooBig}>
       <input
         id={id}
         name={base.name}
@@ -228,7 +241,6 @@ export function FileField({ accept, ...base }: Base & { accept: string }) {
         aria-describedby={error ? `${id}-error` : base.hint ? `${id}-hint` : undefined}
         className="block w-full text-sm file:mr-3 file:rounded-control file:border-0 file:bg-brand-soft file:px-3 file:py-2 file:text-indigo"
       />
-      {tooBig ? <p id={`${id}-error`} role="alert" className="text-sm text-danger">{tooBig}</p> : null}
     </Wrapper>
   );
 }

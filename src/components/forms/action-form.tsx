@@ -3,7 +3,8 @@
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState } from "react";
 import { initialFormState, type FormState } from "@/lib/form";
 
-const FormStateContext = createContext<FormState>(initialFormState);
+/** Exported for tests only: lets a test give a field the server's answer without a real form. */
+export const FormStateContext = createContext<FormState>(initialFormState);
 
 /**
  * A form wired to a server action, showing its result and field errors.
