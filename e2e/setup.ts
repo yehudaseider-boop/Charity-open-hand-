@@ -42,21 +42,55 @@ if (SUPABASE_URL && SUPABASE_URL.replace(/\/+$/, "") !== TEST_PROJECT_URL) {
   throw new Error(`[e2e] Only the TEST project (${TEST_PROJECT_URL}) is allowed, never another one.`);
 }
 
+/**
+ * The robot's own setup calls (making its account, fetching a code) give up on one try after 15 seconds instead of
+ * hanging. 03/12/2026 one of them failed ("fetch failed") and another hung until its 2-minute limit, while every
+ * other check that run reached the TEST database: a blip on the way there, not the site under test.
+ */
+const SETUP_CALL_MS = 15_000;
 let admin: SupabaseClient | null = null;
 function adminClient(): SupabaseClient {
-  admin ??= createClient(SUPABASE_URL, SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  admin ??= createClient(SUPABASE_URL, SECRET_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (url, init) => {
+        const limit = AbortSignal.timeout(SETUP_CALL_MS);
+        return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+      },
+    },
+  });
   return admin;
+}
+
+/** A setup call that never reached Supabase (no answer, cut off, timed out), as opposed to Supabase saying no. */
+export function isNetworkBlip(error: { name?: string; message?: string; status?: number } | null): boolean {
+  if (!error) return false;
+  return error.name === "AuthRetryableFetchError" || /fetch failed|timed? ?out|aborted|ECONNRESET|ETIMEDOUT|socket/i.test(error.message ?? "");
+}
+
+/**
+ * Runs one of the robot's setup calls up to 3 times when it never reached Supabase, waiting 2 then 4 seconds between.
+ * Only the setup is tried again: what the checks themselves test is never retried here.
+ */
+export async function setupCall<T extends { error: { name?: string; message?: string } | null }>(call: () => Promise<T>): Promise<T> {
+  let result = await call();
+  for (let wait = 2_000; isNetworkBlip(result.error) && wait <= 4_000; wait *= 2) {
+    console.warn(`[e2e] Supabase didn't answer a setup call (${result.error?.message}); trying again in ${wait / 1000} s.`);
+    await new Promise((r) => setTimeout(r, wait));
+    result = await call();
+  }
+  return result;
 }
 
 /** The robot's account exists (made once, already confirmed). */
 export async function ensureRobot(email = ROBOT_EMAIL): Promise<void> {
-  const { error } = await adminClient().auth.admin.createUser({ email, email_confirm: true });
+  const { error } = await setupCall(() => adminClient().auth.admin.createUser({ email, email_confirm: true }));
   if (error && !/already|registered|exists/i.test(error.message)) throw new Error(`Could not make the robot's account: ${error.message}`);
 }
 
 /** A fresh one-time sign-in code for the robot, exactly what the email would hold (nothing is emailed). */
 export async function freshSignIn(email = ROBOT_EMAIL): Promise<{ code: string }> {
-  const { data, error } = await adminClient().auth.admin.generateLink({ type: "magiclink", email });
+  const { data, error } = await setupCall(() => adminClient().auth.admin.generateLink({ type: "magiclink", email }));
   if (error || !data?.properties?.email_otp) throw new Error(`Supabase gave no sign-in code: ${error?.message ?? "empty answer"}`);
   return { code: data.properties.email_otp };
 }
@@ -91,7 +125,7 @@ export const BROKEN = /couldn.t load|something went wrong|application error|unha
 
 /** The demo charity's id on the TEST project. */
 export async function charityId(slug = CHARITY_SLUG): Promise<string> {
-  const { data, error } = await adminClient().from("charities").select("id").eq("slug", slug).maybeSingle();
+  const { data, error } = await setupCall(async () => await adminClient().from("charities").select("id").eq("slug", slug).maybeSingle());
   if (error || !data) throw new Error(`No charity "${slug}" on the test project: ${error?.message ?? "not found"}`);
   return data.id as string;
 }
@@ -111,7 +145,7 @@ export async function charityViewerCookies(email = ROBOT_EMAIL): Promise<{ cooki
   if (signIn.error || !signIn.data.user) return { cookies: [], error: signIn.error?.message ?? "no user" };
   const userId = signIn.data.user.id;
   // Old authenticators from earlier runs: their secrets are gone, so remove them.
-  const old = await adminClient().auth.admin.mfa.listFactors({ userId });
+  const old = await setupCall(() => adminClient().auth.admin.mfa.listFactors({ userId }));
   for (const f of old.data?.factors ?? []) await adminClient().auth.admin.mfa.deleteFactor({ id: f.id, userId });
   const enrolled = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: `robot-${Date.now()}` });
   if (enrolled.error || !enrolled.data) return { cookies: [], error: `enrol: ${enrolled.error?.message}` };
@@ -123,20 +157,23 @@ export async function charityViewerCookies(email = ROBOT_EMAIL): Promise<{ cooki
 
 /** After the dashboard checks: the robot's authenticator is removed, so its plain sign-in tests stay as before. */
 export async function removeRobotAuthenticators(email = ROBOT_EMAIL): Promise<void> {
-  const { data } = await adminClient().auth.admin.listUsers({ page: 1, perPage: 200 });
+  const { data } = await setupCall(() => adminClient().auth.admin.listUsers({ page: 1, perPage: 200 }));
   const robot = data?.users.find((u) => u.email === email);
   if (!robot) return;
-  const old = await adminClient().auth.admin.mfa.listFactors({ userId: robot.id });
+  const old = await setupCall(() => adminClient().auth.admin.mfa.listFactors({ userId: robot.id }));
   for (const f of old.data?.factors ?? []) await adminClient().auth.admin.mfa.deleteFactor({ id: f.id, userId: robot.id });
 }
 
 /** The draft charity the apply robot owns from an earlier run, if any (reused, so drafts never pile up). */
 export async function applyRobotDraft(userId: string): Promise<string | null> {
-  const { data, error } = await adminClient()
-    .from("charity_admins")
-    .select("charity_id, charities!inner(status)")
-    .eq("user_id", userId)
-    .eq("role", "owner");
+  const { data, error } = await setupCall(
+    async () =>
+      await adminClient()
+        .from("charity_admins")
+        .select("charity_id, charities!inner(status)")
+        .eq("user_id", userId)
+        .eq("role", "owner"),
+  );
   if (error) throw new Error(`Could not look up the apply robot's draft: ${error.message}`);
   const rows = (data ?? []) as unknown as { charity_id: string; charities: { status: string } }[];
   return rows.find((r) => r.charities.status === "draft")?.charity_id ?? null;

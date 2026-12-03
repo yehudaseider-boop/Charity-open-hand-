@@ -45,9 +45,14 @@ jobs:
       # The database takes about a minute to wake up and needs nothing below, so it starts now and wakes up while
       # the typecheck and lint run (22/11/2026: saves about a minute a push). "Wait for the test database" below
       # fails the job if it didn't start.
+      # 02/12 and 03/12/2026 the start failed with "port 54324 already in use": the local database's ports (54321 to
+      # 54329) sit inside the range the machine hands out for its own outgoing connections (32768 to 60999), and the
+      # package installs running alongside open many. So that range is moved below the database's ports first, and
+      # a failed start is cleared and tried once more.
       - name: Start the test database in the background
         run: |
-          setsid bash -c 'npm run db:start > db-start.log 2>&1; echo $? > db-start.exit' > /dev/null 2>&1 < /dev/null &
+          sudo sysctl -w net.ipv4.ip_local_port_range="32768 49999"
+          setsid bash -c 'npm run db:start > db-start.log 2>&1 || { echo "First start failed, trying once more." >> db-start.log; npx supabase stop --no-backup >> db-start.log 2>&1; npm run db:start >> db-start.log 2>&1; }; echo $? > db-start.exit' > /dev/null 2>&1 < /dev/null &
 
       - name: Install phone app packages
         working-directory: apps/mobile
