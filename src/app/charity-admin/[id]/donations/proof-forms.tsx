@@ -23,6 +23,9 @@ export function ProofFileField({ label = "Proof that it came in", optional = fal
   );
 }
 
+/** More gifts than this and the list scrolls in its own box. */
+const LONG_LIST = 6;
+
 export type ChoosableGift = { id: string; donorName: string; date: string; amountCents: number; method: string; reference: string | null; note: string | null };
 
 /**
@@ -32,6 +35,7 @@ export type ChoosableGift = { id: string; donorName: string; date: string; amoun
 export function AddProofForm({ action, gifts, preselected }: { action: (s: FormState, f: FormData) => Promise<FormState>; gifts: ChoosableGift[]; preselected: string[] }) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(preselected.filter((id) => gifts.some((g) => g.id === id))));
   const all = chosen.size === gifts.length;
+  const long = gifts.length > LONG_LIST;
   const total = gifts.filter((g) => chosen.has(g.id)).reduce((t, g) => t + g.amountCents, 0);
   return (
     <ActionForm action={action} submitLabel={chosen.size > 1 ? `Add proof for ${chosen.size} gifts` : "Add proof"} pendingLabel="Uploading…">
@@ -48,7 +52,10 @@ export function AddProofForm({ action, gifts, preselected }: { action: (s: FormS
             {all ? "Clear all" : `Choose all ${gifts.length}`}
           </button>
         </div>
-        <ul className="divide-y divide-border rounded-control border-2 border-border">
+        {/* A long list scrolls inside its own box, so the Add proof button stays close (break-it pass 03/12/2026: with
+            many gifts it sat far below). */}
+        {long ? <p className="text-sm text-muted">Scroll the list to see all {gifts.length} gifts.</p> : null}
+        <ul className={`divide-y divide-border rounded-control border-2 border-border${long ? " max-h-[26rem] overflow-y-auto overscroll-contain" : ""}`}>
           {gifts.map((g) => (
             <li key={g.id}>
               <label className="flex cursor-pointer items-start gap-3 p-3 text-sm has-checked:bg-brand-soft">
