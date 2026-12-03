@@ -20,9 +20,18 @@ describe("the app preview page", () => {
     expect(phoneRules).toMatch(/\.copy \{ display: none; \}/);
     expect(phoneRules).toMatch(/\.phone-note \{[^}]*display: block/);
     // The app's frame leaves room for it, so the note never covers the app.
+    // (03/12/2026: the frame sits in a ".fit" wrapper that is scaled to the window on a laptop; on a phone the wrapper fills the space.)
+    const fit = /\.fit \{([^}]*)\}/.exec(phoneRules)?.[1] ?? "";
     const phone = /\.phone \{([^}]*)\}/.exec(phoneRules)?.[1] ?? "";
+    expect(fit).not.toMatch(/100dvh|100vh/);
     expect(phone).not.toMatch(/100dvh|100vh/);
-    expect(phone).toMatch(/flex: 1 1 auto/);
+    expect(fit).toMatch(/flex: 1 1 auto/);
+  });
+
+  it("fits the frame to the window on a laptop, so it never runs off the screen and the page never scrolls", () => {
+    expect(html).toMatch(/\.stage \{[^}]*height: 100dvh/);
+    expect(html).toMatch(/transform: scale\(var\(--s, 1\)\)/);
+    expect(html).toMatch(/window\.innerHeight - 48\) \/ 868/);
   });
 
   it("keeps the note out of the way on a laptop, where the side text says it", () => {

@@ -8,18 +8,20 @@
 <style>
   :root { --brand:#1749B5; --ink:#0E1B3D; --slate:#4A5878; --lilac:#F4F1FF; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: var(--ink); background: #fff; }
-  .stage { min-height: 100%; display: flex; align-items: center; justify-content: center; gap: 64px; padding: 32px 24px; background: radial-gradient(60rem 40rem at 85% 10%, #FFEBDD 0, transparent 60%), radial-gradient(50rem 40rem at 5% 90%, var(--lilac) 0, transparent 60%), #fff; }
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: var(--ink); background: #fff; }
+  .stage { height: 100vh; height: 100dvh; display: flex; align-items: center; justify-content: center; gap: 64px; padding: 24px; background: radial-gradient(60rem 40rem at 85% 10%, #FFEBDD 0, transparent 60%), radial-gradient(50rem 40rem at 5% 90%, var(--lilac) 0, transparent 60%), #fff; }
   .copy { max-width: 26rem; }
   .copy p.tag { display: inline-block; margin: 0 0 16px; padding: 6px 14px; border-radius: 999px; background: var(--lilac); color: var(--brand); font-weight: 700; font-size: 14px; }
   .copy h1 { margin: 0 0 14px; font-size: clamp(2rem, 4vw, 3rem); line-height: 1.05; letter-spacing: -0.03em; }
   .copy p { margin: 0 0 12px; font-size: 17px; line-height: 1.5; color: var(--slate); }
-  .phone { flex: none; width: 414px; height: 868px; padding: 12px; border-radius: 58px; background: var(--ink); box-shadow: 0 40px 90px rgba(6,22,70,.35); }
+  /* The frame keeps the iPhone's own size inside (390 x 844) and is scaled to fit the screen it is shown on (--s, set below), so it never runs off the bottom and the page itself never scrolls (03/12/2026). */
+  .fit { flex: none; width: calc(414px * var(--s, 1)); height: calc(868px * var(--s, 1)); }
+  .phone { width: 414px; height: 868px; transform: scale(var(--s, 1)); transform-origin: 0 0; padding: 12px; border-radius: 58px; background: var(--ink); box-shadow: 0 40px 90px rgba(6,22,70,.35); }
   .phone iframe { width: 390px; height: 844px; border: 0; border-radius: 46px; background: #fff; display: block; }
   .phone-note { display: none; margin: 0; padding: 8px 16px; background: var(--lilac); color: var(--ink); font-size: 14px; line-height: 1.4; text-align: center; }
-  @media (max-width: 960px) { .stage { flex-direction: column; gap: 28px; } .copy { text-align: center; } }
+  @media (max-width: 960px) { .copy { display: none; } }
   /* On a phone the app fills the screen under a one-line note, so it still says the data is made up (02/12/2026). */
-  @media (max-width: 480px) { .stage { height: 100vh; height: 100dvh; padding: 0; gap: 0; align-items: stretch; justify-content: flex-start; } .copy { display: none; } .phone-note { display: block; flex: none; } .phone { flex: 1 1 auto; min-height: 0; width: 100%; height: auto; padding: 0; border-radius: 0; box-shadow: none; background: none; } .phone iframe { width: 100%; height: 100%; border-radius: 0; } }
+  @media (max-width: 480px) { .stage { flex-direction: column; height: 100vh; height: 100dvh; padding: 0; gap: 0; align-items: stretch; justify-content: flex-start; } .copy { display: none; } .phone-note { display: block; flex: none; } .fit { flex: 1 1 auto; min-height: 0; width: 100%; height: auto; } .phone { transform: none; width: 100%; height: 100%; padding: 0; border-radius: 0; box-shadow: none; background: none; } .phone iframe { width: 100%; height: 100%; border-radius: 0; } }
 </style>
 </head>
 <body>
@@ -31,12 +33,20 @@
     <p>This is the real app running with made-up charities and gifts. Tap around: it is what donors will use at launch.</p>
     <p>Nothing here is saved or charged.</p>
   </div>
-  <div class="phone"><iframe id="app" title="The Givezy app, with sample data" src="/app-preview/app/"></iframe></div>
+  <div class="fit"><div class="phone"><iframe id="app" title="The Givezy app, with sample data" src="/app-preview/app/"></iframe></div></div>
 </main>
 <script>
   // On a phone the app fills the screen (no frame, no pretend status bar); on a laptop it sits in an iPhone-shaped frame.
   var phone = window.matchMedia("(max-width: 480px)").matches;
   document.getElementById("app").src = "/app-preview/app/" + (phone ? "" : "?preview=iphone");
+  // On a laptop or tablet the frame shrinks to fit the window, height first, then width (the text beside it goes on windows under 960 wide).
+  function fit() {
+    var small = window.matchMedia("(max-width: 480px)").matches;
+    var s = small ? 1 : Math.min(1, (window.innerHeight - 48) / 868, (window.innerWidth - 48) / 414);
+    document.documentElement.style.setProperty("--s", Math.max(s, 0.3).toFixed(4));
+  }
+  fit();
+  window.addEventListener("resize", fit);
 </script>
 </body>
 </html>
