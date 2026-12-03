@@ -4,6 +4,11 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **03/12/2026, night:** Yehuda: "deploy". Takes the seven fixes from the code review of the past week to the test
+  site: proof can't be removed while its gifts await Givezy's sign-off; "not accepted" changes nothing unless the list
+  is still waiting; a Stitch failure that isn't the card is held for a person; a tax number added once counts for all of
+  that donor's gifts; the privacy erasure message; Sign in no longer shows the last address typed; and the nightly job
+  alerts Givezy when it fails. No database change.
 - **03/12/2026, evening:** Yehuda: "deploy". Takes the income tax number rule to the test site: anyone who wants an
   s18A receipt must give their income tax number (give form, add-details-later form, and gifts a charity records by
   hand); without one, the donor gives without an s18A receipt. No database change. The phone app part of the same
