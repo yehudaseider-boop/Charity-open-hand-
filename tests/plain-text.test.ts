@@ -46,7 +46,7 @@ describe("where names and addresses are saved", () => {
   });
 
   it("the details a donor adds after paying", () => {
-    const r = checkS18aCompletion({ id_number: "8001015009087", address_line1: "5 O’Reilly Street", city: "Johannesburg", postal_code: "2001" }, "individual");
+    const r = checkS18aCompletion({ id_number: "8001015009087", tax_reference: "0001339050", address_line1: "5 O’Reilly Street", city: "Johannesburg", postal_code: "2001" }, "individual");
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value.address?.address_line1).toBe("5 O'Reilly Street");
   });

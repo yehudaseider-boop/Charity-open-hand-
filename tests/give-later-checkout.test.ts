@@ -93,12 +93,12 @@ describe("s18A details after paying", () => {
   it("now: the details are still needed before paying, and kept as before when given", async () => {
     const refused = await call({ ...gift, details: { ...details, wants_18a: true, s18a_when: "now" } });
     expect(refused.status).toBe(422);
-    expect(Object.keys((await refused.json()).fieldErrors)).toEqual(expect.arrayContaining(["id_number", "address_line1"]));
+    expect(Object.keys((await refused.json()).fieldErrors)).toEqual(expect.arrayContaining(["id_number", "tax_reference", "address_line1"]));
     ops.length = 0;
-    const res = await call({ ...gift, details: { ...details, wants_18a: true, id_number: "8001015009087", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" } });
+    const res = await call({ ...gift, details: { ...details, wants_18a: true, id_number: "8001015009087", tax_reference: "0001 339 050", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" } });
     expect(res.status).toBe(200);
     const [row] = inserted("donation_checkout_details");
-    expect(row).toMatchObject({ id_number_last4: "9087", address_line1: "5 Rissik Street" });
+    expect(row).toMatchObject({ id_number_last4: "9087", tax_reference_last4: "9050", address_line1: "5 Rissik Street" });
     expect(row.receipt_identity).toEqual(expect.any(String));
   });
 });

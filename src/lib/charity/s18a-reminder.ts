@@ -32,7 +32,7 @@ export function isS18aFilter(v: unknown): v is S18aFilter {
 export const S18A_FILTER_HINTS: Record<S18aFilter, string> = {
   asked: "Donors who asked for an s18A receipt on at least one gift to you",
   not_asked: "Donors who didn't ask for an s18A receipt on any gift to you",
-  details_missing: "Donors who asked for an s18A receipt but haven't added the ID or registration number, or the address, SARS needs. Their gifts can't go on a receipt until they do",
+  details_missing: "Donors who asked for an s18A receipt but haven't added the ID or registration number, the income tax number or the address their receipt needs. Their gifts can't go on a receipt until they do",
 };
 
 /** Does this donor belong in the filter. `missing` holds the donors with details missing, and what each lacks. */
@@ -56,7 +56,7 @@ export function missingList(missing: MissingDetail[]): string {
 
 /** The kinds in the order a sentence lists them, once each: the union over a donor's gifts. */
 export function mergeMissing(a: MissingDetail[], b: MissingDetail[]): MissingDetail[] {
-  const order: MissingDetail[] = ["id_number", "registration_number", "address"];
+  const order: MissingDetail[] = ["id_number", "registration_number", "tax_reference", "address"];
   const all = new Set([...a, ...b]);
   return order.filter((m) => all.has(m));
 }

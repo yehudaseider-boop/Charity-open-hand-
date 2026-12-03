@@ -6,7 +6,7 @@ import { AMOUNT_MAX_LENGTH, groupedAmountInput } from "@/lib/amount-input";
 import { footerAmountLine, GIVE_STILL_CONNECTING_MS, giftAmountError, givableTotal, waitingGiftLine } from "@/lib/give-checks";
 import { saIdProblem } from "@shared/sa-id";
 import { InfoButton } from "@/components/info-button";
-import { ADDRESS_MESSAGES, postalCodeProblem, sarsAddressProblems, sarsTextProblem } from "@shared/donations/s18a-rules";
+import { ADDRESS_MESSAGES, postalCodeProblem, sarsAddressProblems, sarsTextProblem, giveTaxNumberProblem } from "@shared/donations/s18a-rules";
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
@@ -69,7 +69,7 @@ const noIncome: IncomeEntry[] = [];
 /** How a problem is named in "2 things to fix: ...". */
 const FIELD_NAMES: Record<string, string> = {
   amount: "the amount", extra: "your contribution", first_name: "your first name", last_name: "your surname", email: "your email",
-  phone: "your phone number", id_number: "your ID number", address_line1: "your street address", suburb: "your suburb", city: "your city or town",
+  phone: "your phone number", id_number: "your ID number", tax_reference: "your income tax number", address_line1: "your street address", suburb: "your suburb", city: "your city or town",
   postal_code: "your postal code", dedication_kind: "the dedication", dedication_name: "the dedication", monthly_authorised: "the monthly authorisation",
   agreed: "the agreement tick", age_confirmed: "the agreement tick", popia_consent: "the agreement tick", message: "your message",
 };
@@ -84,7 +84,7 @@ function fixListText(e: Record<string, string>): string | null {
 /** Which part of the form a problem is in, for scrolling to it. */
 const SECTION_OF: Record<string, string> = {
   amount: "amount", extra: "extra", first_name: "details", last_name: "details", email: "details", phone: "more",
-  id_number: "s18a", address_line1: "s18a", suburb: "s18a", city: "s18a", postal_code: "s18a", dedication_kind: "more",
+  id_number: "s18a", tax_reference: "s18a", address_line1: "s18a", suburb: "s18a", city: "s18a", postal_code: "s18a", dedication_kind: "more",
   dedication_name: "more", monthly_authorised: "monthly", agreed: "agree", age_confirmed: "agree", popia_consent: "agree", message: "more",
 };
 
@@ -203,6 +203,8 @@ export default function Give() {
   // Take the gift first, the s18A details after (decided 04/11/2026): "After paying" unless a saved ID number makes "Now" one tap.
   const [s18aWhen, setS18aWhen] = useState<"now" | "later" | null>(null);
   const [idNumber, setIdNumber] = useState("");
+  // Required for an s18A receipt (03/12/2026). Like the ID number, sent once and never kept on this phone.
+  const [taxNumber, setTaxNumber] = useState("");
   // The donor's address, for the s18A receipt (SARS asks for it). With "my ID ending 1234" it can be left
   // empty: the server then uses the address from that same earlier gift.
   const [street, setStreet] = useState("");
@@ -290,7 +292,7 @@ export default function Give() {
   const attemptRef = useRef<string | null>(null);
   // Paid (or finished and being confirmed), shown here for donors whose giving history won't show it.
   const [done, setDone] = useState<SentGift | null>(null);
-  const typedSomething = Boolean(amount || first || last || emailTyped || idNumber || street || suburb || town || postal || note || extraAmount);
+  const typedSomething = Boolean(amount || first || last || emailTyped || idNumber || taxNumber || street || suburb || town || postal || note || extraAmount);
   const heldOne = heldAttempt !== null;
   const waitingOne = unsettled !== null;
   const isDone = done !== null;
@@ -695,6 +697,8 @@ export default function Give() {
       // What is wrong with the number, in the website's words.
       const id = saIdProblem(idNumber);
       if (id) e.id_number = id;
+      const tax = giveTaxNumberProblem(taxNumber, "individual");
+      if (tax) e.tax_reference = tax;
     }
     if (wants && !detailsLater) {
       if (!usingSavedId) {
@@ -776,6 +780,7 @@ export default function Give() {
       wants_18a: s18aAvailable && want18a,
       s18a_when: detailsLater ? ("later" as const) : undefined,
       id_number: s18aAvailable && want18a && !usingSavedId && !detailsLater ? idNumber.trim() || undefined : undefined,
+      tax_reference: s18aAvailable && want18a && !usingSavedId && !detailsLater ? taxNumber.replace(/\s/g, "") || undefined : undefined,
       address_line1: s18aAvailable && want18a && !detailsLater ? street.trim() || undefined : undefined,
       suburb: s18aAvailable && want18a && !detailsLater ? suburb.trim() || undefined : undefined,
       city: s18aAvailable && want18a && !detailsLater ? town.trim() || undefined : undefined,
@@ -1330,7 +1335,7 @@ export default function Give() {
                       );
                     })}
                   </View>
-                  {detailsLater ? <Text variant="label">After paying, add your SA ID number and address from your Givezy account on our website{server?.s18aDetailsBy ? `, by ${server.s18aDetailsBy}` : ""}. Until then this gift can&apos;t go on your s18A receipt.</Text> : null}
+                  {detailsLater ? <Text variant="label">After paying, add your SA ID number, income tax number and address from your Givezy account on our website{server?.s18aDetailsBy ? `, by ${server.s18aDetailsBy}` : ""}. Until then this gift can&apos;t go on your s18A receipt.</Text> : null}
                 </View>
               ) : null}
               {want18a && !detailsLater && savedLast4 ? (
@@ -1346,11 +1351,12 @@ export default function Give() {
                       );
                     })}
                   </View>
-                  {useSavedId ? <Text variant="label">From your last s18A gift. Kept safely on our server, never on this phone.</Text> : null}
+                  {useSavedId ? <Text variant="label">From your last s18A gift, with the income tax number you gave then. Kept safely on our server, never on this phone.</Text> : null}
                   {useSavedId && err("id_number") ? <Text variant="label" style={{ color: colors.danger }}>{err("id_number")}</Text> : null}
                 </View>
               ) : null}
               {want18a && !detailsLater && !usingSavedId ? <Field label="SA ID number" value={idNumber} onChangeText={setIdNumber} keyboardType="number-pad" maxLength={17} error={err("id_number")} helper="13 digits. Kept safely on our server for your receipt, never on this phone." /> : null}
+              {want18a && !detailsLater && !usingSavedId ? <Field label="Income tax number" value={taxNumber} onChangeText={setTaxNumber} keyboardType="number-pad" maxLength={12} error={err("tax_reference")} helper="10 digits, on letters from SARS. It has to be on your s18A receipt. No income tax number? Switch the s18A receipt off and give without one." /> : null}
               {want18a && !detailsLater ? (
                 <View style={{ gap: 10 }}>
                   <Text variant="label">

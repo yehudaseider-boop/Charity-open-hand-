@@ -24,6 +24,8 @@ export function gaps(d: ReceiptDetails): string[] {
   if (!identity) out.push(person ? "no ID or income tax number" : "no registration or income tax number");
   // SARS reports a person by their SA ID number (IT3(d) field 412): an income tax number alone can't be reported.
   else if (person && !d.donor.id_number_last4) out.push("no ID number (SARS needs it; only an income tax number)");
+  // Must appear on the certificate (the accountant, 03/12/2026): a receipt issued before then may lack it.
+  if (identity && !d.donor.tax_reference_last4) out.push("no income tax number");
   return out;
 }
 

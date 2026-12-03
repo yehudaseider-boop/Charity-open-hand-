@@ -53,7 +53,7 @@ export function confirmationEmail(d: {
     ...(d.dedication ? [d.dedication] : []),
     "",
     d.wants18a && d.s18aDetailsMissing
-      ? `You asked for an s18A receipt. To get it, add your SA ID number (or registration number) and address: sign in${d.accountUrl ? ` at ${d.accountUrl}` : " to your Givezy account"} with this email address${d.s18aDetailsDeadline ? `, by ${d.s18aDetailsDeadline}` : ""}. Until then this donation can't go on your s18A receipt, which we send after the tax year closes at the end of February.`
+      ? `You asked for an s18A receipt. To get it, add your SA ID number (or registration number), income tax number and address: sign in${d.accountUrl ? ` at ${d.accountUrl}` : " to your Givezy account"} with this email address${d.s18aDetailsDeadline ? `, by ${d.s18aDetailsDeadline}` : ""}. Until then this donation can't go on your s18A receipt, which we send after the tax year closes at the end of February.`
       : d.wants18a
         ? "This donation will be on your annual s18A receipt, which we send after the tax year closes at the end of February."
         : "You did not ask for an s18A receipt for this donation.",

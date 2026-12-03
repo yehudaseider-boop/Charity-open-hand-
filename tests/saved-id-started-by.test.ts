@@ -48,7 +48,7 @@ const { POST } = await import("@/app/api/app/checkout/route");
 
 const details = {
   donor_type: "individual", email: "owner@example.com", first_name: "Dana", last_name: "Dube", age_confirmed: true, popia_consent: true,
-  wants_18a: true, id_number: "8001015009087", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001",
+  wants_18a: true, id_number: "8001015009087", tax_reference: "0001339050", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001",
 };
 const gift = { slug: "meals", giftCents: 10_000, contributionCents: 0, shownTotalCents: 10_000 };
 const call = (body: unknown) =>

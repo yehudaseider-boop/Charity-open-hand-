@@ -74,11 +74,9 @@ export function RecordGiftForm({
         {wants ? (
           <>
             {donorType === "individual" ? (
-              <>
-                <TextField name="id_number" label="SA ID number" required inputMode="numeric" hint="13 digits. SARS needs it to report the s18A receipt." maxLength={20} />
-                <TextField name="tax_reference" label="Income tax number" inputMode="numeric" maxLength={20} hint="10 digits, if they gave you one." />
-              </>
+              <TextField name="id_number" label="SA ID number" required inputMode="numeric" hint="13 digits. SARS needs it to report the s18A receipt." maxLength={20} />
             ) : null}
+            <TextField name="tax_reference" label="Income tax number" required inputMode="numeric" maxLength={20} hint="10 digits. It has to be on the s18A receipt, so a gift without it can't go on one." />
             <TextField name="address_line1" label="Street address" required maxLength={200} />
             <TextField name="address_line2" label="Address line 2" maxLength={200} />
             <TextField name="suburb" label="Suburb" maxLength={80} />

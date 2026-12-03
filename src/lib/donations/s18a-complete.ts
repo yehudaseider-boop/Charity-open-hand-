@@ -24,12 +24,13 @@ import {
 
 const NOTHING_CHANGED = "We couldn't save your details just now. Nothing was changed. Please try again.";
 const DETAILS_COLUMNS =
-  "donation_id, donor_type, id_number_encrypted, id_number_last4, tax_reference_encrypted, registration_number, receipt_identity, address_line1, address_line2, suburb, city, postal_code, erased_at";
+  "donation_id, donor_type, id_number_encrypted, id_number_last4, tax_reference_encrypted, tax_reference_last4, registration_number, receipt_identity, address_line1, address_line2, suburb, city, postal_code, erased_at";
 
 type Db = ReturnType<typeof createAdminClient>;
 type DetailsRow = S18aDetailsRow & {
   donation_id?: string;
   id_number_last4?: string | null;
+  tax_reference_last4?: string | null;
   receipt_identity?: string | null;
   address_line2?: string | null;
   suburb?: string | null;
@@ -55,7 +56,7 @@ export async function onIssuedReceipt(db: Db, ids: string[]): Promise<Set<string
 export type Completer = { token: string } | { userId: string };
 
 /** What the form shows once saved: what is now on the gift, and how to have a mistake put right. */
-export type S18aSaved = { idLast4?: string; registrationNumber?: string; address?: string; correction: string };
+export type S18aSaved = { idLast4?: string; registrationNumber?: string; taxLast4?: string; address?: string; correction: string };
 export type S18aFormState = FormState & { saved?: S18aSaved };
 
 const addressLine = (a: { address_line1?: string | null; address_line2?: string | null; suburb?: string | null; city?: string | null; postal_code?: string | null }) =>
@@ -80,6 +81,10 @@ function patchFor(row: DetailsRow, v: S18aCompletion): { patch: Record<string, s
     // A company's or trust's number typed at checkout with "after paying": its receipt identity, which checkout left for now.
     patch.receipt_identity = receiptIdentity({ donorType: row.donor_type, registrationNumber: row.registration_number });
     mustBeEmpty.push("receipt_identity");
+  }
+  if (missing.includes("tax_reference") && v.taxReference) {
+    Object.assign(patch, { tax_reference_encrypted: encrypt(v.taxReference), tax_reference_last4: last4(v.taxReference) });
+    if (!mustBeEmpty.includes("tax_reference_encrypted")) mustBeEmpty.push("tax_reference_encrypted");
   }
   if (missing.includes("address") && v.address) {
     Object.assign(patch, v.address);
@@ -106,7 +111,8 @@ const shape = (s: Record<string, unknown>): ShapedGift => {
 /**
  * Add the s18A details a donor chose to give after paying (decided 04/11/2026). Written server-only, exactly as
  * checkout writes them: the encrypted SA ID number, its last four digits and the receipt identity fingerprint (or
- * a company's or trust's registration number and its fingerprint), and the address, onto this gift's checkout
+ * a company's or trust's registration number and its fingerprint), the encrypted income tax number and its last
+ * four digits (03/12/2026), and the address, onto this gift's checkout
  * details. For a monthly donation also onto its first gift (every new monthly gift is copied from it, so future
  * gifts carry them) and its other gifts in the same window that still lack them, paid or still waiting for the
  * payment provider.
@@ -217,7 +223,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
       firstComplete = Boolean(first?.details && !first.details.erased_at && s18aDetailsMissing(first.details).length === 0);
     }
   }
-  const { data: donor, error: donorError } = await db.from("donors").select("id, id_number_last4, address_line1, address_line2, suburb, city, postal_code").eq("id", gift.donor_id).maybeSingle();
+  const { data: donor, error: donorError } = await db.from("donors").select("id, id_number_last4, tax_reference_last4, address_line1, address_line2, suburb, city, postal_code").eq("id", gift.donor_id).maybeSingle();
   if (donorError) return { ok: false, message: NOTHING_CHANGED };
 
   // Right before writing: still not on an issued receipt (a receipt run may have finished since the first look).
@@ -269,7 +275,11 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   // The donor record, like checkout: only empty fields are filled, never an existing one overwritten.
   if (donor) {
     const fill: Record<string, string> = {};
-    const wanted: Record<string, string | null> = { ...(v.idNumber && missing.includes("id_number") ? { id_number_last4: last4(v.idNumber) } : {}), ...(v.address ?? {}) };
+    const wanted: Record<string, string | null> = {
+      ...(v.idNumber && missing.includes("id_number") ? { id_number_last4: last4(v.idNumber) } : {}),
+      ...(v.taxReference ? { tax_reference_last4: last4(v.taxReference) } : {}),
+      ...(v.address ?? {}),
+    };
     for (const [k, val] of Object.entries(wanted)) if (val && (donor as Record<string, unknown>)[k] == null) fill[k] = val;
     if (Object.keys(fill).length) {
       let q = db.from("donors").update(fill).eq("id", donor.id);
@@ -309,6 +319,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   }
   const saved: S18aSaved = {
     ...(row.donor_type === "individual" ? { idLast4: row.id_number_last4 || (v.idNumber ? last4(v.idNumber) : undefined) } : { registrationNumber: v.registrationNumber ?? row.registration_number ?? undefined }),
+    taxLast4: row.tax_reference_last4 || (v.taxReference ? last4(v.taxReference) : undefined),
     address: addressLine(v.address ?? row) || undefined,
     correction: `Something wrong? ${capitalise(contactUs())} ${closed ? `before ${lateDetailsDeadline(gift.tax_year as number)}` : "before the tax year ends"} and we'll correct it.`,
   };

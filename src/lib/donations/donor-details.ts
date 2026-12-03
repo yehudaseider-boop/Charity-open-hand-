@@ -6,9 +6,8 @@
  */
 import { SA_PHONE } from "@/lib/phone";
 import { saIdProblem } from "@/lib/sa-id";
-import { passesModulus10 } from "@/lib/sars-numbers";
 import { parseDedication } from "./dedication";
-import { ADDRESS_MESSAGES, postalCodeProblem, registrationNumberProblem, SARS_LIMITS, sarsAddressProblems, sarsLengthProblem, sarsTextProblem } from "./s18a-rules";
+import { ADDRESS_MESSAGES, postalCodeProblem, registrationNumberProblem, SARS_LIMITS, sarsAddressProblems, sarsLengthProblem, sarsTextProblem, giveTaxNumberProblem } from "./s18a-rules";
 
 /** The fields these rules read, as typed or as the server's schema left them. */
 export type DonorDetailsInput = {
@@ -74,7 +73,7 @@ export function checkDonorDetails(v: DonorDetailsInput, receiptsAvailable: boole
 
   // s18A details: the donor's address (section 18A(2) asks for the donor's name and address on the receipt; the
   // receipt job refuses one without it), and a person's SA ID number, which SARS needs to report the receipt
-  // (decided 03/11/2026: the ID number is required, the income tax number optional).
+  // (decided 03/11/2026: the ID number is required).
   if (detailsNow) {
     if (!v.address_line1) e.address_line1 = ADDRESS_MESSAGES.streetEmpty;
     if (!v.city) e.city = ADDRESS_MESSAGES.cityEmpty;
@@ -87,9 +86,9 @@ export function checkDonorDetails(v: DonorDetailsInput, receiptsAvailable: boole
       const id = saIdProblem(v.id_number ?? "");
       if (id) e.id_number = id;
     }
-    const tax = v.tax_reference?.replace(/\s/g, "");
-    if (tax && !/^\d{10}$/.test(tax)) e.tax_reference = "Income tax numbers are 10 digits";
-    else if (tax && !passesModulus10(tax)) e.tax_reference = "That income tax number doesn't look right. Check the 10 digits, or leave it empty";
+    // The income tax number is required too (03/12/2026, the accountant: it must appear on the certificate).
+    const tax = giveTaxNumberProblem(v.tax_reference, v.donor_type);
+    if (tax) e.tax_reference = tax;
   }
 
   const dedication = parseDedication(v.dedication_kind, v.dedication_name);

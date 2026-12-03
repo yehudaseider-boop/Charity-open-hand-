@@ -15,24 +15,25 @@ import { plainPunctuation } from "@/lib/plain-text";
 import { cleanDedicationName } from "./dedication";
 import { saIdDigits } from "@/lib/sa-id";
 import { cleanSaIdNumber } from "./monthly-id-nudge";
-import { ADDRESS_MESSAGES, postalCodeProblem, sarsAddressProblems, trustNumberProblem } from "./s18a-rules";
+import { ADDRESS_MESSAGES, postalCodeProblem, sarsAddressProblems, taxNumberProblem, trustNumberProblem } from "./s18a-rules";
 
 /** A gift's checkout details, as far as the s18A particulars go. */
 export type S18aDetailsRow = {
   donor_type: string;
   id_number_encrypted: string | null;
-  tax_reference_encrypted?: string | null;
+  /** Always read with the row: a row read without it would look as if the income tax number were missing. */
+  tax_reference_encrypted: string | null;
   registration_number: string | null;
   address_line1: string | null;
   erased_at?: string | null;
 };
 
-export type MissingDetail = "id_number" | "registration_number" | "address";
+export type MissingDetail = "id_number" | "registration_number" | "tax_reference" | "address";
 
 /**
  * What an s18A gift still lacks for its receipt. A person needs an SA ID number (an older gift with only an income
  * tax number still counts: those donors are asked on the account page, decided 03/11/2026), a company or trust its
- * registration number, and everyone an address. Empty when nothing is missing.
+ * registration number, and everyone an income tax number (03/12/2026) and an address. Empty when nothing is missing.
  */
 export function s18aDetailsMissing(d: S18aDetailsRow): MissingDetail[] {
   const out: MissingDetail[] = [];
@@ -41,6 +42,8 @@ export function s18aDetailsMissing(d: S18aDetailsRow): MissingDetail[] {
   } else if (!d.registration_number?.trim()) {
     out.push("registration_number");
   }
+  // The income tax number must appear on the certificate (the accountant, 03/12/2026), for every kind of donor.
+  if (!d.tax_reference_encrypted) out.push("tax_reference");
   if (!d.address_line1?.trim()) out.push("address");
   return out;
 }
@@ -57,9 +60,12 @@ export function waitingForS18aDetails(gift: { id: string; wants_18a: boolean; st
   return s18aDetailsMissing(details).length > 0;
 }
 
+/** What each missing detail is called, everywhere it is named. */
+export const MISSING_WORDS: Record<MissingDetail, string> = { id_number: "SA ID number", registration_number: "registration number", tax_reference: "income tax number", address: "address" };
+
 /** "your SA ID number and address", for a sentence. */
 export function missingWords(missing: MissingDetail[], who: "your" | "their" = "your"): string {
-  const words = missing.map((m) => (m === "id_number" ? "SA ID number" : m === "registration_number" ? "registration number" : "address"));
+  const words = missing.map((m) => MISSING_WORDS[m]);
   if (!words.length) return "";
   return `${who} ${words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]}`;
 }
@@ -158,6 +164,8 @@ export type S18aCompletion = {
   idNumber?: string;
   /** A company's or trust's registration number, when it was missing (or typed again, to compare). */
   registrationNumber?: string;
+  /** The income tax number (10 digits, no spaces), only when it was missing. */
+  taxReference?: string;
   /** The address, only when it was missing. */
   address?: { address_line1: string; address_line2: string | null; suburb: string | null; city: string; postal_code: string };
 };
@@ -180,7 +188,7 @@ export function fixFieldsMessage(fieldErrors: Record<string, string>): string {
 /**
  * The completion form, checked like checkout checks the same boxes: a person's SA ID number (13 digits, a real
  * date, the citizenship digit and the check digit, spaces ignored exactly as at checkout), a company's CIPC number
- * or a trust's number, and the address (street, city or town, and a 4-digit postal code; unit and suburb optional).
+ * or a trust's number, the income tax number (10 digits that pass SARS's check), and the address (street, city or town, and a 4-digit postal code; unit and suburb optional).
  * Only what is `missing` is asked for; an ID or registration number typed although one is on file is still checked
  * and returned, so the caller can compare it (it is never written over the one on file).
  */
@@ -188,7 +196,7 @@ export function checkS18aCompletion(
   raw: Record<string, unknown>,
   donorType: string,
   today: Date = new Date(),
-  missing: MissingDetail[] = [donorType === "individual" ? "id_number" : "registration_number", "address"],
+  missing: MissingDetail[] = [donorType === "individual" ? "id_number" : "registration_number", "tax_reference", "address"],
 ): { ok: true; value: S18aCompletion } | { ok: false; fieldErrors: Record<string, string> } {
   const e: Record<string, string> = {};
   const value: S18aCompletion = {};
@@ -208,6 +216,11 @@ export function checkS18aCompletion(
       else if (donorType === "trust" && trustNumberProblem(reg)) e.registration_number = trustNumberProblem(reg)!;
       else value.registrationNumber = reg;
     }
+  }
+  if (missing.includes("tax_reference")) {
+    const problem = taxNumberProblem(typeof raw.tax_reference === "string" ? raw.tax_reference : "", donorType === "company" || donorType === "trust" ? donorType : "individual");
+    if (problem) e.tax_reference = problem;
+    else value.taxReference = (raw.tax_reference as string).replace(/\s/g, "");
   }
   if (missing.includes("address")) {
     const street = text(raw.address_line1, 200);
@@ -230,4 +243,13 @@ export function checkS18aCompletion(
   }
   if (Object.keys(e).length) return { ok: false, fieldErrors: e };
   return { ok: true, value };
+}
+
+/** The question asked before saving: the numbers can't be changed here afterwards (only by asking a person). */
+export function confirmQuestion(missing: MissingDetail[]): string {
+  const tax = missing.includes("tax_reference");
+  if (missing.includes("id_number")) return `Save these details? The ID ${tax ? "and income tax numbers" : "number"} can't be changed here afterwards.`;
+  if (missing.includes("registration_number")) return `Save these details? The registration ${tax ? "and income tax numbers" : "number"} can't be changed here afterwards.`;
+  if (tax) return "Save these details? The income tax number can't be changed here afterwards.";
+  return "Save this address? It can't be changed here afterwards.";
 }

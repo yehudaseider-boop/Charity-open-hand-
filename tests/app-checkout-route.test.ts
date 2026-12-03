@@ -48,6 +48,7 @@ vi.mock("@/lib/app-auth", () => ({ appAccount: async () => signedIn }));
 vi.mock("@/lib/donations/saved-id", () => ({
   savedIdNumber: async () => "8001015009087",
   savedIdLast4: async () => "9087",
+  savedTaxNumber: async () => "0001339050",
   savedAddress: async () => ({ address_line1: "12 Main Road", address_line2: null, suburb: "Linden", city: "Johannesburg", postal_code: "2195" }),
 }));
 vi.mock("@/lib/donations/confirmation-access", () => ({ issueConfirmationToken: async () => "tok" }));
@@ -165,6 +166,15 @@ describe("app checkout endpoint", () => {
     expect(saved?.id_number_last4).toBe("9087");
     // The address from the same earlier s18A gift, as none was typed.
     expect(saved).toMatchObject({ address_line1: "12 Main Road", city: "Johannesburg", postal_code: "2195" });
+    // And the income tax number given with that gift (required for an s18A receipt since 03/12/2026).
+    expect(saved?.tax_reference_last4).toBe("9050");
+  });
+
+  it("a typed income tax number is used instead of the saved one", async () => {
+    signedIn = { userId: "u1", email: "A@example.com" };
+    const res = await call({ ...gift, useSavedId: true, details: { ...details, wants_18a: true, tax_reference: "9000000001" } });
+    expect(res.status).toBe(200);
+    expect(ops.find((o) => o.table === "donation_checkout_details" && o.op === "insert")?.row?.tax_reference_last4).toBe("0001");
   });
 
   it("never uses a saved ID number without a signed-in donor, or with another email", async () => {

@@ -93,7 +93,7 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
             {pending[i] ? <p className="text-warning">{pending[i]} s18A {pending[i] === 1 ? "payment" : "payments"} from the last days of the year still pending. Check Payments first.</p> : null}
             {detailsMissing[i] ? (
               <p className="text-warning">
-                Details missing: {detailsMissing[i]} {detailsMissing[i] === 1 ? "gift" : "gifts"} held back, because the donor asked for an s18A receipt but hasn&apos;t added the ID or registration number and address yet. They are not on this list and get no receipt until they do.
+                Details missing: {detailsMissing[i]} {detailsMissing[i] === 1 ? "gift" : "gifts"} held back, because the donor asked for an s18A receipt but hasn&apos;t added the ID or registration number, income tax number and address yet. They are not on this list and get no receipt until they do.
               </p>
             ) : detailsMissing[i] === null ? <p className="text-muted">We couldn&apos;t check for gifts with missing s18A details just now. Refresh the page to try again.</p> : null}
             {plans[i]?.charityMissing.length ? (

@@ -12,7 +12,8 @@ import { formatRand, parseRandToCents, usesCommaThousands } from "@/lib/money";
 import { normaliseSaPhone, SA_PHONE } from "@/lib/phone";
 import { plainPunctuation } from "@/lib/plain-text";
 import { isValidSaIdNumber, saIdDigits } from "@/lib/sa-id";
-import { isValidCompanyRegistration, passesModulus10 } from "@/lib/sars-numbers";
+import { DONOR_TAX_REFERENCE_FIRST_DIGITS, isValidCompanyRegistration, isValidTaxReference } from "@/lib/sars-numbers";
+import { TAX_NUMBER_MESSAGES } from "@/lib/donations/s18a-rules";
 
 export const RECORDED_METHODS = {
   eft: "EFT (bank transfer)",
@@ -184,15 +185,17 @@ export function checkGift(f: GiftFields, opts: { today: string; fallbackMethod?:
   const addressLine1 = oneLine(f.address_line1, 200), city = oneLine(f.city, 80);
   const postalCode = (f.postal_code ?? "").trim() || null;
   if (idNumber && !isValidSaIdNumber(idNumber)) e.id_number = "That isn't a valid SA ID number";
-  if (taxReference && !/^\d{10}$/.test(taxReference)) e.tax_reference = "Income tax numbers are 10 digits";
-  else if (taxReference && !passesModulus10(taxReference)) e.tax_reference = "That income tax number doesn't look right. Check the 10 digits, or leave it empty";
+  if (taxReference && !/^\d{10}$/.test(taxReference)) e.tax_reference = TAX_NUMBER_MESSAGES.notTenDigits;
+  else if (taxReference && !isValidTaxReference(taxReference, DONOR_TAX_REFERENCE_FIRST_DIGITS)) e.tax_reference = TAX_NUMBER_MESSAGES.wrong;
   if (postalCode && !/^\d{4}$/.test(postalCode)) e.postal_code = "Postal codes are 4 digits";
   if (wants18a) {
     // What SARS needs on the receipt (section 18A(2)): the donor's name and address, and who they are.
     if (!addressLine1) e.address_line1 = "Street address missing (needed on the s18A receipt)";
     if (!city) e.city = "City or town missing (needed on the s18A receipt)";
     if (!postalCode) e.postal_code = "Postal code missing (needed on the s18A receipt)";
-    // SARS needs a person's SA ID number to report the receipt; the income tax number is optional (decided 03/11/2026).
+    // SARS needs a person's SA ID number to report the receipt (decided 03/11/2026), and the income tax number must
+    // appear on the certificate (the accountant, 03/12/2026).
+    if (!taxReference) e.tax_reference = "Income tax number missing (needed on the s18A receipt)";
     if (donorType === "individual" && !idNumber) e.id_number = "SA ID number missing (SARS needs it for the s18A receipt)";
     if (donorType && donorType !== "individual" && !registrationNumber) e.registration_number = "Registration number missing (needed on the s18A receipt)";
     else if (donorType === "company" && registrationNumber && !isValidCompanyRegistration(registrationNumber, new Date())) {

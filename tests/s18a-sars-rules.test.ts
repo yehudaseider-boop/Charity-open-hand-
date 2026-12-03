@@ -14,7 +14,7 @@ import { SA_ID_EMPTY, saIdProblem } from "@/lib/sa-id";
 
 const parse = (raw: Record<string, string | undefined>) => checkoutSchema.parse(raw);
 const agreed = { donor_type: "individual", email: "a@example.com", first_name: "Dana", last_name: "Dube", age_confirmed: "on", popia_consent: "on" } as const;
-const now = { ...agreed, wants_18a: "on", s18a_when: "now", id_number: "8001015009087", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" } as const;
+const now = { ...agreed, wants_18a: "on", s18a_when: "now", id_number: "8001015009087", tax_reference: "0001339050", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" } as const;
 
 describe("what SARS's receipt file can hold", () => {
   it("is the IT3(d) builder's own rule", () => {
@@ -67,7 +67,7 @@ describe("checkout (website, and the app through the same server check)", () => 
   });
 
   it("a company's or trust's name at most 120 characters, and a trust number at most 30", () => {
-    const org = { ...agreed, first_name: undefined, last_name: undefined, contact_person: "Dana", address_line1: "1 Rd", city: "Jhb", postal_code: "2001", wants_18a: "on", s18a_when: "now" };
+    const org = { ...agreed, first_name: undefined, last_name: undefined, contact_person: "Dana", address_line1: "1 Rd", city: "Jhb", postal_code: "2001", tax_reference: "9000000001", wants_18a: "on", s18a_when: "now" };
     const trust = { ...org, donor_type: "trust", organisation_name: "Dube Family Trust", registration_number: "IT1234/2015" };
     expect(checkDonorDetails(parse(trust), true)).toEqual({});
     expect(checkDonorDetails(parse({ ...trust, organisation_name: "T".repeat(121) }), true).organisation_name).toMatch(/at most 120 characters for the registered name/);

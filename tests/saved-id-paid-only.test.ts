@@ -38,7 +38,12 @@ describe("the saved ID number", () => {
     calls.length = 0;
     rows.donors = [{ id: "donor-1" }];
     rows.donations = [{ id: "gift-1" }];
-    rows.donation_checkout_details = [{ donation_id: "gift-1", id_number_encrypted: "enc", id_number_last4: "1234", address_line1: null, city: null, postal_code: null }];
+    rows.donation_checkout_details = [{ donation_id: "gift-1", id_number_encrypted: "enc", id_number_last4: "1234", tax_reference_encrypted: "enc-tax", address_line1: null, city: null, postal_code: null }];
+  });
+
+  it("isn't offered from a gift without an income tax number (required for an s18A receipt since 03/12/2026)", async () => {
+    (rows.donation_checkout_details[0] as Record<string, unknown>).tax_reference_encrypted = null;
+    expect(await savedIdLast4("user-1")).toBeNull();
   });
 
   it("looks only at paid gifts", async () => {

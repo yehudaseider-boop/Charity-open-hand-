@@ -56,7 +56,7 @@ describe("the receipt store reads refunds and holds", () => {
     };
     return { db: { from } as unknown as SupabaseClient, selects };
   }
-  const details = { receipt_identity: "", donor_type: "individual", id_number_encrypted: "x", tax_reference_encrypted: null, registration_number: null, address_line1: "1 Road", first_name: "Thandi", last_name: "M" };
+  const details = { receipt_identity: "", donor_type: "individual", id_number_encrypted: "x", tax_reference_encrypted: "t", registration_number: null, address_line1: "1 Road", first_name: "Thandi", last_name: "M" };
 
   it("listDonations passes the part refunded and any hold to planning", async () => {
     const { db, selects } = fakeDb([

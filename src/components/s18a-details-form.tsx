@@ -6,15 +6,10 @@ import { addS18aDetails } from "@/app/donate/s18a/actions";
 import { FormStateProvider } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
 import type { S18aFormState } from "@/lib/donations/s18a-complete";
-import { checkS18aCompletion, fixFieldsMessage, type MissingDetail } from "@/lib/donations/s18a-details";
-import { formToObject, initialFormState } from "@/lib/form";
+import { checkS18aCompletion, confirmQuestion, fixFieldsMessage, type MissingDetail } from "@/lib/donations/s18a-details";
 
-/** The question asked before saving: the numbers can't be changed here afterwards (only by asking a person). */
-export function confirmQuestion(missing: MissingDetail[]): string {
-  if (missing.includes("id_number")) return "Save these details? The ID number can't be changed here afterwards.";
-  if (missing.includes("registration_number")) return "Save these details? The registration number can't be changed here afterwards.";
-  return "Save this address? It can't be changed here afterwards.";
-}
+import { TAX_NUMBER_HINT } from "@/lib/donations/s18a-rules";
+import { formToObject, initialFormState } from "@/lib/form";
 
 /**
  * "Add my details after paying" (decided 04/11/2026): the short form on the thank-you page and on the account page
@@ -71,6 +66,7 @@ export function S18aDetailsForm({
   }, [shown]);
   const org = donorType !== "individual";
   const askNumber = missing.includes(org ? "registration_number" : "id_number");
+  const askTax = missing.includes("tax_reference");
   const askAddress = missing.includes("address");
 
   if (state.ok) {
@@ -83,6 +79,7 @@ export function S18aDetailsForm({
             <ul className="space-y-1 text-navy">
               {saved.idLast4 ? <li>SA ID number ending {saved.idLast4}</li> : null}
               {saved.registrationNumber ? <li>Registration number <span dir="auto">{saved.registrationNumber}</span></li> : null}
+              {saved.taxLast4 ? <li>Income tax number ending {saved.taxLast4}</li> : null}
               {saved.address ? <li>Address: <span dir="auto">{saved.address}</span></li> : null}
             </ul>
             <p className="text-navy">{saved.correction}</p>
@@ -126,6 +123,9 @@ export function S18aDetailsForm({
           ) : (
             <TextField name="id_number" label="SA ID number" required inputMode="numeric" autoComplete="off" maxLength={17} hint="13 digits. SARS needs it to match your s18A receipt to you." />
           )
+        ) : null}
+        {askTax ? (
+          <TextField name="tax_reference" label="Income tax number" required inputMode="numeric" autoComplete="off" maxLength={12} hint={TAX_NUMBER_HINT} />
         ) : null}
         {askAddress ? (
           <fieldset className="space-y-3">

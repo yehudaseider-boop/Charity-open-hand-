@@ -245,7 +245,7 @@ Steps:
 1. Press "Record a gift" on the Overview or Donations.
 2. Under "The gift": "Date it came in" (not in the future), "Amount (R)" (for example 1250 or 1250.00), "How it came in" ("EFT (bank transfer)", "Cash", "Debit order", "Another giving programme", "Other"), a campaign if you have one, and a "Reference". The bank reference stops the same gift being recorded twice.
 3. Under "Who gave it": a person, a company or a trust, their name, "Email" (their s18A receipt is emailed here) and phone.
-4. If they want an s18A receipt, tick it and add their SA ID number (13 digits) for a person, or the registration number for a company or trust, and their street address. The income tax number is optional.
+4. If they want an s18A receipt, tick it and add their SA ID number (13 digits) for a person, or the registration number for a company or trust, their income tax number (10 digits) and their street address.
 5. Press "Record this gift".
 
 If your charity can't issue s18A receipts through Givezy yet, the gift is kept with the choice for when it can.
@@ -435,7 +435,7 @@ Your decision:
     title: "Donors with s18A details missing, and reminders",
     path: "/charity-admin/[id]/donors",
     roles: "Everyone sees the list; only the owner sends reminders",
-    body: `A donor who asks for an s18A receipt may add their details after paying. Until they add the ID or registration number and the address SARS needs, their gifts can't go on a receipt. Givezy never receipts without them.
+    body: `A donor who asks for an s18A receipt may add their details after paying. Until they add the ID or registration number, the income tax number and the address the receipt needs, their gifts can't go on a receipt. Givezy never receipts without them.
 
 To see who: Donors, then the s18A receipt filter "Details missing" (or the line on "Needs you this week"). Each donor shows what is still needed. On the s18A receipts page the same gifts show under "Details missing". Where it says so, the donor can still add them on Givezy; where it says too late, the donor can ask you for a receipt directly.
 

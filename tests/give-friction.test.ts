@@ -114,9 +114,10 @@ describe("s18A details now or after paying", () => {
     expect(s18aDetailsLater(v, true)).toBe(true);
     expect(checkDonorDetails(v, true)).toEqual({});
   });
-  it("now: the ID number (required since 03/11/2026) and the address are still checked", () => {
+  it("now: the ID number (required since 03/11/2026), the income tax number (03/12/2026) and the address are still checked", () => {
     const e = checkDonorDetails(parse({ ...agreed, wants_18a: "on", s18a_when: "now" }), true);
-    expect(Object.keys(e).sort()).toEqual(["address_line1", "city", "id_number", "postal_code"]);
+    expect(Object.keys(e).sort()).toEqual(["address_line1", "city", "id_number", "postal_code", "tax_reference"]);
+    expect(e.tax_reference).toBe("Enter your income tax number. It has to be on an s18A receipt. If you don't have one, give without an s18A receipt");
     // An old form without the choice works as before: details now.
     expect(Object.keys(checkDonorDetails(parse({ ...agreed, wants_18a: "on" }), true))).toContain("id_number");
   });
@@ -133,18 +134,23 @@ describe("s18A details now or after paying", () => {
 });
 
 const none: S18aDetailsRow = { donor_type: "individual", id_number_encrypted: null, tax_reference_encrypted: null, registration_number: null, address_line1: null, erased_at: null };
-const full: S18aDetailsRow = { ...none, id_number_encrypted: "v1.a.b.c", address_line1: "5 Rissik Street" };
+const full: S18aDetailsRow = { ...none, id_number_encrypted: "v1.a.b.c", tax_reference_encrypted: "v1.t", address_line1: "5 Rissik Street" };
 
 describe("what an s18A gift still lacks", () => {
-  it("a person: the SA ID number (an old gift with only a tax number still counts) and the address", () => {
-    expect(s18aDetailsMissing(none)).toEqual(["id_number", "address"]);
+  it("a person: the SA ID number (an old gift with only a tax number still counts), the income tax number and the address", () => {
+    expect(s18aDetailsMissing(none)).toEqual(["id_number", "tax_reference", "address"]);
     expect(s18aDetailsMissing(full)).toEqual([]);
     expect(s18aDetailsMissing({ ...none, tax_reference_encrypted: "v1.t", address_line1: "1 Road" })).toEqual([]);
+    // A gift from before 03/12/2026, complete then: the income tax number is now still needed.
+    expect(s18aDetailsMissing({ ...full, tax_reference_encrypted: null })).toEqual(["tax_reference"]);
     expect(missingWords(["id_number", "address"])).toBe("your SA ID number and address");
+    expect(missingWords(["id_number", "tax_reference", "address"])).toBe("your SA ID number, income tax number and address");
+    expect(missingWords(["tax_reference"], "their")).toBe("their income tax number");
   });
-  it("a company or trust: the registration number and the address", () => {
-    expect(s18aDetailsMissing({ ...none, donor_type: "trust" })).toEqual(["registration_number", "address"]);
-    expect(s18aDetailsMissing({ ...none, donor_type: "company", registration_number: "2015/123456/07" })).toEqual(["address"]);
+  it("a company or trust: the registration number, the income tax number and the address", () => {
+    expect(s18aDetailsMissing({ ...none, donor_type: "trust" })).toEqual(["registration_number", "tax_reference", "address"]);
+    expect(s18aDetailsMissing({ ...none, donor_type: "company", registration_number: "2015/123456/07" })).toEqual(["tax_reference", "address"]);
+    expect(s18aDetailsMissing({ ...none, donor_type: "company", registration_number: "2015/123456/07", tax_reference_encrypted: "v1.t", address_line1: "1 Road" })).toEqual([]);
   });
 });
 
@@ -201,24 +207,37 @@ describe("who may complete which gift", () => {
 
 describe("the completion form", () => {
   const address = { address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" };
-  it("a person: a valid SA ID number and the address", () => {
-    const r = checkS18aCompletion({ id_number: "8001 0150 09087", ...address, suburb: " Marshalltown " }, "individual");
-    expect(r).toEqual({ ok: true, value: { idNumber: "8001015009087", address: { address_line1: "5 Rissik Street", address_line2: null, suburb: "Marshalltown", city: "Johannesburg", postal_code: "2001" } } });
+  it("a person: a valid SA ID number, the income tax number and the address", () => {
+    const r = checkS18aCompletion({ id_number: "8001 0150 09087", tax_reference: "0001 339 050", ...address, suburb: " Marshalltown " }, "individual");
+    expect(r).toEqual({ ok: true, value: { idNumber: "8001015009087", taxReference: "0001339050", address: { address_line1: "5 Rissik Street", address_line2: null, suburb: "Marshalltown", city: "Johannesburg", postal_code: "2001" } } });
   });
   it("refuses empty or wrong boxes, each in plain words", () => {
     const r = checkS18aCompletion({ id_number: "8001015009088", postal_code: "20" }, "individual");
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(Object.keys(r.fieldErrors).sort()).toEqual(["address_line1", "city", "id_number", "postal_code"]);
+      expect(Object.keys(r.fieldErrors).sort()).toEqual(["address_line1", "city", "id_number", "postal_code", "tax_reference"]);
       for (const m of Object.values(r.fieldErrors)) expect(m).not.toMatch(/!/);
     }
     const blank = checkS18aCompletion({}, "individual");
     expect(blank.ok).toBe(false);
   });
+  it("the income tax number: 10 digits that pass SARS's check, in the give form's words", () => {
+    const tax = (typed: string, type = "individual") => {
+      const r = checkS18aCompletion({ tax_reference: typed }, type, new Date(), ["tax_reference"]);
+      return r.ok ? r.value.taxReference : r.fieldErrors.tax_reference;
+    };
+    expect(tax("0001339050")).toBe("0001339050");
+    expect(tax("")).toBe("Enter your income tax number. It has to be on an s18A receipt");
+    expect(tax("", "company")).toBe("Enter its income tax number. It has to be on an s18A receipt");
+    expect(tax("12345")).toBe("Income tax numbers are 10 digits");
+    expect(tax("0001339051")).toBe("That income tax number doesn't look right. Check the 10 digits");
+    // Passes Modulus 10, but SARS takes no donor's number starting with 7 (field 414).
+    expect(tax("7000000005")).toBe("That income tax number doesn't look right. Check the 10 digits");
+  });
   it("a company: its CIPC number; a trust: its trust number", () => {
-    expect(checkS18aCompletion({ registration_number: "2015/123456/07", ...address }, "company")).toMatchObject({ ok: true, value: { registrationNumber: "2015/123456/07" } });
+    expect(checkS18aCompletion({ registration_number: "2015/123456/07", tax_reference: "9000000001", ...address }, "company")).toMatchObject({ ok: true, value: { registrationNumber: "2015/123456/07" } });
     expect(checkS18aCompletion({ registration_number: "12345", ...address }, "company").ok).toBe(false);
-    expect(checkS18aCompletion({ registration_number: "IT1234/2015", ...address }, "trust")).toMatchObject({ ok: true, value: { registrationNumber: "IT1234/2015" } });
+    expect(checkS18aCompletion({ registration_number: "IT1234/2015", tax_reference: "9000000001", ...address }, "trust")).toMatchObject({ ok: true, value: { registrationNumber: "IT1234/2015" } });
     expect(checkS18aCompletion({ ...address }, "trust").ok).toBe(false);
   });
   it("asks only for what is missing; a number typed although one is on file is still checked, for comparing", () => {
@@ -230,11 +249,11 @@ describe("the completion form", () => {
   });
   it("spaces in an SA ID number are ignored exactly as at checkout", () => {
     const typed = " 8001 0150 09087 ";
-    expect(checkDonorDetails(parse({ ...person, age_confirmed: "on", popia_consent: "on", wants_18a: "on", s18a_when: "now", id_number: typed, ...address }), true)).toEqual({});
-    expect(checkS18aCompletion({ id_number: typed, ...address }, "individual")).toMatchObject({ ok: true, value: { idNumber: "8001015009087" } });
+    expect(checkDonorDetails(parse({ ...person, age_confirmed: "on", popia_consent: "on", wants_18a: "on", s18a_when: "now", id_number: typed, tax_reference: "0001339050", ...address }), true)).toEqual({});
+    expect(checkS18aCompletion({ id_number: typed, tax_reference: "0001339050", ...address }, "individual")).toMatchObject({ ok: true, value: { idNumber: "8001015009087" } });
   });
   it("a line break typed into the address becomes a space (it is printed on the receipt)", () => {
-    const r = checkS18aCompletion({ id_number: "8001015009087", ...address, address_line1: "5 Rissik\nStreet" }, "individual");
+    const r = checkS18aCompletion({ id_number: "8001015009087", tax_reference: "0001339050", ...address, address_line1: "5 Rissik\nStreet" }, "individual");
     expect(r.ok && r.value.address?.address_line1).toBe("5 Rissik Street");
   });
 });
@@ -264,5 +283,15 @@ describe("the receipt run never receipts a gift whose s18A details are missing",
     expect(s.planned).toBe(1);
     expect(s.skippedByReason).toEqual({ details_missing: 1 });
     expect(s.needsAttention).toEqual([{ donationId: "later", reason: "details_missing" }]);
+  });
+});
+
+describe("the question before saving s18A details names what can't be changed afterwards", () => {
+  it("the ID or registration number, the income tax number, or only the address", async () => {
+    const { confirmQuestion } = await import("@/lib/donations/s18a-details");
+    expect(confirmQuestion(["id_number", "tax_reference", "address"])).toBe("Save these details? The ID and income tax numbers can't be changed here afterwards.");
+    expect(confirmQuestion(["registration_number", "tax_reference"])).toBe("Save these details? The registration and income tax numbers can't be changed here afterwards.");
+    expect(confirmQuestion(["tax_reference"])).toBe("Save these details? The income tax number can't be changed here afterwards.");
+    expect(confirmQuestion(["address"])).toBe("Save this address? It can't be changed here afterwards.");
   });
 });

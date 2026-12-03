@@ -94,13 +94,14 @@ const ID = "3f9a2c71-0b1d-4e5f-9a8b-123456789abc";
 const FIRST = "11111111-0b1d-4e5f-9a8b-123456789abc";
 const REC = "r-1";
 const NOW = new Date("2026-11-04T10:00:00+02:00");
-const form = { id_number: "8001015009087", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" };
+const TAX = "0001339050";
+const form = { id_number: "8001015009087", tax_reference: TAX, address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" };
 const run = (who: { token: string } | { userId: string } = { token: "good-credential" }, f: Record<string, unknown> = form, now = NOW) =>
   completeS18aDetails({ donationId: ID, who, form: f, ip: "203.0.113.7", now });
 
 const giftRow = (id: string, o: Row = {}): Row => ({ id, status: "paid", wants_18a: true, tax_year: 2027, donor_id: "donor-1", recurring_id: null, charity_id: "c1", paid_at: "2026-10-01T10:00:00Z", amount_cents: 25_000, ...o });
 const emptyDetails = (id: string, o: Row = {}): Row => ({
-  donation_id: id, donor_type: "individual", id_number_encrypted: null, id_number_last4: null, tax_reference_encrypted: null, registration_number: null, receipt_identity: null,
+  donation_id: id, donor_type: "individual", id_number_encrypted: null, id_number_last4: null, tax_reference_encrypted: null, tax_reference_last4: null, registration_number: null, receipt_identity: null,
   address_line1: null, address_line2: null, suburb: null, city: null, postal_code: null, erased_at: null, ...o,
 });
 const details = (id: string) => tables.donation_checkout_details.find((d) => d.donation_id === id)!;
@@ -110,7 +111,7 @@ beforeEach(() => {
   tables = {
     donations: [giftRow(ID)],
     donation_checkout_details: [emptyDetails(ID)],
-    donors: [{ id: "donor-1", user_id: "u1", id_number_last4: null, address_line1: null, address_line2: null, suburb: null, city: null, postal_code: null }],
+    donors: [{ id: "donor-1", user_id: "u1", id_number_last4: null, tax_reference_last4: null, address_line1: null, address_line2: null, suburb: null, city: null, postal_code: null }],
     recurring_donations: [],
     s18a_receipt_donations: [],
   };
@@ -154,7 +155,7 @@ describe("who may add the details", () => {
 describe("which gifts", () => {
   it("refuses a gift that is complete, on an issued receipt, not s18A, not paid or too old", async () => {
     for (const change of [
-      () => Object.assign(details(ID), { id_number_encrypted: "enc(8001015009087)", address_line1: "1 Road" }),
+      () => Object.assign(details(ID), { id_number_encrypted: "enc(8001015009087)", tax_reference_encrypted: `enc(${TAX})`, address_line1: "1 Road" }),
       () => tables.s18a_receipt_donations.push({ donation_id: ID, status: "issued" }),
       () => Object.assign(tables.donations[0], { wants_18a: false }),
       () => Object.assign(tables.donations[0], { status: "pending" }),
@@ -195,7 +196,7 @@ describe("the window: this tax year, and the one just closed until 31 May (Johan
 });
 
 describe("what is written", () => {
-  it("exactly as checkout writes it: encrypted ID, last four, receipt identity and address", async () => {
+  it("exactly as checkout writes it: encrypted ID and income tax number, last fours, receipt identity and address", async () => {
     const r = await run();
     const [write] = detailWrites();
     expect(write.ids).toEqual([ID]);
@@ -203,6 +204,8 @@ describe("what is written", () => {
       id_number_encrypted: "enc(8001015009087)",
       id_number_last4: "9087",
       receipt_identity: "fp:individual:8001015009087",
+      tax_reference_encrypted: `enc(${TAX})`,
+      tax_reference_last4: "9050",
       address_line1: "5 Rissik Street",
       address_line2: null,
       suburb: null,
@@ -210,22 +213,46 @@ describe("what is written", () => {
       postal_code: "2001",
     });
     // What was saved is shown back, with a person to put a mistake right.
-    expect(r.saved).toMatchObject({ idLast4: "9087", address: "5 Rissik Street, Johannesburg, 2001" });
+    expect(r.saved).toMatchObject({ idLast4: "9087", taxLast4: "9050", address: "5 Rissik Street, Johannesburg, 2001" });
     expect(r.saved?.correction).toMatch(/^Something wrong\? .* before the tax year ends and we'll correct it\.$/);
   });
   it("only the fields that are missing: an ID number on file is never written again", async () => {
-    Object.assign(details(ID), { id_number_encrypted: "enc(8001015009087)", id_number_last4: "9087", receipt_identity: "fp:individual:8001015009087" });
+    Object.assign(details(ID), { id_number_encrypted: "enc(8001015009087)", id_number_last4: "9087", receipt_identity: "fp:individual:8001015009087", tax_reference_encrypted: `enc(${TAX})`, tax_reference_last4: "9050" });
     const r = await run(undefined, { address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" });
     expect(r.ok).toBe(true);
     const [write] = detailWrites();
     expect(Object.keys(write.row).sort()).toEqual(["address_line1", "address_line2", "city", "postal_code", "suburb"]);
     expect(details(ID).id_number_encrypted).toBe("enc(8001015009087)");
   });
+  it("a gift from before 03/12/2026 with everything but the income tax number: only that is asked for and written", async () => {
+    Object.assign(details(ID), { id_number_encrypted: "enc(8001015009087)", id_number_last4: "9087", receipt_identity: "fp:individual:8001015009087", address_line1: "1 Old Road", city: "Durban", postal_code: "4001" });
+    // Without it the save is refused, on the one box.
+    const refused = await run(undefined, {});
+    expect(refused.ok).toBe(false);
+    expect(Object.keys(refused.fieldErrors ?? {})).toEqual(["tax_reference"]);
+    expect(updates).toHaveLength(0);
+    // Spaces typed in the number are not kept.
+    const r = await run(undefined, { tax_reference: "0001 339 050" });
+    expect(r.ok).toBe(true);
+    const [write] = detailWrites();
+    expect(write.row).toEqual({ tax_reference_encrypted: `enc(${TAX})`, tax_reference_last4: "9050" });
+    expect(details(ID)).toMatchObject({ id_number_encrypted: "enc(8001015009087)", receipt_identity: "fp:individual:8001015009087", address_line1: "1 Old Road" });
+    expect(r.saved).toMatchObject({ idLast4: "9087", taxLast4: "9050" });
+    // The donor record's blank is filled with the last four digits only.
+    expect(tables.donors[0].tax_reference_last4).toBe("9050");
+  });
+  it("an income tax number on file is never written again", async () => {
+    Object.assign(details(ID), { tax_reference_encrypted: "enc(0001339050)", tax_reference_last4: "9050", id_number_encrypted: "enc(8001015009087)", id_number_last4: "9087" });
+    const r = await run(undefined, { tax_reference: "1234567890", address_line1: "5 Rissik Street", city: "Johannesburg", postal_code: "2001" });
+    expect(r.ok).toBe(true);
+    expect(detailWrites()[0].row).not.toHaveProperty("tax_reference_encrypted");
+    expect(details(ID).tax_reference_encrypted).toBe("enc(0001339050)");
+  });
   it("an address on file is never written again either", async () => {
     Object.assign(details(ID), { address_line1: "1 Old Road", city: "Durban", postal_code: "4001" });
     await run();
     const [write] = detailWrites();
-    expect(Object.keys(write.row).sort()).toEqual(["id_number_encrypted", "id_number_last4", "receipt_identity"]);
+    expect(Object.keys(write.row).sort()).toEqual(["id_number_encrypted", "id_number_last4", "receipt_identity", "tax_reference_encrypted", "tax_reference_last4"]);
     expect(details(ID)).toMatchObject({ address_line1: "1 Old Road", city: "Durban" });
   });
   it("refuses an ID number that differs from the one on file, with a person to put it right, and writes nothing", async () => {
@@ -244,20 +271,20 @@ describe("what is written", () => {
   });
   it("a company: its registration number and its own identity; a different number than the one on file is refused", async () => {
     Object.assign(details(ID), { donor_type: "company" });
-    await run(undefined, { registration_number: "2015/123456/07", address_line1: "1 Main Road", city: "Durban", postal_code: "4001" });
-    expect(detailWrites()[0].row).toMatchObject({ registration_number: "2015/123456/07", receipt_identity: "fp:company:2015/123456/07" });
+    await run(undefined, { registration_number: "2015/123456/07", tax_reference: "9000000001", address_line1: "1 Main Road", city: "Durban", postal_code: "4001" });
+    expect(detailWrites()[0].row).toMatchObject({ registration_number: "2015/123456/07", receipt_identity: "fp:company:2015/123456/07", tax_reference_encrypted: "enc(9000000001)", tax_reference_last4: "0001" });
     expect(detailWrites()[0].row).not.toHaveProperty("id_number_encrypted");
 
     tables.donation_checkout_details = [emptyDetails(ID, { donor_type: "company", registration_number: "2015/123456/07" })];
     updates.length = 0;
-    const r = await run(undefined, { registration_number: "2016/654321/07", address_line1: "1 Main Road", city: "Durban", postal_code: "4001" });
+    const r = await run(undefined, { registration_number: "2016/654321/07", tax_reference: "9000000001", address_line1: "1 Main Road", city: "Durban", postal_code: "4001" });
     expect(r.ok).toBe(false);
     expect(r.message).toMatch(/already has the registration number 2015\/123456\/07/);
     expect(updates).toHaveLength(0);
   });
-  it("a company's number typed at checkout: only the address is asked for, and its receipt identity is filled in", async () => {
+  it("a company's number typed at checkout: only the income tax number and address are asked for, and its receipt identity is filled in", async () => {
     tables.donation_checkout_details = [emptyDetails(ID, { donor_type: "company", registration_number: "2015/123456/07" })];
-    const r = await run(undefined, { address_line1: "1 Main Road", city: "Durban", postal_code: "4001" });
+    const r = await run(undefined, { tax_reference: "9000000001", address_line1: "1 Main Road", city: "Durban", postal_code: "4001" });
     expect(r.ok).toBe(true);
     expect(detailWrites()[0].row).toMatchObject({ receipt_identity: "fp:company:2015/123456/07", address_line1: "1 Main Road" });
     expect(detailWrites()[0].row).not.toHaveProperty("registration_number");
@@ -290,6 +317,7 @@ describe("what is written", () => {
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({ action: "donor.s18a_details_added", entityType: "donation", entityId: ID, actorUserId: "u1" });
     expect(JSON.stringify(audits[0])).not.toContain("8001015009087");
+    expect(JSON.stringify(audits[0])).not.toContain(TAX);
     expect(JSON.stringify(audits[0])).toContain("9087");
   });
 });
@@ -384,9 +412,9 @@ describe("the account page's list", () => {
   it("one line per monthly donation: its newest gift that can still be completed, after leaving out the ones that can't", async () => {
     tables.recurring_donations = [{ id: REC, donor_id: "donor-1", first_donation_id: FIRST, status: "active" }];
     tables.donations = [giftRow("newest", { recurring_id: REC, paid_at: "2026-11-01T10:00:00Z" }), giftRow("older", { recurring_id: REC, paid_at: "2026-10-01T10:00:00Z" })];
-    tables.donation_checkout_details = [emptyDetails("newest", { id_number_encrypted: "enc(x)", address_line1: "1 Road" }), emptyDetails("older")];
+    tables.donation_checkout_details = [emptyDetails("newest", { id_number_encrypted: "enc(x)", tax_reference_encrypted: "enc(y)", address_line1: "1 Road" }), emptyDetails("older")];
     const list = await listS18aToComplete("u1", NOW);
     expect(list.map((g) => g.id)).toEqual(["older"]);
-    expect(list[0].missing).toEqual(["id_number", "address"]);
+    expect(list[0].missing).toEqual(["id_number", "tax_reference", "address"]);
   });
 });

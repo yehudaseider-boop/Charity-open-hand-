@@ -3,7 +3,7 @@ import { can } from "@/lib/charity/permissions";
 import { applicationChecklist, gettingStarted } from "@/lib/charity/checklist";
 import { allTime, donorName, ERASED_DONOR, isErasedEmail, lastMonth, monthlySummary, thisMonth, thisTaxYear, type Period } from "@/lib/charity/dashboard";
 import { loadS18aMissing } from "@/lib/charity/s18a-reminder-send";
-import type { MissingDetail } from "@/lib/donations/s18a-details";
+import { MISSING_WORDS } from "@/lib/donations/s18a-details";
 import { loadDonors, loadMonthlyDonations, loadMonthlyGifts, loadMonthlyTotals, loadOverview, loadReceiptGifts } from "@/lib/charity/dashboard-queries";
 import { loadCharityForManager, loadStories } from "@/lib/charity/queries";
 import { loadStartFacts } from "@/lib/charity/start-facts";
@@ -235,4 +235,3 @@ export function liveSource(charityId: string, now: Date = new Date()): HelperSou
   }
 }
 
-const MISSING_WORDS: Record<MissingDetail, string> = { id_number: "SA ID number", registration_number: "registration number", address: "address" };

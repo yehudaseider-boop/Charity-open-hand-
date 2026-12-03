@@ -17,7 +17,7 @@ import { platformConfig } from "@/config/platform";
 import { quoteFromTyped, type Quote } from "@/lib/donations/quote";
 import { CONTRIBUTION_EXPLAINER, NO_CONTRIBUTION_NOTE, contributionLabel, startingChoice, type ContributionChoice } from "@/lib/donations/contribution";
 import { LABEL_MAX } from "@/lib/donations/labels";
-import { registrationNumberProblem } from "@/lib/donations/s18a-rules";
+import { NO_TAX_NUMBER_NOTE, registrationNumberProblem, TAX_NUMBER_HINT, taxNumberProblem } from "@/lib/donations/s18a-rules";
 import { givePrecheck } from "@/lib/donations/donor-details";
 import { saIdProblem } from "@/lib/sa-id";
 import { BotCheck, type BotCheckHandle } from "@/components/forms/bot-check";
@@ -548,7 +548,7 @@ export function DonateFlow({
             {/* Hidden, not removed, so unticking and ticking again keeps what was typed. Disabled, it isn't sent. */}
             <fieldset hidden={!want18a} disabled={!want18a} className="space-y-3">
               <p className="text-sm text-muted">
-                You&apos;ll get one s18A receipt for all your donations to <bdi>{charityName}</bdi> each tax year. SARS needs {org ? "the registration number" : "your SA ID number"} and {org ? "the registered" : "your"} address on it.
+                You&apos;ll get one s18A receipt for all your donations to <bdi>{charityName}</bdi> each tax year. It needs {org ? "the registration number" : "your SA ID number"}, {org ? "its" : "your"} income tax number and {org ? "the registered" : "your"} address on it.
               </p>
               <fieldset className="space-y-1 text-sm">
                 <legend className="sr-only">When to add your s18A details</legend>
@@ -563,7 +563,7 @@ export function DonateFlow({
               </fieldset>
               {s18aWhen === "later" ? (
                 <p className="rounded-control bg-surface p-3 text-sm text-navy">
-                  After paying, you add {org ? "the registration number" : "your SA ID number"} and address on the thank-you page, or later from your Givezy account{s18aDetailsBy ? <>, by <span className="font-semibold">{s18aDetailsBy}</span></> : null}. Until then this gift can&apos;t go on your s18A receipt.
+                  After paying, you add {org ? "the registration number" : "your SA ID number"}, income tax number and address on the thank-you page, or later from your Givezy account{s18aDetailsBy ? <>, by <span className="font-semibold">{s18aDetailsBy}</span></> : null}. Until then this gift can&apos;t go on your s18A receipt.
                 </p>
               ) : null}
               <fieldset hidden={!detailsNow} disabled={!detailsNow} className="space-y-3">
@@ -581,7 +581,7 @@ export function DonateFlow({
                     {useSavedId ? (
                       <>
                         <input type="hidden" name="use_saved_id" value="on" />
-                        <p className="text-xs text-muted">From your last s18A gift. Give with your account&apos;s email ({account.email}) to use it.</p>
+                        <p className="text-xs text-muted">From your last s18A gift, with the income tax number you gave then. Give with your account&apos;s email ({account.email}) to use it.</p>
                         {/* There's no ID box to mark in red here, so a problem with the saved number is said in words,
                             and Give's "take me to it" lands on these words. */}
                         {shownState.fieldErrors?.id_number ? (
@@ -596,7 +596,7 @@ export function DonateFlow({
                   <fieldset hidden={org} disabled={org}>
                     <TextField name="id_number" label="SA ID number" required={detailsNow && !org} inputMode="numeric" check={saIdProblem} hint="13 digits. SARS needs it to match your s18A receipt to you." maxLength={17} />
                   </fieldset>
-                  <TextField name="tax_reference" label="Income tax number" inputMode="numeric" maxLength={12} hint="10 digits, if you have one." />
+                  <TextField name="tax_reference" label="Income tax number" required={detailsNow} inputMode="numeric" maxLength={12} check={(v) => (v.trim() ? taxNumberProblem(v, donorType) : null)} hint={`${TAX_NUMBER_HINT} ${NO_TAX_NUMBER_NOTE}`} />
                 </fieldset>
                 <fieldset className="space-y-3">
                   <legend className="text-sm font-semibold">{org ? "Registered address" : "Your address"}</legend>

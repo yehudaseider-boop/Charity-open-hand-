@@ -30,7 +30,7 @@ export type PlanDonation = {
   paidAt: string | null;
   /**
    * What the gift's s18A particulars still lack (the donor chose "Add my details after paying" and hasn't yet):
-   * an SA ID or registration number, an address. Such a gift is not receiptable until they are added.
+   * an SA ID or registration number, an income tax number, an address. Such a gift is not receiptable until they are added.
    */
   detailsMissing?: string[];
   /** How a gift the charity recorded by hand came in (eft, cash, ...); null or left out for a gift paid online. */

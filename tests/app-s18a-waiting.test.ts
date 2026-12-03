@@ -14,12 +14,12 @@ vi.mock("@/lib/donations/s18a-complete", () => ({
   },
 }));
 
-const complete = { donor_type: "individual", id_number_encrypted: "enc", tax_reference_encrypted: null, registration_number: null, address_line1: "1 Main Road", erased_at: null };
+const complete = { donor_type: "individual", id_number_encrypted: "enc", tax_reference_encrypted: "enc", registration_number: null, address_line1: "1 Main Road", erased_at: null };
 
 describe("which gifts are waiting for their s18A details", () => {
   const gift = { id: "g1", wants_18a: true, status: "paid" };
   it("waits while the ID number or address is still to come", () => {
-    expect(waitingForS18aDetails(gift, { ...complete, id_number_encrypted: null }, new Set())).toBe(true);
+    expect(waitingForS18aDetails(gift, { ...complete, id_number_encrypted: null, tax_reference_encrypted: null }, new Set())).toBe(true);
     expect(waitingForS18aDetails(gift, { ...complete, address_line1: " " }, new Set())).toBe(true);
     expect(waitingForS18aDetails(gift, { ...complete, donor_type: "company", registration_number: null }, new Set())).toBe(true);
   });
@@ -31,6 +31,9 @@ describe("which gifts are waiting for their s18A details", () => {
     expect(waitingForS18aDetails(gift, complete, new Set())).toBe(false);
     expect(waitingForS18aDetails(gift, { ...complete, id_number_encrypted: null, tax_reference_encrypted: "enc" }, new Set())).toBe(false);
     expect(waitingForS18aDetails(gift, null, new Set(["g1"]))).toBe(false);
+  });
+  it("waits for the income tax number, which the receipt needs since 03/12/2026", () => {
+    expect(waitingForS18aDetails(gift, { ...complete, tax_reference_encrypted: null }, new Set())).toBe(true);
   });
   it("never counts a gift that didn't ask for a receipt or isn't paid", () => {
     expect(waitingForS18aDetails({ ...gift, wants_18a: false }, null, new Set())).toBe(false);

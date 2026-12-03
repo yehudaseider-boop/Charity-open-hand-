@@ -45,12 +45,13 @@ export const checkoutSchema = z.object({
   wants_18a: yes,
   /**
    * With an s18A receipt: give the details now, or "Add my details after paying" (decided 04/11/2026). After
-   * paying, the ID or registration number and the address are added on the thank-you page or from the account.
+   * paying, the ID or registration number, the income tax number and the address are added on the thank-you page or from the account.
    */
   s18a_when: z.enum(["now", "later"]).optional(),
   /** Kept without spaces or dashes: "850101-5009-087" is 8501015009087. */
   id_number: str(20, "the ID number").transform((v) => (v === undefined ? v : saIdDigits(v) || undefined)),
-  tax_reference: str(20, "the income tax number"),
+  /** Kept without spaces: "0001 339 050" is 0001339050. */
+  tax_reference: str(20, "the income tax number").transform((v) => (v === undefined ? v : v.replace(/\s/g, "") || undefined)),
   address_line1: line(200, "the street address"),
   address_line2: line(200, "this line"),
   suburb: line(80, "the suburb"),

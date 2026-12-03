@@ -257,7 +257,7 @@ beforeEach(() => {
       gift("g1", "sarah"),
       gift("g2", "erased", {}, { email: "erased+1@erased.invalid", erased_at: "2026-10-05" }),
       gift("g3", "stop", {}, { email: "stop@x.co", first_name: "Stop" }),
-      gift("g4", "done", {}, { email: "done@x.co", id_number_encrypted: "enc", address_line1: "1 Main Rd" }),
+      gift("g4", "done", {}, { email: "done@x.co", id_number_encrypted: "enc", tax_reference_encrypted: "enc", address_line1: "1 Main Rd" }),
       gift("g5", "noask", { wants_18a: false }, { email: "noask@x.co" }),
       gift("g6", "rec", { gateway: "recorded" }, { email: "rec@x.co" }),
       gift("g7", "other", { charity_id: "c2" }, { email: "other@x.co" }),
@@ -290,7 +290,7 @@ describe("finding donors with details missing", () => {
   it("lists only this charity's donors whose gifts lack what SARS needs, with what is missing", async () => {
     const m = await loadS18aMissing("c1", NOW);
     expect([...m.keys()].sort()).toEqual(["rec", "sarah", "stop"]);
-    expect(m.get("sarah")).toEqual(["id_number", "address"]);
+    expect(m.get("sarah")).toEqual(["id_number", "tax_reference", "address"]);
   });
 });
 

@@ -111,7 +111,7 @@ describe("SA ID numbers with spaces or dashes", () => {
   });
   it("the gift import keeps the digits only", () => {
     const r = checkGift(
-      { date: "05/03/2026", amount: "500", method: "eft", first_name: "Sarah", last_name: "Levin", email: "s@x.co", wants_18a: "yes", id_number: "800101-5009-087", address_line1: "1 Main Rd", city: "Durban", postal_code: "4001" },
+      { date: "05/03/2026", amount: "500", method: "eft", first_name: "Sarah", last_name: "Levin", email: "s@x.co", wants_18a: "yes", id_number: "800101-5009-087", tax_reference: "0001339050", address_line1: "1 Main Rd", city: "Durban", postal_code: "4001" },
       { today: "2026-10-21" },
     );
     expect(r.ok && r.gift.idNumber).toBe(ID);

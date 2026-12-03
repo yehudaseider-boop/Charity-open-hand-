@@ -52,7 +52,7 @@ describe("an SA ID number pasted with a hidden mark", () => {
     }
   });
   it("is kept without the mark at checkout", () => {
-    const r = toCheckoutInput({ donor_type: "individual", email: "a@b.co", first_name: "Thandi", last_name: "Mokoena", wants_18a: true, id_number: `‎${ID}`, address_line1: "1 Main Road", city: "Johannesburg", postal_code: "2196", age_confirmed: true, popia_consent: true });
+    const r = toCheckoutInput({ donor_type: "individual", email: "a@b.co", first_name: "Thandi", last_name: "Mokoena", wants_18a: true, id_number: `‎${ID}`, tax_reference: "0001339050", address_line1: "1 Main Road", city: "Johannesburg", postal_code: "2196", age_confirmed: true, popia_consent: true });
     expect(r.ok && r.input.id_number).toBe(ID);
     expect(r.ok && checkDonorDetails(r.input, true)).toEqual({});
   });

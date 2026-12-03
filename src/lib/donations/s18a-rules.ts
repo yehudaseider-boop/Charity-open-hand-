@@ -1,4 +1,4 @@
-import { isValidCompanyRegistration } from "../sars-numbers";
+import { DONOR_TAX_REFERENCE_FIRST_DIGITS, isValidCompanyRegistration, isValidTaxReference } from "../sars-numbers";
 /**
  * What SARS's IT3(d) file can hold, checked where a donor types their s18A details (tester, 23/11/2026): at checkout
  * on the website and in the app, and on the "add my s18A details" form. Until now a name with "ễ", a 150-character
@@ -129,4 +129,41 @@ export function registrationNumberProblem(
   if (s18a.want18a && reg && donorType === "company" && !isValidCompanyRegistration(reg, today)) return "Use the company's CIPC number, for example 2015/123456/07";
   if (s18a.detailsNow && donorType === "trust") return trustNumberProblem(reg);
   return null;
+}
+
+/** Under the income tax number box, wherever a donor types it for an s18A receipt. */
+export const TAX_NUMBER_HINT = "10 digits, on letters from SARS. It has to be on your s18A receipt.";
+
+/** For a donor with no income tax number, next to the box on the give forms. */
+export const NO_TAX_NUMBER_NOTE = "No income tax number? Untick the s18A receipt box and give without one.";
+
+/** The income tax number's messages, the same on the website, in the app and where a charity records a gift. */
+export const TAX_NUMBER_MESSAGES = {
+  empty: "Enter your income tax number. It has to be on an s18A receipt",
+  emptyOrganisation: "Enter its income tax number. It has to be on an s18A receipt",
+  emptyTheirs: "Enter their income tax number. It has to be on an s18A receipt",
+  notTenDigits: "Income tax numbers are 10 digits",
+  wrong: "That income tax number doesn't look right. Check the 10 digits",
+} as const;
+
+/**
+ * The same check on the give forms (website and app), where a donor with no income tax number has a way on: an empty
+ * box also says so, because the hint under the box is replaced by the message.
+ */
+export function giveTaxNumberProblem(value: string | null | undefined, whose: "individual" | "company" | "trust"): string | null {
+  const problem = taxNumberProblem(value, whose);
+  return problem && !(value ?? "").trim() ? `${problem}. If you don't have one, give without an s18A receipt` : problem;
+}
+
+/**
+ * What is wrong with the income tax number for an s18A receipt, or null. Required since 03/12/2026 (the accountant:
+ * a certificate carries the donor's full name, ID number and income tax number): 10 digits that pass SARS's own
+ * check (Modulus 10, and a first digit SARS takes for a donor), spaces ignored. `whose` picks the words for an
+ * empty box: the donor's own, a company's or trust's, or a donor's typed by a charity.
+ */
+export function taxNumberProblem(value: string | null | undefined, whose: "individual" | "company" | "trust" | "theirs"): string | null {
+  const tax = (value ?? "").replace(/\s/g, "");
+  if (!tax) return whose === "individual" ? TAX_NUMBER_MESSAGES.empty : whose === "theirs" ? TAX_NUMBER_MESSAGES.emptyTheirs : TAX_NUMBER_MESSAGES.emptyOrganisation;
+  if (!/^\d{10}$/.test(tax)) return TAX_NUMBER_MESSAGES.notTenDigits;
+  return isValidTaxReference(tax, DONOR_TAX_REFERENCE_FIRST_DIGITS) ? null : TAX_NUMBER_MESSAGES.wrong;
 }

@@ -5,7 +5,7 @@ import { legalConfig } from "@/config/legal";
 import { platformConfig } from "@/config/platform";
 import { encrypt, last4, receiptIdentity } from "@/lib/crypto";
 import { getGateway, GatewayError, isGatewayDecline, isGatewayRefusal } from "@/lib/gateway";
-import { savedAddress, savedIdNumber } from "./saved-id";
+import { savedAddress, savedIdNumber, savedTaxNumber } from "./saved-id";
 import { savedCardsOpen } from "./app-api";
 import { loadSavedCardToken, requestCardSave } from "./saved-card";
 import { checkGivingAllowed, recordDecline, rememberGiftStart } from "./giving-guard";
@@ -95,6 +95,11 @@ export async function startDonation(args: {
     const id = await savedIdNumber(saved.userId);
     if (!id) return { ok: false, message: "Please check the highlighted fields.", fieldErrors: { id_number: "Enter your SA ID number" } };
     input = { ...input, id_number: id };
+    // The income tax number from the same earlier gift, unless one is typed this time.
+    if (!input.tax_reference) {
+      const tax = await savedTaxNumber(saved.userId);
+      if (tax) input = { ...input, tax_reference: tax };
+    }
     // The address from the same earlier s18A gift, when none is typed this time.
     if (!input.address_line1 && !input.city && !input.postal_code) {
       const address = await savedAddress(saved.userId);
