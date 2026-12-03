@@ -33,7 +33,7 @@ export default function TermsPage() {
           <li>Your donation goes to the charity you choose. Any charge is shown before you pay.</li>
           <li>The minimum donation is {formatRand(platformConfig.minDonationCents)}.</li>
           <li>You may add a separate contribution to {name} (minimum {formatRand(platformConfig.minContributionCents)}). It is optional, is not a donation to the charity, and does not appear on any s18A receipt.</li>
-          <li>Payments are taken by our payment provider on our website, never inside the app.</li>
+          <li>Payments are taken by our payment provider on its own secure payment page, on our website or inside the app. Givezy never sees or stores your card details.</li>
           <li>Refunds: {show(null)} (policy to be confirmed).</li>
           <li>You must be 18 or older, and the details you give must be true. If you give for an organisation, you confirm you are allowed to.</li>
         </ul>
