@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionForm, useFieldError } from "@/components/forms/action-form";
 import { FileField } from "@/components/forms/fields";
 import { PROOF_COVER_ADVICE, PROOF_KINDS } from "@/lib/charity/gift-proof";
@@ -36,6 +36,14 @@ export function AddProofForm({ action, gifts, preselected }: { action: (s: FormS
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(preselected.filter((id) => gifts.some((g) => g.id === id))));
   const all = chosen.size === gifts.length;
   const long = gifts.length > LONG_LIST;
+  // A gift opened from a link starts ticked: in a long list, show it inside the box (only the box scrolls, not the page).
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const box = list.current;
+    const first = box?.querySelector<HTMLElement>("li:has(input:checked)");
+    if (box && first && box.scrollHeight > box.clientHeight) box.scrollTop = Math.max(0, first.offsetTop - 8);
+    // Only when the page opens: later ticks are where the person is already looking.
+  }, []);
   const total = gifts.filter((g) => chosen.has(g.id)).reduce((t, g) => t + g.amountCents, 0);
   return (
     <ActionForm action={action} submitLabel={chosen.size > 1 ? `Add proof for ${chosen.size} gifts` : "Add proof"} pendingLabel="Uploading…">
@@ -55,7 +63,9 @@ export function AddProofForm({ action, gifts, preselected }: { action: (s: FormS
         {/* A long list scrolls inside its own box, so the Add proof button stays close (break-it pass 03/12/2026: with
             many gifts it sat far below). */}
         {long ? <p className="text-sm text-muted">Scroll the list to see all {gifts.length} gifts.</p> : null}
-        <ul className={`divide-y divide-border rounded-control border-2 border-border${long ? " max-h-[26rem] overflow-y-auto overscroll-contain" : ""}`}>
+        {/* No overscroll-contain (review 03/12/2026): at the end of the list a swipe carries on down the page, so a thumb
+            that lands on the box on a phone is never stuck. */}
+        <ul ref={list} className={`relative divide-y divide-border rounded-control border-2 border-border${long ? " max-h-[26rem] overflow-y-auto" : ""}`}>
           {gifts.map((g) => (
             <li key={g.id}>
               <label className="flex cursor-pointer items-start gap-3 p-3 text-sm has-checked:bg-brand-soft">
