@@ -4,6 +4,27 @@ Built 24/11/2026. **Not yet run.** It needs Yehuda's go (the cost and a target).
 
 It sends many pretend donors at a **test** site and reports how many requests failed and how slow they were. It never makes a real payment and refuses to run against givezy.co.za.
 
+## Local run, 03/12/2026 (my own copy, not the test site)
+
+**Not a measure of the real site.** A production build of the website and the local database on one small machine (4
+processors), with one made-up charity of 20 000 donors and 100 000 gifts over three tax years. The hosting and Supabase's
+servers behave differently, so the times here only show which pages slow down first as gifts pile up.
+
+- **One person at a time:** s18A receipts 4.5 to 5.5 s; Donations about 3 s; Overview about 2 s; Donors under 1 s;
+  Monthly and Report under 0.4 s.
+- **Two page views a second (dashboard scenario):** the site could not keep up: half the pages took over 19 s, and the
+  database's connection pool ran out ("Timed out acquiring connection from connection pool" in the log).
+- **The script said "0 failed" while pages were failing.** A page that hits a database error after it has started
+  sending still answers 200, so the script counted it as a success. Count errors from the server log (or the hosting's
+  logs) until the script reads the page itself.
+- **The s18A receipts page was 20 MB.** It lists every gift left off a receipt, one line each (here 24 000 gifts paid
+  before the charity's mandate was signed), with no limit. A charity that took gifts for a year before its s18A mandate
+  would see this.
+- **Why the receipts and Donations pages are slow:** to count progress they read every matching gift into the website,
+  1 000 at a time (here about 33 000 gifts asking for an s18A receipt), on every page view.
+- **Checkout and payment confirmations were not tested:** the stand-in payment gateway is refused in a production build
+  (on purpose), so every checkout start was refused here. Test those on the test site.
+
 ## What each scenario tests
 
 | Scenario | What it does | What it shows |
