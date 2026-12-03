@@ -7,11 +7,11 @@ import { requirePlatformAdmin } from "@/lib/auth";
 import type { FormState } from "@/lib/form";
 import { formatRand } from "@/lib/money";
 import { remainingText } from "@/lib/receipts/issue";
-import { allowReceiptEmailAgain, cancelRun, finishRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
+import { allowReceiptEmailAgain, cancelRun, finishRun, getRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, type NoticeResult } from "@/lib/receipts/withdrawal-notice";
 import { checkNotAcceptedNote } from "@/lib/charity/gift-proof";
-import { markProofNotAccepted } from "@/lib/charity/gift-proof-store";
+import { markProofNotAccepted, proofBeforeReview } from "@/lib/charity/gift-proof-store";
 
 /**
  * Withdraw an issued receipt (a wrong address, a refunded donation, and so on).
@@ -170,25 +170,40 @@ export async function sendBackReceipts(runId: string, totalCents: number, _prev:
  * Givezy doesn't accept a proof document for gifts the charity recorded by hand (02/12/2026): those gifts wait for proof
  * again, so the list the charity approved has changed. It goes back to the charity with the note, which the charity
  * also sees beside the document on its proof page.
+ *
+ * Checked first, with nothing changed until all pass (review 03/12/2026): the document is this list's charity's; none
+ * of its gifts is on an issued s18A receipt already (a document can cover gifts on other lists, and marking it would not
+ * take that receipt back); and the list is still waiting (sent back before the document is marked, so a list sent in
+ * another tab meanwhile is never left issued on a document marked not accepted).
  */
 export async function notAcceptProof(runId: string, proofId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const admin = await requirePlatformAdmin();
   if (!isId(runId) || !isId(proofId)) return { ok: false, message: "Not found. Refresh the page." };
   const checked = checkNotAcceptedNote(String(formData.get("note") ?? ""));
   if (!checked.ok) return { ok: false, fieldErrors: { note: checked.message } };
-  const r = await markProofNotAccepted({ proofId, userId: admin.userId, note: checked.note });
-  if (!r.ok) {
+  const [proof, run] = await Promise.all([proofBeforeReview(proofId), getRun(runId)]);
+  if (!proof || !run || proof.charityId !== run.charity_id) {
     revalidatePath("/admin/receipts");
-    return { ok: false, message: r.why === "already" ? "This document is already marked not accepted. Nothing was changed." : "This document has been removed. Nothing was changed." };
+    return { ok: false, message: "This document has been removed, or isn't one of this list's. Nothing was changed. Refresh the page." };
   }
-  const sentBack = await cancelRun({ runId, userId: admin.userId, reason: `Givezy didn't accept a proof document: ${checked.note.replace(/[.\s]+$/, "")}. Add other proof for its ${r.gifts === 1 ? "gift" : `${r.gifts} gifts`}, then approve the list again.`.slice(0, 300) });
+  if (proof.status !== "submitted") return { ok: false, message: "This document is already marked not accepted. Nothing was changed." };
+  if (proof.onIssuedReceipt) {
+    return {
+      ok: false,
+      message: "A gift this document covers is already on an issued s18A receipt, and marking it not accepted wouldn't take that receipt back. Nothing was changed. If the proof is wrong, withdraw that receipt first, then mark the document.",
+    };
+  }
+  const sentBack = await cancelRun({ runId, userId: admin.userId, reason: `Givezy didn't accept a proof document: ${checked.note.replace(/[.\s]+$/, "")}. Add other proof for the gifts it covered, then approve the list again.`.slice(0, 300) });
+  if (!sentBack) {
+    revalidatePath("/admin/receipts");
+    return { ok: false, message: "This list is no longer waiting for your check (it may have been sent already). Nothing was changed. If the proof is wrong, withdraw the receipt it's on." };
+  }
+  const r = await markProofNotAccepted({ proofId, userId: admin.userId, note: checked.note });
   revalidatePath("/admin/receipts");
+  // Marked by someone else, or removed, in the moment between: the list has gone back all the same, with the note.
+  if (!r.ok) console.error("[receipts] list sent back, but the document could not be marked", proofId, r.why);
   // The list left this page: the run's own record says what happened, with the note (as "Send it back" does).
-  if (sentBack) redirect(`/admin/receipts?run=${runId}`);
-  return {
-    ok: true,
-    message: `Marked not accepted. ${r.gifts === 1 ? "Its gift waits" : `Its ${r.gifts} gifts wait`} for proof again, and the charity sees your note.${sentBack ? " The list went back to the charity to approve again without them." : ""}`,
-  };
+  redirect(`/admin/receipts?run=${runId}`);
 }
 
 /** A sign-off that stopped part way: mark it done so Finish can make the rest. Never issues anything. */

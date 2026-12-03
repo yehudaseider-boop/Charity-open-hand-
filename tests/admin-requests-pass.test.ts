@@ -65,6 +65,13 @@ describe("erasing a guest address nobody gave with (02/12/2026)", () => {
     expect(html).not.toContain("0 donor records");
   });
 
+  it("says so when no donor was found but other records with the address were erased (review 03/12/2026)", async () => {
+    const html = await page({ erased: "guest", donors: "0", other: "2" });
+    expect(html).toContain("No donor with that address was found, but 2 other records with it were erased");
+    expect(html).not.toContain("nothing was erased");
+    expect(await page({ erased: "guest", donors: "0", other: "1" })).toContain("but 1 other record with it was erased");
+  });
+
   it("still says what was erased when there was something", async () => {
     expect(await page({ erased: "guest", donors: "2" })).toContain("Done. 2 donor records were erased.");
   });

@@ -11,7 +11,8 @@ export const metadata: Metadata = { title: "Privacy requests" };
 /** Requests to correct, delete or stop using someone's information, for the Information Officer. */
 export default async function PrivacyRequestsPage({ searchParams }: PageProps<"/admin/requests">) {
   await requirePlatformAdmin();
-  const { erased, donors } = await searchParams;
+  const { erased, donors, other } = await searchParams;
+  const others = Number(other ?? 0) || 0;
   const supabase = await createClient();
   const { data: requests, error } = await supabase
     .from("data_requests")
@@ -26,10 +27,15 @@ export default async function PrivacyRequestsPage({ searchParams }: PageProps<"/
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl text-indigo">Privacy requests</h1>
-      {erased === "guest" && Number(donors ?? 0) === 0 ? (
+      {erased === "guest" && Number(donors ?? 0) === 0 && others === 0 ? (
         // An address nobody gave with (02/12/2026): it said "Done. 0 donor records were erased."
         <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">
           No donor with that address was found, so nothing was erased. Check the address with the person: they may have given with another one.
+        </p>
+      ) : erased === "guest" && Number(donors ?? 0) === 0 ? (
+        // No gifts, but the address was on the launch list, a "Request a charity" ask or a charity's contact list (review 03/12/2026).
+        <p role="status" className="rounded-control bg-success-soft p-3 text-sm text-success">
+          Done. No donor with that address was found, but {others} other {others === 1 ? "record" : "records"} with it {others === 1 ? "was" : "were"} erased (the launch list, charity requests or a charity&apos;s contact list). If they also gave with another address, erase that one too.
         </p>
       ) : erased === "full" || erased === "kept" || erased === "guest" ? (
         <p role="status" className="rounded-control bg-success-soft p-3 text-sm text-success">

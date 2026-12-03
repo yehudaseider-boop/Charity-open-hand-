@@ -121,8 +121,16 @@ export function settingsCheck(env: Env): SettingCheck[] {
   if (!hook) add("DEPLOY_HOOK_URL", "later", "Not set: the test site only rebuilds when a push says [deploy]. Make a deploy hook for the branch in the hosting's Settings, Git, Deploy Hooks, and paste its address here.");
   else if (!hook.startsWith("https://api.vercel.com/")) add("DEPLOY_HOOK_URL", "fix", "Should be the deploy hook's address, starting https://api.vercel.com/.");
   else add("DEPLOY_HOOK_URL", "ok", "Set: the test site rebuilds every night when code changed.");
-  const cleanupOn = Boolean(env.VERCEL_API_TOKEN) && Boolean(env.VERCEL_TEAM_ID);
-  add("VERCEL_API_TOKEN", cleanupOn ? "ok" : "later", cleanupOn ? "Set: every night old copies are deleted, keeping the newest 3." : "Not set (with VERCEL_TEAM_ID): old copies of the site are kept and stored at a cost. Add a token for the givezy team to delete all but the newest 3 every night.");
+  // The clean-up needs all three (review 03/12/2026: VERCEL_PROJECT_ID was left out, so "Set" could show while it was off).
+  const cleanupOn = Boolean(env.VERCEL_API_TOKEN) && Boolean(env.VERCEL_TEAM_ID) && Boolean(env.VERCEL_PROJECT_ID);
+  const cleanupMissing = (["VERCEL_API_TOKEN", "VERCEL_TEAM_ID", "VERCEL_PROJECT_ID"] as const).filter((k) => !env[k]);
+  add(
+    "VERCEL_API_TOKEN",
+    cleanupOn ? "ok" : "later",
+    cleanupOn
+      ? "Set: every night old copies are deleted, keeping the newest 3."
+      : `Not set (${cleanupMissing.join(", ")} missing): old copies of the site are kept and stored at a cost. Add what is missing to delete all but the newest 3 every night (VERCEL_PROJECT_ID is set by the hosting itself).`,
+  );
   // The pause switch: if it is on, nobody can give. It must never be left on by mistake.
   add("GIVING_PAUSED", env.GIVING_PAUSED === "yes" ? "fix" : "ok", env.GIVING_PAUSED === "yes" ? "ON: giving is paused everywhere and nobody can give. Remove it in Vercel (Settings, Environment Variables) and redeploy to open giving again." : "Off: giving is open.");
   add("APP_GIVING", env.APP_GIVING === "yes" ? "later" : "ok", env.APP_GIVING === "yes" ? "On: the app can take gifts. Keep it off until Apple and Google confirm in writing." : "Off: the app sends people to the website to give.");

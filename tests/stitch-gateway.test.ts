@@ -681,7 +681,13 @@ describe("saved cards and monthly gifts", () => {
     graphqlAnswers.push(noPaymentRequest, () => transactions([node({ __typename: "TransactionSuccess" }, "PaymentConsentRevoked")]));
     expect((await stitchGateway.verifyTransaction(base.reference)).authorization).toMatchObject({ code: "c1", reusable: false, expires: "12/2030" });
     graphqlAnswers.push(noPaymentRequest, () => transactions([node({ __typename: "TransactionFailure", reason: "insufficientFunds" })]));
-    expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "failed" });
+    const declined = await stitchGateway.verifyTransaction(base.reference);
+    expect(declined).toMatchObject({ status: "failed" });
+    expect(declined.notTheCard).toBeFalsy();
+    // A failure that isn't the card (Stitch's own set-up, for example) is marked, so it is held for a person, not
+    // counted as a declined card (review 03/12/2026).
+    graphqlAnswers.push(noPaymentRequest, () => transactions([node({ __typename: "TransactionFailure", reason: "invalidConfigurationError" })]));
+    expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "failed", notTheCard: true });
     graphqlAnswers.push(noPaymentRequest, () => transactions([node({ __typename: "TransactionPending", reason: "waitingFor3dSecure" })]));
     expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "pending", abandoned: false });
   });

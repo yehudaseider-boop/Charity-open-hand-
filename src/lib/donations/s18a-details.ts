@@ -159,6 +159,32 @@ export function monthlyGiftsToComplete(
   return out;
 }
 
+/**
+ * Which of a donor's other gifts take an income tax number they just added (Yehuda, 03/12/2026: a tax number added
+ * once counts for all of that donor's gifts, so they are not asked again gift by gift, and one gift is not left off
+ * the receipt for want of it). The same donor, the same kind of donor and the same ID or registration number (the
+ * receipt identity), s18A gifts paid or still waiting for the payment provider, inside the completion window, not on
+ * an issued receipt, with details that are not erased and still have no income tax number. Never another donor's.
+ */
+export function giftsToTakeTaxNumber(
+  gifts: (CompletableGift & { details: (S18aDetailsRow & { receipt_identity?: string | null }) | null })[],
+  scope: { donorId: string; donorType: string; receiptIdentity: string; window: CompletionWindow; onIssuedReceipt: ReadonlySet<string>; except: ReadonlySet<string> },
+): string[] {
+  const out: string[] = [];
+  for (const g of gifts) {
+    if (scope.except.has(g.id) || g.donor_id !== scope.donorId || !g.wants_18a) continue;
+    if (g.status !== "paid" && g.status !== "pending") continue;
+    const d = g.details;
+    if (!d || d.erased_at || d.tax_reference_encrypted) continue;
+    if (d.donor_type !== scope.donorType || !d.receipt_identity || d.receipt_identity !== scope.receiptIdentity) continue;
+    if (scope.onIssuedReceipt.has(g.id)) continue;
+    const year = g.status === "pending" && g.tax_year == null ? scope.window.taxYear : g.tax_year;
+    if (!inCompletionWindow(year, scope.window)) continue;
+    out.push(g.id);
+  }
+  return out;
+}
+
 export type S18aCompletion = {
   /** A person's SA ID number, when it was missing (or typed again, to compare with the one on file). */
   idNumber?: string;

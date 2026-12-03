@@ -28,6 +28,8 @@ let decisionRows: Record<string, unknown>[];
 let certificateActionRows: Record<string, unknown>[];
 /** Tables a bulk delete by donor id ran on. */
 const deletedByDonor: string[] = [];
+/** How many rows a delete or update by address finds, per table (review 03/12/2026: counted as other records). */
+let rowsFound: Record<string, number>;
 
 vi.mock("@/lib/audit", () => ({ logAudit: async (e: Record<string, unknown>) => void (calls.push("audit"), audits.push(e)) }));
 vi.mock("@/lib/email", () => ({
@@ -68,16 +70,16 @@ vi.mock("@/lib/supabase/admin", () => ({
             // consents: .eq("user_id").eq("kind"); the person's own tables: one .eq("user_id")
             eq: async (c: string, v: unknown) => (calls.push(`consents:${c}=${v}`), { error: null }),
             // charity_requests: .eq("notify_email").is("requested_by", null)
-            is: async (c: string, v: unknown) => (calls.push(`${table}:deleted:${c1}=${v1},${c}=${v}`), { error: null }),
+            is: async (c: string, v: unknown) => (calls.push(`${table}:deleted:${c1}=${v1},${c}=${v}`), { error: null, count: rowsFound[table] ?? 0 }),
             // gift starts: .eq("bucket", "checkout-start").like("key", "%|<stand-in>")
             like: async (c: string, v: unknown) => (calls.push(`${table}:deleted:${c1}=${v1},${c}~${v}`), { error: null }),
-            then: (resolve: (v: { error: null }) => void) => (calls.push(`${table}:deleted:${c1}=${v1}`), resolve({ error: null })),
+            then: (resolve: (v: { error: null; count: number }) => void) => (calls.push(`${table}:deleted:${c1}=${v1}`), resolve({ error: null, count: rowsFound[table] ?? 0 })),
           }),
         }),
         update: (patch: Record<string, unknown>) => ({
           // receipt_plan_decisions: the private note cleared for all their donor records
           in: async (c: string, v: unknown) => (calls.push(`${table}:update:${JSON.stringify(patch)}`), updateFilters.push(`${table}:${c}=${JSON.stringify(v)}`), { error: null }),
-          eq: async (c: string, v: unknown) => (calls.push(`${table}:update:${JSON.stringify(patch)}`), updateFilters.push(`${table}:${c}=${v}`), { error: null }),
+          eq: async (c: string, v: unknown) => (calls.push(`${table}:update:${JSON.stringify(patch)}`), updateFilters.push(`${table}:${c}=${v}`), { error: null, count: rowsFound[`${table}:update`] ?? 0 }),
         }),
         then: (resolve: (v: { data: unknown[]; error: null }) => void) => {
           const ids = table === "donors" ? (f.user_id ? donorsByUser : donorsByEmail) : [];
@@ -137,6 +139,7 @@ beforeEach(() => {
   decisionRows = [];
   certificateActionRows = [];
   deletedByDonor.length = 0;
+  rowsFound = {};
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -313,6 +316,23 @@ describe("erasing a donor with no account", () => {
     expect(audits[0]).toMatchObject({ entityType: "donor", entityId: null });
     // A guest has no sign-in account: no "your account stays" line.
     expect(emails[0].text).not.toMatch(/One exception|sign-in account/);
+  });
+
+  it("an address with no gifts but on the launch list, a charity request or a contact list: counted, and they are told (review 03/12/2026)", async () => {
+    donorsByEmail = [];
+    rowsFound = { launch_list: 1, charity_contacts: 2, "charity_requests:update": 1 };
+    const s = await eraseDonor({ email: "Guest@Example.co.za", actorUserId: "admin1" });
+    expect(s.donors).toBe(0);
+    expect(s.other_records).toBe(4);
+    expect(emails).toHaveLength(1);
+    expect(audits[0].details).toMatchObject({ other_records: 4 });
+  });
+
+  it("an address with nothing at all: nothing counted, and no email", async () => {
+    donorsByEmail = [];
+    const s = await eraseDonor({ email: "Nobody@Example.co.za", actorUserId: "admin1" });
+    expect(s.other_records).toBe(0);
+    expect(emails).toHaveLength(0);
   });
 
   it("needs someone to erase", async () => {

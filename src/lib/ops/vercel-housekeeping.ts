@@ -97,3 +97,21 @@ export async function runVercelHousekeeping(env: Env, deadline: number, fetcher:
     return { nightlyBuild, cleanup: { failed: true } };
   }
 }
+
+/**
+ * What went wrong tonight, in plain words for Givezy's alert (review 03/12/2026: a failed nightly build or clean-up
+ * was only in the job's answer, which nobody reads). Empty when all went well, or the part was off. Pure.
+ */
+export function housekeepingProblems(r: HousekeepingResult): string[] {
+  const out: string[] = [];
+  if (r.nightlyBuild === "failed") {
+    out.push("The test site's nightly build could not be started: the deploy hook didn't answer or said no. The test site stays on its last build. Check DEPLOY_HOOK_URL in the hosting's settings.");
+  }
+  if ("failed" in r.cleanup) {
+    out.push("The old copies of the site on the hosting could not be listed, so none were deleted tonight. They stay (and are stored at a cost) until a night it works. Check VERCEL_API_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID.");
+  } else if ("failedDeletes" in r.cleanup && r.cleanup.failedDeletes > 0) {
+    const n = r.cleanup.failedDeletes;
+    out.push(`${n} old ${n === 1 ? "copy" : "copies"} of the site could not be deleted tonight. ${n === 1 ? "It is" : "They are"} tried again tomorrow night.`);
+  }
+  return out;
+}

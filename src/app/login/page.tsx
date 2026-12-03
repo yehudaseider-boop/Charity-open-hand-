@@ -27,8 +27,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   // What was typed comes back in the sign-in action's short-lived cookie, never in the page address (review 02/12/2026).
   const typed = await typedEmail();
   // "We sent a link to …" names the address only when our own server just sent to it (a signed, short-lived proof
-  // from the sign-in action): a link anyone makes with ?sent=1 shows no address and no code box.
-  const email = sent ? (sentProofMatches(typed, params.s) ? typed : "") : typed;
+  // from the sign-in action): a link anyone makes with ?sent=1 shows no address and no code box. Otherwise the box is
+  // filled in only when the action sent the person back with a problem, as on the apply page (review 03/12/2026: on a
+  // shared device, opening Sign in afresh showed the last person's address for up to the code's lifetime).
+  const email = sent ? (sentProofMatches(typed, params.s) ? typed : "") : error ? typed : "";
   const viewer = await getViewer();
   // The bot check on asking for a sign-in email (23/11/2026): null while it is off.
   const botKey = botCheckSiteKey();

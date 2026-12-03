@@ -37,6 +37,20 @@ export type ProofGift = {
 };
 
 type Row = Record<string, unknown>;
+
+/**
+ * Delete a proof file whose record is gone. Storage says a delete failed in its answer rather than by throwing, so the
+ * answer is read (review 03/12/2026: a failure was silent). A file left behind is logged with its path, to be swept;
+ * the person's action still stands, as its record is already gone.
+ */
+async function removeFile(path: string): Promise<void> {
+  try {
+    const { error } = await createAdminClient().storage.from(PROOF_BUCKET).remove([path]);
+    if (error) console.error("[gift-proof] file left behind", path, error.message);
+  } catch (e) {
+    console.error("[gift-proof] file left behind", path, e instanceof Error ? e.message : e);
+  }
+}
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
 /**
@@ -224,7 +238,7 @@ export async function saveProof(args: { charityId: string; userId: string; file:
     p_donation_ids: args.donationIds,
   });
   if (error) {
-    await db.storage.from(PROOF_BUCKET).remove([path]).catch(() => undefined);
+    await removeFile(path);
     if (isMissing(error)) return { ok: false, notSetUp: true, message: "Adding proof isn't switched on yet." };
     console.error("[gift-proof] save", error.message);
     if (/recorded by hand/.test(error.message)) return { ok: false, message: "One of the chosen gifts isn't one of your gifts recorded by hand any more, so no proof was added. Refresh the page and choose again." };
@@ -234,21 +248,54 @@ export async function saveProof(args: { charityId: string; userId: string; file:
   return { ok: true, proofId: data as string };
 }
 
-export type RemoveProofResult = { ok: true; fileName: string } | { ok: false; why: "gone" | "receipted" };
+export type RemoveProofResult = { ok: true; fileName: string } | { ok: false; why: "gone" | "receipted" | "awaiting_sign_off" };
 
-/** Remove a document the charity added, while none of its gifts is on an s18A receipt. Its file goes with it. */
+/**
+ * Whether any of these gifts is in a tax year whose s18A receipt list the charity has approved and Givezy hasn't
+ * finished signing off (review 03/12/2026). Givezy checks the proof on that list before it signs off; removing a
+ * document then (and adding another) would let receipts go out on proof Givezy never saw, with nothing in the list
+ * itself changing. Read here rather than from receipts/runs, which reads this file.
+ */
+async function onListAwaitingSignOff(charityId: string, donationIds: string[]): Promise<boolean> {
+  if (!donationIds.length) return false;
+  const db = createAdminClient();
+  const { data: gifts, error } = await db.from("donations").select("tax_year").in("id", donationIds.slice(0, 1000));
+  if (error) throw error;
+  const years = [...new Set((gifts ?? []).map((g) => g.tax_year as number | null).filter((y): y is number => y !== null))];
+  if (!years.length) return false;
+  const { count, error: runError } = await db
+    .from("receipt_runs")
+    .select("id", { count: "exact", head: true })
+    .eq("charity_id", charityId)
+    .in("tax_year", years)
+    .in("status", ["charity_approved", "issuing"]);
+  if (runError) throw runError;
+  return (count ?? 0) > 0;
+}
+
+/**
+ * Remove a document the charity added, while none of its gifts is on an s18A receipt, and none is on a list waiting for
+ * Givezy's sign-off. Its file goes with it.
+ */
 export async function removeProof(args: { charityId: string; userId: string | null; proofId: string }): Promise<RemoveProofResult> {
   const db = createAdminClient();
-  const { data: proof, error } = await db.from("gift_proofs").select("id, storage_path, file_name").eq("id", args.proofId).eq("charity_id", args.charityId).maybeSingle();
+  const { data: proof, error } = await db
+    .from("gift_proofs")
+    .select("id, storage_path, file_name, gift_proof_donations(donation_id)")
+    .eq("id", args.proofId)
+    .eq("charity_id", args.charityId)
+    .maybeSingle();
   if (error) throw error;
   if (!proof) return { ok: false, why: "gone" };
+  const covered = ((proof.gift_proof_donations as Row[] | null) ?? []).map((l) => l.donation_id as string);
+  if (await onListAwaitingSignOff(args.charityId, covered)) return { ok: false, why: "awaiting_sign_off" };
   const del = await db.from("gift_proofs").delete().eq("id", args.proofId).eq("charity_id", args.charityId).select("id");
   if (del.error) {
     if (/is kept/.test(del.error.message)) return { ok: false, why: "receipted" };
     throw del.error;
   }
   if (!del.data?.length) return { ok: false, why: "gone" };
-  await db.storage.from(PROOF_BUCKET).remove([proof.storage_path as string]).catch(() => undefined);
+  await removeFile(proof.storage_path as string);
   await logAudit({ actorUserId: args.userId, action: "gift_proof.removed", entityType: "charity", entityId: args.charityId, details: { proofId: args.proofId } });
   return { ok: true, fileName: String(proof.file_name) };
 }
@@ -268,7 +315,7 @@ export async function dropEmptyProofs(charityId: string): Promise<void> {
     if (((p.gift_proof_donations as Row[] | null) ?? []).length) continue;
     const del = await db.from("gift_proofs").delete().eq("id", p.id as string).eq("charity_id", charityId).select("id");
     if (del.error) throw del.error;
-    if (del.data?.length) await db.storage.from(PROOF_BUCKET).remove([p.storage_path as string]).catch(() => undefined);
+    if (del.data?.length) await removeFile(p.storage_path as string);
   }
 }
 
@@ -294,6 +341,34 @@ export async function proofsForGifts(ids: string[]): Promise<Map<string, { id: s
 }
 
 /** Givezy marks a document "not accepted" with a note: its gifts wait for proof again. False if it was already. */
+/**
+ * Before Givezy marks a document not accepted (review 03/12/2026): whose it is, whether it can still be marked, and
+ * whether a gift it covers is already on an issued s18A receipt. A document can cover gifts on several lists (a bank
+ * statement for gifts across years); marking it not accepted would not take back a receipt already issued on it, so that
+ * case is refused and the receipt is withdrawn instead. Null when it is gone.
+ */
+export async function proofBeforeReview(proofId: string): Promise<{ charityId: string; status: ProofStatus; onIssuedReceipt: boolean } | null> {
+  const db = createAdminClient();
+  const { data, error } = await db.from("gift_proofs").select("charity_id, status, gift_proof_donations(donation_id)").eq("id", proofId).maybeSingle();
+  if (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+  if (!data) return null;
+  const ids = ((data.gift_proof_donations as Row[] | null) ?? []).map((l) => l.donation_id as string);
+  let onIssuedReceipt = false;
+  for (let i = 0; i < ids.length && !onIssuedReceipt; i += 200) {
+    const { count, error: linkError } = await db
+      .from("s18a_receipt_donations")
+      .select("donation_id, s18a_receipts!inner(status)", { count: "exact", head: true })
+      .in("donation_id", ids.slice(i, i + 200))
+      .eq("s18a_receipts.status", "issued");
+    if (linkError) throw linkError;
+    onIssuedReceipt = (count ?? 0) > 0;
+  }
+  return { charityId: data.charity_id as string, status: data.status as ProofStatus, onIssuedReceipt };
+}
+
 export async function markProofNotAccepted(args: { proofId: string; userId: string; note: string }): Promise<{ ok: true; charityId: string; gifts: number } | { ok: false; why: "gone" | "already" }> {
   const db = createAdminClient();
   const { data, error } = await db

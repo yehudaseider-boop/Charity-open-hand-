@@ -88,5 +88,5 @@ export async function eraseByEmailForm(_prev: FormState, formData: FormData): Pr
   }
   const summary = await eraseDonor({ email: parsed.data.email, actorUserId: admin.userId });
   revalidatePath("/admin/requests");
-  redirect(`/admin/requests?erased=guest&donors=${summary.donors}`);
+  redirect(`/admin/requests?erased=guest&donors=${summary.donors}&other=${summary.other_records}`);
 }

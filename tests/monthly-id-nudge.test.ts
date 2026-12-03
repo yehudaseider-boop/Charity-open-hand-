@@ -1,6 +1,6 @@
 /** Adding an SA ID number to a monthly s18A gift set up with only a tax number (03/11/2026): who is asked, and which gifts change. */
 import { describe, expect, it } from "vitest";
-import { cleanSaIdNumber, giftsToUpdate, needsIdNudge, NUDGE_TEXT, SAVED_TEXT, CONFIRM_TEXT, withCarriedId } from "@/lib/donations/monthly-id-nudge";
+import { cleanSaIdNumber, giftsToUpdate, needsIdNudge, NUDGE_TEXT, SAVED_TEXT, CONFIRM_TEXT, withCarriedId, withCarriedTaxNumber } from "@/lib/donations/monthly-id-nudge";
 
 const live = { status: "active", wants_18a: true, first_donation_id: "d-first" };
 const noId = { donor_type: "individual", id_number_encrypted: null, tax_reference_encrypted: "v1.tax", address_line1: "5 Rissik Street", erased_at: null };
@@ -93,5 +93,21 @@ describe("an ID number kept on the monthly donation (first gift already receipte
     expect(withCarriedId({ ...noId, donor_type: "company" }, rec).id_number_encrypted).toBeNull();
     expect(withCarriedId(noId, { id_number_carry_encrypted: null }).id_number_encrypted).toBeNull();
     expect(withCarriedId(null, rec)).toBeNull();
+  });
+});
+
+describe("a tax number added later reaches future monthly gifts (03/12/2026)", () => {
+  const copied = { donor_type: "individual", id_number_encrypted: "v1.id", receipt_identity: "fp-id", tax_reference_encrypted: null, tax_reference_last4: null, erased_at: null };
+  const source = { donor_type: "individual", receipt_identity: "fp-id", tax_reference_encrypted: "v1.tax", tax_reference_last4: "9050", erased_at: null };
+  it("takes the number from this donation's newest gift that has it, with the same ID number", () => {
+    expect(withCarriedTaxNumber(copied, source)).toMatchObject({ tax_reference_encrypted: "v1.tax", tax_reference_last4: "9050", id_number_encrypted: "v1.id" });
+  });
+  it("never over a number already copied, never from another ID number or kind of donor, never onto erased details", () => {
+    expect(withCarriedTaxNumber({ ...copied, tax_reference_encrypted: "v1.own" }, source).tax_reference_encrypted).toBe("v1.own");
+    expect(withCarriedTaxNumber(copied, { ...source, receipt_identity: "fp-other" }).tax_reference_encrypted).toBeNull();
+    expect(withCarriedTaxNumber(copied, { ...source, donor_type: "company" }).tax_reference_encrypted).toBeNull();
+    expect(withCarriedTaxNumber({ ...copied, erased_at: "2026-11-01" }, source).tax_reference_encrypted).toBeNull();
+    expect(withCarriedTaxNumber({ ...copied, receipt_identity: null }, { ...source, receipt_identity: null }).tax_reference_encrypted).toBeNull();
+    expect(withCarriedTaxNumber(copied, null)).toBe(copied);
   });
 });

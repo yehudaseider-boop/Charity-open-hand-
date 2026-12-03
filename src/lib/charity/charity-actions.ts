@@ -123,7 +123,7 @@ export async function loadAction(charityId: string, id: string): Promise<ActionR
   return data as ActionRow;
 }
 
-export type UndoFailure = "gone" | "removed" | "late" | "changed" | "given" | "journeyed" | "full" | "locked" | "ended" | "issued" | "owner" | "sent" | "emailed" | "error";
+export type UndoFailure = "gone" | "removed" | "late" | "changed" | "given" | "journeyed" | "full" | "locked" | "ended" | "issued" | "awaiting_sign_off" | "owner" | "sent" | "emailed" | "error";
 export type UndoResult = { ok: true; row: ActionRow } | { ok: false; why: UndoFailure; row: ActionRow | null };
 
 const editable = (status: string) => status === "draft" || status === "rejected";
@@ -411,7 +411,7 @@ async function apply(charityId: string, undo: Undo, extra: Details = {}): Promis
     }
     case "remove_proof": {
       const r = await removeProof({ charityId, userId: null, proofId: undo.proofId });
-      return r.ok ? null : r.why === "receipted" ? "issued" : "removed";
+      return r.ok ? null : r.why === "receipted" ? "issued" : r.why === "awaiting_sign_off" ? "awaiting_sign_off" : "removed";
     }
   }
 }
@@ -429,6 +429,7 @@ export function undoFailureText(why: UndoFailure): string {
     case "locked": return "Your application has been submitted, so your details are locked while we review them.";
     case "owner": return "Your role doesn't include taking this back. Nothing was changed. Ask your charity's owner, or someone whose role includes it.";
     case "ended": return "Its last day has passed, so it can't run again. Start a new campaign instead.";
+    case "awaiting_sign_off": return "Its gifts are on the s18A receipt list you approved, and Givezy checks this proof before the receipts go out, so it can't be taken back now. To change it, take back your approval on the Receipts page first.";
     case "issued": return "It's already on an s18A receipt Givezy has issued, so it can't be taken back here. If something is wrong, tell us: only we can withdraw and re-issue a receipt.";
     case "sent": return "Your list of s18A receipts is with Givezy now, so it can't change. Take back your approval first (s18A receipts), then try again.";
     case "emailed": return "They have had their first journey email already, so they stay on it. You can switch the journey off instead.";

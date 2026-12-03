@@ -99,3 +99,19 @@ export function withCarriedId<T extends Record<string, unknown> | null>(
     receipt_identity: rec.receipt_identity_carry ?? details.receipt_identity ?? null,
   };
 }
+
+/**
+ * A tax number added later (Yehuda, 03/12/2026: added once, it counts for all of that donor's gifts): a new monthly
+ * gift copies the first gift's details, and a first gift already on an issued receipt or in a closed year can no
+ * longer change, so the number is taken from this donation's newest gift that has it, with the same kind of donor
+ * and the same ID or registration number. Only where the copied details have none.
+ */
+export function withCarriedTaxNumber<T extends Record<string, unknown> | null>(
+  details: T,
+  source: { donor_type?: unknown; receipt_identity?: unknown; tax_reference_encrypted?: unknown; tax_reference_last4?: unknown; erased_at?: unknown } | null | undefined,
+): T {
+  if (!details || !source?.tax_reference_encrypted) return details;
+  if (details.tax_reference_encrypted || details.erased_at || source.erased_at) return details;
+  if (!details.receipt_identity || source.receipt_identity !== details.receipt_identity || source.donor_type !== details.donor_type) return details;
+  return { ...details, tax_reference_encrypted: source.tax_reference_encrypted, tax_reference_last4: source.tax_reference_last4 ?? null };
+}

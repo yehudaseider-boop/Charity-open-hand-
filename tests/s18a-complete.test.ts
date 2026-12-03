@@ -382,6 +382,77 @@ describe("a monthly donation", () => {
   });
 });
 
+describe("a tax number added once counts for all of that donor's gifts (Yehuda, 03/12/2026)", () => {
+  const IDN = "8001015009087";
+  const FP = `fp:individual:${IDN}`;
+  const withId = (id: string, o: Row = {}) => emptyDetails(id, { id_number_encrypted: `enc(${IDN})`, id_number_last4: "9087", receipt_identity: FP, address_line1: "1 Old Road", city: "Durban", postal_code: "4001", ...o });
+  beforeEach(() => {
+    tables.donations = [
+      giftRow(ID),
+      giftRow("other-paid", { charity_id: "c2" }),
+      giftRow("other-pending", { status: "pending", tax_year: null, paid_at: null }),
+      giftRow("other-receipted"),
+      giftRow("other-erased"),
+      giftRow("other-old", { tax_year: 2025 }),
+      giftRow("other-failed", { status: "failed" }),
+      giftRow("other-no-18a", { wants_18a: false }),
+      giftRow("other-another-id"),
+      giftRow("other-has-one"),
+      giftRow("someone-else", { donor_id: "donor-2" }),
+    ];
+    tables.donation_checkout_details = [
+      withId(ID),
+      withId("other-paid"),
+      withId("other-pending"),
+      withId("other-receipted"),
+      withId("other-erased", { erased_at: "2026-10-30T10:00:00Z" }),
+      withId("other-old"),
+      withId("other-failed"),
+      withId("other-no-18a"),
+      withId("other-another-id", { receipt_identity: "fp:individual:9001015009086" }),
+      withId("other-has-one", { tax_reference_encrypted: "enc(1234567890)", tax_reference_last4: "7890" }),
+      withId("someone-else"),
+    ];
+    tables.s18a_receipt_donations = [{ donation_id: "other-receipted", status: "issued" }];
+  });
+
+  it("goes onto the donor's other s18A gifts with the same ID number that still lack one, and nowhere else", async () => {
+    const r = await run(undefined, { tax_reference: TAX });
+    expect(r.ok).toBe(true);
+    const withNumber = tables.donation_checkout_details.filter((d) => d.tax_reference_encrypted === `enc(${TAX})`).map((d) => d.donation_id);
+    expect(withNumber.sort()).toEqual([ID, "other-paid", "other-pending"].sort());
+    expect(details("other-has-one").tax_reference_encrypted).toBe("enc(1234567890)");
+    expect(details("other-paid").tax_reference_last4).toBe("9050");
+    // Only the tax number is written onto the other gifts.
+    const carry = detailWrites().find((w) => w.ids.includes("other-paid"))!;
+    expect(carry.row).toEqual({ tax_reference_encrypted: `enc(${TAX})`, tax_reference_last4: "9050" });
+    expect(r.message).toMatch(/Your other gifts that were missing your income tax number have it now too\./);
+    expect(audits[0].details).toMatchObject({ tax_number_added_to: 2, tax_number_carry_failed: false });
+  });
+
+  it("a failed write onto the other gifts keeps this gift's save, and is said plainly", async () => {
+    failures = [{ op: "update", table: "donation_checkout_details", nth: 2 }];
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await run(undefined, { tax_reference: TAX });
+    logged.mockRestore();
+    expect(r.ok).toBe(true);
+    expect(details(ID).tax_reference_encrypted).toBe(`enc(${TAX})`);
+    expect(details("other-paid").tax_reference_encrypted).toBeNull();
+    expect(r.message).toMatch(/We couldn't add your income tax number to your other gifts just now/);
+  });
+
+  it("a monthly donation whose first gift is already receipted: future gifts are still said to be covered", async () => {
+    tables.recurring_donations = [{ id: REC, donor_id: "donor-1", first_donation_id: FIRST, status: "active" }];
+    tables.donations = [giftRow(ID, { recurring_id: REC }), giftRow(FIRST, { recurring_id: REC, tax_year: 2026 })];
+    tables.donation_checkout_details = [withId(ID), withId(FIRST)];
+    tables.s18a_receipt_donations = [{ donation_id: FIRST, status: "issued" }];
+    const r = await run(undefined, { tax_reference: TAX });
+    expect(r.ok).toBe(true);
+    expect(details(FIRST).tax_reference_encrypted).toBeNull();
+    expect(r.message).toMatch(/Your future monthly gifts will carry these details too\./);
+  });
+});
+
 describe("every failed read or write changes nothing", () => {
   const cases: [string, typeof failures][] = [
     ["reading the gift", [{ op: "read", table: "donations", nth: 1 }]],
@@ -391,6 +462,7 @@ describe("every failed read or write changes nothing", () => {
     ["reading its other gifts", [{ op: "read", table: "donations", nth: 2 }]],
     ["their issued-receipt lookup", [{ op: "read", table: "s18a_receipt_donations", nth: 2 }]],
     ["reading the donor record", [{ op: "read", table: "donors" }]],
+    ["reading the donor's other gifts (for the income tax number)", [{ op: "read", table: "donations", nth: 3 }]],
     ["the issued-receipt lookup right before writing", [{ op: "read", table: "s18a_receipt_donations", nth: 3 }]],
     ["writing this gift's details", [{ op: "update", table: "donation_checkout_details", nth: 1 }]],
   ];

@@ -124,6 +124,27 @@ describe("a payment the provider refunded before we confirmed it", () => {
   });
 });
 
+describe("a payment the provider refused for a reason that isn't the card (review 03/12/2026)", () => {
+  const refused = { status: "failed", notTheCard: true, amountCents: 20_000, currency: "ZAR" };
+
+  it("is held for a person once, never marked failed and never counted as a declined card", async () => {
+    verify.mockResolvedValue(refused);
+    expect(await confirmPayment(REF)).toBe("review");
+    expect(await confirmPayment(REF)).toBe("review");
+    expect(donation.status).toBe("pending");
+    expect(events).not.toContain("decline counted");
+    expect(audits.filter((a) => a.action === "donation.provider_refused")).toEqual([expect.objectContaining({ entityId: REF })]);
+  });
+
+  it("never closes a monthly donation as 'the first payment failed'", async () => {
+    donation.recurring_id = "rec1";
+    verify.mockResolvedValue(refused);
+    expect(await confirmPayment(REF)).toBe("review");
+    expect(events).toEqual([]);
+    expect(donation.status).toBe("pending");
+  });
+});
+
 describe("a month paid with the new card and then by a late old-card try", () => {
   const firstTry = attemptDonationId("rec1", "2026-11", 0);
   const paidTx = { status: "success", amountCents: 20_000, currency: "ZAR", paidAt: "2026-11-17T07:00:00Z" };

@@ -14,6 +14,11 @@ export type EraseSummary = {
   giving_choices: number;
   messages: number;
   gateway_records: number;
+  /**
+   * Other records with their address that were removed or cleared: the launch list, "Request a charity" asks and
+   * charities' imported contacts (review 03/12/2026: a guest with only these was told "nothing was erased").
+   */
+  other_records: number;
   /** The sign-in account was deleted too. False when there was none or it could not be (see `note`). */
   accountDeleted: boolean;
   note?: string;
@@ -179,8 +184,10 @@ export async function eraseDonor(args: {
   // If they were on a charity's team, their address goes from the team rows of "what just happened" as well.
   // Their email on the landing page's launch list (10/11/2026), if they left it there. Until that migration has run
   // there is no such table, and that must never stop an erasure.
+  let otherRecords = 0;
   if (email) {
-    const { error: listError } = await db.from("launch_list").delete().eq("email", email);
+    const { error: listError, count: listCount } = await db.from("launch_list").delete({ count: "exact" }).eq("email", email);
+    otherRecords += listCount ?? 0;
     if (listError && listError.code !== "PGRST205" && listError.code !== "42P01") throw new Error(`Could not erase: ${listError.message}`);
   }
   // Their "Request a charity" asks (15/11/2026): by their account, or by the email they left to hear when it joins.
@@ -188,17 +195,20 @@ export async function eraseDonor(args: {
   {
     const gone = (code: string | undefined) => code === "PGRST205" || code === "42P01";
     if (userId) {
-      const { error: e } = await db.from("charity_requests").delete().eq("requested_by", userId);
+      const { error: e, count } = await db.from("charity_requests").delete({ count: "exact" }).eq("requested_by", userId);
       if (e && !gone(e.code)) throw new Error(`Could not erase: ${e.message}`);
+      otherRecords += count ?? 0;
     }
     if (email) {
       // A request made without signing in, with their address, is all theirs and goes.
-      const { error: e } = await db.from("charity_requests").delete().eq("notify_email", email).is("requested_by", null);
+      const { error: e, count } = await db.from("charity_requests").delete({ count: "exact" }).eq("notify_email", email).is("requested_by", null);
       if (e && !gone(e.code)) throw new Error(`Could not erase: ${e.message}`);
+      otherRecords += count ?? 0;
       // A request another signed-in donor made, with this address to hear back (review 23/11/2026), stays theirs: only
       // this person's address and the agreement that went with it are cleared (the same split as the data download).
-      const { error: e2 } = await db.from("charity_requests").update({ notify_email: null, consent_version: null }).eq("notify_email", email);
+      const { error: e2, count: cleared } = await db.from("charity_requests").update({ notify_email: null, consent_version: null }, { count: "exact" }).eq("notify_email", email);
       if (e2 && !gone(e2.code)) throw new Error(`Could not erase: ${e2.message}`);
+      otherRecords += cleared ?? 0;
     }
   }
   // A charity's own imported copy of them (its contact list, 02/11/2026), and that contact's tags, which go with it
@@ -207,8 +217,9 @@ export async function eraseDonor(args: {
   // erasure, which blanks the addresses on their donor records (decided 20/11/2026, Yehuda).
   for (const address of theirEmails) {
     if (address.endsWith("@erased.invalid")) continue;
-    const { error: e } = await db.from("charity_contacts").delete().eq("email", address);
+    const { error: e, count } = await db.from("charity_contacts").delete({ count: "exact" }).eq("email", address);
     if (e) throw new Error(`Could not erase: ${e.message}`);
+    otherRecords += count ?? 0;
   }
   if (email) {
     const exact = email.replace(/[\\%_]/g, (ch) => `\\${ch}`);
@@ -250,6 +261,7 @@ export async function eraseDonor(args: {
     giving_choices: c.giving_choices ?? 0,
     messages: c.messages ?? 0,
     gateway_records: c.gateway_records ?? 0,
+    other_records: otherRecords,
     accountDeleted: false,
   };
 
@@ -290,10 +302,10 @@ export async function eraseDonor(args: {
     }
   }
 
-  // Tell them once it is done and something was erased: donor records, or the sign-in account itself (someone who
-  // signed in but never gave was promised an email too, sweep of 18/11/2026). The address is gone from our records
-  // now, so we use the one we read before.
-  const sendConfirmation = args.emailOnlyWhenAccountDeleted ? accountDeletedNow : summary.donors > 0 || summary.accountDeleted;
+  // Tell them once it is done and something was erased: donor records, the sign-in account itself (someone who
+  // signed in but never gave was promised an email too, sweep of 18/11/2026), or other records with their address
+  // (review 03/12/2026). The address is gone from our records now, so we use the one we read before.
+  const sendConfirmation = args.emailOnlyWhenAccountDeleted ? accountDeletedNow : summary.donors > 0 || summary.accountDeleted || summary.other_records > 0;
   if (email && sendConfirmation) {
     try {
       const message = args.confirmationEmail

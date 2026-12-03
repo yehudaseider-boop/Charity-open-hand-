@@ -103,4 +103,21 @@ describe("Vercel's ignored build step: deploy plus once a night (02/12/2026)", (
     expect(skips(dir, unknown, { hour: "00" })).toBe(false);
     expect(skips(dir, unknown, { message: "x [deploy]" })).toBe(false);
   });
+
+  it("counts 01:xx UTC as the night too: a queued nightly build can start after 01:00 (review 03/12/2026)", () => {
+    const { dir, commit } = repo();
+    const built = commit("src/a.ts", "1");
+    commit("src/a.ts", "2");
+    expect(skips(dir, built, { hour: "01" })).toBe(false);
+    expect(skips(dir, built, { hour: "02" })).toBe(true);
+  });
+
+  it("says so in the build log when more history can't be fetched, with git's own reason (review 03/12/2026)", () => {
+    const { dir, commit } = repo();
+    commit("src/a.ts", "1");
+    const env = { ...process.env, VERCEL_GIT_PREVIOUS_SHA: "0123456789abcdef0123456789abcdef01234567", IGNORE_BUILD_HOUR_UTC: "10", VERCEL_GIT_COMMIT_MESSAGE: "" };
+    const r = spawnSync("bash", [SCRIPT], { cwd: dir, env, encoding: "utf8" });
+    expect(r.stdout).toMatch(/Could not fetch more history from origin/);
+    expect(r.stderr).toMatch(/origin/);
+  });
 });

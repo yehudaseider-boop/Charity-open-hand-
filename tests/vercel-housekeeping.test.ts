@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { deploymentsToDelete, runVercelHousekeeping, type Deployment } from "@/lib/ops/vercel-housekeeping";
+import { deploymentsToDelete, housekeepingProblems, runVercelHousekeeping, type Deployment } from "@/lib/ops/vercel-housekeeping";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
@@ -70,5 +70,37 @@ describe("the nightly job", () => {
     const r = await runVercelHousekeeping({ DEPLOY_HOOK_URL: "https://evil.example/hook" }, Date.now() + 30_000, fetcher);
     expect(r.nightlyBuild).toBe("off");
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
+  it("names a build that couldn't be started, a clean-up that couldn't list, and copies that couldn't be deleted", () => {
+    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 2, failedDeletes: 0, left: 0 } })).toEqual([]);
+    expect(housekeepingProblems({ nightlyBuild: "off", cleanup: { off: true } })).toEqual([]);
+    expect(housekeepingProblems({ nightlyBuild: "failed", cleanup: { off: true } })).toEqual([expect.stringMatching(/nightly build could not be started.*DEPLOY_HOOK_URL/)]);
+    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { failed: true } })).toEqual([expect.stringMatching(/could not be listed, so none were deleted/)]);
+    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 1, failedDeletes: 2, left: 0 } })).toEqual(["2 old copies of the site could not be deleted tonight. They are tried again tomorrow night."]);
+  });
+
+  it("the job alerts Givezy and answers 500 when something failed, and 200 with no alert when all went well", async () => {
+    const alerts: string[][] = [];
+    vi.doMock("@/lib/ops/alert", () => ({ cronAllowed: () => true, alertGivezy: async (_s: string, lines: string[]) => (alerts.push(lines), "sent") }));
+    vi.stubEnv("DEPLOY_HOOK_URL", "https://api.vercel.com/v1/integrations/deploy/prj/abc");
+    vi.stubEnv("VERCEL_API_TOKEN", "");
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => new Response("no", { status: 500 })) as typeof fetch;
+    try {
+      const { GET } = await import("@/app/api/jobs/nightly/route");
+      const bad = await GET(new Request("https://x.test/api/jobs/nightly") as never);
+      expect(bad.status).toBe(500);
+      expect(alerts).toHaveLength(1);
+      globalThis.fetch = (async () => new Response("ok", { status: 201 })) as typeof fetch;
+      const good = await GET(new Request("https://x.test/api/jobs/nightly") as never);
+      expect(good.status).toBe(200);
+      expect(alerts).toHaveLength(1);
+    } finally {
+      globalThis.fetch = real;
+      vi.unstubAllEnvs();
+    }
   });
 });

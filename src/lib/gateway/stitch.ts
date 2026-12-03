@@ -473,7 +473,11 @@ function fromTransaction(reference: string, node: TransactionNode): VerifiedTran
     };
   }
   if (state === "TransactionFailure") {
-    return { reference, status: "failed", amountCents: 0, currency: "ZAR", gatewayTransactionId: id, paidAt: null, authorization, channel: null, settledTo, splits };
+    // The same line as a charge to a saved card (chargeAuthorization): only the card's own reasons are a decline. Any
+    // other failure is Stitch's side, held for a person (review 03/12/2026: it was read as a declined card, so a monthly
+    // donor was emailed and, after the tries, their monthly donation stopped, with nothing wrong with the card).
+    const notTheCard = !DECLINE_REASONS.has(String(node.state?.reason ?? ""));
+    return { reference, status: "failed", amountCents: 0, currency: "ZAR", gatewayTransactionId: id, paidAt: null, authorization, channel: null, settledTo, splits, ...(notTheCard ? { notTheCard } : {}) };
   }
   // Pending (for example waiting for a 3DS step), or cancelled (only a preauthorisation can be): not paid, not declined.
   return { reference, status: "pending", amountCents: 0, currency: "ZAR", gatewayTransactionId: id, paidAt: null, authorization, channel: null, abandoned: state === "TransactionCancelled", settledTo, splits };

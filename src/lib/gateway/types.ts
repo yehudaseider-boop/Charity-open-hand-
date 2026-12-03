@@ -75,6 +75,13 @@ export type VerifiedTransaction = {
    */
   reversed?: boolean;
   /**
+   * The gateway turned the payment down for a reason it says isn't the donor's card (its own side, a set-up problem),
+   * as opposed to a card the bank declined (review 03/12/2026). `status` is "failed" (nothing was taken), but
+   * confirm.ts holds it for a person: it is never marked failed, counted as a decline, emailed to the donor as a
+   * declined card, or allowed to stop a monthly donation. Only from gateways that say why a payment failed.
+   */
+  notTheCard?: boolean;
+  /**
    * The accounts at the gateway this payment names as getting a share (a charity's subaccount), as the gateway reports
    * them; an empty list when it names none. Only from gateways with `reportsSplit`. confirm.ts holds a split payment
    * that doesn't name the charity's own account (fresh review, 25/11/2026: nothing checked where the money landed).

@@ -1,6 +1,6 @@
 import "server-only";
 import { decrypt } from "@/lib/crypto";
-import { withCarriedId } from "./monthly-id-nudge";
+import { withCarriedId, withCarriedTaxNumber } from "./monthly-id-nudge";
 import { confirmPayment } from "./confirm";
 import { loadDonatableCharity } from "./charity";
 import { getEmailTransport } from "@/lib/email";
@@ -257,8 +257,24 @@ export async function createMonthlyGift(recurringId: string, donationId: string,
   // copying them fails, the attempt (not yet sent to the gateway) is removed again, so the next run
   // makes it afresh instead of charging a gift with no donor details.
   try {
-    const details = must(await db.from("donation_checkout_details").select("*").eq("donation_id", rec.first_donation_id).maybeSingle(), "read the donor's details");
-    const copy = await db.from("donation_checkout_details").insert({ ...withCarriedId(details, rec), donation_id: donationId });
+    const details = withCarriedId(must(await db.from("donation_checkout_details").select("*").eq("donation_id", rec.first_donation_id).maybeSingle(), "read the donor's details"), rec);
+    // No income tax number on the first gift: this donation's newest gift that has one passes it on (03/12/2026).
+    let source: Record<string, unknown> | null = null;
+    if (!details.tax_reference_encrypted && details.receipt_identity && !details.erased_at) {
+      const { data, error } = await db
+        .from("donations")
+        .select("id, donation_checkout_details!inner(donor_type, receipt_identity, tax_reference_encrypted, tax_reference_last4, erased_at)")
+        .eq("recurring_id", recurringId)
+        .eq("donor_id", rec.donor_id)
+        .eq("donation_checkout_details.receipt_identity", details.receipt_identity)
+        .not("donation_checkout_details.tax_reference_encrypted", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (error) throw new Error(`Could not read the donor's income tax number: ${error.message}`);
+      const d = data?.[0]?.donation_checkout_details as Record<string, unknown> | Record<string, unknown>[] | undefined;
+      source = (Array.isArray(d) ? d[0] : d) ?? null;
+    }
+    const copy = await db.from("donation_checkout_details").insert({ ...withCarriedTaxNumber(details, source), donation_id: donationId });
     if (copy.error) throw new Error(`Could not copy the donor's details: ${copy.error.message}`);
     const kind = await db.from("donation_giving_kinds").select("kind, label").eq("donation_id", rec.first_donation_id).maybeSingle();
     if (kind.data) {

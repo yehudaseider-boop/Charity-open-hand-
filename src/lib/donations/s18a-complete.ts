@@ -13,6 +13,7 @@ import {
   checkS18aCompletion,
   completionWindow,
   fixFieldsMessage,
+  giftsToTakeTaxNumber,
   lateDetailsDeadline,
   monthlyGiftsToComplete,
   s18aDetailsMissing,
@@ -115,7 +116,8 @@ const shape = (s: Record<string, unknown>): ShapedGift => {
  * four digits (03/12/2026), and the address, onto this gift's checkout
  * details. For a monthly donation also onto its first gift (every new monthly gift is copied from it, so future
  * gifts carry them) and its other gifts in the same window that still lack them, paid or still waiting for the
- * payment provider.
+ * payment provider. An income tax number also goes onto the donor's other s18A gifts with the same ID or
+ * registration number that still lack one (Yehuda, 03/12/2026: added once, it counts for all of that donor's gifts).
  *
  * Only what is missing is written, never over a value already there: an ID or registration number typed that
  * differs from the one on file is refused with a way to reach a person. Every write applies only while the target
@@ -200,6 +202,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   const others: ShapedGift[] = [];
   let firstId: string | null = null;
   let firstComplete = false;
+  let firstDetails: DetailsRow | null = null;
   let stillMonthly = false;
   if (gift.recurring_id) {
     const { data: rec, error: recError } = await db.from("recurring_donations").select("id, donor_id, first_donation_id, status").eq("id", gift.recurring_id).maybeSingle();
@@ -220,14 +223,36 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
       for (const x of shaped) if (x.id !== args.donationId && chosen.has(x.id)) others.push(x);
       // Already complete, the first gift passes its details on as they are.
       const first = shaped.find((x) => x.id === firstId);
+      firstDetails = first?.details ?? null;
       firstComplete = Boolean(first?.details && !first.details.erased_at && s18aDetailsMissing(first.details).length === 0);
     }
   }
   const { data: donor, error: donorError } = await db.from("donors").select("id, id_number_last4, tax_reference_last4, address_line1, address_line2, suburb, city, postal_code").eq("id", gift.donor_id).maybeSingle();
   if (donorError) return { ok: false, message: NOTHING_CHANGED };
 
+  // A tax number added once counts for all of this donor's gifts (Yehuda, 03/12/2026): their other s18A gifts with the
+  // same ID or registration number that still lack one, read now with everything else.
+  const mine = patchFor(row, v);
+  const ownIdentity = (mine?.patch.receipt_identity as string | undefined) ?? row.receipt_identity ?? null;
+  let taxCandidates: ShapedGift[] = [];
+  if (v.taxReference && ownIdentity) {
+    const { data: donorGifts, error: donorGiftsError } = await db
+      .from("donations")
+      .select(`id, status, wants_18a, tax_year, donor_id, recurring_id, donation_checkout_details(${DETAILS_COLUMNS})`)
+      .eq("donor_id", gift.donor_id)
+      .eq("wants_18a", true)
+      .in("status", ["paid", "pending"])
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (donorGiftsError) return { ok: false, message: NOTHING_CHANGED };
+    const monthlyIds = new Set([args.donationId, ...others.map((o) => o.id)]);
+    const shaped = (donorGifts ?? []).map((x) => shape(x as Record<string, unknown>));
+    const ids = new Set(giftsToTakeTaxNumber(shaped, { donorId: gift.donor_id as string, donorType: row.donor_type, receiptIdentity: ownIdentity, window, onIssuedReceipt: new Set(), except: monthlyIds }));
+    taxCandidates = shaped.filter((x) => ids.has(x.id));
+  }
+
   // Right before writing: still not on an issued receipt (a receipt run may have finished since the first look).
-  const allIds = [args.donationId, ...others.map((o) => o.id)];
+  const allIds = [args.donationId, ...others.map((o) => o.id), ...taxCandidates.map((o) => o.id)];
   const issuedNow = await onIssuedReceipt(db, allIds).catch(() => null);
   if (!issuedNow) return { ok: false, message: NOTHING_CHANGED };
   if (issuedNow.has(args.donationId)) {
@@ -235,7 +260,6 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   }
 
   // This gift first: nothing else is written unless it is.
-  const mine = patchFor(row, v);
   if (!mine) return { ok: false, message: "This donation doesn't need s18A details added. Nothing was changed. Refresh the page to see it as it is now." };
   const own = await writeDetails(db, [args.donationId], row.donor_type, mine);
   if (!own.ok) return { ok: false, message: NOTHING_CHANGED };
@@ -269,8 +293,33 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
     if (!w.ok) othersFailed = true;
     else updatedOthers.push(...w.updated);
   }
-  // Future monthly gifts copy the first gift: only said to be covered when it now has them.
-  const futureCovered = Boolean(gift.recurring_id) && (firstComplete || (firstId !== null && (firstId === args.donationId || updatedOthers.includes(firstId))));
+  // The donor's other gifts still without an income tax number take this one: only that column, only where it is
+  // still empty, and only on gifts with the same ID or registration number.
+  let taxCarried: string[] = [];
+  let taxCarryFailed = false;
+  const taxIds = taxCandidates.filter((o) => !issuedNow.has(o.id)).map((o) => o.id);
+  if (v.taxReference && ownIdentity && taxIds.length) {
+    const { data, error } = await db
+      .from("donation_checkout_details")
+      .update({ tax_reference_encrypted: encrypt(v.taxReference), tax_reference_last4: last4(v.taxReference) })
+      .in("donation_id", taxIds)
+      .eq("donor_type", row.donor_type)
+      .eq("receipt_identity", ownIdentity)
+      .is("erased_at", null)
+      .is("tax_reference_encrypted", null)
+      .select("donation_id");
+    if (error) {
+      console.error(error);
+      taxCarryFailed = true;
+    } else taxCarried = (data ?? []).map((w) => w.donation_id as string);
+  }
+
+  // Future monthly gifts copy the first gift: only said to be covered when it now has them. A first gift that lacks
+  // only the income tax number is covered too: each new gift takes the number from this donation's newest gift that
+  // has it (monthly-store, 03/12/2026).
+  const firstLacksOnlyTax = Boolean(firstDetails && !firstDetails.erased_at && s18aDetailsMissing(firstDetails).every((m) => m === "tax_reference"));
+  const futureCovered =
+    Boolean(gift.recurring_id) && (firstComplete || (firstId !== null && (firstId === args.donationId || updatedOthers.includes(firstId))) || (firstLacksOnlyTax && Boolean(v.taxReference)));
 
   // The donor record, like checkout: only empty fields are filled, never an existing one overwritten.
   if (donor) {
@@ -301,6 +350,8 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
       was_missing: missing,
       other_gifts_updated: updatedOthers.length,
       other_gifts_failed: othersFailed,
+      tax_number_added_to: taxCarried.length,
+      tax_number_carry_failed: taxCarryFailed,
       future_gifts_covered: futureCovered,
     },
   });
@@ -317,6 +368,8 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   if (othersFailed && !firstFailed) {
     parts.push(`Some of this monthly donation's other gifts weren't updated. Please ${contactUs()} and we'll sort it out.`);
   }
+  if (taxCarried.length) parts.push(`Your other ${taxCarried.length === 1 ? "gift that was" : "gifts that were"} missing your income tax number ${taxCarried.length === 1 ? "has" : "have"} it now too.`);
+  if (taxCarryFailed) parts.push(`We couldn't add your income tax number to your other gifts just now. Please ${contactUs()} and we'll add it.`);
   const saved: S18aSaved = {
     ...(row.donor_type === "individual" ? { idLast4: row.id_number_last4 || (v.idNumber ? last4(v.idNumber) : undefined) } : { registrationNumber: v.registrationNumber ?? row.registration_number ?? undefined }),
     taxLast4: row.tax_reference_last4 || (v.taxReference ? last4(v.taxReference) : undefined),

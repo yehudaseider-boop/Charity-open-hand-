@@ -117,3 +117,13 @@ describe("the holding page's settings (review 02/12/2026)", () => {
     expect(status({ ...testSite, COMING_SOON_HOSTS: "givezy.co.za" }, "COMING_SOON_HOSTS")?.says).not.toContain("givezy.co.za");
   });
 });
+
+describe("the nightly clean-up's settings (review 03/12/2026)", () => {
+  it("is shown as on only with the token, the team and the project, and names what is missing", () => {
+    const on = { ...testSite, VERCEL_API_TOKEN: "t", VERCEL_TEAM_ID: "team_1", VERCEL_PROJECT_ID: "prj_1" };
+    expect(status(on, "VERCEL_API_TOKEN")?.status).toBe("ok");
+    const noProject = status({ ...on, VERCEL_PROJECT_ID: undefined }, "VERCEL_API_TOKEN");
+    expect(noProject?.status).toBe("later");
+    expect(noProject?.says).toMatch(/VERCEL_PROJECT_ID missing/);
+  });
+});

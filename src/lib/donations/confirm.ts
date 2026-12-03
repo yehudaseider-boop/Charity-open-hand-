@@ -140,6 +140,23 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
     return "review";
   }
 
+  // The provider turned the payment down for a reason that isn't the donor's card (review 03/12/2026). Nothing was taken,
+  // but this isn't a decline either: never marked failed, never counted against the donor, never emailed as a declined
+  // card, and a monthly donation is never stopped over it. Held for a person once (Admin, Payments and the daily
+  // email), with the provider's reason in its words in the job log and the provider's own records.
+  if (tx.status === "failed" && tx.notTheCard && donation.status === "pending") {
+    if (!(await alreadyNoted("donation.provider_refused", donation.id))) {
+      await logAudit({
+        actorUserId: null,
+        action: "donation.provider_refused",
+        entityType: "donation",
+        entityId: donation.id,
+        details: { recurring: Boolean(donation.recurring_id), paidCents: donation.total_charged_cents },
+      });
+    }
+    return "review";
+  }
+
   if (tx.status === "success") {
     if (tx.currency !== "ZAR" || tx.amountCents !== Number(donation.total_charged_cents)) {
       // Held for a person once: every later check (webhook, return page, daily) finds it already noted.

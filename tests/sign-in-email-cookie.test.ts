@@ -71,3 +71,16 @@ describe("a long valid address", () => {
     expect(readFileSync("src/app/login/page.tsx", "utf8")).not.toMatch(/typed\.slice\(0, 200\)/);
   });
 });
+
+describe("opening Sign in afresh (review 03/12/2026)", () => {
+  it("shows an empty box, never the last person's address; after a problem the address typed is kept", async () => {
+    vi.doMock("@/lib/auth", () => ({ getViewer: async () => null }));
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { default: LoginPage } = await import("@/app/login/page");
+    const page = async (sp: Record<string, string>) => renderToStaticMarkup(await LoginPage({ params: Promise.resolve({}), searchParams: Promise.resolve(sp) } as never));
+    expect(await page({})).not.toContain("dana@example.com");
+    expect(await page({ next: "/account" })).not.toContain("dana@example.com");
+    expect(await page({ error: "busy" })).toContain('value="dana@example.com"');
+    expect(await page({ error: "link" })).toContain('value="dana@example.com"');
+  });
+});
