@@ -1,9 +1,10 @@
 /**
  * "Stop news and messages from this charity" in the phone app (store-rules check, 04/12/2026): setNewsStopped saves the
  * same choice as the email stop link ("stop_link", keyed fingerprints, every address the person has used). Turn back
- * on and Undo put back the earlier state: a checkout "No news or appeals" tick made before Stop comes back (remembered in
- * the audit log, code review 04/12/2026), a note the charity made is never touched. No database change: "stop_link" is
- * an existing kind of opt-out.
+ * on removes only the donor's own stops (a checkout "No news or appeals" tick made before Stop comes back); Undo
+ * (undoNewsChange) puts back exactly what one Stop or Turn back on changed, remembered in the audit log (code review
+ * 04/12/2026). A note the charity made is never touched, and nothing that changes nothing says it did. No database
+ * change: "stop_link" is an existing kind of opt-out.
  */
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +19,11 @@ let tables: Record<string, Row[]> = {};
 let addresses: string[] = [];
 let failWrite = false;
 let failAudit = false;
+let longestIn = 0;
+const col = (r: Row, c: string) => {
+  const [name, key] = c.split("->>");
+  return key ? (r[name] as Record<string, unknown> | undefined)?.[key] : r[name];
+};
 
 function query(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
@@ -27,8 +33,8 @@ function query(table: string) {
     return newestFirst ? [...list].reverse() : list;
   };
   const write = (fn: () => void) => ({
-    eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), write(fn)),
-    in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(r[c])), write(fn)),
+    eq: (c: string, v: unknown) => (filters.push((r) => col(r, c) === v), write(fn)),
+    in: (c: string, v: unknown[]) => ((longestIn = Math.max(longestIn, v.length)), filters.push((r) => v.includes(col(r, c))), write(fn)),
     then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => {
       if (failWrite) return Promise.resolve({ error: { message: "down" } }).then(ok, bad);
       fn();
@@ -37,8 +43,8 @@ function query(table: string) {
   });
   const b = {
     select: () => b,
-    eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
-    in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(r[c])), b),
+    eq: (c: string, v: unknown) => (filters.push((r) => col(r, c) === v), b),
+    in: (c: string, v: unknown[]) => ((longestIn = Math.max(longestIn, v.length)), filters.push((r) => v.includes(col(r, c))), b),
     order: () => ((newestFirst = true), b),
     limit: () => b,
     maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
@@ -54,13 +60,14 @@ function query(table: string) {
         tables[table] = (tables[table] ?? []).filter((r) => !gone.has(r));
       }),
     update: (patch: Row) => write(() => rows().forEach((r) => Object.assign(r, patch))),
-    upsert: async (list: Row[], opts: { onConflict: string }) => {
+    upsert: async (list: Row[], opts: { onConflict: string; ignoreDuplicates?: boolean }) => {
       if (failWrite) return { error: { message: "down" } };
       const keys = opts.onConflict.split(",");
       const t = (tables[table] ??= []);
       for (const row of list) {
         const had = t.find((r) => keys.every((k) => r[k] === row[k]));
-        if (had) Object.assign(had, row);
+        if (had && !opts.ignoreDuplicates) Object.assign(had, row);
+        else if (had) continue;
         else t.push({ ...row });
       }
       return { error: null };
@@ -77,7 +84,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const { emailHash, storedEmailHash } = await import("@/lib/email-fingerprint");
-const { newsOptOutsFor, newsStopsFor, setNewsStopped } = await import("@/lib/charity/news-opt-outs");
+const { newsOptOutsFor, newsStopsFor, setNewsStopped, undoNewsChange } = await import("@/lib/charity/news-opt-outs");
 
 beforeEach(() => {
   vi.stubEnv("ENCRYPTION_KEY", KEY);
@@ -93,13 +100,25 @@ beforeEach(() => {
   addresses = ["donor@x.co", "work@x.co"];
   failWrite = false;
   failAudit = false;
+  longestIn = 0;
 });
 
 const sortRows = (list: Row[]) => [...list].sort((a, b) => String(a.charity_id) + String(a.email_hash) < String(b.charity_id) + String(b.email_hash) ? -1 : 1);
+const copy = (list: Row[]) => list.map((r) => ({ ...r }));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Stop or Turn back on that changed something, and its Undo id. */
+async function changed(stop: boolean, charityId = "c1") {
+  const r = await setNewsStopped("u1", charityId, stop);
+  if (r === "gone" || !r.changed || !r.undo) throw new Error(`expected a change, got ${JSON.stringify(r)}`);
+  return r;
+}
 
 describe("stopping news and messages from one charity in the app", () => {
-  it("saves a stop link under every address, keyed, for that charity only, and says so", async () => {
-    expect(await setNewsStopped("u1", "c1", true)).toBe("stop_link");
+  it("saves a stop link under every address, keyed, for that charity only, and says so with an Undo id", async () => {
+    const r = await changed(true);
+    expect(r.stop).toBe("stop_link");
+    expect(r.undo).toMatch(UUID);
     expect(tables.charity_email_opt_outs).toEqual([
       { charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "stop_link" },
       { charity_id: "c1", ...storedEmailHash("work@x.co"), source: "stop_link" },
@@ -113,42 +132,134 @@ describe("stopping news and messages from one charity in the app", () => {
       { charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" },
       { charity_id: "c1", ...storedEmailHash("work@x.co"), source: "charity" },
     ];
-    tables.charity_email_opt_outs = before.map((r) => ({ ...r }));
-    expect(await setNewsStopped("u1", "c1", true)).toBe("charity");
+    tables.charity_email_opt_outs = copy(before);
+    const r = await changed(true);
+    expect(r.stop).toBe("charity");
     expect(sortRows(tables.charity_email_opt_outs)).toEqual(sortRows([{ ...before[0], source: "stop_link" }, before[1]]));
     // Remembered first, by keyed fingerprint only.
     expect(tables.audit_log).toEqual([
-      { actor_user_id: "u1", action: "app.news_stopped", entity_type: "charity", entity_id: "c1", details: { checkout_ticks: [emailHash("donor@x.co")] } },
+      { actor_user_id: "u1", action: "app.news_stopped", entity_type: "charity", entity_id: "c1", details: { change: r.undo, checkout_ticks: [emailHash("donor@x.co")], added: [] } },
     ]);
-    expect(await setNewsStopped("u1", "c1", false)).toBe("charity");
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "charity", changed: true, undo: null });
+    expect(sortRows(tables.charity_email_opt_outs)).toEqual(sortRows(before));
+    // Twice changes nothing, and says so.
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "charity", changed: false, undo: null });
+  });
+
+  it("a tick alone: Stop, Undo, and the tick is back; Turn back on with no stop of their own changes nothing and says so", async () => {
+    tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }];
+    expect(await newsStopsFor("u1")).toEqual({ c1: "checkout" });
+    const r = await changed(true);
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "checkout", changed: true, undo: null });
+    expect(tables.charity_email_opt_outs).toEqual([{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }]);
+    const audits = tables.audit_log.length;
+    expect(await setNewsStopped("u1", "c1", false)).toEqual({ stop: "checkout", changed: false, undo: null });
+    expect(tables.charity_email_opt_outs).toHaveLength(1);
+    expect(tables.audit_log).toHaveLength(audits);
+  });
+
+  it("Stop then Turn back on (not Undo) brings a checkout tick back too", async () => {
+    tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }];
+    await changed(true);
+    expect((await changed(false)).stop).toBe("checkout");
+    expect(tables.charity_email_opt_outs).toEqual([{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }]);
+  });
+
+  it("Turn back on then Undo puts back only the stops it removed: a checkout tick stays a tick", async () => {
+    // The reviewer's case: an email stop link under one address, the checkout tick under the other.
+    const before = [
+      { charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "stop_link" },
+      { charity_id: "c1", ...storedEmailHash("work@x.co"), source: "checkout" },
+    ];
+    tables.charity_email_opt_outs = copy(before);
+    const r = await changed(false);
+    expect(r.stop).toBe("checkout");
+    expect(tables.charity_email_opt_outs).toEqual([before[1]]);
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "stop_link", changed: true, undo: null });
     expect(sortRows(tables.charity_email_opt_outs)).toEqual(sortRows(before));
   });
 
-  it("a tick alone: Stop, Undo, and the tick is back (news and appeals stay off, thank-yous come)", async () => {
+  it("Stop over a tick, Turn back on, then Undo: the stop comes back over the tick, as it was before Turn back on", async () => {
     tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }];
-    expect(await newsStopsFor("u1")).toEqual({ c1: "checkout" });
-    expect(await setNewsStopped("u1", "c1", true)).toBe("stop_link");
-    expect(await setNewsStopped("u1", "c1", false)).toBe("checkout");
-    expect(tables.charity_email_opt_outs).toEqual([{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }]);
-    // Turn back on when nothing of the donor's own is stopped changes nothing: the tick stays.
-    expect(await setNewsStopped("u1", "c1", false)).toBe("checkout");
+    await changed(true);
+    const afterStop = sortRows(copy(tables.charity_email_opt_outs));
+    const r = await changed(false);
+    await undoNewsChange("u1", "c1", r.undo!);
+    expect(sortRows(tables.charity_email_opt_outs)).toEqual(afterStop);
+  });
+
+  it("Stop when already stopped (the list didn't load) changes nothing, offers no Undo, and so can't remove the earlier stop", async () => {
+    const before = [
+      { charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "stop_link" },
+      { charity_id: "c1", ...storedEmailHash("work@x.co"), source: "stop_link" },
+    ];
+    tables.charity_email_opt_outs = copy(before);
+    expect(await setNewsStopped("u1", "c1", true)).toEqual({ stop: "stop_link", changed: false, undo: null });
+    expect(tables.audit_log).toEqual([]);
+    expect(tables.charity_email_opt_outs).toEqual(before);
+  });
+
+  it("Stop then Undo when one address was already stopped removes only the stop it added", async () => {
+    const earlier = { charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "stop_link" };
+    tables.charity_email_opt_outs = [{ ...earlier }];
+    const r = await changed(true);
+    expect(tables.charity_email_opt_outs).toHaveLength(2);
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "stop_link", changed: true, undo: null });
+    expect(tables.charity_email_opt_outs).toEqual([earlier]);
+  });
+
+  it("with only the charity's own note, Turn back on changes nothing and says so", async () => {
+    tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "charity" }];
+    expect(await setNewsStopped("u1", "c1", false)).toEqual({ stop: "charity", changed: false, undo: null });
     expect(tables.charity_email_opt_outs).toHaveLength(1);
+    expect(tables.audit_log).toEqual([]);
+  });
+
+  it("Undo of Turn back on never writes over a row made since (the charity's own note stays)", async () => {
+    tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "stop_link" }];
+    const r = await changed(false);
+    tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "charity" }];
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "charity", changed: false, undo: null });
+    expect(tables.charity_email_opt_outs).toEqual([{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "charity" }]);
+  });
+
+  it("an Undo id that isn't this person's, or isn't for this charity, changes nothing", async () => {
+    const r = await changed(true);
+    const after = copy(tables.charity_email_opt_outs);
+    // (The test database gives every user the same addresses, so the second person "sees" the same stop.)
+    expect(await undoNewsChange("u2", "c1", r.undo!)).toEqual({ stop: "stop_link", changed: false, undo: null });
+    expect(await undoNewsChange("u1", "c2", r.undo!)).toEqual({ stop: null, changed: false, undo: null });
+    expect(await undoNewsChange("u1", "c1", "00000000-0000-4000-8000-000000000000")).toEqual({ stop: "stop_link", changed: false, undo: null });
+    expect(tables.charity_email_opt_outs).toEqual(after);
+    expect(await undoNewsChange("u1", "nope", r.undo!)).toBe("gone");
   });
 
   it("a tick under the old plain fingerprint stays as it is beside the stop, and Undo removes only the stop", async () => {
     const tick = { charity_id: "c1", email_hash: plain("work@x.co"), email_hash_v: 1, source: "checkout" };
     tables.charity_email_opt_outs = [{ ...tick }];
-    await setNewsStopped("u1", "c1", true);
+    const r = await changed(true);
     expect(tables.charity_email_opt_outs).toContainEqual(tick);
     expect(tables.charity_email_opt_outs).toContainEqual({ charity_id: "c1", ...storedEmailHash("work@x.co"), source: "stop_link" });
-    expect(await setNewsStopped("u1", "c1", false)).toBe("checkout");
+    expect((await undoNewsChange("u1", "c1", r.undo!)) as { stop: unknown }).toMatchObject({ stop: "checkout" });
     expect(tables.charity_email_opt_outs).toEqual([tick]);
+    // And Turn back on after a Stop does the same.
+    await changed(true);
+    expect((await changed(false)).stop).toBe("checkout");
+    expect(tables.charity_email_opt_outs).toEqual([tick]);
+  });
+
+  it("an old stop under the plain fingerprint, removed by Turn back on, comes back keyed with Undo", async () => {
+    tables.charity_email_opt_outs = [{ charity_id: "c1", email_hash: plain("work@x.co"), email_hash_v: 1, source: "stop_link" }];
+    const r = await changed(false);
+    expect(tables.charity_email_opt_outs).toEqual([]);
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "stop_link", changed: true, undo: null });
+    expect(tables.charity_email_opt_outs).toEqual([{ charity_id: "c1", ...storedEmailHash("work@x.co"), source: "stop_link" }]);
   });
 
   it("pressing twice changes nothing, and a stop made before the keyed change counts as already stopped", async () => {
     tables.charity_email_opt_outs = [{ charity_id: "c1", email_hash: plain("work@x.co"), email_hash_v: 1, source: "stop_link" }];
-    await setNewsStopped("u1", "c1", true);
-    await setNewsStopped("u1", "c1", true);
+    await changed(true);
+    expect(await setNewsStopped("u1", "c1", true)).toMatchObject({ changed: false, undo: null });
     expect(tables.charity_email_opt_outs).toHaveLength(2);
     expect(tables.charity_email_opt_outs).toContainEqual({ charity_id: "c1", email_hash: emailHash("donor@x.co"), email_hash_v: 2, source: "stop_link" });
     expect(tables.audit_log).toHaveLength(1);
@@ -161,7 +272,7 @@ describe("stopping news and messages from one charity in the app", () => {
       { charity_id: "c2", ...storedEmailHash("donor@x.co"), source: "stop_link" },
       { charity_id: "c1", ...storedEmailHash("someone.else@x.co"), source: "stop_link" },
     ];
-    expect(await setNewsStopped("u1", "c1", false)).toBe("charity");
+    expect((await changed(false)).stop).toBe("charity");
     expect(tables.charity_email_opt_outs.map((r) => [r.charity_id, r.source])).toEqual([
       ["c1", "charity"],
       ["c2", "stop_link"],
@@ -171,8 +282,18 @@ describe("stopping news and messages from one charity in the app", () => {
     expect(await newsStopsFor("u1")).toEqual({ c1: "charity", c2: "stop_link" });
   });
 
+  it("a person with many addresses is looked up 100 addresses at a time, for Stop as for the list", async () => {
+    addresses = Array.from({ length: 150 }, (_, i) => `a${i}@x.co`);
+    tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("a140@x.co"), source: "checkout" }];
+    const r = await changed(true);
+    expect(longestIn).toBeLessThanOrEqual(200);
+    expect(tables.charity_email_opt_outs).toHaveLength(150);
+    await undoNewsChange("u1", "c1", r.undo!);
+    expect(tables.charity_email_opt_outs).toEqual([{ charity_id: "c1", ...storedEmailHash("a140@x.co"), source: "checkout" }]);
+  });
+
   it("works for a charity that is no longer approved; a charity no longer on Givezy is 'gone' and nothing changes", async () => {
-    expect(await setNewsStopped("u1", "c9", true)).toBe("stop_link");
+    expect((await changed(true, "c9")).stop).toBe("stop_link");
     tables.charity_email_opt_outs = [];
     expect(await setNewsStopped("u1", "nope", true)).toBe("gone");
     expect(tables.charity_email_opt_outs).toEqual([]);
@@ -180,7 +301,7 @@ describe("stopping news and messages from one charity in the app", () => {
 
   it("no address on record: nothing to stop; a failed save or audit write throws, so the app says nothing was changed", async () => {
     addresses = [];
-    expect(await setNewsStopped("u1", "c1", true)).toBeNull();
+    expect(await setNewsStopped("u1", "c1", true)).toEqual({ stop: null, changed: false, undo: null });
     expect(tables.charity_email_opt_outs).toEqual([]);
     addresses = ["donor@x.co"];
     tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }];

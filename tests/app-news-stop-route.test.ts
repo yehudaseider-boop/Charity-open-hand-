@@ -1,13 +1,19 @@
 /**
  * POST /api/app/news-stop (store-rules check, 04/12/2026): the phone app's "Stop news and messages from this charity",
- * Turn back on and Undo. Only for a donor signed in with an emailed code (a password session is refused), rate
+ * Turn back on and Undo (by the id an earlier answer gave; code review 04/12/2026). It says whether anything changed. Only for a donor signed in with an emailed code (a password session is refused), rate
  * limited, a bad body or unknown charity is a 400, and a failure is a plain 503 saying nothing was changed.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("server-only", () => ({}));
-const state = vi.hoisted(() => ({ limited: false as boolean | "error", fails: false, now: "stop_link" as string | null, calls: [] as unknown[][], limits: [] as string[][] }));
+const state = vi.hoisted(() => ({
+  limited: false as boolean | "error",
+  fails: false,
+  now: { stop: "stop_link", changed: true, undo: "5d1b0c3e-2f4a-4b6c-8d9e-0a1b2c3d4e5f" } as { stop: string | null; changed: boolean; undo: string | null } | "gone",
+  calls: [] as unknown[][],
+  limits: [] as string[][],
+}));
 vi.mock("@/lib/rate-limit", () => ({
   hitRateLimit: async (_bucket: string, keys: string[]) => {
     state.limits.push(keys);
@@ -17,7 +23,12 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 vi.mock("@/lib/charity/news-opt-outs", () => ({
   setNewsStopped: async (...args: unknown[]) => {
-    state.calls.push(args);
+    state.calls.push(["set", ...args]);
+    if (state.fails) throw new Error("database down");
+    return state.now;
+  },
+  undoNewsChange: async (...args: unknown[]) => {
+    state.calls.push(["undo", ...args]);
     if (state.fails) throw new Error("database down");
     return state.now;
   },
@@ -37,35 +48,45 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 const { POST } = await import("@/app/api/app/news-stop/route");
 const ID = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
+const UNDO = "5d1b0c3e-2f4a-4b6c-8d9e-0a1b2c3d4e5f";
 const call = (token: string | undefined, body: unknown) =>
   POST(new NextRequest("https://g.test/api/app/news-stop", { method: "POST", headers: token ? { authorization: `Bearer ${token}` } : {}, body: typeof body === "string" ? body : JSON.stringify(body) }));
 
 beforeEach(() => {
   state.limited = false;
   state.fails = false;
-  state.now = "stop_link";
+  state.now = { stop: "stop_link", changed: true, undo: UNDO };
   state.calls = [];
   state.limits = [];
 });
 
 describe("POST /api/app/news-stop", () => {
-  it("stops and turns back on for the signed-in donor only, never cached", async () => {
+  it("stops and turns back on for the signed-in donor only, never cached, and says whether anything changed", async () => {
     let res = await call("code", { charityId: ID, stop: true });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, stop: "stop_link" });
+    expect(await res.json()).toEqual({ ok: true, stop: "stop_link", changed: true, undo: UNDO });
     expect(res.headers.get("cache-control")).toBe("no-store");
-    state.now = "checkout";
+    state.now = { stop: "checkout", changed: true, undo: UNDO };
     res = await call("code", { charityId: ID, stop: false });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, stop: "checkout" });
-    state.now = null;
-    expect(await (await call("code", { charityId: ID, stop: false })).json()).toEqual({ ok: true, stop: null });
+    expect(await res.json()).toEqual({ ok: true, stop: "checkout", changed: true, undo: UNDO });
+    // The charity's own block: nothing of the donor's to turn back on, and the answer says nothing changed.
+    state.now = { stop: "charity", changed: false, undo: null };
+    expect(await (await call("code", { charityId: ID, stop: false })).json()).toEqual({ ok: true, stop: "charity", changed: false, undo: null });
     expect(state.calls).toEqual([
-      ["u1", ID, true],
-      ["u1", ID, false],
-      ["u1", ID, false],
+      ["set", "u1", ID, true],
+      ["set", "u1", ID, false],
+      ["set", "u1", ID, false],
     ]);
     expect(state.limits).toEqual([["user:u1"], ["user:u1"], ["user:u1"]]);
+  });
+
+  it("Undo puts back exactly the change it names", async () => {
+    state.now = { stop: "checkout", changed: true, undo: null };
+    const res = await call("code", { charityId: ID, undo: UNDO });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, stop: "checkout", changed: true, undo: null });
+    expect(state.calls).toEqual([["undo", "u1", ID, UNDO]]);
   });
 
   it("refuses a password session, a bad token and no token with 401, and changes nothing", async () => {
@@ -78,14 +99,26 @@ describe("POST /api/app/news-stop", () => {
   });
 
   it("a body that isn't a charity id and a yes or no is a 400; a charity no longer on Givezy is said plainly", async () => {
-    for (const body of [{ charityId: "c1", stop: true }, { charityId: ID, stop: "yes" }, { charityId: ID }, {}, "not json", null]) {
+    for (const body of [
+      { charityId: "c1", stop: true },
+      { charityId: ID, stop: "yes" },
+      { charityId: ID },
+      { charityId: ID, undo: "not-an-id" },
+      { charityId: ID, stop: true, undo: UNDO },
+      { charityId: ID, stop: true, undo: "not-an-id" },
+      {},
+      "not json",
+      null,
+    ]) {
       const res = await call("code", body);
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect((await res.json()).message).toBe("We couldn't tell which charity this is. Nothing was changed.");
     }
     expect(state.calls).toEqual([]);
     state.now = "gone";
-    const res = await call("code", { charityId: ID, stop: true });
+    let res = await call("code", { charityId: ID, undo: UNDO });
+    expect(res.status).toBe(404);
+    res = await call("code", { charityId: ID, stop: true });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ ok: false, message: "This charity is no longer on Givezy, so it can't send you anything. Nothing was changed." });
   });

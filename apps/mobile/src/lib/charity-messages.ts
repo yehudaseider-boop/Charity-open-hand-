@@ -1,5 +1,5 @@
 import { postedWhen } from "./charity-news";
-import type { NewsStop } from "./pay-api";
+import type { NewsStop, NewsStopResult } from "./pay-api";
 
 /**
  * "From your charities" (24/11/2026, Yehuda: donors see a charity's thank-you "inside the Givezy app (a message in the
@@ -91,12 +91,35 @@ export function stoppedLine(charityName: string): string {
 }
 
 /**
- * After Undo or Turn back on, by what is in place afterwards (code review 04/12/2026): a "No news or appeals" tick from
- * checkout comes back with it, so only thank-yous return then.
+ * After Turn back on, by what is in place afterwards (code review 04/12/2026). Turn back on removes only the donor's
+ * own stop: a "No news or appeals" tick from checkout stays (only thank-yous return then), and so does the charity's
+ * own block (nothing returns then, so it never says "Turned back on").
  */
 export function restartedLine(charityName: string, now: NewsStop | null): string {
+  if (now === "charity") return `Your stop is off, but ${charityName} has stopped sending you news and messages itself, so none will come.`;
   if (now === "checkout") return `Turned back on. Thank-yous from ${charityName} can reach you again. News and appeals stay off, as you chose when you gave.`;
   return `Turned back on. News and messages from ${charityName} can reach you again.`;
+}
+
+/**
+ * When Stop or Turn back on changed nothing (code review 04/12/2026: the screen was out of date, or the charity's own
+ * block was in place): what is true now, and that nothing was changed. No Undo then.
+ */
+export function unchangedLine(charityName: string, stop: boolean, now: NewsStop | null): string {
+  if (now === "charity") return `${charityName} has stopped sending you news and messages, and only the charity can change that. Nothing was changed.`;
+  if (stop) return `News and messages from ${charityName} were already stopped. Nothing was changed.`;
+  if (now === "checkout") return `Thank-yous from ${charityName} can already reach you. News and appeals stay off, as you chose when you gave. Nothing was changed.`;
+  if (now === "stop_link") return `News and messages from ${charityName} are still stopped. Nothing was changed. Please try again.`;
+  return `News and messages from ${charityName} can already reach you. Nothing was changed.`;
+}
+
+/** After Undo, by what is in place once the earlier change is put back exactly as it was. */
+export function undoneLine(charityName: string, changed: boolean, now: NewsStop | null): string {
+  if (!changed) return "That was already put back. Nothing was changed.";
+  if (now === "charity") return `Undone. ${charityName} has stopped sending you news and messages itself.`;
+  if (now === "stop_link") return `Undone. News and messages from ${charityName} are stopped again.`;
+  if (now === "checkout") return `Undone. Thank-yous from ${charityName} can reach you. News and appeals stay off, as you chose when you gave.`;
+  return `Undone. News and messages from ${charityName} can reach you again.`;
 }
 
 /**
@@ -117,4 +140,38 @@ export function withStop(stops: ReadonlyMap<string, NewsStop>, charityId: string
   if (now) next.set(charityId, now);
   else next.delete(charityId);
   return next;
+}
+
+/** What the screen's Undo bar shows (the same shape as UndoMessage, kept here so this file imports nothing from screens). */
+type UndoMessage = { text: string; label?: string; run?: () => void };
+
+type SetStop = (charityId: string, change: boolean | { undo: string }) => Promise<NewsStopResult>;
+
+/**
+ * What a card's Stop or Turn back on does on a screen: saves it, then shows what just happened with Undo (the
+ * dashboard's pattern), or what went wrong. Undo puts back exactly what that change did (code review 04/12/2026), so a
+ * checkout "No news or appeals" tick or the charity's own block is never lost or added. When nothing changed, it says
+ * so, with no Undo. Home and Messages both use it.
+ */
+export function stopWithUndo(setStop: SetStop, show: (u: UndoMessage | null) => void) {
+  return async (m: CharityMessage, stop: boolean): Promise<void> => {
+    const charityId = m.charityId;
+    if (!charityId) return;
+    const r = await setStop(charityId, stop);
+    if (!r.ok) return show({ text: r.message });
+    if (!r.changed) return show({ text: unchangedLine(m.charityName, stop, r.stop) });
+    const undo = r.undo;
+    show({
+      text: stop ? stoppedLine(m.charityName) : restartedLine(m.charityName, r.stop),
+      ...(undo
+        ? {
+            label: "Undo",
+            run: () => {
+              show(null);
+              void setStop(charityId, { undo }).then((u) => show({ text: u.ok ? undoneLine(m.charityName, u.changed, u.stop) : u.message }));
+            },
+          }
+        : {}),
+    });
+  };
 }

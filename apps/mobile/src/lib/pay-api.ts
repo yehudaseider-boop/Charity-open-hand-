@@ -355,15 +355,36 @@ export async function requestNewsStops(site: string, token: string, post: Post =
 }
 
 /**
- * "Stop news and messages from this charity" on a charity's message, and its Turn back on and Undo (store-rules check,
- * 04/12/2026): the same choice as the stop link in that charity's emails. On success, `stop` is the kind of stop now in
- * place for that charity (null when none). `message` is what to tell the donor when it didn't save; nothing was
- * changed then.
+ * What our server did with a Stop, Turn back on or Undo (code review 04/12/2026): the kind of stop now in place for that
+ * charity (null when none), whether anything changed (when nothing did, the app says so and never "Turned back on"),
+ * and the id that undoes exactly this change (null when there is nothing to undo).
  */
-export async function setNewsStop(site: string, token: string, charityId: string, stop: boolean, post: Post = fetchPost): Promise<{ ok: true; stop: NewsStop | null } | { ok: false; message: string }> {
-  const r = await call<{ ok: boolean; message?: string; stop?: unknown }>(post, api(site, "news-stop"), { charityId, stop }, token);
-  if (r.ok) return { ok: true, stop: asNewsStop(r.stop) };
+export type NewsStopResult = { ok: true; stop: NewsStop | null; changed: boolean; undo: string | null } | { ok: false; message: string };
+
+/** No usable reply: the request may have reached our server, so the change may have been saved (never "nothing was changed"). */
+const NEWS_STOP_NO_REPLY = "We couldn't hear back from Givezy, so this may or may not have been saved. Please check your connection, then look at this message again.";
+
+function newsStopAnswer(r: { ok: boolean; message?: string; stop?: unknown; changed?: unknown; undo?: unknown; noReply?: boolean }): NewsStopResult {
+  if (r.ok) {
+    // An older server says nothing about `changed`: it always saved what was asked.
+    return { ok: true, stop: asNewsStop(r.stop), changed: typeof r.changed === "boolean" ? r.changed : true, undo: typeof r.undo === "string" && r.undo ? r.undo : null };
+  }
+  if (r.noReply) return { ok: false, message: NEWS_STOP_NO_REPLY };
   return { ok: false, message: r.message ?? "We couldn't save that just now. Nothing was changed. Please try again." };
+}
+
+/**
+ * "Stop news and messages from this charity" on a charity's message, and its Turn back on (store-rules check,
+ * 04/12/2026): the same choice as the stop link in that charity's emails. `message` is what to tell the donor when it
+ * didn't save.
+ */
+export async function setNewsStop(site: string, token: string, charityId: string, stop: boolean, post: Post = fetchPost): Promise<NewsStopResult> {
+  return newsStopAnswer(await call<{ ok: boolean; message?: string; stop?: unknown; changed?: unknown; undo?: unknown; noReply?: boolean }>(post, api(site, "news-stop"), { charityId, stop }, token));
+}
+
+/** Undo after Stop or Turn back on: our server puts back exactly what that change did, by the id it answered with. */
+export async function undoNewsStop(site: string, token: string, charityId: string, undo: string, post: Post = fetchPost): Promise<NewsStopResult> {
+  return newsStopAnswer(await call<{ ok: boolean; message?: string; stop?: unknown; changed?: unknown; undo?: unknown; noReply?: boolean }>(post, api(site, "news-stop"), { charityId, undo }, token));
 }
 
 /**

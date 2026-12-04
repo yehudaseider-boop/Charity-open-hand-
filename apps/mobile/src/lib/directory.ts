@@ -5,6 +5,7 @@ import { CHARITY_COLUMNS, markFeatured, raisingNow, weekStartJhb, toCampaigns, t
 import { supabase } from "./supabase";
 import { readSaved, savedCharity, writeSaved, type Directory } from "./directory-saved";
 import { newsKey } from "./charity-news";
+import { useNewsStopChanges } from "./news-stops-store";
 import { requestNewsOptOuts } from "./pay-api";
 import { SITE_URL } from "./website";
 import { toFocus, toVideo, VIDEO_COLUMNS, type VideoRow } from "./charity-extras";
@@ -285,6 +286,9 @@ export function useCharityNews(slugs: string[]) {
     });
     return () => sub.remove();
   }, [live]);
+  // A Stop, Turn back on or Undo on a charity's message (any screen): asked again at once, so Home never keeps showing
+  // news the donor just stopped (code review 04/12/2026).
+  const stopChanges = useNewsStopChanges();
   useEffect(() => {
     if (!live || !key) return;
     let current = true;
@@ -295,7 +299,7 @@ export function useCharityNews(slugs: string[]) {
     return () => {
       current = false;
     };
-  }, [live, key, attempt]);
+  }, [live, key, attempt, stopChanges]);
   if (!live) return { live, news: new Map(slugs.map((s) => [s, findCharity(s)?.updates ?? []])) };
   // Another set of charities (a new gift, or someone else signed in): nothing until it has loaded for them.
   return { live, news: !key ? new Map<string, CharityUpdate[]>() : loaded?.key === key ? loaded.news : null };
