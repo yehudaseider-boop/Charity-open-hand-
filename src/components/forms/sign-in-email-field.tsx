@@ -26,7 +26,9 @@ export function SignInEmailField({
   maxLength?: number;
 }) {
   const [value, setValue] = useState(defaultValue);
-  const shown = error && value === defaultValue ? error : null;
+  // Only a message about the address itself goes when the address is changed. Any other ("too many sign-in emails",
+  // "we couldn't send it") stays, whatever is typed, so nobody presses again into the same wall (code review 04/12/2026).
+  const shown = error && (!invalid || value === defaultValue) ? error : null;
   return (
     <>
       <input

@@ -116,7 +116,7 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
                 <div className="space-y-1.5">
                   <label htmlFor="apply-email" className="block text-sm font-semibold">Your email</label>
                   {/* The message about what was typed goes once the address is changed (review 04/12/2026), as on Sign in. */}
-                  <SignInEmailField id="apply-email" maxLength={200} defaultValue={typedEmail} error={signInError ?? null} invalid={sp.error === "email"} className="min-h-12 w-full rounded-control border-2 border-outline bg-surface px-3 focus:border-brand aria-invalid:border-danger" />
+                  <SignInEmailField id="apply-email" maxLength={200} defaultValue={typedEmail} error={signInError ?? null} invalid={sp.error === "email" || sp.error === "email-empty"} className="min-h-12 w-full rounded-control border-2 border-outline bg-surface px-3 focus:border-brand aria-invalid:border-danger" />
                 </div>
                 <input type="hidden" name="next" value={back(startName)} />
                 {botKey ? <BotCheck siteKey={botKey} action="sign-in" kind="sign-in" button="Email me a code" guardForm /> : null}

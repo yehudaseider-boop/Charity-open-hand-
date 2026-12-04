@@ -51,6 +51,15 @@ describe("the sign-in email box", () => {
     expect(leadsToCharitySide(url.searchParams.get("next"))).toBe(true);
   });
 
+  it("keeps a message that isn't about the address, whatever is typed (code review 04/12/2026)", async () => {
+    const busy = "Too many sign-in emails for that address. Please try again in an hour.";
+    await act(async () => root.render(createElement(SignInEmailField, { id: "email", defaultValue: "bob@example.co.za", error: busy, invalid: false })));
+    const input = host.querySelector<HTMLInputElement>("#email")!;
+    await type(input, "bob@example.com");
+    expect(host.textContent).toContain(busy);
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+  });
+
   it("brings it back if they type the same address again", async () => {
     await act(async () => root.render(createElement(SignInEmailField, { id: "email", defaultValue: "bob@nodot", error: "Please enter a valid email address.", invalid: true })));
     const input = host.querySelector<HTMLInputElement>("#email")!;

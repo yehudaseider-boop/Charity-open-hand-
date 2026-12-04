@@ -191,6 +191,7 @@ export default function Give() {
   const [extraPick, setExtraPick] = useState<ContributionChoice | null>(null);
   const [coverCharge, setCoverCharge] = useState(false);
   const [extraAmount, setExtraAmount] = useState("");
+  const [extraLeft, setExtraLeft] = useState(false);
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   // What was typed, else the account's address (which may arrive after this screen opened from a link).
@@ -774,12 +775,9 @@ export default function Give() {
       showProblems(e);
       return;
     }
-    // Offline: nothing is sent. The status above the button already says so, and everything typed stays.
-    if (offline) {
-      haptic.tap();
-      AccessibilityInfo.announceForAccessibility(GIVE_OFFLINE);
-      return;
-    }
+    // Offline: the note above the button says so, but the gift is still tried. A phone's own network reading can be
+    // wrong (a VPN, some mobile networks), and a wrong "offline" must never cost a gift; when it is right, the request
+    // fails with the usual plain message and everything typed stays (code review 04/12/2026).
     if (!site) {
       setMessage(`This is the demo, so no payment is taken. In the real app this opens the secure payment page for ${rand(total)}.`, "info");
       return;
@@ -1294,15 +1292,20 @@ export default function Give() {
                   maxLength={AMOUNT_BOX_MAX_LENGTH}
                   editable={!locked}
                   value={extraAmount}
-                  onChangeText={(t) => setExtraAmount((was) => keepAmountLength(t, was))}
+                  onChangeText={(t) => {
+                    setExtraLeft(false);
+                    setExtraAmount((was) => keepAmountLength(t, was));
+                  }}
                   // Written the way the gift amount is once the donor moves on: "1500" becomes "1 500".
                   onBlur={() => {
+                    setExtraLeft(true);
                     const c = parseRandToCents(extraAmount);
                     const shown = c !== null && c > 0 ? groupedAmountInput(c) : null;
                     if (shown && shown !== extraAmount) setExtraAmount(shown);
                   }}
-                  // A typed amount that can't be added says why at once (04/12/2026), in the shared contribution rules' words.
-                  error={(extraAmount.trim() && !extraResult.ok ? extraResult.message : null) ?? err("extra")}
+                  // A typed amount that can't be added says why once the donor moves on (04/12/2026), in the shared contribution
+                  // rules' words; not while typing, so "1" on the way to "10" doesn't flash an error (code review 04/12/2026).
+                  error={(extraLeft && extraAmount.trim() && !extraResult.ok ? extraResult.message : null) ?? err("extra")}
                   placeholder="0"
                   helper={minExtra ? `Any amount from ${rand(minExtra)}.` : undefined}
                 />
@@ -1622,7 +1625,7 @@ export default function Give() {
                 {unsettled.charged ? null : <TextLink label="I didn't pay: start again" disabled={busy !== false} onPress={() => setAskingStartAgain(true)} />}
               </>
             ) : (
-              <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null && !offline} confirmed={confirmed} onConfirm={give} />
+              <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null} confirmed={confirmed} onConfirm={give} />
             )}
             {keyboardUp || (unsettled && askingStartAgain) ? null : (
             <Text variant="label" style={styles.footerLine} numberOfLines={3}>
