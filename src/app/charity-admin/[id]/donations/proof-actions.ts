@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { recordAction } from "@/lib/charity/charity-actions";
 import { checkChosenGifts } from "@/lib/charity/gift-proof";
-import { checkProofFile, countWaitingForProof, ownRecordedIds, removeProof, saveProof } from "@/lib/charity/gift-proof-store";
+import { awaitingFinishMessage, checkProofFile, countWaitingForProof, ownRecordedIds, removeProof, saveProof } from "@/lib/charity/gift-proof-store";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { refusal } from "@/lib/charity/team";
 import type { FormState } from "@/lib/form";
@@ -63,7 +63,9 @@ export async function removeProofDocument(charityId: string, proofId: string, _p
         ? "A gift it covers is on an s18A receipt, so it's kept for as long as that receipt. Nothing was removed. If it's wrong, tell us."
         : r.why === "awaiting_sign_off"
           ? "A gift it covers is on the s18A receipt list you approved, and Givezy checks this proof before the receipts go out. Nothing was removed. To change it, take back your approval on the Receipts page first."
-          : "It has already been removed.",
+          : r.why === "awaiting_finish"
+            ? awaitingFinishMessage()
+            : "It has already been removed.",
     };
   }
   const done = await recordAction(charityId, viewer.userId, "proof_removed", { fileName: r.fileName }, null);

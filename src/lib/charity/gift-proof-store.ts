@@ -1,5 +1,6 @@
 import "server-only";
 import { logAudit } from "@/lib/audit";
+import { legalConfig } from "@/config/legal";
 import { isRealDocument } from "@/lib/charity/file-check";
 import { receiptDonorName } from "@/lib/receipts/details";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -248,21 +249,32 @@ export async function saveProof(args: { charityId: string; userId: string; file:
   return { ok: true, proofId: data as string };
 }
 
-export type RemoveProofResult = { ok: true; fileName: string } | { ok: false; why: "gone" | "receipted" | "awaiting_sign_off" };
+export type RemoveProofResult = { ok: true; fileName: string } | { ok: false; why: "gone" | "receipted" | "awaiting_sign_off" | "awaiting_finish" };
+
+/**
+ * Why a document can't be removed while Givezy is still issuing the receipts on the list it signed off (code review,
+ * 04/12/2026): the charity can't take that approval back, so it is told when it can change it, and how to reach a person.
+ */
+export function awaitingFinishMessage(): string {
+  const email = legalConfig.supportEmail;
+  return `Givezy is still issuing the s18A receipts on the list you approved, and this proof is part of it. Nothing was removed. You can change it once they've gone out, or ${email ? `contact us at ${email}` : "reply to any email we've sent you"}.`;
+}
 
 /**
  * Whether any of these gifts is in a tax year whose s18A receipt list the charity has approved and Givezy hasn't
- * finished signing off (review 03/12/2026), including a signed-off run with approved receipts still to issue. Givezy
- * checks the proof on that list before it signs off; removing a document then (and adding another) would let receipts
- * go out on proof Givezy never saw, with nothing in the list itself changing. Read here rather than from receipts/runs, which reads this file.
+ * finished signing off (review 03/12/2026): "sign_off" while it waits for sign-off (or is being issued), "finish" when
+ * Givezy signed it off but the run stopped for time with approved receipts still to issue (04/12/2026), else null.
+ * Givezy checks the proof on that list before it signs off; removing a document then (and adding another) would let
+ * receipts go out on proof Givezy never saw, with nothing in the list itself changing. Read here rather than from
+ * receipts/runs, which reads this file.
  */
-async function onListAwaitingSignOff(charityId: string, donationIds: string[]): Promise<boolean> {
-  if (!donationIds.length) return false;
+async function onListAwaitingSignOff(charityId: string, donationIds: string[]): Promise<"sign_off" | "finish" | null> {
+  if (!donationIds.length) return null;
   const db = createAdminClient();
   const { data: gifts, error } = await db.from("donations").select("tax_year").in("id", donationIds.slice(0, 1000));
   if (error) throw error;
   const years = [...new Set((gifts ?? []).map((g) => g.tax_year as number | null).filter((y): y is number => y !== null))];
-  if (!years.length) return false;
+  if (!years.length) return null;
   const { count, error: runError } = await db
     .from("receipt_runs")
     .select("id", { count: "exact", head: true })
@@ -270,9 +282,9 @@ async function onListAwaitingSignOff(charityId: string, donationIds: string[]): 
     .in("tax_year", years)
     .in("status", ["charity_approved", "issuing"]);
   if (runError) throw runError;
-  if ((count ?? 0) > 0) return true;
-  // A sign-off that stopped for time is "done" with approved receipts still to issue (code review, 04/12/2026): Finish
-  // issues them on the proof Givezy checked, so until none are left the list is still waiting for sign-off.
+  if ((count ?? 0) > 0) return "sign_off";
+  // A sign-off that stopped for time is "done" with approved receipts still to issue: Finish issues them on the proof
+  // Givezy checked, so until none are left the proof stays as it is.
   const { data: done, error: doneError } = await db
     .from("receipt_runs")
     .select("remaining:summary->remaining")
@@ -280,7 +292,7 @@ async function onListAwaitingSignOff(charityId: string, donationIds: string[]): 
     .in("tax_year", years)
     .eq("status", "done");
   if (doneError) throw doneError;
-  return (done ?? []).some((r) => Number((r as { remaining?: unknown }).remaining ?? 0) > 0);
+  return (done ?? []).some((r) => Number((r as { remaining?: unknown }).remaining ?? 0) > 0) ? "finish" : null;
 }
 
 /**
@@ -298,7 +310,8 @@ export async function removeProof(args: { charityId: string; userId: string | nu
   if (error) throw error;
   if (!proof) return { ok: false, why: "gone" };
   const covered = ((proof.gift_proof_donations as Row[] | null) ?? []).map((l) => l.donation_id as string);
-  if (await onListAwaitingSignOff(args.charityId, covered)) return { ok: false, why: "awaiting_sign_off" };
+  const waiting = await onListAwaitingSignOff(args.charityId, covered);
+  if (waiting) return { ok: false, why: waiting === "finish" ? "awaiting_finish" : "awaiting_sign_off" };
   const del = await db.from("gift_proofs").delete().eq("id", args.proofId).eq("charity_id", args.charityId).select("id");
   if (del.error) {
     if (/is kept/.test(del.error.message)) return { ok: false, why: "receipted" };

@@ -28,6 +28,7 @@ export async function approveReceipts(charityId: string, taxYear: number, finger
   if (!r.ok) {
     if (r.why === "changed") return { ok: false, message: "The list changed while you were looking at it (a gift was paid or refunded, or someone at your charity decided on a receipt). Nothing was approved. The page now shows the new list: check it and approve again." };
     if (r.why === "open") return { ok: false, message: "Someone at your charity has just approved this list. Nothing more to do: it's waiting for Givezy to check it and send it." };
+    if (r.why === "finishing") return { ok: false, message: "Givezy is still issuing the s18A receipts on the list you approved for this tax year. Nothing was approved. Once they've gone out, you can approve the rest here." };
     if (r.why === "charity_details") return { ok: false, message: charityMissingRefusal(r.missing) };
     return { ok: false, message: "There are no receipts left to approve for that tax year (any left are declined). Nothing was changed." };
   }

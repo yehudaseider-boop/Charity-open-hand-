@@ -69,7 +69,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/audit", () => ({ logAudit: async () => undefined }));
 
-const { removeProof } = await import("@/lib/charity/gift-proof-store");
+const { awaitingFinishMessage, removeProof } = await import("@/lib/charity/gift-proof-store");
 const CHARITY = "11111111-2222-4333-8444-000000000001";
 const PROOF = "11111111-2222-4333-8444-0000000000p1".replace("p", "a");
 
@@ -98,7 +98,8 @@ describe("removing proof while the receipt list waits for Givezy", () => {
 
   it("refuses while a signed-off run that stopped for time still has approved receipts to issue (code review, 04/12/2026)", async () => {
     state.doneRuns = [0, 3];
-    expect(await removeProof({ charityId: CHARITY, userId: "u1", proofId: PROOF })).toEqual({ ok: false, why: "awaiting_sign_off" });
+    // Its own reason: the charity can't take a signed-off approval back, so it isn't told to.
+    expect(await removeProof({ charityId: CHARITY, userId: "u1", proofId: PROOF })).toEqual({ ok: false, why: "awaiting_finish" });
     expect(state.deleted).toBe(false);
     expect(state.filesRemoved).toEqual([]);
     const done = state.calls.find((c) => c.table === "receipt_runs" && c.ops.some(([o, a]) => o === "eq" && a[1] === "done"))!;
@@ -129,5 +130,12 @@ describe("removing proof while the receipt list waits for Givezy", () => {
   it("says it's gone when the document isn't this charity's (or was removed)", async () => {
     state.proof = null;
     expect(await removeProof({ charityId: CHARITY, userId: "u1", proofId: PROOF })).toEqual({ ok: false, why: "gone" });
+  });
+
+  it("says what is happening, that nothing was removed, when it can change, and how to reach a person", () => {
+    expect(awaitingFinishMessage()).toBe(
+      "Givezy is still issuing the s18A receipts on the list you approved, and this proof is part of it. Nothing was removed. You can change it once they've gone out, or contact us at hello@givezy.co.za.",
+    );
+    expect(awaitingFinishMessage()).not.toMatch(/take back your approval|!/);
   });
 });

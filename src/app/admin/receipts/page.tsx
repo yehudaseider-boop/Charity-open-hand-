@@ -20,7 +20,8 @@ export const metadata: Metadata = { title: "Receipts" };
 
 // A sign-off or Finish issues, prints and emails receipts one at a time and stops cleanly 15 seconds before this limit
 // (REQUEST_MS in runs.ts); Finish carries on with what is left. 60 seconds is safe on any hosting plan; if it is raised
-// (up to 300), raise REQUEST_MS with it.
+// (up to 300), raise REQUEST_MS with it (tests/receipt-run-budget.test.ts fails while they differ: a Finish pass's
+// mark expires on REQUEST_MS).
 export const maxDuration = 60;
 
 const tabs = ["issued", "void"] as const;

@@ -313,7 +313,7 @@ export function runNeedsFinishing(summary: JobSummary | null): boolean {
   return (summary.remaining ?? 0) > 0 || summary.failed.length > 0 || summary.emailFailed > 0 || summary.pdfsMade < summary.issued || summary.emailed < summary.issued;
 }
 
-export type ApproveResult = { ok: true; run: ReceiptRun; approvedNow: string[] } | { ok: false; why: "nothing" | "changed" | "open" } | { ok: false; why: "charity_details"; missing: string[] };
+export type ApproveResult = { ok: true; run: ReceiptRun; approvedNow: string[] } | { ok: false; why: "nothing" | "changed" | "open" | "finishing" } | { ok: false; why: "charity_details"; missing: string[] };
 
 /**
  * "Approve all": the charity approves every certificate still to check and sends the list to Givezy. Refused
@@ -331,6 +331,9 @@ export async function approveRun(args: { charityId: string; taxYear: number; fin
   if (missing.length) return { ok: false, why: "charity_details", missing };
   const open = await openRun(args.charityId, args.taxYear);
   if (open) return { ok: false, why: "open" };
+  // A signed-off run that stopped for time still has approved receipts to issue: no second run for the year until
+  // Finish has issued them, so the receipts counted since its sign-off are all its own (code review, 04/12/2026).
+  if (await runStillIssuing(args.charityId, args.taxYear)) return { ok: false, why: "finishing" };
   const toCheck = before.receipts.filter((r) => r.status === "to_check");
   let approvedNow: string[] = [];
   if (toCheck.length) {
@@ -400,6 +403,13 @@ export async function openRun(charityId: string, taxYear: number): Promise<Recei
   return (data as ReceiptRun | null) ?? null;
 }
 
+/** Whether a signed-off run of this charity and year stopped with approved receipts still to issue (Finish carries on). */
+export async function runStillIssuing(charityId: string, taxYear: number): Promise<boolean> {
+  const { data, error } = await createAdminClient().from("receipt_runs").select("remaining:summary->remaining").eq("charity_id", charityId).eq("tax_year", taxYear).eq("status", "done");
+  if (error) throw error;
+  return (data ?? []).some((r) => Number((r as { remaining?: unknown }).remaining ?? 0) > 0);
+}
+
 /** Take back an approval, or send a run back to the charity. Only while it still waits for sign-off. */
 export async function cancelRun(args: { runId: string; charityId?: string; userId: string; reason: string }): Promise<boolean> {
   let q = createAdminClient()
@@ -461,6 +471,11 @@ function job(runId: string) {
 
 /** A sign-off or Finish is one web request of at most 60 seconds (maxDuration on the page); the job stops 15 seconds short of it. */
 export const REQUEST_MS = 60_000;
+/**
+ * How long a Finish pass's mark holds off another press: the request's whole life (the page's maxDuration, which a test
+ * keeps equal to REQUEST_MS) plus a margin for the clocks, after which a mark left by a pass that was cut off expires.
+ */
+export const FINISH_CLAIM_MS = REQUEST_MS + 10_000;
 
 const today = (now: Date) => formatDate(now).split("/").reverse().join("-");
 
@@ -617,14 +632,14 @@ export async function finishRun(args: { runId: string; userId: string; now?: Dat
   // One Finish at a time (review 30/11/2026), so two (two admins, two tabs, a retry after a timeout) can't run together:
   // the second would overwrite the first's record of what is left. A pass marks the run's summary as being finished
   // (finishingSince) when it starts and clears the mark when it ends (04/12/2026). While the mark is there, and younger
-  // than REQUEST_MS (no pass can outlive its request), a second press is refused; once a pass has ended, the next press
-  // carries on at once; a mark left by a pass that was cut off expires after REQUEST_MS. The mark is set by a
+  // than FINISH_CLAIM_MS (no pass outlives its request), a second press is refused; once a pass has ended, the next press
+  // carries on at once; a mark left by a pass that was cut off expires after FINISH_CLAIM_MS. The mark is set by a
   // compare-and-set on finished_at: the claim writes only if finished_at is still what this press read, so of two
   // presses at the same moment Postgres lets one write (the other's condition no longer matches once the first has
   // committed), and the other is refused.
   const read = (run.summary ?? null) as RunSummary | null;
   const markedAt = read?.finishingSince ? new Date(read.finishingSince).getTime() : NaN;
-  if (Number.isFinite(markedAt) && now.getTime() - markedAt < REQUEST_MS) return FINISH_RUNNING;
+  if (Number.isFinite(markedAt) && now.getTime() - markedAt < FINISH_CLAIM_MS) return FINISH_RUNNING;
   const before = withoutMark(read);
   // A sign-off that ran out of time left approved receipts unissued (summary.remaining): this pass carries on with them
   // in the same way, after checking the list is still exactly what was left (23/11/2026). Otherwise it only makes

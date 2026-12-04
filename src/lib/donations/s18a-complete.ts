@@ -229,7 +229,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
       firstComplete = Boolean(first?.details && !first.details.erased_at && s18aDetailsMissing(first.details).length === 0);
     }
   }
-  const { data: donor, error: donorError } = await db.from("donors").select("id, id_number_last4, tax_reference_last4, address_line1, address_line2, suburb, city, postal_code").eq("id", gift.donor_id).maybeSingle();
+  const { data: donor, error: donorError } = await db.from("donors").select("id, user_id, id_number_last4, tax_reference_last4, address_line1, address_line2, suburb, city, postal_code").eq("id", gift.donor_id).maybeSingle();
   if (donorError) return { ok: false, message: NOTHING_CHANGED };
 
   // A tax number added once counts for all of this donor's gifts (Yehuda, 03/12/2026): their other s18A gifts with the
@@ -327,8 +327,12 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   const futureCovered =
     Boolean(gift.recurring_id) && (firstComplete || (firstId !== null && (firstId === args.donationId || updatedOthers.includes(firstId))) || (firstLacksOnlyTax && Boolean(v.taxReference)));
 
-  // The donor record, like checkout: only empty fields are filled, never an existing one overwritten.
-  if (donor) {
+  // The donor record, like checkout: only empty fields are filled, never an existing one overwritten, and only on a
+  // record no account owns or the signed-in donor's own (code review, 04/12/2026: a payment link's holder may have
+  // typed someone else's email at checkout, so never fill in another person's account).
+  const recordOwner = (donor as { user_id?: string | null } | null)?.user_id ?? null;
+  const mayFillRecord = recordOwner === null || ("userId" in args.who && recordOwner === args.who.userId);
+  if (donor && mayFillRecord) {
     const fill: Record<string, string> = {};
     const wanted: Record<string, string | null> = {
       ...(v.idNumber && missing.includes("id_number") ? { id_number_last4: last4(v.idNumber) } : {}),

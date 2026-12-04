@@ -232,7 +232,7 @@ describe("what is written", () => {
     expect(Object.keys(refused.fieldErrors ?? {})).toEqual(["tax_reference"]);
     expect(updates).toHaveLength(0);
     // Spaces typed in the number are not kept.
-    const r = await run(undefined, { tax_reference: "0001 339 050" });
+    const r = await run({ userId: "u1" }, { tax_reference: "0001 339 050" });
     expect(r.ok).toBe(true);
     const [write] = detailWrites();
     expect(write.row).toEqual({ tax_reference_encrypted: `enc(${TAX})`, tax_reference_last4: "9050" });
@@ -240,6 +240,29 @@ describe("what is written", () => {
     expect(r.saved).toMatchObject({ idLast4: "9087", taxLast4: "9050" });
     // The donor record's blank is filled with the last four digits only.
     expect(tables.donors[0].tax_reference_last4).toBe("9050");
+  });
+  it("the donor record's blanks are filled only on a record no account owns, or the signed-in donor's own (code review, 04/12/2026)", async () => {
+    const blank = () => Object.assign(tables.donors[0], { id_number_last4: null, tax_reference_last4: null, address_line1: null, city: null, postal_code: null });
+    const reset = () => {
+      tables.donation_checkout_details = [emptyDetails(ID)];
+      updates.length = 0;
+      blank();
+    };
+    // A payment link's holder, on a donor record that belongs to someone's account (the email typed at checkout): untouched.
+    reset();
+    expect((await run({ token: "good-credential" })).ok).toBe(true);
+    expect(tables.donors[0]).toMatchObject({ id_number_last4: null, tax_reference_last4: null, address_line1: null });
+    expect(updates.filter((u) => u.table === "donors")).toHaveLength(0);
+    // The same link on a record no account owns: filled, as checkout would.
+    reset();
+    tables.donors[0].user_id = null;
+    expect((await run({ token: "good-credential" })).ok).toBe(true);
+    expect(tables.donors[0]).toMatchObject({ id_number_last4: "9087", tax_reference_last4: "9050", address_line1: "5 Rissik Street" });
+    // The signed-in owner: filled.
+    reset();
+    tables.donors[0].user_id = "u1";
+    expect((await run({ userId: "u1" })).ok).toBe(true);
+    expect(tables.donors[0]).toMatchObject({ id_number_last4: "9087", address_line1: "5 Rissik Street" });
   });
   it("an income tax number on file is never written again", async () => {
     Object.assign(details(ID), { tax_reference_encrypted: "enc(0001339050)", tax_reference_last4: "9050", id_number_encrypted: "enc(8001015009087)", id_number_last4: "9087" });

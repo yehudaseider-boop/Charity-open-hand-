@@ -26,6 +26,8 @@ let receipted = new Set<string>();
 const NAMES: Record<string, string> = { g1: "Thandi Mokoena", g2: "Sipho Ndlovu", g3: "Anna van Wyk", g4: "Lerato Khumalo", g5: "Zanele Dube" };
 const writes: { table: string; op: string }[] = [];
 let run: Record<string, unknown> | null = null;
+/** Signed-off ("done") runs of the year, by what each still has to issue. */
+let doneRuns: { remaining?: number }[] = [];
 
 vi.mock("@/lib/receipts/store", () => ({
   supabaseReceiptStore: () => ({
@@ -39,7 +41,9 @@ vi.mock("@/lib/receipts/store", () => ({
 /** Answers the few reads loadPlan and signOffRun make; records any write. */
 function query(table: string) {
   let ids: string[] = [];
+  let columns = "";
   const answer = () => {
+    if (table === "receipt_runs" && columns.includes("summary->remaining")) return { data: doneRuns, error: null };
     if (table === "donations") {
       return { data: ids.map((id) => ({ id, paid_at: "2026-06-01T10:00:00Z", donation_checkout_details: { donor_type: "individual", first_name: NAMES[id]?.split(" ")[0], last_name: NAMES[id]?.split(" ").slice(1).join(" "), organisation_name: null } })), error: null };
     }
@@ -47,7 +51,8 @@ function query(table: string) {
     return { data: null, error: null };
   };
   const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "is", "order", "range", "lt", "gte", "limit"]) b[m] = () => b;
+  for (const m of ["eq", "is", "order", "range", "lt", "gte", "limit"]) b[m] = () => b;
+  b.select = (c = "") => ((columns = c), b);
   b.in = (_c: string, v: string[]) => ((ids = v), b);
   for (const m of ["update", "insert", "upsert", "delete"]) b[m] = () => (writes.push({ table, op: m }), b);
   b.maybeSingle = async () => answer();
@@ -67,6 +72,7 @@ beforeEach(() => {
   receipted = new Set();
   writes.length = 0;
   run = null;
+  doneRuns = [];
 });
 
 describe("gifts left off the list, as the charity sees them", () => {
@@ -180,5 +186,27 @@ describe("a charity record without what SARS needs on every receipt", () => {
     });
     expect(writes).toEqual([]);
     expect(fingerprintPlan([])).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("a second list for a year whose signed-off run still has receipts to issue (code review, 04/12/2026)", () => {
+  it("can't be approved until Finish has issued them, so another run's receipts never mix into that run's count", async () => {
+    // The run saved {L1, L2, L3} as still to issue; L3's gift is then refunded. Were a second run approved and issuing N
+    // receipts meanwhile, the receipts counted since the first run's sign-off would grow by N and could hide the refund.
+    donations = [gift("g1"), gift("g2")];
+    doneRuns = [{ remaining: 0 }, { remaining: 3 }];
+    const plan = await loadPlan("c1", 2027);
+    const r = await approveRun({ charityId: "c1", taxYear: 2027, fingerprint: plan.fingerprint, userId: "admin1" });
+    expect(r).toEqual({ ok: false, why: "finishing" });
+    expect(writes).toEqual([]);
+  });
+
+  it("once nothing is left to issue, the next list can be approved as usual", async () => {
+    donations = [gift("g1")];
+    doneRuns = [{ remaining: 0 }, {}];
+    const plan = await loadPlan("c1", 2027);
+    const r = await approveRun({ charityId: "c1", taxYear: 2027, fingerprint: plan.fingerprint, userId: "admin1" });
+    expect(r).not.toEqual({ ok: false, why: "finishing" });
+    expect(writes.length).toBeGreaterThan(0);
   });
 });

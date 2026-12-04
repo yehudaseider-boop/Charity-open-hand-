@@ -4,6 +4,7 @@
  * claim is flagged for a person, never resent; a receipt email marked "unknown" can be settled by an admin; and Finish
  * checks the result of its final save. The database, Chrome and the email service are stand-ins.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EmailMessage } from "@/lib/email";
@@ -333,11 +334,23 @@ describe("a Finish that carries on, and one that fails to save", () => {
       [6, [line(7), changed]], // one issued, and another gift's amount changed
       [6, [line(8)]], // one issued, and another dropped off the list (refunded)
       [5, [line(7), line(8)]], // nothing issued, yet one is missing
+      // The review's example: saved {L1, L2, L3} (here 6, 7, 8), L3 refunded, one issued by the cut-off pass. With no other
+      // run able to issue for the year meanwhile (approveRun refuses "finishing"), the count is the cut-off pass's own.
+      [6, [line(7)]],
     ] as const) {
       const { runs, jobCalls } = await load({ run: run(before), issuedSoFar, job: async (a) => (a.checkPlan!([...now]), summaryOf({})) });
       expect(await runs.finishRun({ runId: "run1", userId: "admin1" })).toEqual({ ok: false, why: "changed" });
       expect(jobCalls).toHaveLength(1);
     }
+  });
+
+  it("a Finish pass's mark expires just after the page's own time limit, so the two can't drift apart (04/12/2026)", async () => {
+    const { REQUEST_MS, FINISH_CLAIM_MS } = await import("@/lib/receipts/runs");
+    const page = readFileSync(new URL("../src/app/admin/receipts/page.tsx", import.meta.url), "utf8");
+    const seconds = Number(page.match(/export const maxDuration = (\d+);/)?.[1]);
+    expect(seconds * 1000).toBe(REQUEST_MS);
+    expect(FINISH_CLAIM_MS).toBeGreaterThan(REQUEST_MS);
+    expect(FINISH_CLAIM_MS - REQUEST_MS).toBeLessThanOrEqual(15_000);
   });
 
   it("says plainly when its final summary could not be saved, instead of ignoring it", async () => {
