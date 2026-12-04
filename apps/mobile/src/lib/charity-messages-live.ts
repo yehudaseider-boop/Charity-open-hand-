@@ -4,7 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useAccount } from "./account";
 import type { UndoMessage } from "@/components/undo-toast";
 import { MESSAGES_LIMIT, isMissingTable, markedRead, restartedLine, stoppedLine, toMessages, withStop, type CharityMessage, type MessageRow } from "./charity-messages";
-import { requestNewsOptOuts, setNewsStop } from "./pay-api";
+import { requestNewsStops, setNewsStop, type NewsStop } from "./pay-api";
 import { supabase } from "./supabase";
 import { SITE_URL } from "./website";
 
@@ -65,8 +65,8 @@ export function useCharityMessages() {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [sample, setSample] = useState<CharityMessage[] | null>(null);
-  // Charities this donor stopped, by owner, so another person on this phone never sees someone else's choices.
-  const [stopped, setStopped] = useState<{ owner: string | null; ids: Set<string> }>({ owner: null, ids: new Set() });
+  // This donor's stops by charity, and their kind, by owner, so another person on this phone never sees someone else's.
+  const [stops, setStops] = useState<{ owner: string | null; map: Map<string, NewsStop> }>({ owner: null, map: new Map() });
   const [saving, setSaving] = useState<string | null>(null);
   const owner = account.userId;
   const { accessToken } = account;
@@ -95,10 +95,10 @@ export function useCharityMessages() {
       }
       setFailed(false);
       setLoaded({ owner, list: error ? [] : toMessages((data ?? []) as MessageRow[]) });
-      // Which charities they stopped. If our server can't say, each card offers Stop (saving it again changes nothing).
+      // Which charities they stopped, and how. If our server can't say, each card offers Stop (saving it again changes nothing).
       const token = SITE_URL ? await accessToken() : null;
-      const ids = SITE_URL && token ? await requestNewsOptOuts(SITE_URL, token).catch(() => null) : null;
-      if (current && ids) setStopped({ owner, ids });
+      const map = SITE_URL && token ? await requestNewsStops(SITE_URL, token).catch(() => null) : null;
+      if (current && map) setStops({ owner, map });
     })().catch(() => current && setFailed(true));
     return () => {
       current = false;
@@ -129,10 +129,11 @@ export function useCharityMessages() {
    * was, and the screen says what happened (with Undo) or what went wrong (nothing was changed then).
    */
   const setStop = useCallback(
-    async (charityId: string, stop: boolean): Promise<{ ok: true } | { ok: false; message: string }> => {
+    async (charityId: string, stop: boolean): Promise<{ ok: true; stop: NewsStop | null } | { ok: false; message: string }> => {
       if (preview) {
-        setStopped((s) => ({ owner: null, ids: withStop(s.ids, charityId, stop) }));
-        return { ok: true };
+        const now = stop ? "stop_link" : null;
+        setStops((s) => ({ owner: null, map: withStop(s.map, charityId, now) }));
+        return { ok: true, stop: now };
       }
       if (!live || !owner) return { ok: false, message: "Please sign in again. Nothing was changed." };
       setSaving(charityId);
@@ -140,7 +141,7 @@ export function useCharityMessages() {
         const token = await accessToken();
         if (!SITE_URL || !token) return { ok: false, message: "Please sign in again. Nothing was changed." };
         const r = await setNewsStop(SITE_URL, token, charityId, stop);
-        if (r.ok) setStopped((s) => ({ owner, ids: withStop(s.owner === owner ? s.ids : new Set(), charityId, stop) }));
+        if (r.ok) setStops((s) => ({ owner, map: withStop(s.owner === owner ? s.map : new Map(), charityId, r.stop) }));
         return r;
       } finally {
         setSaving(null);
@@ -149,14 +150,14 @@ export function useCharityMessages() {
     [preview, live, owner, accessToken],
   );
 
-  const stoppedIds = preview || stopped.owner === owner ? stopped.ids : new Set<string>();
-  if (preview) return { live: false, messages: sample ?? sampleMessages(which), failed: false, retry, markRead, stopped: stoppedIds, saving, setStop };
+  const stopsNow = preview || stops.owner === owner ? stops.map : new Map<string, NewsStop>();
+  if (preview) return { live: false, messages: sample ?? sampleMessages(which), failed: false, retry, markRead, stops: stopsNow, saving, setStop };
   // Someone else signed in on this phone: nothing until theirs has loaded.
   const messages = live && loaded?.owner === owner ? loaded.list : null;
-  return { live, messages: live ? messages : [], failed: live && failed && !messages, retry, markRead, stopped: stoppedIds, saving, setStop };
+  return { live, messages: live ? messages : [], failed: live && failed && !messages, retry, markRead, stops: stopsNow, saving, setStop };
 }
 
-type SetStop = (charityId: string, stop: boolean) => Promise<{ ok: true } | { ok: false; message: string }>;
+type SetStop = (charityId: string, stop: boolean) => Promise<{ ok: true; stop: NewsStop | null } | { ok: false; message: string }>;
 
 /**
  * What a card's Stop or Turn back on does on a screen: saves it, then shows what just happened with Undo (the
@@ -168,7 +169,7 @@ export function stopWithUndo(setStop: SetStop, show: (u: UndoMessage | null) => 
     const r = await setStop(m.charityId, stop);
     if (!r.ok) return show({ text: r.message });
     show({
-      text: stop ? stoppedLine(m.charityName) : restartedLine(m.charityName),
+      text: stop ? stoppedLine(m.charityName) : restartedLine(m.charityName, r.stop),
       label: "Undo",
       run: () => {
         show(null);

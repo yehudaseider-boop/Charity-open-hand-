@@ -380,7 +380,7 @@ export default function Home() {
                 message={m}
                 today={jhbToday()}
                 onRead={charityMessages.markRead}
-                stopped={m.charityId !== null && charityMessages.stopped.has(m.charityId)}
+                stop={m.charityId !== null ? charityMessages.stops.get(m.charityId) ?? null : null}
                 saving={m.charityId !== null && charityMessages.saving === m.charityId}
                 onStop={(s) => void stopMessages(m, s)}
               />

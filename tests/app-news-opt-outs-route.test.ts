@@ -16,10 +16,10 @@ vi.mock("@/lib/rate-limit", () => ({
   },
 }));
 vi.mock("@/lib/charity/news-opt-outs", () => ({
-  newsOptOutsFor: async (userId: string) => {
+  newsStopsFor: async (userId: string) => {
     state.asked.push(userId);
     if (state.fails) throw new Error("database down");
-    return ["c1", "c2"];
+    return { c1: "stop_link", c2: "checkout", c3: "charity" };
   },
 }));
 // The token's claims, as Supabase would check them: one code sign-in, one password sign-in.
@@ -47,10 +47,10 @@ beforeEach(() => {
 });
 
 describe("POST /api/app/news-opt-outs", () => {
-  it("gives a code-signed-in donor their charity ids only, never cached", async () => {
+  it("gives a code-signed-in donor their charity ids and the kind of each stop only, never cached", async () => {
     const res = await call("code");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, charityIds: ["c1", "c2"] });
+    expect(await res.json()).toEqual({ ok: true, charityIds: ["c1", "c2", "c3"], stops: { c1: "stop_link", c2: "checkout", c3: "charity" } });
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(state.asked).toEqual(["u1"]);
     expect(state.limits).toEqual([["user:u1"]]);

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("server-only", () => ({}));
-const state = vi.hoisted(() => ({ limited: false as boolean | "error", fails: false, found: true, calls: [] as unknown[][], limits: [] as string[][] }));
+const state = vi.hoisted(() => ({ limited: false as boolean | "error", fails: false, now: "stop_link" as string | null, calls: [] as unknown[][], limits: [] as string[][] }));
 vi.mock("@/lib/rate-limit", () => ({
   hitRateLimit: async (_bucket: string, keys: string[]) => {
     state.limits.push(keys);
@@ -19,7 +19,7 @@ vi.mock("@/lib/charity/news-opt-outs", () => ({
   setNewsStopped: async (...args: unknown[]) => {
     state.calls.push(args);
     if (state.fails) throw new Error("database down");
-    return state.found;
+    return state.now;
   },
 }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -43,7 +43,7 @@ const call = (token: string | undefined, body: unknown) =>
 beforeEach(() => {
   state.limited = false;
   state.fails = false;
-  state.found = true;
+  state.now = "stop_link";
   state.calls = [];
   state.limits = [];
 });
@@ -52,15 +52,20 @@ describe("POST /api/app/news-stop", () => {
   it("stops and turns back on for the signed-in donor only, never cached", async () => {
     let res = await call("code", { charityId: ID, stop: true });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, stop: "stop_link" });
     expect(res.headers.get("cache-control")).toBe("no-store");
+    state.now = "checkout";
     res = await call("code", { charityId: ID, stop: false });
     expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, stop: "checkout" });
+    state.now = null;
+    expect(await (await call("code", { charityId: ID, stop: false })).json()).toEqual({ ok: true, stop: null });
     expect(state.calls).toEqual([
       ["u1", ID, true],
       ["u1", ID, false],
+      ["u1", ID, false],
     ]);
-    expect(state.limits).toEqual([["user:u1"], ["user:u1"]]);
+    expect(state.limits).toEqual([["user:u1"], ["user:u1"], ["user:u1"]]);
   });
 
   it("refuses a password session, a bad token and no token with 401, and changes nothing", async () => {
@@ -72,17 +77,17 @@ describe("POST /api/app/news-stop", () => {
     expect(state.calls).toEqual([]);
   });
 
-  it("a body that isn't a charity id and a yes or no is a 400, and so is a charity we don't list", async () => {
+  it("a body that isn't a charity id and a yes or no is a 400; a charity no longer on Givezy is said plainly", async () => {
     for (const body of [{ charityId: "c1", stop: true }, { charityId: ID, stop: "yes" }, { charityId: ID }, {}, "not json", null]) {
       const res = await call("code", body);
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect((await res.json()).message).toBe("We couldn't tell which charity this is. Nothing was changed.");
     }
     expect(state.calls).toEqual([]);
-    state.found = false;
+    state.now = "gone";
     const res = await call("code", { charityId: ID, stop: true });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ ok: false, message: "We couldn't find that charity. Nothing was changed." });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ ok: false, message: "This charity is no longer on Givezy, so it can't send you anything. Nothing was changed." });
   });
 
   it("is rate limited with 429, and a limiter that fails counts as limited", async () => {

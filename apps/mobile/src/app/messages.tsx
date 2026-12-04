@@ -24,7 +24,7 @@ export default function Messages() {
   const insets = useSafeAreaInsets();
   const status = useStatusCover({ onBlue: true });
   const account = useAccount();
-  const { messages, failed, retry, markRead, stopped, saving, setStop } = useCharityMessages();
+  const { messages, failed, retry, markRead, stops, saving, setStop } = useCharityMessages();
   const [undo, setUndo] = useState<UndoMessage | null>(null);
   useEffect(() => {
     if (!undo) return;
@@ -69,7 +69,7 @@ export default function Messages() {
                 message={m}
                 today={today}
                 onRead={markRead}
-                stopped={m.charityId !== null && stopped.has(m.charityId)}
+                stop={m.charityId !== null ? stops.get(m.charityId) ?? null : null}
                 saving={m.charityId !== null && saving === m.charityId}
                 onStop={(s) => void stop(m, s)}
               />

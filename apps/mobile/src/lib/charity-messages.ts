@@ -1,4 +1,5 @@
 import { postedWhen } from "./charity-news";
+import type { NewsStop } from "./pay-api";
 
 /**
  * "From your charities" (24/11/2026, Yehuda: donors see a charity's thank-you "inside the Givezy app (a message in the
@@ -89,15 +90,31 @@ export function stoppedLine(charityName: string): string {
   return `Stopped. No more news, appeals or thank-yous from ${charityName}, in the app or by email.`;
 }
 
-/** After Undo or Turn back on. */
-export function restartedLine(charityName: string): string {
+/**
+ * After Undo or Turn back on, by what is in place afterwards (code review 04/12/2026): a "No news or appeals" tick from
+ * checkout comes back with it, so only thank-yous return then.
+ */
+export function restartedLine(charityName: string, now: NewsStop | null): string {
+  if (now === "checkout") return `Turned back on. Thank-yous from ${charityName} can reach you again. News and appeals stay off, as you chose when you gave.`;
   return `Turned back on. News and messages from ${charityName} can reach you again.`;
 }
 
-/** The stopped charities with one changed (what the screen shows straight away once the server has saved it). */
-export function withStop(stopped: ReadonlySet<string>, charityId: string, stop: boolean): Set<string> {
-  const next = new Set(stopped);
-  if (stop) next.add(charityId);
+/**
+ * What a message card says and offers about stopping, by the strongest stop in place for its charity:
+ * - the charity's own block: say so plainly; nothing to offer (only the charity can lift it);
+ * - the donor's own stop: say it is stopped, offer Turn back on;
+ * - a checkout tick alone, or nothing: say nothing (thank-yous still come), offer Stop.
+ */
+export function stopOnCard(now: NewsStop | null | undefined): { line: string | null; action: "stop" | "restart" | null } {
+  if (now === "charity") return { line: "This charity has stopped sending you news and messages.", action: null };
+  if (now === "stop_link") return { line: "News and messages from this charity are stopped.", action: "restart" };
+  return { line: null, action: "stop" };
+}
+
+/** The stops with one charity's changed (what the screen shows once the server has saved it). */
+export function withStop(stops: ReadonlyMap<string, NewsStop>, charityId: string, now: NewsStop | null): Map<string, NewsStop> {
+  const next = new Map(stops);
+  if (now) next.set(charityId, now);
   else next.delete(charityId);
   return next;
 }

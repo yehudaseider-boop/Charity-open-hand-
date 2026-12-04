@@ -326,13 +326,43 @@ export async function requestNewsOptOuts(site: string, token: string, post: Post
 }
 
 /**
- * "Stop news and messages from this charity" on a charity's message, and its Turn back on and Undo (store-rules check,
- * 04/12/2026): the same choice as the stop link in that charity's emails. `message` is what to tell the donor when it
- * didn't save; nothing was changed then.
+ * Which kind of stop a charity's opt-out is, strongest first (code review 04/12/2026): the charity's own block
+ * ("charity"), the donor's own stop from an email's stop link or the app ("stop_link": news, appeals and thank-yous),
+ * or the "No news or appeals" tick at checkout ("checkout": news and appeals only, thank-yous still come).
  */
-export async function setNewsStop(site: string, token: string, charityId: string, stop: boolean, post: Post = fetchPost): Promise<{ ok: true } | { ok: false; message: string }> {
-  const r = await call<{ ok: boolean; message?: string }>(post, api(site, "news-stop"), { charityId, stop }, token);
-  if (r.ok) return { ok: true };
+export type NewsStop = "charity" | "stop_link" | "checkout";
+const asNewsStop = (v: unknown): NewsStop | null => (v === "charity" || v === "stop_link" || v === "checkout" ? v : null);
+
+/**
+ * The signed-in donor's opt-outs with each charity and their kind. Null when our server can't say (then the message
+ * cards offer Stop as usual; saving it again changes nothing). An older server that sends only `charityIds` counts
+ * each as a checkout tick, so nothing claims more than is known.
+ */
+export async function requestNewsStops(site: string, token: string, post: Post = fetchPost): Promise<Map<string, NewsStop> | null> {
+  const r = await call<{ ok: boolean; charityIds?: unknown; stops?: unknown }>(post, api(site, "news-opt-outs"), {}, token);
+  if (!r.ok) return null;
+  if (r.stops && typeof r.stops === "object" && !Array.isArray(r.stops)) {
+    const out = new Map<string, NewsStop>();
+    for (const [id, kind] of Object.entries(r.stops as Record<string, unknown>)) {
+      const k = asNewsStop(kind);
+      if (!k) return null;
+      out.set(id, k);
+    }
+    return out;
+  }
+  if (!Array.isArray(r.charityIds) || !r.charityIds.every((id) => typeof id === "string")) return null;
+  return new Map((r.charityIds as string[]).map((id) => [id, "checkout" as const]));
+}
+
+/**
+ * "Stop news and messages from this charity" on a charity's message, and its Turn back on and Undo (store-rules check,
+ * 04/12/2026): the same choice as the stop link in that charity's emails. On success, `stop` is the kind of stop now in
+ * place for that charity (null when none). `message` is what to tell the donor when it didn't save; nothing was
+ * changed then.
+ */
+export async function setNewsStop(site: string, token: string, charityId: string, stop: boolean, post: Post = fetchPost): Promise<{ ok: true; stop: NewsStop | null } | { ok: false; message: string }> {
+  const r = await call<{ ok: boolean; message?: string; stop?: unknown }>(post, api(site, "news-stop"), { charityId, stop }, token);
+  if (r.ok) return { ok: true, stop: asNewsStop(r.stop) };
   return { ok: false, message: r.message ?? "We couldn't save that just now. Nothing was changed. Please try again." };
 }
 
