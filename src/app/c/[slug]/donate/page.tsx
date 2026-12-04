@@ -17,7 +17,8 @@ const loadCharity = cache(loadPublicDonatable);
 /** A shared campaign link shows the campaign and its charity in WhatsApp's preview. */
 export async function generateMetadata({ params, searchParams }: PageProps<"/c/[slug]/donate">): Promise<Metadata> {
   const charity = await loadCharity((await params).slug);
-  if (!charity) return { title: "Donate" };
+  // No such charity: the page is Page not found, and its tab says so (review 04/12/2026: it said "Donate").
+  if (!charity) return { title: "Page not found" };
   const sp = await searchParams;
   const campaign = typeof sp.campaign === "string" ? (await loadPublicOpenCampaigns(charity.slug, charity.id)).find((c) => c.id === sp.campaign) : undefined;
   const title = campaign ? `${campaign.title}: give to ${charity.name_en}` : `Give to ${charity.name_en}`;
