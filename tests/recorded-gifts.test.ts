@@ -107,6 +107,10 @@ describe("one gift", () => {
     const org = { ...g, donorType: "company", firstName: null, lastName: null, organisationName: "Acme Bakery" };
     expect(giftKey({ ...org, organisationName: "acme  bakery" })).toBe(giftKey(org));
     expect(giftKey(org)).not.toBe(giftKey({ ...org, donorType: "trust" }));
+    // A name with a "|" in it can't run into the next part.
+    expect(giftKey({ ...g, firstName: "A|B", lastName: "C" })).not.toBe(giftKey({ ...g, firstName: "A", lastName: "B|C" }));
+    // Names outside English letters compare in any case, as the database's lower() does (ICU, en_US.UTF-8).
+    expect(giftKey({ ...g, firstName: "ŞAHİN", lastName: "Öz" })).toBe(giftKey({ ...g, firstName: "ŞAHİN".toLowerCase(), lastName: "öz" }));
     // The same rule in a file: the second Thandi is caught, Sipho is not.
     const file = checkFile("Date,Amount,First name,Surname\n05/03/2026,200,Thandi,Mokoena\n05/03/2026,200,thandi,mokoena\n05/03/2026,200,Sipho,Mokoena\n", { today, fallbackMethod: "cash" });
     expect(file.ok && file.rows.map((x) => Boolean(x.duplicateOf))).toEqual([false, true, false]);

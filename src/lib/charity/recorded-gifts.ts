@@ -406,8 +406,10 @@ const sameName = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " "
 export function giftKey(g: GiftKeyFacts): string {
   if (g.reference) return `ref:${g.reference.toLowerCase()}`;
   if (g.email) return `gift:${g.email.toLowerCase()}|${g.amountCents}|${g.date}`;
-  const name = g.donorType === "individual" ? `${sameName(g.firstName)}|${sameName(g.lastName)}` : sameName(g.organisationName);
-  return `named:${g.donorType ?? ""}|${name}|${g.amountCents}|${g.date}`;
+  // Parts joined with a character no typed name can hold (oneLine turns it into a space), so "A|B" + "C" and "A" +
+  // "B|C" stay apart.
+  const name = g.donorType === "individual" ? `${sameName(g.firstName)}\u0000${sameName(g.lastName)}` : sameName(g.organisationName);
+  return `named:${g.donorType ?? ""}\u0000${name}\u0000${g.amountCents}\u0000${g.date}`;
 }
 
 /**

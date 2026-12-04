@@ -188,6 +188,15 @@ describe("recorded gifts", () => {
     });
   });
 
+  it("refuses a gift that wants an s18A receipt without an email, and saves nothing", async () => {
+    await tx(async () => {
+      const gift = (o: Record<string, unknown> = {}) => ({ donor_type: "individual", email: null, first_name: "Thandi", last_name: "Mokoena", amount_cents: 20_000, paid_at: "2026-03-05T12:00:00+02:00", tax_year: 2027, method: "cash", wants_18a: false, campaign_id: null, reference: null, ...o });
+      const before = Number((await run("select count(*) from public.donations where charity_id = $1", [charity])).rows[0].count);
+      await refused("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([gift({ first_name: "Sipho" }), gift({ wants_18a: true })])], /s18A receipt needs the donor's email/);
+      expect(Number((await run("select count(*) from public.donations where charity_id = $1", [charity])).rows[0].count)).toBe(before);
+    });
+  });
+
   it("refuses the same gift without an email twice by its name, amount and date", async () => {
     await tx(async () => {
       const gift = (o: Record<string, unknown> = {}) => ({ donor_type: "individual", email: null, first_name: "Thandi", last_name: "Mokoena", amount_cents: 20_000, paid_at: "2026-03-05T12:00:00+02:00", tax_year: 2027, method: "cash", wants_18a: false, campaign_id: null, reference: null, ...o });
@@ -198,6 +207,9 @@ describe("recorded gifts", () => {
       await expect(run("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([
         gift({ first_name: "Sipho" }), gift({ amount_cents: 20_100 }), gift({ paid_at: "2026-03-06T12:00:00+02:00" }), gift({ reference: "CASH-1" }), gift({ email: "thandi@x.test" }),
       ])])).resolves.toBeTruthy();
+      // A name outside English letters, typed in other capitals: the same gift.
+      await run("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([gift({ first_name: "ŞAHİN", last_name: "Öz" })])]);
+      await refused("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([gift({ first_name: "ŞAHİN".toLowerCase(), last_name: "öz" })])], /recorded_gift_twice/);
       // An organisation is told apart by its name.
       const org = (o: Record<string, unknown> = {}) => gift({ donor_type: "company", first_name: null, last_name: null, organisation_name: "Acme Bakery", ...o });
       await run("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([org()])]);

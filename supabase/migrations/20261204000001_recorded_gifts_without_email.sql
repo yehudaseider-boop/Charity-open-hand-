@@ -14,6 +14,9 @@
 --    the website. Gifts with an email work exactly as before. Otherwise the same function as
 --    20261123000005_recorded_gift_and_bank_guards.sql.
 --
+-- A gift that wants an s18A receipt still needs an email (the receipt is emailed): record_gifts refuses one without,
+-- and nothing in that call is saved.
+--
 -- Everything that reads a donor's email already allows for none: a role that can't see contact details gets null,
 -- thank-yous, journeys, appeals and s18A reminders leave out gifts a charity recorded, and exports leave the cell empty.
 -- Erasure still writes its placeholder address over a missing one.
@@ -58,6 +61,10 @@ begin
 
   for g in select * from jsonb_array_elements(p_gifts) loop
     v_email := nullif(btrim(coalesce(g->>'email', '')), '');
+    -- An s18A receipt is emailed, so a gift that wants one must have an email (the website asks first).
+    if coalesce((g->>'wants_18a')::boolean, false) and v_email is null then
+      raise exception 'An s18A receipt needs the donor''s email';
+    end if;
     v_type := (g->>'donor_type')::public.donor_type;
     -- The same gift already recorded (the website's own look, see giftKey in src/lib/charity/recorded-gifts.ts):
     -- without a reference, the same donor email, amount and date; without an email either, the same donor type and
