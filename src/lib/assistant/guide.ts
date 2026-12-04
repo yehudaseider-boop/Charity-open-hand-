@@ -278,7 +278,7 @@ An amount like 1,250 splits into two columns: write it as 1250, or put it in quo
 - One gift: open it from Donations. Under "A mistake?" press "Remove this gift", then "Yes, remove". Then record it again with the right details.
 - A whole import: Donations, "Import from a file", "Earlier imports", "Remove these N gifts".
 
-Removing can't be undone, but you can record or import the gifts again. Removed gifts no longer count in your totals or on any s18A receipt.
+Removing can't be undone, but you can record or import the gifts again. Removed gifts no longer count in your totals or on any s18A receipt. If the donor has no email, their record goes with the gift, with your notes, tags and follow-ups about them: recorded again, they start as a new donor. The question before you remove says when this applies.
 
 If it is already on an issued receipt, it can't be removed here: tell Givezy, because only Givezy can withdraw a sent receipt and send a corrected one. Card gifts made through Givezy can't be changed or removed by you either: tell Givezy.`,
   },

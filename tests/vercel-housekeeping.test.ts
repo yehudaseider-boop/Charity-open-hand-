@@ -85,6 +85,8 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
   it("the job alerts Givezy and answers 500 when something failed, and 200 with no alert when all went well", async () => {
     const alerts: string[][] = [];
     vi.doMock("@/lib/ops/alert", () => ({ cronAllowed: () => true, alertGivezy: async (_s: string, lines: string[]) => (alerts.push(lines), "sent") }));
+    // The night's sweep of donor records left with nothing (04/12/2026): fine here, see the next test for a failure.
+    vi.doMock("@/lib/charity/left-over-donors", () => ({ sweepLeftOverDonors: async () => ({ removed: 0, finished: true }) }));
     vi.stubEnv("DEPLOY_HOOK_URL", "https://api.vercel.com/v1/integrations/deploy/prj/abc");
     vi.stubEnv("VERCEL_API_TOKEN", "");
     const real = globalThis.fetch;
@@ -98,6 +100,39 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
       const good = await GET(new Request("https://x.test/api/jobs/nightly") as never);
       expect(good.status).toBe(200);
       expect(alerts).toHaveLength(1);
+    } finally {
+      globalThis.fetch = real;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("the night's sweep of left-over donor records runs first; if it fails, Givezy hears and the build and clean-up still run", async () => {
+    vi.resetModules();
+    const alerts: string[][] = [];
+    let sweptBy = 0;
+    vi.doMock("@/lib/ops/alert", () => ({ cronAllowed: () => true, alertGivezy: async (_s: string, lines: string[]) => (alerts.push(lines), "sent") }));
+    vi.doMock("@/lib/charity/left-over-donors", () => ({
+      sweepLeftOverDonors: async (deadline: number) => {
+        sweptBy = deadline - Date.now();
+        throw new Error("database down");
+      },
+    }));
+    vi.stubEnv("DEPLOY_HOOK_URL", "https://api.vercel.com/v1/integrations/deploy/prj/abc");
+    vi.stubEnv("VERCEL_API_TOKEN", "");
+    const real = globalThis.fetch;
+    const asked: string[] = [];
+    globalThis.fetch = (async (u: string) => (asked.push(String(u)), new Response("ok", { status: 201 }))) as typeof fetch;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { GET } = await import("@/app/api/jobs/nightly/route");
+      const res = await GET(new Request("https://x.test/api/jobs/nightly") as never);
+      expect(res.status).toBe(500);
+      expect(asked).toEqual(["https://api.vercel.com/v1/integrations/deploy/prj/abc"]);
+      expect(alerts).toEqual([[expect.stringMatching(/^Donor records left with nothing .* could not be checked tonight/)]]);
+      expect((await res.json()).leftOverDonors).toEqual({ failed: true });
+      // At most 15 seconds of the night's minute.
+      expect(sweptBy).toBeGreaterThan(14_000);
+      expect(sweptBy).toBeLessThanOrEqual(15_000);
     } finally {
       globalThis.fetch = real;
       vi.unstubAllEnvs();

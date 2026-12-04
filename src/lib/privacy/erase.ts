@@ -70,6 +70,16 @@ export async function eraseDonor(args: {
   let email = args.email?.trim().toLowerCase();
   const byId = [...new Set((args.donorIds ?? []).filter((id) => UUID.test(id)))];
   if (!userId && !email && !byId.length) throw new Error("Say whose information to erase.");
+  // By record only a donor with no address and no account: those find their other records too, so erasing one record
+  // alone would leave the rest (review 04/12/2026). Refused before anything changes.
+  if (byId.length) {
+    const { data, error } = await db.from("donors").select("id, email, user_id").in("id", byId);
+    if (error) throw error;
+    const found = (data ?? []).filter((d) => byId.includes(d.id as string));
+    if (found.some((d) => d.user_id || (typeof d.email === "string" && !d.email.endsWith("@erased.invalid")))) {
+      throw new Error("Nothing was erased: a donor with an email address or a sign-in account is erased by that, so every record of theirs goes.");
+    }
+  }
 
   if (userId && !email) {
     const { data, error } = await db.from("profiles").select("email").eq("id", userId).maybeSingle();

@@ -4,7 +4,7 @@ import { Card } from "@/components/card";
 import { ActionLink, PageHeader } from "@/components/dash";
 import { requireViewer } from "@/lib/auth";
 import { loadCharityForManager } from "@/lib/charity/queries";
-import { listImports } from "@/lib/charity/recorded-gifts-store";
+import { giftsWithoutEmail, listImports } from "@/lib/charity/recorded-gifts-store";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { checkImport, importGifts, removeRecordedGifts } from "../record-actions";
@@ -18,6 +18,13 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
   await requireViewer(`/charity-admin/${id}/donations/import`);
   await loadCharityForManager(id);
   const imports = await listImports(id);
+  // Gifts from donors recorded without an email: removing them takes those donors' records too, and "Remove" says so.
+  const noEmail = imports.length
+    ? await giftsWithoutEmail(id, { importIds: imports.map((i) => i.id) }).catch((e: unknown) => {
+        console.error("[imports] no-email count", e instanceof Error ? e.message : e);
+        return new Map<string, number>();
+      })
+    : new Map<string, number>();
   return (
     <div className="space-y-5">
       <PageHeader
@@ -53,7 +60,7 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
                   <p className="truncate font-semibold text-indigo">{im.file_name}</p>
                   <p className="text-muted">{formatDate(im.created_at)}: {im.gifts} {im.gifts === 1 ? "gift" : "gifts"}, {formatRand(im.total_cents)}</p>
                 </div>
-                <RemoveImportForm action={removeRecordedGifts.bind(null, id, { importId: im.id })} gifts={im.gifts} />
+                <RemoveImportForm action={removeRecordedGifts.bind(null, id, { importId: im.id })} gifts={im.gifts} noEmail={noEmail.get(im.id) ?? 0} />
               </li>
             ))}
           </ul>

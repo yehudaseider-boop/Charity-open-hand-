@@ -16,6 +16,7 @@ import { dedicationFrom, dedicationLine } from "@/lib/donations/dedication";
 import { cameInBy } from "@/lib/charity/recorded-gifts";
 import { giftSourceLabel } from "@/lib/donations/source";
 import { removeRecordedGifts } from "../record-actions";
+import { giftsWithoutEmail } from "@/lib/charity/recorded-gifts-store";
 import { RemoveImportForm } from "../record-forms";
 import { BackLink } from "@/components/back-link";
 import { PageHeader } from "@/components/dash";
@@ -51,6 +52,13 @@ export default async function DonationPage({ params }: PageProps<"/charity-admin
   if (linkError) throw new Error(`Receipt not read: ${linkError.message}`);
   const campaign = d.campaign_id ? (await supabase.from("campaigns").select("title").eq("id", d.campaign_id).eq("charity_id", id).maybeSingle()).data : null;
   const receipts = (links ?? []).map((l) => ({ id: l.receipt_id as string, status: l.status as string, reference: l.reference as string }));
+  // A donor recorded without an email: removing the gift takes their record too, and "Remove" says so (04/12/2026).
+  const noEmail = d.recorded_method && receipts.length === 0
+    ? ((await giftsWithoutEmail(id, { donationId: d.id }).catch((e: unknown) => {
+        console.error("[donation] no-email check", e instanceof Error ? e.message : e);
+        return new Map<string, number>();
+      })).get(d.id) ?? 0)
+    : 0;
 
   return (
     <div className="space-y-5">
@@ -133,7 +141,7 @@ export default async function DonationPage({ params }: PageProps<"/charity-admin
       {d.recorded_method && receipts.length === 0 ? (
         <Card title="A mistake?">
           <p className="mb-3 text-sm text-muted">You recorded this gift, so you can remove it until it is on an s18A receipt. Then record it again with the right details.</p>
-          <RemoveImportForm action={removeRecordedGifts.bind(null, id, { donationId: d.id })} gifts={1} />
+          <RemoveImportForm action={removeRecordedGifts.bind(null, id, { donationId: d.id })} gifts={1} noEmail={noEmail} />
         </Card>
       ) : null}
     </div>

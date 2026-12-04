@@ -58,7 +58,13 @@ export default async function DonorPage({ params, searchParams }: PageProps<"/ch
     loadDonorPaidGifts(id, donorId),
     loadCampaignTitles(id),
     // Givezy's Admin only: whether this donor can be erased from here (one a charity recorded without an email).
-    viewer.isPlatformAdmin ? donorRecordErasure(donorId, id) : Promise.resolve(null),
+    // A failed check never takes the page down: the card says so instead.
+    viewer.isPlatformAdmin
+      ? donorRecordErasure(donorId, id).catch((e: unknown) => {
+          console.error("[donor page] erase check", e instanceof Error ? e.message : e);
+          return "error" as const;
+        })
+      : Promise.resolve(null),
   ]);
   const giving = donorGiving(paidGifts, campaignTitles);
   if (error) throw error;
@@ -242,6 +248,8 @@ export default async function DonorPage({ params, searchParams }: PageProps<"/ch
               </>
             ) : erasure === "erased" ? (
               <p className="text-muted">Their information has been erased. Nothing more to do here.</p>
+            ) : erasure === "error" ? (
+              <p role="alert" className="text-danger">We couldn&apos;t check whether this donor can be erased, so nothing is offered here. Refresh the page to try again.</p>
             ) : (
               <p className="text-muted">
                 {erasure === "has_account"

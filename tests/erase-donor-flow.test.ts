@@ -455,6 +455,15 @@ describe("erasing a donor a charity recorded without an email, by their donor re
     expect(audits).toEqual([{ actorUserId: "admin1", action: "privacy.donor_erased", entityType: "donor", entityId: THANDI, details: expect.objectContaining({ donors: 1, other_records: 0, accountDeleted: false }) }]);
   });
 
+  it("refuses, before anything changes, a record with an email address or a sign-in account (erased by that instead)", async () => {
+    donorsByEmail = [THANDI];
+    donorEmails = { [THANDI]: "thandi@example.co.za" };
+    await expect(eraseDonor({ donorIds: [THANDI], actorUserId: "admin1" })).rejects.toThrow(/^Nothing was erased: a donor with an email address or a sign-in account/);
+    expect(rpcIds).toBeNull();
+    expect(calls).toEqual([]);
+    expect(deletedByDonor).toEqual([]);
+  });
+
   it("still refuses when it isn't told whose information to erase", async () => {
     await expect(eraseDonor({ donorIds: ["not-an-id"], actorUserId: "admin1" })).rejects.toThrow(/Say whose information/);
     expect(rpcIds).toBeNull();

@@ -227,14 +227,31 @@ function ConfirmError() {
   return error ? <p role="alert" className="text-xs text-danger">{error}</p> : null;
 }
 
+/**
+ * What "Remove" asks first. A gift from a donor recorded without an email takes their record with it, and with it the
+ * charity's notes, tags and follow-ups about them; recorded again, they start as a new donor (review 04/12/2026).
+ */
+export function removeGiftsQuestion(gifts: number, noEmail = 0): string {
+  const what = `Remove ${gifts === 1 ? "this gift" : `all ${gifts} gifts from this file`}? ${gifts === 1 ? "It" : "They"} will no longer count in your totals or on any s18A receipt.`;
+  if (noEmail <= 0) return `${what} This can't be undone, but you can record or import ${gifts === 1 ? "it" : "them"} again.`;
+  const whose =
+    gifts === 1
+      ? "This donor has no email, so their record goes too, with your notes, tags and follow-ups about them."
+      : noEmail === 1
+        ? "One of these donors has no email, so their record goes too, with your notes, tags and follow-ups about them."
+        : `${noEmail} of these donors have no email, so their records go too, with your notes, tags and follow-ups about them.`;
+  const again = gifts === 1 ? "If you record the gift again, they start as a new donor." : `If you import them again, ${noEmail === 1 ? "that donor starts" : "those donors start"} as new.`;
+  return `${what} ${whose} This can't be undone. ${again}`;
+}
+
 /** Remove one recorded gift, or a whole import. Asked first on the page: it can't be undone. */
-export function RemoveImportForm({ action, gifts }: { action: (s: FormState, f: FormData) => Promise<FormState>; gifts: number }) {
+export function RemoveImportForm({ action, gifts, noEmail = 0 }: { action: (s: FormState, f: FormData) => Promise<FormState>; gifts: number; noEmail?: number }) {
   return (
     <ActionForm
       action={action}
       submitLabel={gifts === 1 ? "Remove this gift" : `Remove these ${gifts} gifts`}
       pendingLabel="Removing…"
-      confirm={`Remove ${gifts === 1 ? "this gift" : `all ${gifts} gifts from this file`}? ${gifts === 1 ? "It" : "They"} will no longer count in your totals or on any s18A receipt. This can't be undone, but you can record or import ${gifts === 1 ? "it" : "them"} again.`}
+      confirm={removeGiftsQuestion(gifts, noEmail)}
       confirmLabel="Yes, remove"
     />
   );

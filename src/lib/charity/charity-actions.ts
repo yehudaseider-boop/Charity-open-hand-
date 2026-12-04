@@ -1,7 +1,8 @@
 import "server-only";
 import { logAudit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dropEmptyImports, dropLeftOverDonors } from "./recorded-gifts-store";
+import { dropEmptyImports } from "./recorded-gifts-store";
+import { dropLeftOverDonorsSafely } from "./left-over-donors";
 import { awaitingFinishMessage, dropEmptyProofs, removeProof } from "./gift-proof-store";
 import { removeContactImport } from "./contacts-store";
 import { memberRole } from "./team";
@@ -154,7 +155,9 @@ export async function undoAction(charityId: string, id: string, userId: string, 
 
   // What the undo itself found out, for "what just happened" (how many came off a journey, and how many stayed).
   const extra: Details = {};
-  const why = await apply(charityId, row.undo, extra).catch((e) => {
+  // What the undo did that goes only in the audit log, counts only (left-over donor records removed, 04/12/2026).
+  const audited: Details = {};
+  const why = await apply(charityId, row.undo, extra, audited).catch((e) => {
     console.error("[undo]", row.kind, e instanceof Error ? e.message : e);
     return "error" as const;
   });
@@ -165,7 +168,7 @@ export async function undoAction(charityId: string, id: string, userId: string, 
   }
   // Taking an action back can change the charity's page (text, pictures, video, a campaign, its focus): show it at once.
   await revalidateCharityPages(charityId);
-  await logAudit({ actorUserId: userId, action: "charity.action_undone", entityType: "charity", entityId: charityId, details: { kind: row.kind, actionId: id } });
+  await logAudit({ actorUserId: userId, action: "charity.action_undone", entityType: "charity", entityId: charityId, details: { kind: row.kind, actionId: id, ...audited } });
   // A role put back is a role change like any other, in the audit log too.
   if (row.undo.type === "set_role") {
     await logAudit({ actorUserId: userId, action: "charity.role_changed", entityType: "charity", entityId: charityId, details: { user_id: row.undo.userId, from: row.undo.to, to: row.undo.from, via: "undo" } });
@@ -183,7 +186,7 @@ export async function undoAction(charityId: string, id: string, userId: string, 
 const plain = (v: unknown) => JSON.stringify(v ?? null, (_k, x) => (typeof x === "number" ? String(x) : x));
 export const same = (a: unknown, b: unknown) => plain(a) === plain(b);
 
-async function apply(charityId: string, undo: Undo, extra: Details = {}): Promise<UndoFailure | null> {
+async function apply(charityId: string, undo: Undo, extra: Details = {}, audited: Details = {}): Promise<UndoFailure | null> {
   const db = createAdminClient();
   const ownPath = (p: string) => p.startsWith(`${charityId.toLowerCase()}/`) && !p.includes("..");
   switch (undo.type) {
@@ -405,8 +408,11 @@ async function apply(charityId: string, undo: Undo, extra: Details = {}): Promis
         throw delError;
       }
       await dropEmptyImports(charityId, [...new Set((rows ?? []).map((r) => r.import_id as string | null).filter((x): x is string => Boolean(x)))]);
-      // A donor recorded without an email had a record of its own for these gifts: it goes with them (04/12/2026).
-      await dropLeftOverDonors(charityId, (rows ?? []).map((r) => r.donor_id as string));
+      // A donor recorded without an email had a record of its own for these gifts: it goes with them (04/12/2026). Best
+      // effort: the gifts are gone already, so this never makes the undo say nothing changed (the nightly sweep finishes it).
+      const donorsRemoved = await dropLeftOverDonorsSafely(charityId, rows ?? []);
+      audited.donorsRemoved = donorsRemoved ?? 0;
+      if (donorsRemoved === null) audited.donorsLeftForTonight = true;
       // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
       await dropEmptyProofs(charityId);
       return null;

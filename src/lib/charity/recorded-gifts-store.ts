@@ -5,6 +5,7 @@ import { encrypt, last4, receiptIdentity } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isErasedEmail } from "./dashboard";
 import { dropEmptyProofs } from "./gift-proof-store";
+import { dropLeftOverDonorsSafely } from "./left-over-donors";
 import { erasedGiftKey, giftKey, paidAtOf, taxYearOfGift, type CleanGift } from "./recorded-gifts";
 
 /**
@@ -158,60 +159,61 @@ export async function removeRecorded(args: { charityId: string; userId: string; 
     throw delError;
   }
   await dropEmptyImports(args.charityId, [...new Set((rows ?? []).map((r) => r.import_id as string | null).filter((x): x is string => Boolean(x)))]);
-  // A donor recorded without an email had a record of its own for this gift: it goes with it.
-  await dropLeftOverDonors(args.charityId, (rows ?? []).map((r) => r.donor_id as string));
+  // A donor recorded without an email had a record of its own for this gift: it goes with it. Best effort: the gifts
+  // are gone already, so a failure here never fails the removal (the nightly sweep finishes it).
+  const donorsRemoved = await dropLeftOverDonorsSafely(args.charityId, rows ?? []);
   // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
   await dropEmptyProofs(args.charityId);
-  await logAudit({ actorUserId: args.userId, action: "gifts.removed", entityType: "charity", entityId: args.charityId, details: { removed: ids.length, importId: args.importId ?? null } });
+  await logAudit({
+    actorUserId: args.userId,
+    action: "gifts.removed",
+    entityType: "charity",
+    entityId: args.charityId,
+    details: { removed: ids.length, importId: args.importId ?? null, donorsRemoved: donorsRemoved ?? 0, ...(donorsRemoved === null ? { donorsLeftForTonight: true } : {}) },
+  });
   return { ok: true, removed: ids.length };
 }
 
 /**
- * The donor records a removal left behind (review 04/12/2026). A gift recorded without an email has a donor record of
- * its own (20261204000001), with a name, phone and address but no address or account to find it by: once its gifts are
- * removed it is on no screen and no erasure can reach it, so it is deleted. Only among the donors of the gifts just
- * removed (`donorIds`), and only a record with no email, no account and nothing else of theirs: no gift at any
- * charity, no monthly donation, no s18A receipt. The charity's notes, tags, follow-ups and thank-yous about it go with
- * it (their links cascade), and its name on the charity's "recorded a gift" rows is taken out, as an erasure does.
- * Records with an email or an account stay: their person can still be found and erased. Returns how many went.
+ * For the "Remove" question: how many of these recorded gifts are from a donor recorded without an email (no email, no
+ * account), whose record goes with the gift. Keyed by the gift id (one gift) or the import id (whole imports).
  */
-export async function dropLeftOverDonors(charityId: string, donorIds: string[]): Promise<number> {
+export async function giftsWithoutEmail(charityId: string, scope: { donationId: string } | { importIds: string[] }): Promise<Map<string, number>> {
   const db = createAdminClient();
-  const asked = [...new Set(donorIds.filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)))];
-  let dropped = 0;
-  for (let i = 0; i < asked.length; i += 200) {
-    const chunk = asked.slice(i, i + 200);
-    const { data: bare, error } = await db.from("donors").select("id").in("id", chunk).is("email", null).is("user_id", null);
+  const out = new Map<string, number>();
+  const gifts: { id: string; import_id: string | null; donor_id: string }[] = [];
+  if ("donationId" in scope) {
+    const { data, error } = await db.from("donations").select("id, import_id, donor_id").eq("charity_id", charityId).eq("gateway", "recorded").eq("id", scope.donationId);
     if (error) throw error;
-    const candidates = new Set((bare ?? []).map((d) => d.id as string));
-    if (!candidates.size) continue;
-    // Anything else of theirs keeps the record (each table that must point at a donor record).
-    for (const table of ["donations", "recurring_donations", "s18a_receipts"] as const) {
-      const { data: kept, error: keptError } = await db.from(table).select("donor_id").in("donor_id", [...candidates]);
-      if (keptError) throw keptError;
-      for (const k of kept ?? []) candidates.delete(k.donor_id as string);
-      if (!candidates.size) break;
+    gifts.push(...((data ?? []) as typeof gifts));
+  } else if (scope.importIds.length) {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db
+        .from("donations")
+        .select("id, import_id, donor_id")
+        .eq("charity_id", charityId)
+        .eq("gateway", "recorded")
+        .in("import_id", scope.importIds)
+        .order("id")
+        .range(from, from + 999);
+      if (error) throw error;
+      gifts.push(...((data ?? []) as typeof gifts));
+      if (!data || data.length < 1000) break;
     }
-    if (!candidates.size) continue;
-    const gone = [...candidates];
-    // Their name on this charity's "recorded a gift" rows (kept with the donor record since 30/11/2026).
-    const { data: actions, error: actionError } = await db
-      .from("charity_actions")
-      .select("id, details")
-      .eq("charity_id", charityId)
-      .eq("kind", "gift_recorded")
-      .in("details->>donorId", gone);
-    if (actionError) throw actionError;
-    for (const a of actions ?? []) {
-      const { error: e } = await db.from("charity_actions").update({ details: { ...((a.details ?? {}) as Record<string, unknown>), name: "a donor" } }).eq("id", a.id);
-      if (e) throw e;
-    }
-    // Checked again in the delete itself, so a record that gained an email or an account meanwhile stays.
-    const { error: delError, count } = await db.from("donors").delete({ count: "exact" }).in("id", gone).is("email", null).is("user_id", null);
-    if (delError) throw delError;
-    dropped += count ?? 0;
   }
-  return dropped;
+  const donorIds = [...new Set(gifts.map((g) => g.donor_id))];
+  const bare = new Set<string>();
+  for (let i = 0; i < donorIds.length; i += 200) {
+    const { data, error } = await db.from("donors").select("id").in("id", donorIds.slice(i, i + 200)).is("email", null).is("user_id", null);
+    if (error) throw error;
+    for (const d of data ?? []) bare.add(d.id as string);
+  }
+  for (const g of gifts) {
+    if (!bare.has(g.donor_id)) continue;
+    const key = "donationId" in scope ? g.id : (g.import_id ?? "");
+    out.set(key, (out.get(key) ?? 0) + 1);
+  }
+  return out;
 }
 
 /** A short fingerprint of a file's text, so "Import" records exactly the file that was checked. */
