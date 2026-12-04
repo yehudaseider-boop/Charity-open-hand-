@@ -33,7 +33,7 @@ The lists below are the full record; this is the order. Launch is planned for Ja
 - **Charities (Martine, Alza):** questions in A2.
 
 **(c) Claude can do now (no decision needed), in this order**
-1. A live-database runbook: every migration in order, with which ones must go before their code, ready for the day the live project exists. Supports B's database items.
+1. A live-database runbook: every migration in order, with which ones must go before their code, ready for the day the live project exists. Supports B's database items. **Written 04/12/2026: `docs/live-database-guide.md`** (with `docs/live-setup-brief.md` for the whole live week).
 2. Admin form to correct a charity's address or PBO number after approval. B: "Admin can't correct a charity's address".
 3. The app's shared-phone gaps: a signed-out waiting gift showing to the next person, and forgetting the remembered name when a session ends by itself. "App, before store release (16/11/2026 review)".
 4. Unused journey pictures cleaned up. "Unused journey pictures".
