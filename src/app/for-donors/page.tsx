@@ -52,7 +52,7 @@ export default function ForDonorsPage() {
         title={<>Give the way that suits you.</>}
         body="A once-off gift when something moves you, or the same amount every month for a cause you stand behind. A monthly donation is always yours to change."
         points={[
-          { icon: "repeat", title: "Pause, resume or stop", body: "From your account, whenever you like. Nobody to phone, no form to fill in." },
+          { icon: "repeat", title: "Pause, resume or cancel", body: "From your account, whenever you like. Nobody to phone, no form to fill in." },
           { icon: "mail", title: "Told before anything goes wrong", body: "If a monthly card is declined, we tell you plainly what happened and what to do." },
         ]}
         picture={<MonthlyPicture />}

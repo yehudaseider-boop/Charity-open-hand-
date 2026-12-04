@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { hashedKey, ipKeys } from "@/lib/rate-limit";
 import { botCheckRefusedMessage, botCheckUnreachableMessage } from "@/lib/bot-check-words";
+import { EMAIL_MESSAGES } from "@/lib/text";
 
 /**
  * Sign-in on the website: the plain messages (the same on the Sign in page and on the apply page), the limit keys,
@@ -10,7 +11,9 @@ import { botCheckRefusedMessage, botCheckUnreachableMessage } from "@/lib/bot-ch
 
 /** What went wrong, in plain words. One wording everywhere a sign-in email is asked for. */
 export const signInMessages: Record<string, string> = {
-  email: "Please enter a valid email address.",
+  // The give form's words for an email box, empty or mistyped (review 04/12/2026).
+  "email-empty": EMAIL_MESSAGES.empty,
+  email: EMAIL_MESSAGES.invalid,
   send: "We couldn't send the email. Please try again in a minute.",
   link: "That sign-in link didn't work. It only opens in the browser you asked for it from. Ask for a new one and type the code from the email instead.",
   code: "That code didn't work. Check it, or ask for a new email and use the newest code.",

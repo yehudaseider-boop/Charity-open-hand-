@@ -46,6 +46,7 @@ export async function sendLoginLink(formData: FormData) {
     }
     return `/login?error=${error}&next=${encodeURIComponent(next)}`;
   };
+  if (!email) redirect(back("email-empty"));
   if (email.length > 254 || !looksLikeEmail(email)) redirect(back("email"));
   const requestHeaders = await headers();
   const ip = clientIp(requestHeaders);

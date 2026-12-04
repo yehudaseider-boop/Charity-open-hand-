@@ -1,6 +1,8 @@
 import Image from "next/image";
 import { Icon, type IconName } from "@/components/marketing";
 import { platformConfig } from "@/config/platform";
+import { nextDayOfMonth } from "@/lib/dates";
+import { NextGiftDate } from "./next-gift-date";
 
 /**
  * Sample pictures for the public pages (home, For donors, For charities), drawn in the Givezy look. Every one is a
@@ -97,12 +99,12 @@ export function DashboardPicture() {
   );
 }
 
-/** A monthly gift in the donor's account, with Pause and Stop. */
+/** A monthly gift in the donor's account, with Pause and Cancel ("Cancel" everywhere for ending one, Yehuda 26/11/2026). */
 export function MonthlyPicture() {
   return (
     <div className="relative">
       <span aria-hidden className="absolute -left-4 -top-6 -z-10 h-32 w-32 rounded-full bg-honey sm:-left-10" />
-      <Panel caption="A sample monthly donation in a donor's account, with Pause and Stop.">
+      <Panel caption="A sample monthly donation in a donor's account, with Pause and Cancel.">
         <div className="flex items-center justify-between gap-3">
           <p className="font-display text-[1.25rem] font-bold">Monthly donation</p>
           <SampleTag />
@@ -117,11 +119,11 @@ export function MonthlyPicture() {
         </div>
         <p className="mt-4 flex items-center gap-2 rounded-[1rem] bg-success-soft px-4 py-2.5 text-[14px] font-semibold text-success">
           <Icon name="check" className="stroke-success" size={18} />
-          Running. Next gift 03/12/2026
+          <span>Running. Next gift <NextGiftDate day={3} built={nextDayOfMonth(new Date(), 3)} /></span>
         </p>
         <div aria-hidden className="mt-4 grid grid-cols-2 gap-2.5">
           <span className="flex min-h-11 items-center justify-center rounded-[1.125rem] border-2 border-border text-[15px] font-bold">Pause</span>
-          <span className="flex min-h-11 items-center justify-center rounded-[1.125rem] border-2 border-border text-[15px] font-bold">Stop</span>
+          <span className="flex min-h-11 items-center justify-center rounded-[1.125rem] border-2 border-border text-[15px] font-bold">Cancel</span>
         </div>
       </Panel>
     </div>

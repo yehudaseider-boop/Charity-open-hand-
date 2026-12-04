@@ -5,6 +5,7 @@
  * authority: what passes here is checked again there.
  */
 import { SA_PHONE } from "@/lib/phone";
+import { EMAIL_MESSAGES } from "@/lib/text";
 import { saIdProblem } from "@/lib/sa-id";
 import { parseDedication } from "./dedication";
 import { ADDRESS_MESSAGES, postalCodeProblem, registrationNumberProblem, SARS_LIMITS, sarsAddressProblems, sarsLengthProblem, sarsTextProblem, giveTaxNumberProblem } from "./s18a-rules";
@@ -153,7 +154,8 @@ export function givePrecheck(
   if (v.donor_type !== "company" && v.donor_type !== "trust") v.donor_type = "individual";
   const usingSavedId = raw.use_saved_id === "on";
   const e: Record<string, string> = {};
-  if (!v.email || !EMAIL_SHAPE.test(v.email)) e.email = "Enter a valid email address";
+  if (!v.email) e.email = EMAIL_MESSAGES.empty;
+  else if (!EMAIL_SHAPE.test(v.email)) e.email = EMAIL_MESSAGES.invalid;
   for (const [k, m] of Object.entries(checkDonorDetails(v, opts.receiptsAvailable && !usingSavedId))) e[k] ??= m;
   return agreementErrors(e, opts.singleTick);
 }

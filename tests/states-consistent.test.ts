@@ -14,6 +14,8 @@ import { describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("@/components/legal", () => ({ SupportContact: () => createElement("span", { "data-support": "" }, "support") }));
+// Page not found reads the address asked for (review 04/12/2026: access words only where access applies).
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-givezy-path": "/c/no-such-charity" }) }));
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -73,7 +75,7 @@ describe("the error cards", () => {
     await act(async () => r.render(createElement(SiteError, { error: new Error("boom"), retry: () => {} })));
     const errorCard = host.querySelector("h1")?.parentElement?.className;
     await act(async () => r.unmount());
-    const html = renderToStaticMarkup(createElement(NotFound));
+    const html = renderToStaticMarkup(await NotFound());
     const nf = document.createElement("div");
     nf.innerHTML = html;
     expect(nf.querySelector("h1")?.parentElement?.className).toBe(errorCard);

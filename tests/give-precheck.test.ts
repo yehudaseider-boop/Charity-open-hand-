@@ -15,15 +15,15 @@ describe("give form check before sending (25/11/2026)", () => {
     expect(e).toMatchObject({
       first_name: "Enter your first name",
       last_name: "Enter your surname",
-      email: "Enter a valid email address",
+      email: "Enter your email address.",
     });
     expect(e.agreement).toBeTruthy();
   });
 
   it("treats spaces as empty and refuses an email without an @ or a dot", () => {
     expect(givePrecheck({ ...ok, first_name: "   " }, opts).first_name).toBe("Enter your first name");
-    expect(givePrecheck({ ...ok, email: "thandi.example.co.za" }, opts).email).toBe("Enter a valid email address");
-    expect(givePrecheck({ ...ok, email: "thandi@example" }, opts).email).toBe("Enter a valid email address");
+    expect(givePrecheck({ ...ok, email: "thandi.example.co.za" }, opts).email).toBe("Enter a valid email address.");
+    expect(givePrecheck({ ...ok, email: "thandi@example" }, opts).email).toBe("Enter a valid email address.");
   });
 
   it("checks the SA ID number and address when the s18A details are added now", () => {
