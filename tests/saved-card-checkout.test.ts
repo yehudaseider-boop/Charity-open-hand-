@@ -29,6 +29,9 @@ const idLookups: string[] = [];
 let updateMoves = true;
 /** A table whose insert fails (a record that could not be saved). */
 let failInsertOn: string | null = null;
+/** The gift's status when read again by id after the first read (null: unchanged). Counted, not a trick on `prior`. */
+let rereadStatus: string | null = null;
+let donationReads = 0;
 
 function builder(table: string) {
   const b: Record<string, unknown> = {};
@@ -41,7 +44,11 @@ function builder(table: string) {
   b.update = (row: Record<string, unknown>) => (ops.push({ table, op: "update", row }), (b.updating = true), b);
   b.upsert = (row: Record<string, unknown>) => (ops.push({ table, op: "upsert", row }), b);
   b.single = async () => ({ data: { id: "donor-1" }, error: null });
-  b.maybeSingle = async () => ({ data: table === "donations" ? prior : null, error: null });
+  b.maybeSingle = async () => {
+    if (table !== "donations") return { data: null, error: null };
+    donationReads += 1;
+    return { data: donationReads > 1 && rereadStatus && prior ? { ...prior, status: rereadStatus } : prior, error: null };
+  };
   // An update to a gift answers with the rows it moved: none when the gift had already moved on (updateMoves false).
   b.then = (ok: (v: unknown) => unknown) =>
     Promise.resolve(b.failing ? { data: null, error: { message: "insert refused" } } : { data: table === "audit_log" ? auditRows : table === "donations" && b.updating ? (updateMoves ? [{ id: "moved" }] : []) : [], error: null }).then(ok);
@@ -131,6 +138,8 @@ beforeEach(() => {
   declinesCounted.length = 0;
   updateMoves = true;
   failInsertOn = null;
+  rereadStatus = null;
+  donationReads = 0;
   limitsUsedUp = false;
   providerHas = "yes";
   verified.length = 0;
@@ -418,17 +427,65 @@ describe("asking twice about the same saved-card gift", () => {
     expect(ops.filter((o) => o.table === "donations" && o.op === "update")).toHaveLength(0);
   });
 
-  it("the gift moved on meanwhile (paid): the close moves nothing and the answer is the gift's own", async () => {
+  const olderBuild = () => {
     prior = { ...pendingPrior(), contribution_cents: 1_000, total_charged_cents: 11_000 };
     providerHas = "no";
+  };
+  const askAgain = () => call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+
+  it("the gift moved on meanwhile (paid): the close moves nothing and the answer is the gift's own", async () => {
+    olderBuild();
     updateMoves = false;
-    // Read again after the close moved nothing: it was paid meanwhile.
-    const first = prior;
-    let reads = 0;
-    prior = new Proxy(first, { get: (t, k) => (k === "status" && reads++ > 0 ? "paid" : Reflect.get(t, k)) });
-    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    rereadStatus = "paid";
+    const res = await askAgain();
     expect(await res.json()).toMatchObject({ ok: true, charged: true, reference: donationId });
+    expect(donationReads).toBe(2);
     expect(charges).toHaveLength(0);
+  });
+
+  it("moved on meanwhile (closed as not charged): offered the payment page, never told the card was declined", async () => {
+    olderBuild();
+    updateMoves = false;
+    rereadStatus = "failed";
+    auditRows = [{ id: "closed-note" }];
+    const res = await askAgain();
+    expect(await res.json()).toEqual({ ok: false, offerPaymentPage: true, message: expect.stringMatching(/nothing was charged/i) });
+    expect(charges).toHaveLength(0);
+  });
+
+  it("moved on meanwhile (declined, no note): told the saved card was declined", async () => {
+    olderBuild();
+    updateMoves = false;
+    rereadStatus = "failed";
+    const res = await askAgain();
+    expect(await res.json()).toMatchObject({ ok: false, savedCardDeclined: true });
+    expect(charges).toHaveLength(0);
+  });
+
+  for (const status of ["refunded", "charged_back"]) {
+    it(`moved on meanwhile (${status}): answered as refunded, not "wait a minute"`, async () => {
+      olderBuild();
+      updateMoves = false;
+      rereadStatus = status;
+      const res = await askAgain();
+      expect(await res.json()).toEqual({ ok: false, message: expect.stringMatching(/was refunded, so nothing is owed/) });
+    });
+
+    it(`an attempt already ${status} is never answered as charged (review 04/12/2026)`, async () => {
+      prior = { ...pendingPrior(), status };
+      const res = await call({ ...gift, useSavedCard: true, attemptId, details });
+      expect(await res.json()).toEqual({ ok: false, message: expect.stringMatching(/was refunded, so nothing is owed/) });
+      expect(charges).toHaveLength(0);
+    });
+  }
+
+  it("a retry finds the not-charged note already written and doesn't write it again (review 04/12/2026)", async () => {
+    olderBuild();
+    auditRows = [{ id: "closed-note" }];
+    const res = await askAgain();
+    expect(res.status).toBe(422);
+    expect(ops.filter((o) => o.table === "audit_log" && o.op === "insert")).toHaveLength(0);
+    expect(ops.filter((o) => o.table === "donations" && o.op === "update").map((o) => o.row?.status)).toEqual(["failed"]);
   });
 
   it("the same total split differently is a mismatch, never a charge with a contribution the gift doesn't have (review 04/12/2026)", async () => {

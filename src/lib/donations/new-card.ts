@@ -188,6 +188,35 @@ async function busy(r: Row, now: Date): Promise<boolean> {
 }
 
 /**
+ * The notes confirm.ts writes when it holds a paid (or refused) gift for a person to settle: the gift stays pending
+ * however long that takes. Kept in step with confirm.ts by a test (confirm.ts imports this file, so not imported here).
+ */
+export const HELD_FOR_PERSON_ACTIONS = ["donation.amount_mismatch", "donation.split_mismatch", "donation.refund_review", "donation.provider_refused", "donation.gateway_mismatch"] as const;
+
+/**
+ * A new-card payment of this month or last month that a person at Givezy is checking: still pending, with one of the
+ * notes above, whatever its age. It may yet count as paid, so another page would risk charging the month twice
+ * (review 04/12/2026: the half-hour page window and the "busy" wait both lapse long before a person settles it).
+ * Once the person settles it (paid, failed or refunded), it no longer holds anything up.
+ */
+async function heldForPerson(r: Row, now: Date): Promise<boolean> {
+  const db = createAdminClient();
+  const current = periodOf(now);
+  const { data, error } = await db
+    .from("monthly_card_updates")
+    .select("donation_id, donations!inner(status)")
+    .eq("recurring_id", r.id)
+    .in("period", [current, addMonths(current, -1)])
+    .eq("donations.status", "pending");
+  if (error) throw new Error(`Could not check the monthly donation's payments: ${error.message}`);
+  const ids = (data ?? []).map((u) => u.donation_id as string);
+  if (ids.length === 0) return false;
+  const notes = await db.from("audit_log").select("id").in("action", [...HELD_FOR_PERSON_ACTIONS]).in("entity_id", ids).limit(1);
+  if (notes.error) throw new Error(`Could not check the monthly donation's payments: ${notes.error.message}`);
+  return (notes.data ?? []).length > 0;
+}
+
+/**
  * What "Update my card" would do for this monthly donation now, or why it isn't offered. `fromApp`: the phone app
  * opened the page, so this payment carries no contribution to Givezy (Yehuda, 04/12/2026; see contributionAllowed).
  */
@@ -201,6 +230,7 @@ export async function loadNewCardOffer(recurringId: string, now: Date, opts: { f
   if (!needsNewCard(r, now)) return { ok: false, reason: "not_needed" };
   const charity = await loadDonatableCharity(r.charities.slug);
   if (!charity?.acceptingPayments) return { ok: false, reason: "charity_closed" };
+  if (await heldForPerson(r, now)) return { ok: false, reason: "held" };
   if (await busy(r, now)) return { ok: false, reason: "busy" };
   // This month, always: a month that was skipped is never collected late (as in the monthly job).
   const period = periodOf(now);
@@ -260,7 +290,7 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
     // Held for a person (paid but not as expected, or refused for a reason other than the card) or paid and then
     // reversed: the gift stays pending and may yet count, so no second page until it is settled (review 04/12/2026).
     // A new page only when nothing was or may be charged on the earlier one.
-    if (was !== "pending" && was !== "failed" && was !== "not_found") return { ok: false, reason: "busy" };
+    if (was !== "pending" && was !== "failed" && was !== "not_found") return { ok: false, reason: "held" };
   }
 
   const donationId = crypto.randomUUID();
@@ -360,7 +390,7 @@ async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Da
   });
 }
 
-export type NotOffered = "not_needed" | "busy" | "charity_closed" | "gone" | "start_again";
+export type NotOffered = "not_needed" | "busy" | "held" | "charity_closed" | "gone" | "start_again";
 
 /** Plain words for each reason "Update my card" isn't offered or couldn't start. */
 export function offerMessage(reason: NotOffered | "gateway"): string {
@@ -371,6 +401,8 @@ export function offerMessage(reason: NotOffered | "gateway"): string {
       return "Your monthly donation is up to date, so there is no card to update right now.";
     case "busy":
       return "A payment for this monthly donation is still going through with the payment provider, so another one can't be started yet. Nothing more was charged. Please check again in an hour. If you still see this tomorrow, contact us and a person will look at it.";
+    case "held":
+      return "Someone at Givezy is checking your last payment, so we can't take a new card for this month yet. Nothing more was charged. We'll be in touch, or you can contact us.";
     case "charity_closed":
       return "Giving is paused or this charity can't take online donations right now, so nothing can be charged. Your monthly donation is unchanged.";
     case "gone":

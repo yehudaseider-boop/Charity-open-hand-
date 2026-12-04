@@ -25,7 +25,7 @@ function tryMessage(x: string): string | null {
   if (x === "link") return "This link has expired or isn't complete. Sign in to your account to update your card there.";
   if (x === "limit") return "That was a few tries in a short time. Nothing was charged. Please wait ten minutes, then try again.";
   if (x === "error") return "Something went wrong on our side. Nothing was charged and your monthly donation is unchanged. Please try again.";
-  if (["not_needed", "busy", "charity_closed", "gone", "gateway", "start_again"].includes(x)) return offerMessage(x as NotOffered | "gateway");
+  if (["not_needed", "busy", "held", "charity_closed", "gone", "gateway", "start_again"].includes(x)) return offerMessage(x as NotOffered | "gateway");
   return null;
 }
 

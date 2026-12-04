@@ -221,7 +221,7 @@ describe("a page already open for a different amount (review 04/12/2026)", () =>
     it(`the earlier page is ${was === "review" ? "held for a person" : "paid and reversed"}: no second page, nothing closed (review 04/12/2026)`, async () => {
       held = page(21_630, 1_000);
       heldOutcome = was;
-      expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "busy" });
+      expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "held" });
       expect(checkouts).toHaveLength(0);
       expect(stored).toHaveLength(0);
       expect(closedGifts).toEqual([]);

@@ -212,7 +212,10 @@ export async function startDonation(args: {
           if (!Number.isFinite(startedAt) || Date.now() - startedAt < RESUME_AFTER_MS) {
             return { ok: false, stillChecking: true, message: "We're still sending this gift to the payment provider. Please wait a minute and try again. Your card won't be charged twice." };
           }
-          await logAudit({ actorUserId: null, action: "donation.checkout_closed", entityType: "donation", entityId: attemptId, details: { why: "a contribution to Givezy on a gift the app started; never sent to the payment provider" } });
+          // Once: a retry after a lost answer finds the note already there (review 04/12/2026).
+          if (!(await checkoutClosedNoted(attemptId))) {
+            await logAudit({ actorUserId: null, action: "donation.checkout_closed", entityType: "donation", entityId: attemptId, details: { why: "a contribution to Givezy on a gift the app started; never sent to the payment provider" } });
+          }
           const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", attemptId).eq("status", "pending").select("id");
           if (closed.error) throw closed.error;
           if (!closed.data?.length) {
@@ -221,6 +224,7 @@ export async function startDonation(args: {
             if (again.error) throw again.error;
             const now = again.data?.status;
             if (now === "paid") return { ok: true, charged: true, reference: attemptId, token: await reissueConfirmationToken(attemptId) };
+            if (now === "refunded" || now === "charged_back") return { ok: false, message: REFUNDED_MESSAGE };
             if (now === "failed") {
               if (await failedNotByCard(attemptId)) return { ok: false, offerPaymentPage: true, message: NOT_CHARGED_TRY_PAGE };
               return { ok: false, savedCardDeclined: true, message: "Your saved card was declined. Please pay on the payment page with a different card." };
@@ -240,7 +244,7 @@ export async function startDonation(args: {
         }
         if (reached === "reversed") {
           // The first try was paid and then refunded: nothing is owed on it, and it is not a declined card.
-          return { ok: false, message: "This gift was refunded, so nothing is owed on it. If you'd like to give, please start a new gift." };
+          return { ok: false, message: REFUNDED_MESSAGE };
         }
         if (reached === "failed") {
           // The first try's charge did reach the provider and was declined: say so, as the first try would have.
@@ -251,6 +255,8 @@ export async function startDonation(args: {
           return { ok: false, savedCardDeclined: true, message: "Your saved card was declined. Please pay on the payment page with a different card." };
         }
       }
+      // Paid and since refunded or reversed by the bank: never "your gift went through" (review 04/12/2026).
+      if (prior.status === "refunded" || prior.status === "charged_back") return { ok: false, message: REFUNDED_MESSAGE };
       return { ok: true, charged: true, reference: attemptId, token: await reissueConfirmationToken(attemptId) };
     }
   }
@@ -469,6 +475,19 @@ export const SAVED_CARD_REFUSED =
 const NOT_CHARGED_TRY_PAGE = "This gift didn't go through, so nothing was charged. Please pay on the payment page.";
 
 /** Did this failed gift fail for a reason other than the card (refused for another reason, or closed unreceived)? */
+/** Is there already a "closed, never sent" note for this gift? If the check itself fails, says no (noted twice beats never). */
+async function checkoutClosedNoted(donationId: string): Promise<boolean> {
+  try {
+    const { data, error } = await createAdminClient().from("audit_log").select("id").eq("action", "donation.checkout_closed").eq("entity_id", donationId).limit(1);
+    return !error && (data ?? []).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** A saved-card gift asked about again after it was paid and then refunded or reversed: nothing is owed on it. */
+const REFUNDED_MESSAGE = "This gift was refunded, so nothing is owed on it. If you'd like to give, please start a new gift.";
+
 async function failedNotByCard(donationId: string): Promise<boolean> {
   const { data, error } = await createAdminClient()
     .from("audit_log")
