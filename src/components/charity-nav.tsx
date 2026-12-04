@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { donorJourneysHref, inDonorJourneys } from "@/lib/charity/donor-journey-tabs";
+import { menuPageLabel } from "@/lib/charity/menu-label";
 
 /** The menu's one item for the "Keep in touch" area (named "Donor journeys" until 02/12/2026: the menu, the page and a tab
  * shared that name); it opens the first of the area's pages this person can use. */
@@ -65,7 +66,9 @@ export function CharityNav({ id, base: baseOverride, hidden = [] }: { id: string
   const areaHref = donorJourneysHref(hidden);
   const shown = (tabs: { href: string; label: string; exact?: boolean }[]) =>
     tabs.flatMap((t) => (t.href === DONOR_JOURNEYS ? (areaHref ? [{ ...t, to: areaHref }] : []) : hidden.includes(t.href) ? [] : [{ ...t, to: t.href }]));
-  const currentLabel = shown(groups.flatMap((g) => g.tabs)).find(isActive)?.label ?? "Dashboard pages";
+  // The page's own name where the menu's item names it differently or not at all (review 04/12/2026).
+  const ownPath = pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : "";
+  const currentLabel = menuPageLabel(ownPath) ?? shown(groups.flatMap((g) => g.tabs)).find(isActive)?.label ?? "Dashboard pages";
   return (
     <nav aria-label="Charity dashboard" className="print:hidden">
       {/* Phone and tablet: the page you're on, and a Menu button that opens the grouped list. */}

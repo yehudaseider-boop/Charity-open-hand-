@@ -12,6 +12,21 @@ import { demoData, donorFacts, type DemoData, type DemoGift } from "./data";
  */
 export const DEMO_CHARITY = { name_en: "Kestrel Ridge Community Trust", slug: "sample-charity", status: "approved" } as const;
 export const DEMO_BASE = "/demo/dashboard";
+/**
+ * Where the demo's share link, give link and QR code lead (review 04/12/2026: they opened the demo itself and dropped
+ * the amount, and the poster printed /c/sample-charity, which doesn't exist). On the test site, and on a local machine,
+ * Givezy's approved test charity has a real page, so they open it with the amount kept. Anywhere else (the live site)
+ * there is no page to open, so null: the demo then shows a sample address and says it doesn't open, rather than send
+ * people to a real charity.
+ */
+export function demoGiveSlug(site: string): string | null {
+  try {
+    const host = new URL(site).hostname;
+    return host.startsWith("test.") || host === "localhost" || host === "127.0.0.1" ? "demo-charity" : null;
+  } catch {
+    return null;
+  }
+}
 /** The demo treats donors as lapsed after a year, the dashboard's own default. */
 export const DEMO_LAPSED_DAYS = 365;
 
@@ -87,8 +102,8 @@ export function demoOverview(now: Date = new Date(), data: DemoData = demoData(n
         charity: { logo_path: "demo/logo.png", cover_path: "demo/cover.jpg", description_en: "Hot meals every weekday", funds_use_en: "Ingredients", thank_you_en: null, gateway_subaccount_ref: "DEMO" },
         bank: { saved: true, checked: true },
         s18a: { issues: true, sarsDetails: false },
-        // No donor journey step: that page is left out of the demo (see DEMO_HIDDEN_TABS), so "Open" would lead nowhere.
-        journeyOn: null,
+        // The demo's welcome journey is on (04/12/2026: the journey pages are in the demo now).
+        journeyOn: true,
         updates: 1,
         teamSize: 1,
       },
@@ -106,6 +121,32 @@ export function demoOverview(now: Date = new Date(), data: DemoData = demoData(n
     receipts: true,
     todo,
   } as unknown as OverviewProps;
+}
+
+/**
+ * The small overview on the For charities page, drawn from the demo it links to ("Try the full dashboard"), so the two
+ * always agree (review 04/12/2026: the page showed its own made-up R4 920, R970 and 9 donors). Bars are the last eight
+ * months as a share of the biggest (at least 8, so an empty month still shows a stub).
+ */
+export function demoMarketingSample(now: Date = new Date()) {
+  const data = demoData(now);
+  const o = demoOverview(now, data);
+  const last8 = o.chart.slice(-8).map((m) => m.amountCents);
+  const top = Math.max(1, ...last8);
+  const c = data.campaigns[0];
+  return {
+    monthCents: o.month.paid_cents,
+    monthlyCents: o.regular.runningCentsPerMonth,
+    donors: o.donorCount,
+    bars: last8.map((v) => Math.max(8, Math.round((v / top) * 100))),
+    recent: data.gifts.filter((g) => g.status === "paid").slice(0, 2).map((g) => ({
+      id: g.id,
+      who: data.donor(g.donorId)!.name,
+      what: g.recurringId ? "monthly" : g.campaignId ? (data.campaigns.find((x) => x.id === g.campaignId)?.title ?? "once-off") : "once-off",
+      cents: g.amountCents,
+    })),
+    campaign: { title: c.title, raisedCents: c.raisedCents, targetCents: c.targetCents },
+  };
 }
 
 /** The Johannesburg calendar day (yyyy-mm-dd) and month (yyyy-mm) of a moment. */

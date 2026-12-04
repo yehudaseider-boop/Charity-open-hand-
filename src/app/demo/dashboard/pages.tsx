@@ -14,7 +14,7 @@ import { formatRand } from "@/lib/money";
 import { typedDay } from "@/lib/typed-date";
 import { plural } from "@/lib/text";
 import { donorFacts, type DemoData, type DemoGift } from "./data";
-import { DEMO_BASE as base, DEMO_CHARITY, DEMO_LAPSED_DAYS, monthOf, saDay } from "./sample";
+import { DEMO_BASE as base, DEMO_CHARITY, DEMO_LAPSED_DAYS, demoGiveSlug, monthOf, saDay } from "./sample";
 import { DEMO_TAGS, demoCareSeed, demoDonorIndex } from "./care";
 import { DemoDonorCare } from "./donor-care";
 import { DemoEmailDonors, DemoThankDonors } from "./donor-tools";
@@ -25,6 +25,7 @@ import { DemoReceiptsList } from "./receipts-list";
 import { ButtonBuilder } from "@/app/charity-admin/[id]/website-button/button-builder";
 import { STEPS } from "@/app/charity-admin/[id]/website-button/steps";
 import { PosterView } from "@/app/charity-admin/[id]/poster/view";
+import { PrintButton } from "@/app/charity-admin/[id]/poster/print-button";
 import { monthLabel, recentMonths } from "@/lib/charity/thank-you";
 
 /**
@@ -281,7 +282,15 @@ export function DemoDonors({ data, sp }: { data: DemoData; sp: Params }) {
   const href = (g: string) => `${base}/donors${g ? `?group=${g}` : ""}`;
   return (
     <div className="space-y-5">
-      <PageHeader title="Donors" intro="Everyone who has given to you, most recent first. Open a donor for their gifts, notes, tags and follow-ups." actions={<ActionLink href={`${base}/email-donors`}>Email donors</ActionLink>} />
+      <PageHeader title="Donors" intro="Everyone who has given to you, most recent first. Open a donor for their gifts, notes, tags and follow-ups." actions={
+        // The real page's downloads and import, with made-up donors (review 04/12/2026: the demo had none).
+        <>
+          <ActionLink download href={`${base}/export/donors`}>Download donors (CSV)</ActionLink>
+          <ActionLink download href={`${base}/export/donors?format=xlsx`}>Excel</ActionLink>
+          <ActionLink download href={`${base}/export/donors?format=salesforce`}>For Salesforce</ActionLink>
+          <ActionLink href={`${base}/donors/import`}>Import donors (CSV)</ActionLink>
+        </>
+      } />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs label="Donor groups" items={[{ href: href(""), label: "All", active: !group, count: facts.length }, ...groups.map((g) => ({ href: href(g.key), label: g.label, active: group === g.key, count: facts.filter((f) => donorGroup(f, data.now, DEMO_LAPSED_DAYS) === g.key).length }))]} />
         <form action={`${base}/donors`} method="get" className="flex flex-wrap gap-2">
@@ -486,7 +495,17 @@ export function DemoReport({ data, sp }: { data: DemoData; sp: Params }) {
   const months = [...new Set(paid.map((g) => monthOf(g.paidAt)))].sort();
   return (
     <div className="space-y-5">
-      <PageHeader title="Annual report" intro={`What came in during the ${taxYearName(ty)} tax year (${formatDate(`${start}T12:00:00+02:00`)} to ${formatDate(`${end}T12:00:00+02:00`)}).`} />
+      <PageHeader
+        title="Annual report"
+        intro={`What came in during the ${taxYearName(ty)} tax year (${formatDate(`${start}T12:00:00+02:00`)} to ${formatDate(`${end}T12:00:00+02:00`)}).`}
+        // As on the real page: save it as a PDF from the print window, or download the figures (review 04/12/2026).
+        actions={
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <PrintButton label="Save as PDF" />
+            <ActionLink download href={`${base}/export/report?year=${ty}`}>Download the figures (CSV)</ActionLink>
+          </div>
+        }
+      />
       <Tabs label="Tax year" items={years.map((y) => ({ href: `${base}/report?year=${y}`, label: taxYearName(y), active: y === ty }))} />
       {paid.length === 0 ? (
         <EmptyState title="Nothing in this tax year">No paid donations fall in this tax year in the demo.</EmptyState>
@@ -525,9 +544,8 @@ export function DemoReport({ data, sp }: { data: DemoData; sp: Params }) {
 
 // An address the demo doesn't know -------------------------------------------------------------------------------
 
-// Every page in the demo's menu works (09/11/2026). Keeping donors, Donor journey and Activity are left out of its
-// menu (DEMO_HIDDEN_TABS): made-up records would show nothing true about them. Any other address lands here and
-// says so plainly, without promising a description it doesn't have.
+// Every page in the demo's menu works (09/11/2026; keeping donors, journeys and activity too since 04/12/2026). Any
+// other address lands here and says so plainly, without promising a description it doesn't have.
 export function DemoAbout({ path }: { path: string }) {
   return (
     <div className="space-y-5">
@@ -628,7 +646,7 @@ export function DemoWebsiteButtonPage({ data, site }: { data: DemoData; site: st
 }
 
 export function DemoPosterPage({ sp, site }: { sp: Params; site: string }) {
-  return <PosterView name={DEMO_CHARITY.name_en} slug="sample-charity" issues18a sp={sp} backHref={base} demoHref={`${site.replace(/\/+$/, "")}${base}`} />;
+  return <PosterView name={DEMO_CHARITY.name_en} slug={DEMO_CHARITY.slug} issues18a sp={sp} backHref={base} demo={{ pageSlug: demoGiveSlug(site), href: `${site.replace(/\/+$/, "")}${base}` }} />;
 }
 
 const FEE_NOTE = "The card fee comes off each gift before the deposit. In this demo it shows as \"to be confirmed\": Givezy never makes up a fee.";

@@ -13,6 +13,7 @@ import { sendLoginLink } from "@/app/login/actions";
 import { StartForm } from "./start-form";
 import { signInMessage } from "@/lib/sign-in";
 import { typedEmail as typedEmailCookie } from "@/lib/sign-in-email";
+import { SignInEmailField } from "@/components/forms/sign-in-email-field";
 import { SafeForm } from "@/components/forms/safe-form";
 import { PendingButton } from "@/components/forms/pending-button";
 import { BotCheck } from "@/components/forms/bot-check";
@@ -114,9 +115,9 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="apply-email" className="block text-sm font-semibold">Your email</label>
-                  <input id="apply-email" name="email" type="email" required maxLength={200} autoComplete="email" defaultValue={typedEmail} aria-invalid={signInError ? true : undefined} aria-describedby={signInError ? "apply-error" : undefined} className="min-h-12 w-full rounded-control border-2 border-outline bg-surface px-3 focus:border-brand" />
+                  {/* The message about what was typed goes once the address is changed (review 04/12/2026), as on Sign in. */}
+                  <SignInEmailField id="apply-email" maxLength={200} defaultValue={typedEmail} error={signInError ?? null} invalid={sp.error === "email"} className="min-h-12 w-full rounded-control border-2 border-outline bg-surface px-3 focus:border-brand aria-invalid:border-danger" />
                 </div>
-                {signInError ? <p id="apply-error" role="alert" className="text-sm text-danger">{signInError}</p> : null}
                 <input type="hidden" name="next" value={back(startName)} />
                 {botKey ? <BotCheck siteKey={botKey} action="sign-in" kind="sign-in" button="Email me a code" guardForm /> : null}
                 <PendingButton pendingLabel="Sending…" className="pressable w-full rounded-control bg-coral px-6 py-3.5 font-bold text-navy">Email me a code</PendingButton>

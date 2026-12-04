@@ -99,7 +99,11 @@ describe("the demo's yearly s18A list", () => {
 
   it("an approved donor can be taken back on its own row, and a name ending in a full stop gets just one", async () => {
     await act(async () => button("Approve")!.click());
-    await click("Take back");
+    // One name for one thing (review 04/12/2026): the row's button is "Undo", like the notice's, never "Take back".
+    expect(host.textContent).not.toContain("Take back");
+    const rowUndo = host.querySelector<HTMLButtonElement>('button[aria-label="Undo the approval for Thandi Mokoena"]');
+    expect(rowUndo?.textContent?.trim()).toBe("Undo");
+    await act(async () => rowUndo!.click());
     expect(text()).toContain("2 to check · 0 approved");
     expect(text()).toContain("Approval taken back for Thandi Mokoena. Nothing had been sent.");
     expect(text()).not.toContain("..");

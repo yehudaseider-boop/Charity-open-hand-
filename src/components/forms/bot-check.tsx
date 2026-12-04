@@ -302,7 +302,7 @@ export function BotCheck({
       <div ref={box} key={round} />
       {waiting && status === "loading" ? <p role="status" className="text-center text-sm text-muted">{BOT_CHECK_WAITING}</p> : null}
       {status === "failed" ? (
-        <div role="alert" className="space-y-2 rounded-control border-2 border-danger-soft p-4 text-sm">
+        <div role="alert" data-bot-check-failed className="space-y-2 rounded-control border-2 border-danger-soft p-4 text-sm">
           <p className="flex items-start gap-1.5 font-semibold text-danger"><ErrorMark /><span>{botCheckLoadFailedMessage(kind, offline)}</span></p>
           <button type="button" onClick={tryAgain} className="min-h-11 font-bold text-brand underline underline-offset-4">
             Try again
