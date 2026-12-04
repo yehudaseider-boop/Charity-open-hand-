@@ -16,6 +16,8 @@ import { formatRand, parseRandToCents } from "@/lib/money";
 import { platformConfig } from "@/config/platform";
 import { DEMO_BASE as base, DEMO_CHARITY } from "./sample";
 import { demoId, demoNow, pause, useDemo } from "./store";
+import { demoUpdateCheck } from "./update-check";
+import { VIDEO_PROVIDER_NAME, videoWatchUrl, type ProfileVideo } from "@/lib/charity/video";
 import { useState } from "react";
 
 /**
@@ -190,7 +192,7 @@ export function DemoProfile() {
 
 // Photos and updates -----------------------------------------------------------------------------------------
 
-type Update = { id: string; body: string; at: string; photo?: string | null };
+type Update = { id: string; body: string; at: string; photo?: string | null; video?: ProfileVideo | null };
 type Photo = { id: string; data: string; caption: string | null };
 const START_UPDATES: Update[] = [{ id: "u1", body: "Our homework club started its third term this week, with two new volunteer tutors.", at: "28/10/2026 10:00" }];
 
@@ -198,9 +200,9 @@ export function DemoUpdates() {
   const [updates, setUpdates] = useDemo<Update[]>("updates", START_UPDATES);
   const [photos, setPhotos] = useDemo<Photo[]>("photos", []);
   const post = async (_: FormState, f: FormData): Promise<FormState> => {
-    const body = String(f.get("body_en") ?? "").trim();
-    if (body.length < 10) return { ok: false, fieldErrors: { body_en: "Write a few words about what you did" } };
-    if (body.length > 500) return { ok: false, fieldErrors: { body_en: "Keep it to 500 characters or fewer" } };
+    const checked = demoUpdateCheck(f);
+    if (!checked.ok) return checked.state;
+    const { body } = checked;
     const file = f.get("file");
     let photo: string | null = null;
     if (file instanceof File && file.size > 0) {
@@ -209,7 +211,7 @@ export function DemoUpdates() {
       photo = pic.data;
     }
     await pause();
-    setUpdates([{ id: demoId(), body, at: demoNow(), photo }, ...updates]);
+    setUpdates([{ id: demoId(), body, at: demoNow(), photo, video: checked.video }, ...updates]);
     return { ok: true, message: `Posted. In the real dashboard it shows on your page and in the app. ${KEPT}` };
   };
   const addPhoto = async (_: FormState, f: FormData): Promise<FormState> => {
@@ -235,6 +237,7 @@ export function DemoUpdates() {
                 <p className="whitespace-pre-line text-[0.95rem] text-navy [overflow-wrap:anywhere]">{u.body}</p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {u.photo ? <img src={u.photo} alt="" className="aspect-[4/3] w-full max-w-sm rounded-card border-2 border-border object-cover" /> : null}
+                {u.video ? <a href={videoWatchUrl(u.video)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline">Watch the video on {VIDEO_PROVIDER_NAME[u.video.provider]}</a> : null}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <Link href={`${base}/email-donors`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline hover:text-indigo">Email this to your donors</Link>
                   <AskFirstRemove what="this update" onRemove={() => setUpdates(updates.filter((x) => x.id !== u.id))} />

@@ -119,7 +119,9 @@ export function demoData(now: Date = new Date()): DemoData {
   });
 
   const campaigns = [
-    { id: "demo-c1", title: "Winter food parcels", description: "A full winter parcel, with blankets, for every family on our list.", targetCents: 5_000_000, endsAt: new Date(now.getTime() + 63 * DAY).toISOString(), status: "active" },
+    // No season in the name: it always ends about two months from today (review 04/12/2026: "Winter food parcels"
+    // ended in February, in summer).
+    { id: "demo-c1", title: "Food parcels for families", description: "A full food parcel every month for every family on our list.", targetCents: 5_000_000, endsAt: new Date(now.getTime() + 63 * DAY).toISOString(), status: "active" },
     { id: "demo-c2", title: "School shoes", description: "A pair of school shoes for every child in our after-school programme.", targetCents: 2_000_000, endsAt: new Date(now.getTime() + 120 * DAY).toISOString(), status: "active" },
   ];
 

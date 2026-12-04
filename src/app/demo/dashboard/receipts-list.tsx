@@ -106,8 +106,9 @@ export function DemoReceiptsList({ rows, taxYearName, endsOn }: { rows: DemoRece
                     {done ? (
                       <>
                         <span className="inline-flex min-h-11 items-center px-2 font-semibold text-success">Approved</span>
-                        <button type="button" onClick={() => takeBack([r.id], sentence(`Approval taken back for ${r.name}`) + " Nothing had been sent.")} className="min-h-11 px-2 font-medium text-brand underline underline-offset-4">
-                          Take back
+                        {/* "Undo", the same name as the notice's (review 04/12/2026: "Take back" here did the same thing). */}
+                        <button type="button" aria-label={`Undo the approval for ${r.name}`} onClick={() => takeBack([r.id], sentence(`Approval taken back for ${r.name}`) + " Nothing had been sent.")} className="min-h-11 px-2 font-medium text-brand underline underline-offset-4">
+                          Undo
                         </button>
                       </>
                     ) : (

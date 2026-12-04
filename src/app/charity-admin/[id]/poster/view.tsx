@@ -9,19 +9,22 @@ import { PrintButton } from "./print-button";
 
 /**
  * The QR poster page's body, shared by the charity dashboard and its public demo: the give link with an amount, and
- * the printable poster. In the demo (`demoHref`), the code and the link open the demo itself, since Sample Charity
- * has no real page.
+ * the printable poster. In the demo (`demo`), the link, the code and the printed address open Givezy's test charity
+ * where it has a page (the test site); elsewhere the link and address are a sample that says so, and the code opens
+ * the demo itself, so a scan always lands somewhere real (review 04/12/2026).
  */
-export async function PosterView({ name, slug, issues18a, sp, backHref, demoHref }: {
+export async function PosterView({ name, slug, issues18a, sp, backHref, demo }: {
   name: string;
   slug: string;
   issues18a: boolean;
   sp: Record<string, string | string[] | undefined>;
   backHref: string;
-  demoHref?: string;
+  demo?: { pageSlug: string | null; href: string };
 }) {
   const charity = { name_en: name, slug };
-  const url = charityPageUrl(charity.slug);
+  // The page the links open: in the demo on the test site, the test charity's page.
+  const linkSlug = demo?.pageSlug ?? charity.slug;
+  const url = charityPageUrl(linkSlug);
   // A give link with an amount and once-off or monthly chosen (decided 04/11/2026): the link to copy and the
   // QR code both open the give form with that amount (and monthly) already selected. Empty: the charity's page.
   const typedAmount = typeof sp.amount === "string" ? sp.amount.slice(0, 16) : "";
@@ -30,12 +33,11 @@ export async function PosterView({ name, slug, issues18a, sp, backHref, demoHref
   const monthly = sp.monthly === "1";
   const chosen = Boolean(amountCents) || monthly;
   const site = process.env.SITE_URL ?? "";
-  const shareUrlReal = chosen ? giveLink(site, charity.slug, { amountCents, monthly, src: "link" }) : `${url}?src=link`;
-  // The code opens the page tagged as the poster; the printed address stays short.
-  const qrUrlReal = chosen ? giveLink(site, charity.slug, { amountCents, monthly, src: "qr" }) : qrTarget(charity.slug);
-  // The demo's code opens the demo: a scan always lands somewhere real.
-  const shareUrl = demoHref ?? shareUrlReal;
-  const qrUrl = demoHref ?? qrUrlReal;
+  const shareUrl = chosen ? giveLink(site, linkSlug, { amountCents, monthly, src: "link" }) : `${url}?src=link`;
+  // The code opens the page tagged as the poster; the printed address stays short. In the demo with no page to
+  // open, the code opens the demo: a scan always lands somewhere real.
+  const sampleOnly = Boolean(demo && !demo.pageSlug);
+  const qrUrl = demo && sampleOnly ? demo.href : chosen ? giveLink(site, linkSlug, { amountCents, monthly, src: "qr" }) : qrTarget(linkSlug);
   const svg = await qrSvg(qrUrl);
   const shortUrl = url.replace(/^https?:\/\//, "");
   const ask = amountCents ? `Give ${formatRand(amountCents)}${monthly ? " a month" : ""} to` : monthly ? "Give every month to" : "Give to";
@@ -89,7 +91,13 @@ export async function PosterView({ name, slug, issues18a, sp, backHref, demoHref
         <div className="space-y-1 text-sm">
           <p className="font-semibold">{chosen ? `Your link: ${amountCents ? formatRand(amountCents) : "any amount"}, ${monthly ? "every month" : "once-off"}` : "Your link"}</p>
           <CopyLink url={shareUrl} />
-          <p className="text-xs text-muted">The QR code on the poster below opens the same{chosen ? " choice" : " page"}.</p>
+          {sampleOnly ? (
+            <p className="text-xs text-muted">A sample address: <bdi>{charity.name_en}</bdi> is made up, so it doesn&apos;t open, and the code on the poster below opens this demonstration. Your own link and code open your Givezy page{chosen ? " with this choice" : ""}.</p>
+          ) : demo ? (
+            <p className="text-xs text-muted">In the demo, the link and the code on the poster below open Givezy&apos;s test charity{chosen ? " with this choice" : ""}, so you can see where they lead. Yours open your own Givezy page.</p>
+          ) : (
+            <p className="text-xs text-muted">The QR code on the poster below opens the same{chosen ? " choice" : " page"}.</p>
+          )}
         </div>
       </section>
 
@@ -105,6 +113,7 @@ export async function PosterView({ name, slug, issues18a, sp, backHref, demoHref
         />
         <p className="text-lg font-semibold print:text-2xl">Point your phone camera here to give</p>
         <p className="text-sm text-muted print:text-base">or go to {shortUrl}</p>
+        {sampleOnly ? <p className="text-xs text-muted print:hidden">(A sample address: it doesn&apos;t open in the demo.)</p> : null}
         {issues18a ? <p className="text-sm print:text-base">Donations get an s18A receipt.</p> : null}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="Givezy" width={97} height={32} className="mx-auto h-8 w-auto print:h-10" />

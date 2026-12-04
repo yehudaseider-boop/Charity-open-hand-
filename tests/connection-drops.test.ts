@@ -104,6 +104,28 @@ describe("SafeForm (Sign in)", () => {
   });
 });
 
+describe("SafeForm with a security check that couldn't load (review 04/12/2026, Apply offline)", () => {
+  it("says it is offline once: the check's own box already says so, with Try again", async () => {
+    const action = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await act(async () => {
+      root.render(
+        createElement(
+          SafeForm as unknown as React.FC<{ action: typeof action }>,
+          { action },
+          createElement("div", { "data-bot-check-failed": "", role: "alert" }, "You're offline, so the security check couldn't load."),
+          createElement("button", null, "Email me a code"),
+        ),
+      );
+    });
+    online = false;
+    await act(async () => host.querySelector("form")!.requestSubmit());
+    const alerts = [...host.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+    expect(alerts.filter((t) => t?.includes("You're offline"))).toHaveLength(1);
+  });
+});
+
 describe("SafeForm before the page's script has loaded (review 21/11/2026)", () => {
   // What the browser does with the server's HTML before hydration: a form with no action and no method is a GET to the
   // same page, which put the email, or a sign-in code, into the address bar, history and server logs.

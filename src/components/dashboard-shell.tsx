@@ -76,7 +76,9 @@ export function DashboardShell({
             </div>
           </div>
         </aside>
-        <div className="min-w-0 space-y-5">
+        {/* With Givy on, a phone keeps room for its round button (bottom right): form messages and hints stop short of it,
+            and the page ends below it, so the button never hides the end of a message (review 04/12/2026, Record a gift). */}
+        <div className={`min-w-0 space-y-5 ${help ? "max-lg:pb-20 max-sm:[&_p[id$=-hint]]:pr-12 max-sm:[&_p[role=alert]]:pr-12" : ""}`}>
           <div className="flex flex-wrap items-center gap-3 print:hidden">
             {/* Before approval there are no donations to search: the application is the one thing on the page. */}
             {charity.status === "approved" || charity.status === "suspended" ? (

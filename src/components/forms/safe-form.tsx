@@ -74,13 +74,18 @@ export function SafeForm({
             if (pending || waiting) return;
             if (confirmText && !window.confirm(confirmText)) return;
             // With the button that was pressed, so a named submit button's value goes too, as a plain post would send it.
-            const formData = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+            const form = e.currentTarget;
+            const formData = new FormData(form, (e.nativeEvent as SubmitEvent).submitter);
             setTrouble(null);
             startTransition(async () => {
               try {
                 await action(formData);
               } catch (err) {
-                setTrouble(connectionTroubleMessage(err, { nothingTyped, nothingChanged }));
+                const message = connectionTroubleMessage(err, { nothingTyped, nothingChanged });
+                // Offline with the security check's own "couldn't load" box showing: that box already says so, what was
+                // kept and what to do, so it isn't said twice (review 04/12/2026, Apply).
+                const saidAlready = typeof navigator !== "undefined" && navigator.onLine === false && form.querySelector("[data-bot-check-failed]");
+                setTrouble(saidAlready ? null : message);
               }
             });
           }}

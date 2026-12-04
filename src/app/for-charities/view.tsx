@@ -9,6 +9,11 @@ import { Illustration } from "@/components/illustration";
 import { ChecklistPicture, DashboardPicture, UpdatePicture } from "@/components/landing/pictures";
 import { ArrowRight, BlueBlock, Chapter, StepCards, chapterTitle, orangeButton } from "@/components/landing/sections";
 import { reviewWithin } from "@/lib/charity/review-time";
+import { progressPercent } from "@/lib/charity/campaigns";
+import { formatRand } from "@/lib/money";
+import { demoMarketingSample } from "@/app/demo/dashboard/sample";
+
+type DemoMarketingSample = ReturnType<typeof demoMarketingSample>;
 
 
 // For charities (rebuilt 11/11/2026 in the landing page's look, Yehuda: "I run a charity" opens a full page that walks a
@@ -41,29 +46,32 @@ function Tick({ className = "stroke-sage" }: { className?: string }) {
   );
 }
 
-/** The hero picture: the charity's overview, as a sample. */
-function DashboardScreen() {
-  const bars = [32, 48, 40, 62, 50, 74, 58, 90];
+/**
+ * The hero picture: the charity's overview, as a sample. Its figures are the demo's own, worked out for today, so the
+ * page and the demo it links to ("Try the full dashboard") agree (review 04/12/2026).
+ */
+function DashboardScreen({ sample }: { sample: DemoMarketingSample }) {
   return (
     <div className="flex flex-col gap-4 text-left">
       <p className="font-display text-[1.25rem] font-bold">Overview</p>
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl bg-brand p-3 text-white"><p className="text-[12px] text-honey-soft">This month</p><p className="whitespace-nowrap font-display text-[1.0625rem] font-bold sm:text-[1.25rem]">R4 920</p></div>
-        <div className="rounded-xl bg-honey-soft p-3"><p className="text-[12px] text-muted">Every month</p><p className="whitespace-nowrap font-display text-[1.0625rem] font-bold sm:text-[1.25rem]">R970</p></div>
-        <div className="rounded-xl bg-honey-soft p-3"><p className="text-[12px] text-muted">Donors</p><p className="whitespace-nowrap font-display text-[1.0625rem] font-bold sm:text-[1.25rem]">9</p></div>
+        <div className="rounded-xl bg-brand p-3 text-white"><p className="text-[12px] text-honey-soft">This month</p><p className="whitespace-nowrap font-display text-[1.0625rem] font-bold sm:text-[1.25rem]">{formatRand(sample.monthCents)}</p></div>
+        <div className="rounded-xl bg-honey-soft p-3"><p className="text-[12px] text-muted">Every month</p><p className="whitespace-nowrap font-display text-[1.0625rem] font-bold sm:text-[1.25rem]">{formatRand(sample.monthlyCents)}</p></div>
+        <div className="rounded-xl bg-honey-soft p-3"><p className="text-[12px] text-muted">Donors</p><p className="whitespace-nowrap font-display text-[1.0625rem] font-bold sm:text-[1.25rem]">{sample.donors}</p></div>
       </div>
       <div className="flex h-28 items-end gap-2 rounded-xl border-[1.5px] border-border p-3" aria-hidden>
-        {bars.map((h, i) => <span key={i} className={`flex-1 rounded-t-md ${i === bars.length - 1 ? "bg-brand" : "bg-honey"}`} style={{ height: `${h}%` }} />)}
+        {sample.bars.map((h, i) => <span key={i} className={`flex-1 rounded-t-md ${i === sample.bars.length - 1 ? "bg-brand" : "bg-honey"}`} style={{ height: `${h}%` }} />)}
       </div>
       <ul className="flex flex-col text-[14px]">
-        <li className="flex justify-between border-b border-border py-2"><span>Sarah L. · monthly</span><span className="font-bold">R360</span></li>
-        <li className="flex justify-between py-2"><span>Daniel C. · in memory of Grace Dlamini</span><span className="font-bold">R500</span></li>
+        {sample.recent.map((r) => (
+          <li key={r.id} className="flex justify-between gap-3 border-b border-border py-2 last:border-0"><span className="min-w-0 truncate">{r.who} · {r.what}</span><span className="shrink-0 font-bold">{formatRand(r.cents)}</span></li>
+        ))}
       </ul>
     </div>
   );
 }
 
-/** Donations as a charity sees them, as a sample (the same made-up donors as the overview). */
+/** Donations as a charity sees them, as a sample. */
 function DonationsScreen() {
   const rows = [
     { date: "08/11/2026", who: "Michael B.", how: "Card · s18A receipt", amount: "R1 200" },
@@ -146,6 +154,7 @@ function ReceiptsScreen() {
  * the questions page, the donor pages).
  */
 export function ForCharities({ soon = false, join = "/apply", joinExternal = false, launch = null }: { soon?: boolean; join?: string; joinExternal?: boolean; launch?: string | null }) {
+  const sample = demoMarketingSample(new Date());
   const ext = joinExternal ? { target: "_blank", rel: "noopener noreferrer" } : {};
   const joinLink = (className: string, children: React.ReactNode) =>
     joinExternal ? <a href={join} {...ext} className={className}>{children}</a> : <Link href={join} className={className}>{children}</Link>;
@@ -194,7 +203,7 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
               onBlue
               label="Sample screens of the charity dashboard"
               tabs={[
-                { label: "Overview", screen: <DashboardScreen /> },
+                { label: "Overview", screen: <DashboardScreen sample={sample} /> },
                 { label: "Donations", screen: <DonationsScreen /> },
                 { label: "Donors", screen: <DonorsScreen /> },
                 { label: "s18A receipts", screen: <ReceiptsScreen /> },
@@ -209,9 +218,10 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
               <p className="mt-1 text-[12px] text-muted">Michael B. · s18A receipt requested</p>
             </Floating>
             <Floating className="-right-24 -top-8 w-60">
-              <p className="text-[13px] font-bold">Winter food parcels</p>
-              <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-border" aria-hidden><div className="h-2.5 w-[68%] rounded-full bg-sage" /></div>
-              <p className="mt-2 flex justify-between text-[12px]"><span className="font-bold">R34 000</span><span className="text-muted">of R50 000</span></p>
+              {/* The demo's own campaign, as on its Campaigns page (review 04/12/2026). */}
+              <p className="text-[13px] font-bold">{sample.campaign.title}</p>
+              <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-border" aria-hidden><div className="h-2.5 rounded-full bg-sage" style={{ width: `${progressPercent(sample.campaign.raisedCents, sample.campaign.targetCents)}%` }} /></div>
+              <p className="mt-2 flex justify-between text-[12px]"><span className="font-bold">{formatRand(sample.campaign.raisedCents)}</span><span className="text-muted">of {formatRand(sample.campaign.targetCents)}</span></p>
             </Floating>
             <p className="mt-3 text-right text-xs text-white/80">Sample screens with made-up donors. Tap through them to look around.</p>
           </div>

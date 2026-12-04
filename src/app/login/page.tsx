@@ -12,7 +12,7 @@ import { Splash } from "@/components/splash";
 import { Illustration } from "@/components/illustration";
 import { Bubbles } from "@/components/marketing";
 import { sentProofMatches, signInMessage } from "@/lib/sign-in";
-import { ErrorMark } from "@/components/forms/fields";
+import { SignInEmailField } from "@/components/forms/sign-in-email-field";
 import { BotCheck } from "@/components/forms/bot-check";
 import { botCheckSiteKey } from "@/lib/bot-check";
 import { typedEmail } from "@/lib/sign-in-email";
@@ -94,22 +94,21 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         // checks it and sends the person back here with what they typed still in the box.
         <SafeForm action={sendLoginLink} noValidate className="mt-4 space-y-3">
           <p className="text-[15px] text-muted">
+            {/* A charity (the footer's "Charity sign in" and every dashboard link carry next=/charity-admin, 04/12/2026) reads
+                about its dashboard, never about giving. */}
+            {leadsToCharitySide(next) ? <>Sign in to your charity dashboard. </> : null}
             No password needed. We&apos;ll email you a sign-in code.{leadsToCharitySide(next) ? null : <> You don&apos;t need an account to give.</>}
           </p>
           <input type="hidden" name="next" value={next} />
           <label className="block text-sm font-medium" htmlFor="email">Email</label>
-          <input
+          {/* The message about what was typed goes once the address is changed (review 04/12/2026). */}
+          <SignInEmailField
             id="email"
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
             defaultValue={email}
-            aria-invalid={params.error === "email" ? true : undefined}
-            aria-describedby={error ? "email-error" : undefined}
+            error={error ?? null}
+            invalid={params.error === "email"}
             className="w-full rounded-control border-2 border-border bg-surface px-4 py-3 text-[17px] outline-none focus:border-brand focus:ring-4 focus:ring-brand-soft aria-invalid:border-danger"
           />
-          {error ? <p id="email-error" role="alert" className="flex items-start gap-1.5 text-sm font-semibold text-danger"><ErrorMark /><span>{error}</span></p> : null}
           {botKey ? <BotCheck siteKey={botKey} action="sign-in" kind="sign-in" button="Email me a sign-in code" guardForm /> : null}
           <PendingButton pendingLabel="Sending…" className="pressable w-full rounded-control bg-coral px-4 py-3.5 text-[17px] font-bold text-navy disabled:opacity-60">
             Email me a sign-in code

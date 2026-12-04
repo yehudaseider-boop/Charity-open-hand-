@@ -25,7 +25,7 @@ export function TermsAndPrivacyLinks() {
 
 const footerGroups = [
   { title: "Give", links: [["Find a charity", "/charities"], ["How it works", "/for-donors"], ["Questions", "/faq"], ["Your account", "/account"]] },
-  { title: "Charities", links: [["For charities", "/for-charities"], ["List your charity", "/apply"], ["Charity sign in", "/login"]] },
+  { title: "Charities", links: [["For charities", "/for-charities"], ["List your charity", "/apply"], ["Charity sign in", "/login?next=%2Fcharity-admin"]] },
   { title: "Your privacy", links: [["Privacy policy", "/privacy"], ["Terms", "/terms"], ["Your information", "/account/data"]] },
 ] as const;
 
