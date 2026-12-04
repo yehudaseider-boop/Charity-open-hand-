@@ -10,6 +10,8 @@ import { postedWhen } from "./charity-news";
 export type CharityMessage = {
   id: string;
   charityName: string;
+  /** The charity's id, for "Stop news and messages from this charity" (null on an old row without it). */
+  charityId: string | null;
   /** The charity's page in the app, when it is listed. */
   slug: string | null;
   subject: string;
@@ -25,6 +27,7 @@ export type MessageRow = {
   body: string;
   sent_at: string;
   read_at: string | null;
+  charity_id?: string | null;
   charities: { name_en: string; slug: string } | { name_en: string; slug: string }[] | null;
 };
 
@@ -47,6 +50,7 @@ export function toMessages(rows: MessageRow[]): CharityMessage[] {
       return {
         id: r.id,
         charityName: c?.name_en?.trim() || "A charity you gave to",
+        charityId: r.charity_id ?? null,
         slug: c?.slug ?? null,
         subject: r.subject.trim(),
         body: r.body.trim(),
@@ -75,4 +79,25 @@ export function markedRead(messages: CharityMessage[], id: string): CharityMessa
 /** Whether the table isn't there yet (the database change hasn't run): then there are simply no messages. */
 export function isMissingTable(e: { code?: string } | null | undefined): boolean {
   return e?.code === "PGRST205" || e?.code === "42P01";
+}
+
+/**
+ * After "Stop news and messages from this charity" (store-rules check, 04/12/2026): what just happened, for the Undo bar.
+ * The same choice as the stop link in the charity's emails, so it names everything that stops.
+ */
+export function stoppedLine(charityName: string): string {
+  return `Stopped. No more news, appeals or thank-yous from ${charityName}, in the app or by email.`;
+}
+
+/** After Undo or Turn back on. */
+export function restartedLine(charityName: string): string {
+  return `Turned back on. News and messages from ${charityName} can reach you again.`;
+}
+
+/** The stopped charities with one changed (what the screen shows straight away once the server has saved it). */
+export function withStop(stopped: ReadonlySet<string>, charityId: string, stop: boolean): Set<string> {
+  const next = new Set(stopped);
+  if (stop) next.add(charityId);
+  else next.delete(charityId);
+  return next;
 }

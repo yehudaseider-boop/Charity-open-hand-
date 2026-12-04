@@ -12,7 +12,7 @@ import { Button } from "@/components/button";
 import { CharityPhotoCard } from "@/components/charity-photo-card";
 import { NewsCard } from "@/components/charity-news";
 import { MessageCard } from "@/components/charity-message";
-import { useCharityMessages } from "@/lib/charity-messages-live";
+import { stopWithUndo, useCharityMessages } from "@/lib/charity-messages-live";
 import { HOME_MESSAGES, unreadCount } from "@/lib/charity-messages";
 import { GoalRing } from "@/components/goal-ring";
 import { AccountIcon, ChevronIcon, ReceiptsIcon } from "@/components/icons";
@@ -133,6 +133,7 @@ export default function Home() {
   const charityMessages = useCharityMessages();
   const homeMessages = preview && demoState !== "ready" ? [] : (charityMessages.messages ?? []).slice(0, HOME_MESSAGES);
   const unreadMessages = unreadCount(charityMessages.messages ?? []);
+  const stopMessages = stopWithUndo(charityMessages.setStop, setUndo);
   const news = charityNews.news && !(preview && demoState !== "ready") ? newsFeed(gaveTo, charityNews.news, jhbToday(), charityNews.live ? undefined : Infinity) : [];
   // Live campaign bars from the charities they gave to or saved (11/11/2026): real campaigns only, and only when there are some.
   const raising = preview && demoState !== "ready" ? [] : yourCampaigns(all, gaveTo.map((c) => c.slug), saved.map((c) => c.slug));
@@ -373,7 +374,17 @@ export default function Home() {
                 <Text style={styles.seeAll}>See all</Text>
               </Pressable>
             </View>
-            {homeMessages.map((m) => <MessageCard key={m.id} message={m} today={jhbToday()} onRead={charityMessages.markRead} />)}
+            {homeMessages.map((m) => (
+              <MessageCard
+                key={m.id}
+                message={m}
+                today={jhbToday()}
+                onRead={charityMessages.markRead}
+                stopped={m.charityId !== null && charityMessages.stopped.has(m.charityId)}
+                saving={m.charityId !== null && charityMessages.saving === m.charityId}
+                onStop={(s) => void stopMessages(m, s)}
+              />
+            ))}
           </View>
         ) : null}
 

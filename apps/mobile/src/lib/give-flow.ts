@@ -103,3 +103,15 @@ export async function refreshAfterGiving(
     }
   }
 }
+
+/**
+ * How it works' promise line (store-rules check, 04/12/2026). The contribution to Givezy is money to the company, not
+ * to a charity, so the store app (which hands giving to the website) never invites it: Apple's 3.1.1 lets an app point
+ * to paying outside the App Store only for donations to charities (3.2.2(iv)), and the website doesn't offer the
+ * contribution to visitors from the app. It is mentioned only where giving happens in the app's own give screen.
+ */
+export function promiseLine(giveInApp: boolean): string {
+  return giveInApp
+    ? "You see every line before you pay. You can add a contribution to Givezy, separate from your gift, or choose No thanks."
+    : "You see every line before you pay.";
+}

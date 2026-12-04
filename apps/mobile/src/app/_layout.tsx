@@ -11,7 +11,9 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PreviewChrome } from "@/components/preview-chrome";
+import { SetupMissing } from "@/components/setup-missing";
 import { AccountProvider } from "@/lib/account";
+import { SETUP_MISSING } from "@/lib/give-entry";
 import { ReminderProvider } from "@/lib/reminder";
 import { SavedProvider } from "@/lib/saved";
 import { secureStorage } from "@/lib/secure-storage";
@@ -43,6 +45,17 @@ export default function RootLayout() {
   }, [loaded]);
 
   if (!loaded) return null;
+
+  // A store build without its database or website settings says so plainly, never the design preview's sample
+  // charities or the in-app give form (setup-check.ts, 04/12/2026).
+  if (SETUP_MISSING) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <SetupMissing />
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <SafeAreaProvider>

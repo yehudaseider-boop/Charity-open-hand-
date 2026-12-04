@@ -1,6 +1,8 @@
 /** "Messages from your charities" in the app (24/11/2026): the pure helpers (apps/mobile/src/lib/charity-messages.ts). */
 import { describe, expect, it } from "vitest";
-import { isLongMessage, isMissingTable, markedRead, toMessages, unreadCount, type MessageRow } from "../apps/mobile/src/lib/charity-messages";
+import { isLongMessage, isMissingTable, markedRead, restartedLine, stoppedLine, toMessages, unreadCount, withStop, type MessageRow } from "../apps/mobile/src/lib/charity-messages";
+import { setNewsStop } from "../apps/mobile/src/lib/pay-api";
+import { reportLabel, reportSubject } from "../apps/mobile/src/lib/report";
 
 const row = (over: Partial<MessageRow> = {}): MessageRow => ({
   id: "m1",
@@ -36,5 +38,41 @@ describe("messages from charities", () => {
     expect(isMissingTable({ code: "42P01" })).toBe(true);
     expect(isMissingTable({ code: "500" })).toBe(false);
     expect(isMissingTable(null)).toBe(false);
+  });
+});
+
+describe("report and stop on a charity's message (store-rules check, 04/12/2026, Apple 1.2)", () => {
+  it("each message carries its charity's id, for Stop; an old row without it has none", () => {
+    expect(toMessages([row({ charity_id: "c1" })])[0].charityId).toBe("c1");
+    expect(toMessages([row()])[0].charityId).toBeNull();
+  });
+  it("Report this names the message and the charity in the email to Givezy", () => {
+    expect(reportSubject({ charityName: "Northcliff Meals Fund", slug: "northcliff-meals-fund", messageId: "m1" })).toBe("Report: a message from Northcliff Meals Fund (northcliff-meals-fund, m1)");
+    // A charity that is no longer listed has no page, but the message is still found by its id.
+    expect(reportSubject({ charityName: "A charity you gave to", slug: null, messageId: "m1" })).toBe("Report: a message from A charity you gave to (m1)");
+    expect(reportLabel({ charityName: "Northcliff Meals Fund", slug: null, messageId: "m1" })).toBe("Report this message from Northcliff Meals Fund");
+    // News and the charity's page say what they did before.
+    expect(reportSubject({ charityName: "X", slug: "x", updateId: "u1" })).toBe("Report: an update from X (x, u1)");
+    expect(reportSubject({ charityName: "X", slug: "x" })).toBe("Report: X's page (x)");
+  });
+  it("after Stop the screen says what stopped, with Undo; after Undo, that it is back on", () => {
+    expect(stoppedLine("Northcliff Meals Fund")).toBe("Stopped. No more news, appeals or thank-yous from Northcliff Meals Fund, in the app or by email.");
+    expect(restartedLine("Northcliff Meals Fund")).toBe("Turned back on. News and messages from Northcliff Meals Fund can reach you again.");
+    const before = new Set(["c2"]);
+    const after = withStop(before, "c1", true);
+    expect([...after].sort()).toEqual(["c1", "c2"]);
+    expect([...withStop(after, "c1", false)]).toEqual(["c2"]);
+    expect([...before]).toEqual(["c2"]);
+  });
+  it("the app asks our server to save it, with the donor's token, and says nothing was changed when it can't", async () => {
+    const sent: unknown[] = [];
+    const ok = async (url: string, body: unknown, token?: string | null) => (sent.push([url, body, token]), { status: 200, json: { ok: true } });
+    expect(await setNewsStop("https://givezy.test", "tok", "c1", true, ok)).toEqual({ ok: true });
+    expect(sent).toEqual([["https://givezy.test/api/app/news-stop", { charityId: "c1", stop: true }, "tok"]]);
+    const refused = async () => ({ status: 503, json: { ok: false, message: "We couldn't save that just now. Nothing was changed. Please try again." } });
+    expect(await setNewsStop("https://givezy.test", "tok", "c1", false, refused)).toEqual({ ok: false, message: "We couldn't save that just now. Nothing was changed. Please try again." });
+    const offline = async () => Promise.reject(new Error("offline"));
+    const r = await setNewsStop("https://givezy.test", "tok", "c1", true, offline);
+    expect(r.ok).toBe(false);
   });
 });

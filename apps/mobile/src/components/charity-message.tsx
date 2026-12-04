@@ -4,14 +4,33 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { initials } from "@shared/charity/initials";
 import { SHORT_LINES, isLongMessage, sentWhen, type CharityMessage } from "@/lib/charity-messages";
 import { colors, fonts, radius } from "@/theme/tokens";
+import { ReportLink } from "./report-link";
 import { Text } from "./text";
 
 /**
  * One message from a charity the donor gave to (24/11/2026): who sent it and when, a "New" mark until it is read, the
  * subject and the charity's own words. A long message is shortened until "Read all" is pressed, which also marks it
  * read. "Their page" opens the charity, when it is listed.
+ *
+ * Under it (store-rules check, 04/12/2026, Apple guideline 1.2), like news and charity pages: "Report this" (an email to
+ * a person at Givezy) and "Stop news and messages from this charity" (the email stop link's choice, with Undo on the
+ * screen). Once stopped, the card says so and offers "Turn back on".
  */
-export function MessageCard({ message, today, onRead }: { message: CharityMessage; today: Date; onRead: (id: string) => void }) {
+export function MessageCard({
+  message,
+  today,
+  onRead,
+  stopped = false,
+  saving = false,
+  onStop,
+}: {
+  message: CharityMessage;
+  today: Date;
+  onRead: (id: string) => void;
+  stopped?: boolean;
+  saving?: boolean;
+  onStop?: (stop: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
   // Whether the words run past the shortened view, so a short message has no "Read all".
   const long = isLongMessage(message.body);
@@ -60,6 +79,29 @@ export function MessageCard({ message, today, onRead }: { message: CharityMessag
           </Pressable>
         ) : null}
       </View>
+      <View style={styles.more}>
+        {stopped ? (
+          <Text style={styles.stoppedText}>News and messages from this charity are stopped.</Text>
+        ) : null}
+        <View style={styles.moreRow}>
+          <ReportLink charityName={message.charityName} slug={message.slug} messageId={message.id} />
+          {onStop && message.charityId ? (
+            saving ? (
+              <Text style={styles.savingText} accessibilityLiveRegion="polite">Saving…</Text>
+            ) : (
+              <Pressable
+                onPress={() => onStop(!stopped)}
+                accessibilityRole="button"
+                accessibilityLabel={stopped ? `Turn news and messages from ${message.charityName} back on` : `Stop news and messages from ${message.charityName}`}
+                hitSlop={8}
+                style={styles.stopLink}
+              >
+                <Text style={styles.moreText}>{stopped ? "Turn back on" : "Stop news and messages from this charity"}</Text>
+              </Pressable>
+            )
+          ) : null}
+        </View>
+      </View>
     </View>
   );
 }
@@ -79,4 +121,10 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", justifyContent: "space-between" },
   action: { minHeight: 44, justifyContent: "center" },
   actionText: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.blue },
+  more: { borderTopWidth: 1, borderTopColor: colors.hairline, marginTop: 4, paddingTop: 4 },
+  moreRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 18 },
+  stopLink: { minHeight: 44, justifyContent: "center", flexShrink: 1 },
+  moreText: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.muted, textDecorationLine: "underline" },
+  savingText: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.muted, minHeight: 44, textAlignVertical: "center", paddingTop: 12 },
+  stoppedText: { fontFamily: fonts.bodyMedium, fontSize: 14, lineHeight: 19, color: colors.muted, paddingTop: 8 },
 });

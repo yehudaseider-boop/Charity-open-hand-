@@ -8,6 +8,7 @@ import { TopBar } from "@/components/top-bar";
 import { Backdrop } from "@/components/backdrop";
 import { Bubbles, People } from "@/components/people";
 import { GIVE_IN_APP } from "@/lib/give-entry";
+import { promiseLine } from "@/lib/give-flow";
 import { colors, fonts, radius, space } from "@/theme/tokens";
 
 const steps = [
@@ -64,7 +65,7 @@ export default function HowItWorks() {
             ]}
           />
           <View style={styles.promiseTick}><CheckIcon color={colors.blue} /></View>
-          <Text style={styles.promiseText}>You see every line before you pay. You can add a contribution to Givezy, separate from your gift, or choose No thanks.</Text>
+          <Text style={styles.promiseText}>{promiseLine(GIVE_IN_APP)}</Text>
         </View>
 
         <Button variant="cta" label="Find a charity" onPress={() => router.dismissTo("/discover")} />
@@ -86,7 +87,8 @@ const styles = StyleSheet.create({
   numberText: { fontFamily: fonts.displayBold, fontSize: 18, color: colors.onInk },
   promise: { gap: 12, padding: 22, borderRadius: radius.card, backgroundColor: colors.blue, overflow: "hidden" },
   promiseTick: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
-  promiseText: { fontFamily: fonts.bodyMedium, fontSize: 17, lineHeight: 25, color: colors.onInk, paddingRight: 24 },
+  // Clear of the ring in the bottom corner, also when the line is short (store builds, 04/12/2026).
+  promiseText: { fontFamily: fonts.bodyMedium, fontSize: 17, lineHeight: 25, color: colors.onInk, paddingRight: 64 },
 });
 
 export { ScreenError as ErrorBoundary } from "@/components/screen-error";

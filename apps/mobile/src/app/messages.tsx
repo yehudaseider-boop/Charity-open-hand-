@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Backdrop, BlueHeader } from "@/components/backdrop";
@@ -7,21 +8,30 @@ import { BackIcon } from "@/components/icons";
 import { EmptyState, ErrorState, LoadingNote, SkeletonBlock } from "@/components/states";
 import { useStatusCover } from "@/components/status-cover";
 import { Text } from "@/components/text";
+import { UndoToast, type UndoMessage } from "@/components/undo-toast";
 import { useAccount } from "@/lib/account";
 import { unreadCount } from "@/lib/charity-messages";
-import { useCharityMessages } from "@/lib/charity-messages-live";
+import { stopWithUndo, useCharityMessages } from "@/lib/charity-messages-live";
 import { jhbToday } from "@/lib/format";
 import { colors, fonts, space } from "@/theme/tokens";
 
 /**
  * Messages from your charities (24/11/2026): every thank-you a charity sent the donor, newest first, also emailed to
- * them. Opened from Home and Account. No phone notifications: they are here when the donor looks.
+ * them. Opened from Home and Account. No phone notifications: they are here when the donor looks. Each card has
+ * "Report this" and "Stop news and messages from this charity" (store-rules check, 04/12/2026), with Undo here.
  */
 export default function Messages() {
   const insets = useSafeAreaInsets();
   const status = useStatusCover({ onBlue: true });
   const account = useAccount();
-  const { messages, failed, retry, markRead } = useCharityMessages();
+  const { messages, failed, retry, markRead, stopped, saving, setStop } = useCharityMessages();
+  const [undo, setUndo] = useState<UndoMessage | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  const stop = stopWithUndo(setStop, setUndo);
   const signedOut = account.status === "signed-out";
   const today = jhbToday();
   const unread = unreadCount(messages ?? []);
@@ -53,11 +63,22 @@ export default function Messages() {
           ) : messages.length === 0 ? (
             <EmptyState art="mailSent" title="No messages yet" body="When a charity you gave to sends you a thank-you, it shows here as well as in your email." away={{ label: "Back to Home", onPress: () => router.navigate("/home") }} />
           ) : (
-            messages.map((m) => <MessageCard key={m.id} message={m} today={today} onRead={markRead} />)
+            messages.map((m) => (
+              <MessageCard
+                key={m.id}
+                message={m}
+                today={today}
+                onRead={markRead}
+                stopped={m.charityId !== null && stopped.has(m.charityId)}
+                saving={m.charityId !== null && saving === m.charityId}
+                onStop={(s) => void stop(m, s)}
+              />
+            ))
           )}
-          {messages?.length ? <Text variant="label" style={{ textAlign: "center" }}>Don&apos;t want these? The stop link in the charity&apos;s email stops both.</Text> : null}
+          {messages?.length ? <Text variant="label" style={{ textAlign: "center" }}>Don&apos;t want these? &ldquo;Stop news and messages&rdquo; on a message, or the stop link in the charity&apos;s email, stops both.</Text> : null}
         </View>
       </ScrollView>
+      <UndoToast message={undo} />
       {status.cover}
     </View>
   );

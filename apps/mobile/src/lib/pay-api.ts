@@ -326,6 +326,17 @@ export async function requestNewsOptOuts(site: string, token: string, post: Post
 }
 
 /**
+ * "Stop news and messages from this charity" on a charity's message, and its Turn back on and Undo (store-rules check,
+ * 04/12/2026): the same choice as the stop link in that charity's emails. `message` is what to tell the donor when it
+ * didn't save; nothing was changed then.
+ */
+export async function setNewsStop(site: string, token: string, charityId: string, stop: boolean, post: Post = fetchPost): Promise<{ ok: true } | { ok: false; message: string }> {
+  const r = await call<{ ok: boolean; message?: string }>(post, api(site, "news-stop"), { charityId, stop }, token);
+  if (r.ok) return { ok: true };
+  return { ok: false, message: r.message ?? "We couldn't save that just now. Nothing was changed. Please try again." };
+}
+
+/**
  * "expired" (23/11/2026): the gift's check link is past its 30 days (the website's rule), so our server won't say
  * anything more about it. Only the phone that holds the link hears that; anyone else still gets "not found".
  */
