@@ -4,6 +4,11 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **04/12/2026:** Yehuda: "push and deploy". Takes the polish pass and its review fixes to the test site: the give
+  form shows every problem at once, the monthly box has one total, the full charity demo with sample data, charity
+  sign-in worded for charities, the same "Undo" and menu labels everywhere, the For charities sample from the demo, and
+  sign-in keeping a "too many emails" message while typing. No database change. The phone app part (offline note,
+  contribution messages) needs a new app build.
 - **03/12/2026, night:** Yehuda: "deploy". Takes the seven fixes from the code review of the past week to the test
   site: proof can't be removed while its gifts await Givezy's sign-off; "not accepted" changes nothing unless the list
   is still waiting; a Stitch failure that isn't the card is held for a person; a tax number added once counts for all of
