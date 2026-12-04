@@ -27,8 +27,7 @@ import { EmptyState, ErrorState, LoadingNote, SkeletonBlock } from "@/components
 import { CheckRow, SwitchRow } from "@/components/switch-row";
 import { Text } from "@/components/text";
 import { TopBar } from "@/components/top-bar";
-import { gifts as sampleGifts, givenElsewhere as sampleElsewhere, sampleContribution, sampleContributionMaxCents, sampleGiftLimits, sampleGoals } from "@/data/giving";
-import { CONTRIBUTION_EXPLAINER, contributionAboveMaximumMessage, NO_CONTRIBUTION_NOTE, NO_CONTRIBUTION_NOTE_OTHER_ONLY, contributionCents, contributionLabel, startingChoice, type ContributionChoice } from "@shared/donations/contribution";
+import { gifts as sampleGifts, givenElsewhere as sampleElsewhere, sampleGiftLimits, sampleGoals } from "@/data/giving";
 import { LabelPicker } from "@/components/label-picker";
 import { useLabelSuggestions } from "@/lib/use-labels";
 import { cleanLabel } from "@shared/donations/labels";
@@ -72,7 +71,7 @@ const noIncome: IncomeEntry[] = [];
 const shownAmount = (cents: number) => groupedAmountInput(cents) ?? centsToInput(cents);
 
 const FIELD_NAMES: Record<string, string> = {
-  amount: "the amount", extra: "your contribution", first_name: "your first name", last_name: "your surname", email: "your email",
+  amount: "the amount", first_name: "your first name", last_name: "your surname", email: "your email",
   phone: "your phone number", id_number: "your ID number", tax_reference: "your income tax number", address_line1: "your street address", suburb: "your suburb", city: "your city or town",
   postal_code: "your postal code", dedication_kind: "the dedication", dedication_name: "the dedication", monthly_authorised: "the monthly authorisation",
   agreed: "the agreement tick", age_confirmed: "the agreement tick", popia_consent: "the agreement tick", message: "your message",
@@ -87,7 +86,7 @@ function fixListText(e: Record<string, string>): string | null {
 
 /** Which part of the form a problem is in, for scrolling to it. */
 const SECTION_OF: Record<string, string> = {
-  amount: "amount", extra: "extra", first_name: "details", last_name: "details", email: "details", phone: "more",
+  amount: "amount", first_name: "details", last_name: "details", email: "details", phone: "more",
   id_number: "s18a", tax_reference: "s18a", address_line1: "s18a", suburb: "s18a", city: "s18a", postal_code: "s18a", dedication_kind: "more",
   dedication_name: "more", monthly_authorised: "monthly", agreed: "agree", age_confirmed: "agree", popia_consent: "agree", message: "more",
 };
@@ -187,11 +186,10 @@ export default function Give() {
   const [more, setMore] = useState(Boolean(startLabel));
   const labelSuggestions = useLabelSuggestions();
   const [monthly, setMonthly] = useState(monthlyParam === "1");
-  // The contribution to Givezy the donor picked; null until they pick, so the server's preselected amount shows.
-  const [extraPick, setExtraPick] = useState<ContributionChoice | null>(null);
+  // The only extra a donor can add in the app is the card charge cover, which goes to the charity. A contribution to
+  // Givezy is offered on the website only (Yehuda, 04/12/2026: "Yes only to cover processing fees. And on the website
+  // we'll offer a tip.").
   const [coverCharge, setCoverCharge] = useState(false);
-  const [extraAmount, setExtraAmount] = useState("");
-  const [extraLeft, setExtraLeft] = useState(false);
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   // What was typed, else the account's address (which may arrive after this screen opened from a link).
@@ -300,7 +298,7 @@ export default function Give() {
   const attemptRef = useRef<string | null>(null);
   // Paid (or finished and being confirmed), shown here for donors whose giving history won't show it.
   const [done, setDone] = useState<SentGift | null>(null);
-  const typedSomething = Boolean(amount || first || last || emailTyped || idNumber || taxNumber || street || suburb || town || postal || note || extraAmount);
+  const typedSomething = Boolean(amount || first || last || emailTyped || idNumber || taxNumber || street || suburb || town || postal || note);
   const heldOne = heldAttempt !== null;
   const waitingOne = unsettled !== null;
   const isDone = done !== null;
@@ -345,11 +343,9 @@ export default function Give() {
       restoredFor.current = who;
       // A gift started on this screen in the meantime is the one that counts.
       if (!p || busyRef.current) return;
-      // The form shows the gift that was sent (amount, contribution, email, once-off or monthly), never "Your gift R0"
-      // under a message about a gift it doesn't name (try-to-break-it pass, 22/11/2026).
+      // The form shows the gift that was sent (amount, email, once-off or monthly), never "Your gift R0" under a
+      // message about a gift it doesn't name (try-to-break-it pass, 22/11/2026).
       setAmount(p.summary.amountText ?? centsToInput(p.summary.cents));
-      if (p.summary.extraChoice !== undefined) setExtraPick(p.summary.extraChoice);
-      setExtraAmount(p.summary.extraText ?? "");
       // The card charge comes back too (fresh review, 25/11/2026): without it the resent total differed from the held
       // one, and a saved-card gift could never be resolved.
       setCoverCharge((p.summary.cardChargeCents ?? 0) > 0);
@@ -578,30 +574,23 @@ export default function Give() {
   const campaignEnded = Boolean(campaignParam) && !campaignId;
   const campaign = campaignId ? ((charity.campaigns ?? []).find((c) => c.id === campaignId) ?? null) : null;
   const minGift = server?.minGiftCents ?? (preview ? sampleGiftLimits.minCents : 0);
-  const minExtra = server?.minContributionCents ?? (preview ? sampleContribution.minCents : 0);
-  // The contribution buttons come from the server (platformConfig), never from the app; the preview shows the same.
-  const extraPresets = server?.contributionPresetsCents ?? (preview ? sampleContribution.presetsCents : []);
-  const extraChoice = extraPick ?? startingChoice(extraPresets, server?.contributionDefaultCents ?? (preview ? sampleContribution.defaultCents : 0));
-  const maxExtra = server?.maxContributionCents ?? (preview ? sampleContributionMaxCents : null);
-  const extraResult = contributionCents(extraChoice, extraAmount, minExtra, maxExtra ?? undefined);
   const maxGift = server?.maxGiftCents ?? (preview ? sampleGiftLimits.maxCents : null);
   const gift = parseRandToCents(amount);
-  const contribution = extraResult.ok ? extraResult.cents : null;
   // "Cover the card charge": shown only when the server sent the provider's rates (never a made-up figure).
   const rates = server?.cardChargeRates ?? null;
   // Never lets a silly figure crash the screen: the server checks the real total again before any payment.
   const cardCharge = (() => {
-    if (!(coverCharge && rates && gift !== null && gift > 0 && contribution !== null)) return 0;
+    if (!(coverCharge && rates && gift !== null && gift > 0)) return 0;
     try {
-      return cardChargeToCover(rates.coverGiftOnly ? gift : gift + contribution, rates);
+      return cardChargeToCover(gift, rates);
     } catch {
       return 0;
     }
   })();
   // The amount's problem, as the Give check words it (null when it can be given). The button names a total only when
-  // the gift and the contribution can both be given (22/11/2026: amount 0 read "Hold to give R10").
+  // the gift can be given: the gift, plus the card charge when the donor covers it.
   const amountError = giftAmountError(amount, gift, minGift, maxGift, ownAmountOpen);
-  const total = givableTotal(gift, amountError, contribution, cardCharge);
+  const total = givableTotal(gift, amountError, cardCharge);
   // While a saved-card attempt is unresolved the gift can't become monthly: that would bypass the attempt check.
   const isMonthly = monthly && !campaignId && !heldAttempt;
   // What the typed amount pays for, by the charity's own figure (none when it set no figure).
@@ -621,7 +610,7 @@ export default function Give() {
   const offerSave = cardsOpen && !payWithSaved;
 
   /** What the after-gift screen shows: this gift added to the goal and the streak, and honest badges. */
-  /** `cents` is the gift to the charity only: a contribution to Givezy never counts towards a goal. */
+  /** `cents` is the gift to the charity only. A gift sent by an older app version may carry a contribution to Givezy, which never counts towards a goal. */
   /** `reference`: the donation, so a gift already in the (refreshed) history is never added to the ring twice. */
   function sentSummary(s: Snapshot, confirming: boolean, reference?: string | null): SentGift {
     const { cents, contributionCents, email: mail, monthly: wasMonthly } = s;
@@ -690,7 +679,6 @@ export default function Give() {
   function check() {
     const e: Record<string, string> = {};
     if (amountError) e.amount = amountError;
-    if (!extraResult.ok) e.extra = extraResult.message;
     // With an s18A receipt, names go on the receipt and in the charity's SARS file: only what that file can hold (the
     // website's rule, shared, 23/11/2026). Without one, names stay as typed.
     const wants = s18aAvailable && want18a;
@@ -807,7 +795,7 @@ export default function Give() {
       age_confirmed: agreed,
       popia_consent: agreed,
     };
-    const sent: Snapshot = { cents: gift!, contributionCents: contribution ?? 0, ...(cardCharge > 0 ? { cardChargeCents: cardCharge } : {}), email: details.email, monthly: isMonthly, label, amountText: amount, extraText: extraChoice === "other" ? extraAmount : "", extraChoice };
+    const sent: Snapshot = { cents: gift!, contributionCents: 0, ...(cardCharge > 0 ? { cardChargeCents: cardCharge } : {}), email: details.email, monthly: isMonthly, label, amountText: amount };
     // A saved-card charge is kept on the phone under its attempt id *before* it is sent (review 16/11/2026): if the app
     // is closed or the phone dies while the charge is on its way, the next visit asks about that same attempt instead of
     // starting a new one, so the card can never be charged twice. A storage failure doesn't stop the gift (as before).
@@ -828,7 +816,8 @@ export default function Give() {
         {
           slug: charity!.slug,
           giftCents: gift!,
-          contributionCents: contribution ?? 0,
+          // Never a contribution to Givezy from the app (Yehuda, 04/12/2026); the server refuses one.
+          contributionCents: 0,
           coverCardCharge: cardCharge > 0 || undefined,
           shownTotalCents: total,
           campaignId,
@@ -906,8 +895,6 @@ export default function Give() {
         setHeldAttempt(held);
         await keepAttempt(held);
         setAmount(held.amountText ?? amount);
-        setExtraPick(held.extraChoice ?? extraChoice);
-        setExtraAmount(held.extraText ?? extraAmount);
         setCoverCharge((held.cardChargeCents ?? 0) > 0);
         setEmail(held.email);
         setMonthly(false);
@@ -924,11 +911,6 @@ export default function Give() {
         return;
       }
       if (r.fieldErrors) {
-        // The server's shape check only says "Check your contribution": the shared validator's own words say what to change.
-        if (r.fieldErrors.extra) {
-          const said = extraResult.ok ? null : extraResult.message;
-          r.fieldErrors.extra = said ?? (maxExtra !== null && (contribution ?? 0) > maxExtra ? contributionAboveMaximumMessage(maxExtra) : "We couldn't take that contribution. Choose one of the amounts, type a smaller one, or choose No thanks.");
-        }
         setErrors(r.fieldErrors);
         // A problem with a detail folded away under "Giving as" opens it, so it can be seen and fixed.
         if (remembered && ["first_name", "last_name", "email", "phone"].some((k) => r.fieldErrors?.[k])) setEditingDetails(true);
@@ -1255,80 +1237,6 @@ export default function Give() {
             </View>
           ) : null}
 
-          {/* The contribution to Givezy (decided 09/11/2026): amount buttons, Other and No thanks, one radio group,
-              after the card charge and before the total. The pinned total below always names it, R0 included. */}
-          <View style={[styles.softCard, { gap: 10 }]} onLayout={at("extra")}>
-            <Text style={styles.question} accessibilityRole="header">Contribution to Givezy</Text>
-            <Text variant="label">{CONTRIBUTION_EXPLAINER}{isMonthly ? " It repeats each month with your gift." : ""}</Text>
-            <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel="Contribution to Givezy">
-              <View style={styles.chips}>
-                {[...extraPresets, "other" as const].map((c) => {
-                  const on = extraChoice === c;
-                  const label = c === "other" ? "Other" : contributionLabel(c, isMonthly);
-                  return (
-                    <Pressable
-                      key={String(c)}
-                      disabled={locked}
-                      onPress={() => {
-                        haptic.tap();
-                        setExtraPick(c);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityLabel={c === "other" ? "Other amount" : label}
-                      accessibilityState={{ checked: on, disabled: locked }}
-                      style={[styles.chip, styles.chipRow, on && styles.chipOn, locked && styles.chipOff]}
-                    >
-                      {on ? <CheckIcon size={16} color={colors.onInk} /> : null}
-                      <Text style={[styles.chipText, on && { color: colors.onInk }]}>{label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {extraChoice === "other" ? (
-                <Field
-                  label={isMonthly ? "Your contribution each month" : "Your contribution"}
-                  prefix="R"
-                  keyboardType="decimal-pad"
-                  maxLength={AMOUNT_BOX_MAX_LENGTH}
-                  editable={!locked}
-                  value={extraAmount}
-                  onChangeText={(t) => {
-                    setExtraLeft(false);
-                    setExtraAmount((was) => keepAmountLength(t, was));
-                  }}
-                  // Written the way the gift amount is once the donor moves on: "1500" becomes "1 500".
-                  onBlur={() => {
-                    setExtraLeft(true);
-                    const c = parseRandToCents(extraAmount);
-                    const shown = c !== null && c > 0 ? groupedAmountInput(c) : null;
-                    if (shown && shown !== extraAmount) setExtraAmount(shown);
-                  }}
-                  // A typed amount that can't be added says why once the donor moves on (04/12/2026), in the shared contribution
-                  // rules' words; not while typing, so "1" on the way to "10" doesn't flash an error (code review 04/12/2026).
-                  error={(extraLeft && extraAmount.trim() && !extraResult.ok ? extraResult.message : null) ?? err("extra")}
-                  placeholder="0"
-                  helper={minExtra ? `Any amount from ${rand(minExtra)}.` : undefined}
-                />
-              ) : null}
-              <Pressable
-                disabled={locked}
-                onPress={() => {
-                  haptic.tap();
-                  setExtraPick("none");
-                }}
-                accessibilityRole="radio"
-                accessibilityLabel="No thanks"
-                accessibilityState={{ checked: extraChoice === "none", disabled: locked }}
-                style={styles.noThanks}
-              >
-                {extraChoice === "none" ? <CheckIcon size={16} color={colors.navy} /> : null}
-                <Text style={extraChoice === "none" ? styles.noThanksOn : styles.link}>No thanks</Text>
-              </Pressable>
-            </View>
-            {extraChoice !== "other" && err("extra") ? <Text variant="label" style={{ color: colors.danger }} accessibilityRole="alert">{err("extra")}</Text> : null}
-            {extraChoice === "none" ? <Text variant="label" accessibilityLiveRegion="polite">{extraPresets.length ? NO_CONTRIBUTION_NOTE : NO_CONTRIBUTION_NOTE_OTHER_ONLY}</Text> : null}
-          </View>
-
           {showDetailFields ? (
             <View style={[styles.softCard, { gap: 14 }]} onLayout={at("details")}>
               <Text style={styles.sectionTitle} accessibilityRole="header">About you</Text>
@@ -1630,7 +1538,7 @@ export default function Give() {
             {keyboardUp || (unsettled && askingStartAgain) ? null : (
             <Text variant="label" style={styles.footerLine} numberOfLines={3}>
               {/* On a small phone with a message showing, the button already names the total: the amount line gives way. */}
-              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge, contribution ? contributionLabel(contribution, isMonthly) : null)} ` : ""}
+              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge)} ` : ""}
               {payWithSaved && savedCard ? `Charged to your ${cardLabel(savedCard)}. Nothing is typed in the app.` : "You enter your card on a secure payment page, never in the app."}
             </Text>
             )}
@@ -1683,8 +1591,6 @@ const styles = StyleSheet.create({
   links: { flexDirection: "row", gap: 18, marginLeft: 36, flexWrap: "wrap" },
   linkTap: { minHeight: 44, justifyContent: "center" },
   link: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.blue, textDecorationLine: "underline" },
-  noThanks: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: "flex-start", paddingRight: 12 },
-  noThanksOn: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.navy },
   stateCard: { gap: 10, padding: 22, borderRadius: radius.card, backgroundColor: colors.lilacSoft, overflow: "hidden" },
   stateTitle: { fontFamily: fonts.display, fontSize: 24, lineHeight: 29, color: colors.navy },
   key: { color: colors.blue },

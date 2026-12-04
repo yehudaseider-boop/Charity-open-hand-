@@ -57,7 +57,9 @@ export default async function NewCardPage({ searchParams }: PageProps<"/monthly/
     );
   }
 
-  const offer = await loadNewCardOffer(m, now).catch((err) => {
+  // From the phone app, this payment carries no contribution to Givezy (Yehuda, 04/12/2026): the app offers only the
+  // card charge cover. Later months collect what the monthly donation was set up with, and the page says so.
+  const offer = await loadNewCardOffer(m, now, { fromApp }).catch((err) => {
     console.error(err);
     return null;
   });
@@ -105,7 +107,11 @@ export default async function NewCardPage({ searchParams }: PageProps<"/monthly/
           <div className="flex justify-between gap-3"><dt className="min-w-0">Card charge you covered</dt><dd className="whitespace-nowrap">{formatRand(offer.cardChargeCents)}</dd></div>
         ) : null}
         <div className="flex justify-between gap-3 border-t border-border pt-1"><dt className="min-w-0">Pay now, for this month</dt><dd className="whitespace-nowrap font-semibold">{formatRand(offer.totalCents)}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="min-w-0">Then monthly, next on</dt><dd className="whitespace-nowrap">{formatDate(offer.nextChargeAt)}</dd></div>
+        {offer.monthlyTotalCents !== offer.totalCents ? (
+          <div className="flex justify-between gap-3"><dt className="min-w-0">Then each month, as set up, next on {formatDate(offer.nextChargeAt)}</dt><dd className="whitespace-nowrap">{formatRand(offer.monthlyTotalCents)}</dd></div>
+        ) : (
+          <div className="flex justify-between gap-3"><dt className="min-w-0">Then monthly, next on</dt><dd className="whitespace-nowrap">{formatDate(offer.nextChargeAt)}</dd></div>
+        )}
       </dl>
       {problem ? <p role="alert" className="mt-4 rounded-control bg-danger-soft p-3 text-sm text-danger">{problem}</p> : null}
       <SafeForm action={payWithNewCard} className="mt-5">
@@ -119,7 +125,7 @@ export default async function NewCardPage({ searchParams }: PageProps<"/monthly/
       </SafeForm>
       <p className="mt-3 text-sm text-muted">
         You enter the card on the payment provider&apos;s secure page; we never see it. By paying, you agree that the new card is used for this
-        monthly donation, the same amount each month, until you pause or cancel it in your account or the Givezy app.
+        monthly donation{offer.monthlyTotalCents !== offer.totalCents ? `, ${formatRand(offer.monthlyTotalCents)} each month as you set it up` : ", the same amount each month"}, until you pause or cancel it in your account or the Givezy app.
       </p>
       <p className="mt-4 text-sm text-muted">Need help? <SupportContact />.</p>
     </Shell>

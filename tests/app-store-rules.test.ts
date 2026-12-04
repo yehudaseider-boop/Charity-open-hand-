@@ -1,13 +1,13 @@
 /**
  * Store-rules check, app side (04/12/2026): a store build never falls back to the design preview's sample data or the
- * in-app give form when its settings are missing (row 1); the contribution to Givezy is mentioned only where giving in
- * the app is on (row 3); and the Android permissions the app never uses are blocked (row 20).
+ * in-app give form when its settings are missing (row 1); the app never offers or mentions a contribution to Givezy
+ * (row 3; Yehuda, 04/12/2026: only the card charge cover); and the Android permissions the app never uses are blocked (row 20).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { giveInApp, setupMissing } from "../apps/mobile/src/lib/setup-check";
-import { promiseLine } from "../apps/mobile/src/lib/give-flow";
+import { PROMISE_LINE } from "../apps/mobile/src/lib/give-flow";
 
 const app = (p: string) => readFileSync(join(__dirname, "../apps/mobile", p), "utf8");
 const SITE = "https://givezy.co.za";
@@ -46,13 +46,23 @@ describe("a copy of the app without its settings (row 1)", () => {
   });
 });
 
-describe("the contribution to Givezy in store builds (row 3)", () => {
-  it("How it works mentions it only when giving in the app is on", () => {
-    expect(promiseLine(false)).toBe("You see every line before you pay.");
-    expect(promiseLine(false)).not.toMatch(/Givezy|contribution/i);
-    expect(promiseLine(true)).toMatch(/contribution to Givezy/);
-    expect(app("src/app/how-it-works.tsx")).toMatch(/promiseLine\(GIVE_IN_APP\)/);
+describe("no contribution to Givezy anywhere in the app (row 3; Yehuda, 04/12/2026)", () => {
+  it("How it works never mentions one, whether giving in the app is on or off", () => {
+    expect(PROMISE_LINE).toBe("You see every line before you pay.");
+    expect(app("src/app/how-it-works.tsx")).toMatch(/\{PROMISE_LINE\}/);
     expect(app("src/app/how-it-works.tsx")).not.toMatch(/contribution/i);
+  });
+  it("the give screen has no contribution choice: only the card charge cover, and it always sends 0", () => {
+    const give = app("src/app/give/[slug].tsx");
+    expect(give).not.toMatch(/Contribution to Givezy|No thanks|CONTRIBUTION_EXPLAINER|contributionLabel|startingChoice|setExtraPick/);
+    expect(give).not.toMatch(/@shared\/donations\/contribution/);
+    expect(give).toMatch(/label="Cover the card charge"/);
+    expect(give).toMatch(/contributionCents: 0,/);
+    expect(give).not.toMatch(/contributionCents: contribution/);
+  });
+  it("the monthly donation lines never name Givezy", () => {
+    const giving = app("src/app/(tabs)/giving.tsx");
+    expect(giving).not.toMatch(/to Givezy/);
   });
 });
 

@@ -36,7 +36,7 @@ export type GoalInvite = {
 export type SentGift = {
   /** The gift to the charity (not the contribution to Givezy). */
   cents: number;
-  /** The optional contribution to Givezy paid with it. */
+  /** A contribution to Givezy paid with it: always 0 for a gift given in this version (the app offers none since 04/12/2026); only a gift an older version sent, picked up again, can carry one. */
   contributionCents: number;
   monthly: boolean;
   email: string;

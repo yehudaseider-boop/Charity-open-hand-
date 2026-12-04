@@ -39,7 +39,7 @@ import { useSaved } from "@/lib/saved";
 import { SavedRow } from "@/components/saved-row";
 import { confirmThen, notify, openUrl } from "@/lib/open-site";
 import { requestNewCardPage } from "@/lib/pay-api";
-import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, nextChargeText } from "@/lib/live-giving";
+import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, monthlyWebsiteExtraNote, nextChargeText } from "@/lib/live-giving";
 import { SITE_URL } from "@/lib/website";
 import { RecordProblem } from "@/components/record-problem";
 import { useStoredRecord } from "@/lib/use-stored-record";
@@ -764,6 +764,7 @@ export default function Giving() {
               <Text variant="h2">{open.charityName}</Text>
               <Text variant="bodyMuted">{monthlyAmountLine(open)} · {open.status === "failed" ? "stopped" : open.status === "cancelled" ? "cancelled" : open.status === "paused" ? "paused" : open.nextDate ? nextChargeText(open.nextDate, jhbToday(), true) : "active"}</Text>
               {monthlyAmountParts(open) ? <Text variant="label">Each month: {monthlyAmountParts(open)}.</Text> : null}
+              {monthlyWebsiteExtraNote(open) ? <Text variant="label">{monthlyWebsiteExtraNote(open)}</Text> : null}
             </View>
             {!preview ? (
               <>

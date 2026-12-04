@@ -298,18 +298,23 @@ describe("a monthly donation whose donor covers the card charge (18/11/2026)", (
   const rates = { percentPpm: 30_000, fixedCents: 100, vatOnTopPpm: 0 };
   const base = { id: "r1", amount_cents: 10_000, contribution_cents: 1_000, status: "active", next_charge_at: null, charities: charity };
 
-  it("shows what each month really collects, worked out as the website does", async () => {
+  it("shows the gift to the charity and the card charge, worked out as the website does, and never a line to Givezy (Yehuda, 04/12/2026)", async () => {
     const { monthlyCardCharge } = await import("../src/lib/donations/card-charge");
-    const { monthlyAmountLine, monthlyAmountParts } = await import("../apps/mobile/src/lib/live-giving");
+    const { monthlyAmountLine, monthlyAmountParts, monthlyWebsiteExtraNote } = await import("../apps/mobile/src/lib/live-giving");
     const [r] = toRecurring([{ ...base, covers_card_charge: true }], { known: true, rates });
     const charge = monthlyCardCharge(10_000, 1_000, true, rates);
     expect(charge).toBeGreaterThan(0);
     expect(r.cardChargeCents).toBe(charge);
-    expect(monthlyAmountLine(r)).toBe(`R${((11_000 + charge) / 100).toFixed(2)} a month`);
-    expect(monthlyAmountParts(r)).toBe(`R100 to the charity, R10 to Givezy and R${(charge / 100).toFixed(2)} card charge`);
-    // Not covered: gift + contribution, nothing added, and the rates aren't needed.
+    expect(monthlyAmountLine(r)).toBe(`R${((10_000 + charge) / 100).toFixed(2)} a month`);
+    expect(monthlyAmountParts(r)).toBe(`R100 to the charity and R${(charge / 100).toFixed(2)} card charge`);
+    expect(`${monthlyAmountLine(r)} ${monthlyAmountParts(r)}`).not.toMatch(/Givezy/);
+    // A contribution set up on the website is noted, never named or summed, so the line is never taken for the whole amount.
+    expect(monthlyWebsiteExtraNote(r)).toBe("Each month also includes an amount you added on our website. Your account there shows the full monthly total.");
+    expect(monthlyWebsiteExtraNote({ contributionCents: 0 })).toBeNull();
+    // Not covered: the gift alone, nothing added, and the rates aren't needed.
     const [plain] = toRecurring([base]);
-    expect(monthlyAmountLine(plain)).toBe("R110 a month");
+    expect(monthlyAmountLine(plain)).toBe("R100 a month");
+    expect(monthlyAmountParts(plain)).toBeNull();
     expect(plain.cardChargeCents).toBeUndefined();
   });
 
@@ -323,10 +328,10 @@ describe("a monthly donation whose donor covers the card charge (18/11/2026)", (
   it("never guesses: no rates from the server adds nothing; rates that couldn't be fetched say so in words", async () => {
     const { monthlyAmountLine } = await import("../apps/mobile/src/lib/live-giving");
     const [none] = toRecurring([{ ...base, covers_card_charge: true }], { known: true, rates: null });
-    expect(monthlyAmountLine(none)).toBe("R110 a month");
+    expect(monthlyAmountLine(none)).toBe("R100 a month");
     const [offline] = toRecurring([{ ...base, covers_card_charge: true }]);
     expect(offline).toMatchObject({ cardChargeUnknown: true });
-    expect(monthlyAmountLine(offline)).toBe("R110 a month plus the card charge");
+    expect(monthlyAmountLine(offline)).toBe("R100 a month plus the card charge");
   });
 
   it("keeps the card charge in the copy saved on the phone", () => {

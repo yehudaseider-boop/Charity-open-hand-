@@ -60,7 +60,7 @@ describe("app ready check", () => {
     // The last day to add s18A details after paying, from the same setting as the confirmation email.
     expect(r.s18aDetailsBy).toBe(lateDetailsDeadlineForGiftOn());
     expect(r.s18aDetailsBy).toMatch(/^31\/05\/\d{4}$/);
-    expect(r).toEqual({ ok: true, accepting: true, paused: false, receiptsAvailable: true, s18aDetailsBy: lateDetailsDeadlineForGiftOn(), campaignOpen: true, minGiftCents: 3_000, minContributionCents: 1_000, maxContributionCents: 500_000, contributionPresetsCents: [1_000, 1_500, 2_000], contributionDefaultCents: 1_000, maxGiftCents: 100_000_000, savedIdLast4: null, suggestedCents: [], savedCardsOpen: false, savedCard: null, cardChargeRates: { percentPpm: 29_000, fixedCents: 100, vatOnTopPpm: 150_000, coverGiftOnly: true } });
+    expect(r).toEqual({ ok: true, accepting: true, paused: false, receiptsAvailable: true, s18aDetailsBy: lateDetailsDeadlineForGiftOn(), campaignOpen: true, minGiftCents: 3_000, minContributionCents: 1_000, maxContributionCents: 500_000, contributionPresetsCents: [], contributionDefaultCents: 0, maxGiftCents: 100_000_000, savedIdLast4: null, suggestedCents: [], savedCardsOpen: false, savedCard: null, cardChargeRates: { percentPpm: 29_000, fixedCents: 100, vatOnTopPpm: 150_000, coverGiftOnly: true } });
   });
   it("sends no card charge rates while another provider than the rates' own takes payments (the box stays hidden)", async () => {
     const { platformConfig } = await import("@/config/platform");

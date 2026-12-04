@@ -169,22 +169,30 @@ export function nextChargeText(nextDate: Date, today: Date, lower = false): stri
 }
 
 /**
- * What each month collects, as the website's account page says it: the gift, the contribution to Givezy and the
- * card charge the donor covers. "R112.30 a month", or "R110 a month plus the card charge" while the rates can't be fetched.
+ * A monthly donation's amount in the app: the gift to the charity and the card charge the donor covers. The app names
+ * no contribution to Givezy (Yehuda, 04/12/2026: the app offers only the card charge cover); one set up on the website
+ * is noted with `monthlyWebsiteExtraNote`, never as a sum. "R102.30 a month", or "R100 a month plus the card charge"
+ * while the rates can't be fetched.
  */
-export function monthlyAmountLine(r: Pick<Recurring, "cents" | "contributionCents" | "cardChargeCents" | "cardChargeUnknown">): string {
-  const total = r.cents + (r.contributionCents ?? 0) + (r.cardChargeCents ?? 0);
-  return `${rand(total)} a month${r.cardChargeUnknown ? " plus the card charge" : ""}`;
+export function monthlyAmountLine(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown">): string {
+  return `${rand(r.cents + (r.cardChargeCents ?? 0))} a month${r.cardChargeUnknown ? " plus the card charge" : ""}`;
 }
 
-/** The parts of that monthly amount, when there is more than the gift: "R100 to the charity, R10 to Givezy and R2.30 card charge". */
-export function monthlyAmountParts(r: Pick<Recurring, "cents" | "contributionCents" | "cardChargeCents" | "cardChargeUnknown">): string | null {
+/** The parts of that monthly amount, when the donor covers the card charge: "R100 to the charity and R2.30 card charge". */
+export function monthlyAmountParts(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown">): string | null {
   const parts = [`${rand(r.cents)} to the charity`];
-  if (r.contributionCents) parts.push(`${rand(r.contributionCents)} to Givezy`);
   if (r.cardChargeCents) parts.push(`${rand(r.cardChargeCents)} card charge`);
   else if (r.cardChargeUnknown) parts.push("the card charge at the payment provider's rates");
   if (parts.length === 1) return null;
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * A monthly donation set up on the website with a contribution to Givezy collects more each month than the app's
+ * line shows. The app doesn't name it (04/12/2026), but never lets the donor think the line is the whole amount.
+ */
+export function monthlyWebsiteExtraNote(r: Pick<Recurring, "contributionCents">): string | null {
+  return (r.contributionCents ?? 0) > 0 ? "Each month also includes an amount you added on our website. Your account there shows the full monthly total." : null;
 }
 
 export function toReceipts(rows: ReceiptRow[]): Receipt[] {

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { platformConfig } from "@/config/platform";
 import { buttonTextFit, CHOOSE_AN_AMOUNT, footerAmountLine, GIVE_OFFLINE, isolateQuoted, offlineFrom, giftAmountError, giftTotalWords, givableTotal, loadingLine, STILL_CONNECTING, TYPE_AN_AMOUNT, waitingGiftLine } from "../apps/mobile/src/lib/give-checks";
 import { afterPaymentMade, leavePrompt, type LeaveState } from "../apps/mobile/src/lib/give-leave";
-import { nextFirstOfMonth, recurring, sampleContributionMaxCents } from "../apps/mobile/src/data/giving";
+import { nextFirstOfMonth, recurring } from "../apps/mobile/src/data/giving";
 import { nextChargeText } from "../apps/mobile/src/lib/live-giving";
 import { fieldErrorsForTheSwitch, forTheSwitch } from "../apps/mobile/src/lib/charity-request";
 import { parseRandToCents } from "@/lib/money";
@@ -38,18 +37,16 @@ describe("the gift amount", () => {
 });
 
 describe("the total on the Give button", () => {
-  it("is named only when the gift and the contribution can be given", () => {
-    expect(givableTotal(18_000, null, 1_000)).toBe(19_000);
-    expect(givableTotal(18_000, null, 1_000, 560)).toBe(19_560);
-    // Amount 0 with the default contribution read "Hold to give R10".
-    expect(givableTotal(0, amountErr("0"), 1_000)).toBeNull();
-    // R29.99 read R39.99.
-    expect(givableTotal(2_999, amountErr("29.99"), 1_000)).toBeNull();
+  it("is the gift, plus the card charge when covered (no contribution to Givezy in the app: Yehuda, 04/12/2026)", () => {
+    expect(givableTotal(18_000, null)).toBe(18_000);
+    expect(givableTotal(18_000, null, 560)).toBe(18_560);
+  });
+  it("is named only when the gift can be given", () => {
+    expect(givableTotal(0, amountErr("0"))).toBeNull();
+    expect(givableTotal(2_999, amountErr("29.99"))).toBeNull();
     // An amount over the maximum read its sum.
-    expect(givableTotal(100_000_100, amountErr("1000001"), 1_000)).toBeNull();
-    // A contribution that can't be given (null) is no total either.
-    expect(givableTotal(18_000, null, null)).toBeNull();
-    expect(givableTotal(null, null, 1_000)).toBeNull();
+    expect(givableTotal(100_000_100, amountErr("1000001"), 230)).toBeNull();
+    expect(givableTotal(null, null)).toBeNull();
   });
 });
 
@@ -62,7 +59,6 @@ describe("a waiting gift, named", () => {
     const summary = { cents: 10_000, contributionCents: 1_000, cardChargeCents: 230 };
     // The same total as the Give button for that gift.
     expect(giftTotalWords(summary)).toBe(`R112.30, including the R2.30 card charge,`);
-    expect(givableTotal(10_000, null, 1_000, 230)).toBe(11_230);
     expect(waitingGiftLine({ charityName: "Demo Charity", sentAt: "2026-11-22T14:39:00Z", summary })).toBe("R112.30, including the R2.30 card charge, to Demo Charity, started at 16:39 on 22/11/2026.");
     // A gift saved before the card charge was kept reads as before.
     expect(waitingGiftLine({ charityName: "Demo Charity", sentAt: "2026-11-22T14:39:00Z", summary: { cents: 10_000, contributionCents: 1_000 } })).toBe("R110 to Demo Charity, started at 16:39 on 22/11/2026.");
@@ -74,13 +70,13 @@ describe("a waiting gift, named", () => {
 
 describe("the line under the Give button", () => {
   it("names a short charity, and says 'the charity' for a long name already in the top bar", () => {
-    expect(footerAmountLine(18_000, "Demo Charity", 0, "R10")).toBe("R180 to Demo Charity. Contribution to Givezy: R10.");
-    expect(footerAmountLine(18_000, "Linksfield Evening Learning Centre Trust", 560, "R10 a month")).toBe("R180 to the charity, plus R5.60 card charge. Contribution to Givezy: R10 a month.");
+    expect(footerAmountLine(18_000, "Demo Charity", 0)).toBe("R180 to Demo Charity.");
+    expect(footerAmountLine(18_000, "Linksfield Evening Learning Centre Trust", 560)).toBe("R180 to the charity, plus R5.60 card charge.");
   });
 
-  it("leaves the contribution out when there is none (04/12/2026: \"Contribution to Givezy: R0\" after No thanks)", () => {
-    expect(footerAmountLine(18_000, "Demo Charity", 0, null)).toBe("R180 to Demo Charity.");
-    expect(footerAmountLine(18_000, "Demo Charity", 560, null)).toBe("R180 to Demo Charity, plus R5.60 card charge.");
+  it("never names a contribution to Givezy: the app offers none (Yehuda, 04/12/2026)", () => {
+    expect(footerAmountLine(18_000, "Demo Charity", 560)).toBe("R180 to Demo Charity, plus R5.60 card charge.");
+    expect(footerAmountLine(18_000, "Demo Charity", 560)).not.toMatch(/Givezy/);
   });
 });
 
@@ -121,9 +117,6 @@ describe("monthly next dates", () => {
     expect(nextChargeText(new Date(2026, 10, 1), today)).toBe("Due now: being collected");
     expect(nextChargeText(new Date(2026, 10, 1), today, true)).toBe("due now: being collected");
     expect(nextChargeText(new Date(2026, 11, 1), today, true)).toBe("next on 01/12/2026");
-  });
-  it("the preview's contribution cap is the platform's", () => {
-    expect(sampleContributionMaxCents).toBe(platformConfig.maxContributionCents);
   });
 });
 

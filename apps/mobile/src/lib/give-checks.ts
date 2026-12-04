@@ -30,13 +30,14 @@ export function giftAmountError(text: string, cents: number | null, minCents: nu
 }
 
 /**
- * The total the Give button names: only when the gift amount can be given and the contribution is valid. Anything
- * else is null, so the button says plain "Hold to give" rather than a sum that could never be charged (amount 0
- * showing "R10", R29.99 under the minimum, an amount over the maximum).
+ * The total the Give button names: the gift, plus the card charge when the donor covers it (the app offers no
+ * contribution to Givezy: Yehuda, 04/12/2026). Only when the gift amount can be given; anything else is null, so the
+ * button says plain "Hold to give" rather than a sum that could never be charged (R29.99 under the minimum, an
+ * amount over the maximum).
  */
-export function givableTotal(giftCents: number | null, amountError: string | null, contributionCents: number | null, cardChargeCents = 0): number | null {
-  if (giftCents === null || amountError !== null || contributionCents === null) return null;
-  return giftCents + contributionCents + cardChargeCents;
+export function givableTotal(giftCents: number | null, amountError: string | null, cardChargeCents = 0): number | null {
+  if (giftCents === null || amountError !== null) return null;
+  return giftCents + cardChargeCents;
 }
 
 type Charged = { cents: number; contributionCents: number; cardChargeCents?: number };
@@ -63,10 +64,9 @@ export function waitingGiftLine(g: { charityName: string; sentAt: string; summar
  * The line under the Give button. A long charity name is already in the top bar, so it is not repeated here past a
  * few words: "R180 to the charity" keeps the footer short on a small phone (320 wide).
  */
-/** `contribution`: the contribution's words ("R10 a month"), or null when there is none, which leaves the line out (04/12/2026: "Contribution to Givezy: R0" after No thanks). */
-export function footerAmountLine(giftCents: number, charityName: string, cardChargeCents: number, contribution: string | null): string {
+export function footerAmountLine(giftCents: number, charityName: string, cardChargeCents: number): string {
   const to = charityName.length <= 28 ? charityName : "the charity";
-  return `${rand(giftCents)} to ${to}${cardChargeCents ? `, plus ${rand(cardChargeCents)} card charge` : ""}.${contribution ? ` Contribution to Givezy: ${contribution}.` : ""}`;
+  return `${rand(giftCents)} to ${to}${cardChargeCents ? `, plus ${rand(cardChargeCents)} card charge` : ""}.`;
 }
 
 /** After this long, a slow first load says so in words, not only grey blocks. */

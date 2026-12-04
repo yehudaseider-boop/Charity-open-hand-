@@ -37,6 +37,13 @@ export function contributionAllowed(cameFromApp: boolean, cents: number): boolea
 /** The server's answer to a contribution sent with a gift the app started (only a changed form can do it). */
 export const NO_CONTRIBUTION_FROM_APP_MESSAGE = "A contribution to Givezy can't be added to a gift started from the app, so nothing was charged. Please refresh the page and press Give again.";
 
+/**
+ * The server's answer when the phone app itself sends a contribution to Givezy (Yehuda, 04/12/2026: "Yes only to
+ * cover processing fees. And on the website we'll offer a tip."). The app offers only the card charge cover; only an
+ * older app build could send one.
+ */
+export const NO_CONTRIBUTION_IN_APP_MESSAGE = "A contribution to Givezy can't be added in the app, so nothing was charged. Please update the app and try again.";
+
 /** "R20", or "R20 a month" when the gift is monthly (the contribution repeats with it). */
 export function contributionLabel(cents: number, monthly: boolean): string {
   return `${formatRand(cents)}${monthly ? " a month" : ""}`;

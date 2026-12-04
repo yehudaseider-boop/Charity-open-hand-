@@ -22,6 +22,7 @@ import { checkDonorDetails, givingLabelOf, s18aDetailsLater, type CheckoutInput 
 import { isUuid } from "@/lib/ids";
 import { logAudit } from "@/lib/audit";
 import { parseDedication } from "./dedication";
+import { contributionAllowed, NO_CONTRIBUTION_FROM_APP_MESSAGE } from "./contribution";
 
 // The pricing itself is shared with the give form's live total (quote.ts), so both always agree.
 export { quoteDonation, type Quote, type QuoteResult } from "./quote";
@@ -81,6 +82,9 @@ export async function startDonation(args: {
    */
   attemptId?: string;
 }): Promise<StartResult> {
+  // A gift the app started never carries a contribution to Givezy (Yehuda, 04/12/2026). Each caller refuses one in its
+  // own words first; this is the last check, before anything is recorded.
+  if (!contributionAllowed(args.fromApp === true, args.contributionCents)) return { ok: false, message: NO_CONTRIBUTION_FROM_APP_MESSAGE };
   const charity = await loadDonatableCharity(args.charitySlug);
   if (charity?.givingPaused) return { ok: false, message: GIVING_PAUSED_MESSAGE };
   if (!charity || !charity.acceptingPayments) {

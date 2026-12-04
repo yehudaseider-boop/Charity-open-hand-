@@ -232,14 +232,15 @@ describe("paying with the saved card", () => {
   });
 
   it("charges the card for exactly the total shown, with no payment page", async () => {
-    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId: crypto.randomUUID(), details });
+    // No contribution to Givezy from the app (Yehuda, 04/12/2026): the gift alone.
+    const res = await call({ ...gift, useSavedCard: true, attemptId: crypto.randomUUID(), details });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ ok: true, charged: true, token: "tok" });
     expect(body.redirectUrl).toBeUndefined();
     expect(checkouts).toHaveLength(0);
     expect(charges).toHaveLength(1);
-    expect(charges[0]).toMatchObject({ authorizationCode: "AUTH_SECRET", totalCents: 11_000, monthly: false, reference: body.reference, lines: { charityCents: 10_000, contributionCents: 1_000 } });
+    expect(charges[0]).toMatchObject({ authorizationCode: "AUTH_SECRET", totalCents: 10_000, monthly: false, reference: body.reference, lines: { charityCents: 10_000, contributionCents: 0 } });
     expect(ops.filter((o) => o.table === "consents").map((o) => o.row?.kind)).toEqual(["donation"]);
   });
 

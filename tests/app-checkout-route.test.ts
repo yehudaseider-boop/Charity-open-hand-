@@ -81,7 +81,8 @@ const details = {
 };
 const call = (body: unknown) =>
   POST(new Request("https://site.test/api/app/checkout", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }) as never);
-const gift = { slug: "meals", giftCents: 10_000, contributionCents: 1_000, shownTotalCents: 11_000 };
+// The app sends no contribution to Givezy (Yehuda, 04/12/2026): only the gift, and the card charge cover when ticked.
+const gift = { slug: "meals", giftCents: 10_000, contributionCents: 0, shownTotalCents: 10_000 };
 
 beforeEach(() => {
   ops.length = 0;
@@ -106,11 +107,30 @@ describe("app checkout endpoint", () => {
     expect(await res.json()).toEqual({ ok: true, redirectUrl: "https://pay.test/x", reference: expect.any(String), token: "tok" });
 
     const monthly = ops.find((o) => o.table === "recurring_donations" && o.op === "insert");
-    expect(monthly?.row).toMatchObject({ amount_cents: 10_000, contribution_cents: 1_000, status: "pending" });
+    expect(monthly?.row).toMatchObject({ amount_cents: 10_000, contribution_cents: 0, status: "pending" });
     const consents = ops.filter((o) => o.table === "consents").map((o) => o.row?.kind);
     expect(consents).toEqual(["donation", "monthly_authorisation"]);
-    expect(checkouts[0]).toMatchObject({ saveCard: true, totalCents: 11_000 });
+    expect(checkouts[0]).toMatchObject({ saveCard: true, totalCents: 10_000 });
     expect(String(checkouts[0].returnUrl)).toMatch(/&from=app$/);
+  });
+
+  it("refuses a contribution to Givezy, once-off or monthly, and records nothing (Yehuda, 04/12/2026)", async () => {
+    for (const extra of [{}, { monthly: true, monthly_authorised: true }]) {
+      const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, details: { ...details, ...extra } });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ ok: false, message: "A contribution to Givezy can't be added in the app, so nothing was charged. Please update the app and try again." });
+    }
+    expect(ops).toHaveLength(0);
+    expect(checkouts).toHaveLength(0);
+    expect(limits).toHaveLength(0);
+  });
+
+  it("startDonation itself refuses a contribution on a gift the app started, before anything is recorded", async () => {
+    const { startDonation } = await import("@/lib/donations/checkout");
+    const r = await startDonation({ charitySlug: "meals", giftCents: 10_000, contributionCents: 1_000, shownTotalCents: 11_000, fromApp: true, input: {} as never, ip: "1.2.3.4" });
+    expect(r).toEqual({ ok: false, message: expect.stringMatching(/can't be added to a gift started from the app, so nothing was charged/) });
+    expect(ops).toHaveLength(0);
+    expect(checkouts).toHaveLength(0);
   });
 
   it("refuses a monthly gift without the authorisation, and records nothing", async () => {
@@ -129,7 +149,7 @@ describe("app checkout endpoint", () => {
   });
 
   it("counts only tries that would reach the payment page: per email on one address, per email overall and per address, short and daily", async () => {
-    await call({ ...gift, giftCents: 100, shownTotalCents: 1_100, details });
+    await call({ ...gift, giftCents: 100, shownTotalCents: 100, details });
     expect(limits).toHaveLength(0);
     await call({ ...gift, details });
     // Counted side by side (13/11/2026), so in no particular order.
@@ -190,9 +210,9 @@ describe("app checkout endpoint", () => {
   });
 
   it("stops when the total changed, and returns the new figures", async () => {
-    const res = await call({ ...gift, shownTotalCents: 10_000, details });
+    const res = await call({ ...gift, shownTotalCents: 9_000, details });
     expect(res.status).toBe(409);
-    expect((await res.json()).quote.totalCents).toBe(11_000);
+    expect((await res.json()).quote.totalCents).toBe(10_000);
     expect(checkouts).toHaveLength(0);
   });
 

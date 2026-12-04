@@ -94,10 +94,18 @@ export type NewCardOffer =
       charityName: string;
       charitySlug: string;
       amountCents: number;
+      /**
+       * The contribution to Givezy on this payment: the monthly donation's own, except when the phone app opened the
+       * page (`fromApp`), where it is 0 (Yehuda, 04/12/2026: the app offers no contribution to Givezy, only the card
+       * charge cover). The monthly donation's saved contribution is unchanged either way.
+       */
       contributionCents: number;
       /** The donor chose to cover the card charge: this payment's cover, from the current rates. */
       cardChargeCents: number;
+      /** What this payment charges: the gift, the contribution above and the card charge cover. */
       totalCents: number;
+      /** What each later month collects, as the monthly donation is set up (its own contribution included). */
+      monthlyTotalCents: number;
       cardLast4: string | null;
       /** It had stopped after three tries (rather than still being tried). */
       stopped: boolean;
@@ -179,8 +187,11 @@ async function busy(r: Row, now: Date): Promise<boolean> {
   return pending.some((id) => !ours.has(id));
 }
 
-/** What "Update my card" would do for this monthly donation now, or why it isn't offered. */
-export async function loadNewCardOffer(recurringId: string, now: Date): Promise<NewCardOffer> {
+/**
+ * What "Update my card" would do for this monthly donation now, or why it isn't offered. `fromApp`: the phone app
+ * opened the page, so this payment carries no contribution to Givezy (Yehuda, 04/12/2026; see contributionAllowed).
+ */
+export async function loadNewCardOffer(recurringId: string, now: Date, opts: { fromApp?: boolean } = {}): Promise<NewCardOffer> {
   const r = await readMonthly(recurringId);
   // On a payment provider we no longer use, the card could not be charged or confirmed: a person decides.
   if (!r || !r.charities || !r.first_donation_id || r.status === "cancelled" || r.gateway !== getGateway().name) return { ok: false, reason: "gone" };
@@ -194,8 +205,10 @@ export async function loadNewCardOffer(recurringId: string, now: Date): Promise<
   // This month, always: a month that was skipped is never collected late (as in the monthly job).
   const period = periodOf(now);
   const amountCents = Number(r.amount_cents);
-  const contributionCents = Number(r.contribution_cents ?? 0);
+  const savedContributionCents = Number(r.contribution_cents ?? 0);
+  const contributionCents = opts.fromApp ? 0 : savedContributionCents;
   const cardChargeCents = monthlyCardCharge(amountCents, contributionCents, r.covers_card_charge === true);
+  const monthlyTotalCents = amountCents + savedContributionCents + monthlyCardCharge(amountCents, savedContributionCents, r.covers_card_charge === true);
   return {
     ok: true,
     recurringId: r.id,
@@ -205,6 +218,7 @@ export async function loadNewCardOffer(recurringId: string, now: Date): Promise<
     contributionCents,
     cardChargeCents,
     totalCents: amountCents + contributionCents + cardChargeCents,
+    monthlyTotalCents,
     cardLast4: r.card_last4,
     stopped: r.status === "failed",
     period,
@@ -217,7 +231,7 @@ export async function loadNewCardOffer(recurringId: string, now: Date): Promise<
  * provider's page. Nothing is charged and nothing changes until the provider confirms the payment.
  */
 export async function startNewCardPayment(recurringId: string, now: Date, opts: { fromApp?: boolean } = {}): Promise<{ ok: true; redirectUrl: string } | { ok: false; reason: NotOffered | "gateway" }> {
-  const offer = await loadNewCardOffer(recurringId, now);
+  const offer = await loadNewCardOffer(recurringId, now, { fromApp: opts.fromApp });
   if (!offer.ok) return { ok: false, reason: offer.reason };
   const db = createAdminClient();
   const r = await readMonthly(recurringId);

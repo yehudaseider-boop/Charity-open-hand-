@@ -49,9 +49,11 @@ export async function POST(request: NextRequest) {
     minContributionCents: platformConfig.minContributionCents,
     // The most a donor can add for Givezy (22/11/2026), so the app can say so before the server refuses it.
     maxContributionCents: platformConfig.maxContributionCents,
-    // The contribution buttons and the preselected one (decided 09/11/2026), so the app shows the same as the website.
-    contributionPresetsCents: platformConfig.contributionPresetsCents,
-    contributionDefaultCents: platformConfig.contributionDefaultCents,
+    // No contribution buttons and none preselected (Yehuda, 04/12/2026: the app offers only the card charge cover; a
+    // contribution to Givezy is offered on the website only). The app no longer asks; an older build then starts on
+    // "No thanks", and /api/app/checkout refuses a contribution sent anyway.
+    contributionPresetsCents: [],
+    contributionDefaultCents: 0,
     maxGiftCents: platformConfig.maxDonationCents,
     savedIdLast4,
     suggestedCents: charity?.suggestedCents ?? [],

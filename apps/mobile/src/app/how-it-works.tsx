@@ -8,7 +8,7 @@ import { TopBar } from "@/components/top-bar";
 import { Backdrop } from "@/components/backdrop";
 import { Bubbles, People } from "@/components/people";
 import { GIVE_IN_APP } from "@/lib/give-entry";
-import { promiseLine } from "@/lib/give-flow";
+import { PROMISE_LINE } from "@/lib/give-flow";
 import { colors, fonts, radius, space } from "@/theme/tokens";
 
 const steps = [
@@ -65,7 +65,7 @@ export default function HowItWorks() {
             ]}
           />
           <View style={styles.promiseTick}><CheckIcon color={colors.blue} /></View>
-          <Text style={styles.promiseText}>{promiseLine(GIVE_IN_APP)}</Text>
+          <Text style={styles.promiseText}>{PROMISE_LINE}</Text>
         </View>
 
         <Button variant="cta" label="Find a charity" onPress={() => router.dismissTo("/discover")} />

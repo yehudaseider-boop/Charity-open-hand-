@@ -3,6 +3,7 @@ import { appCheckoutSchema, appFieldErrors, appGivingOpen, toCheckoutInput } fro
 import { startDonation } from "@/lib/donations/checkout";
 import { clientIp } from "@/lib/client-ip";
 import { appAccount } from "@/lib/app-auth";
+import { contributionAllowed, NO_CONTRIBUTION_IN_APP_MESSAGE } from "@/lib/donations/contribution";
 
 /**
  * The longest this may run (13/11/2026). The payment provider is given 20 seconds; this leaves room for our own
@@ -27,6 +28,11 @@ export async function POST(request: NextRequest) {
       Object.keys(fieldErrors).length ? { ok: false, message: "Please check the highlighted fields.", fieldErrors } : { ok: false, message: "Check the details and try again." },
       { status: 400 },
     );
+  }
+  // The app offers no contribution to Givezy, only the card charge cover (Yehuda, 04/12/2026): one sent anyway (an
+  // older app build) is refused before anything is recorded, so nothing is charged.
+  if (!contributionAllowed(true, body.data.contributionCents)) {
+    return NextResponse.json({ ok: false, message: NO_CONTRIBUTION_IN_APP_MESSAGE }, { status: 422 });
   }
   const details = toCheckoutInput(body.data.details);
   if (!details.ok) return NextResponse.json({ ok: false, message: "Please check the highlighted fields.", fieldErrors: details.fieldErrors }, { status: 422 });
