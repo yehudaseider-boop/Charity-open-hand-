@@ -1,5 +1,9 @@
 import { postedWhen } from "./charity-news";
+import { currentStops, subscribeStops } from "./news-stops-store";
 import type { NewsStop, NewsStopResult } from "./pay-api";
+
+/** How long Undo stays possible after a Stop or Turn back on: the same as our server allows. */
+export const NEWS_UNDO_MINUTES = 15;
 
 /**
  * "From your charities" (24/11/2026, Yehuda: donors see a charity's thank-you "inside the Givezy app (a message in the
@@ -107,6 +111,9 @@ export function restartedLine(charityName: string, now: NewsStop | null): string
  */
 export function unchangedLine(charityName: string, stop: boolean, now: NewsStop | null): string {
   if (now === "charity") return `${charityName} has stopped sending you news and messages, and only the charity can change that. Nothing was changed.`;
+  // Stop with no stop in place and nothing saved: there was no address on the account to stop it under.
+  if (stop && now === null) return `We couldn't find an email address on your account to stop these under. Nothing was changed.`;
+  if (stop && now === "checkout") return "Nothing was changed. Please look at this message again in a moment.";
   if (stop) return `News and messages from ${charityName} were already stopped. Nothing was changed.`;
   if (now === "checkout") return `Thank-yous from ${charityName} can already reach you. News and appeals stay off, as you chose when you gave. Nothing was changed.`;
   if (now === "stop_link") return `News and messages from ${charityName} are still stopped. Nothing was changed. Please try again.`;
@@ -114,7 +121,9 @@ export function unchangedLine(charityName: string, stop: boolean, now: NewsStop 
 }
 
 /** After Undo, by what is in place once the earlier change is put back exactly as it was. */
-export function undoneLine(charityName: string, changed: boolean, now: NewsStop | null): string {
+export function undoneLine(charityName: string, changed: boolean, now: NewsStop | null, tooLate = false): string {
+  if (tooLate) return `It's too late to undo that: it has changed since, or it was more than ${NEWS_UNDO_MINUTES} minutes ago. Nothing was changed.`;
+  if (!changed && now === "charity") return `${charityName} has stopped sending you news and messages itself, and only the charity can change that. Nothing was changed.`;
   if (!changed) return "That was already put back. Nothing was changed.";
   if (now === "charity") return `Undone. ${charityName} has stopped sending you news and messages itself.`;
   if (now === "stop_link") return `Undone. News and messages from ${charityName} are stopped again.`;
@@ -144,34 +153,72 @@ export function withStop(stops: ReadonlyMap<string, NewsStop>, charityId: string
 
 /** What the screen's Undo bar shows (the same shape as UndoMessage, kept here so this file imports nothing from screens). */
 type UndoMessage = { text: string; label?: string; run?: () => void };
+/** The screen's Undo bar setter (a React state setter, so a bar can be cleared only while it is still the one showing). */
+type Show = (u: UndoMessage | null | ((current: UndoMessage | null) => UndoMessage | null)) => void;
 
 type SetStop = (charityId: string, change: boolean | { undo: string }) => Promise<NewsStopResult>;
 
 /**
+ * Calls `done` once, when the shared stops change after `at` (another Stop, Undo or reload, on any screen) or after
+ * NEWS_UNDO_MINUTES; returns a function that stops watching.
+ */
+function untilStopsChange(at: number, done: () => void): () => void {
+  let unsubscribe = () => {};
+  const finish = () => {
+    clearTimeout(timer);
+    unsubscribe();
+  };
+  const timer = setTimeout(() => (finish(), done()), NEWS_UNDO_MINUTES * 60_000);
+  unsubscribe = subscribeStops(() => {
+    if (currentStops().changes !== at) {
+      finish();
+      done();
+    }
+  });
+  return finish;
+}
+
+/**
  * What a card's Stop or Turn back on does on a screen: saves it, then shows what just happened with Undo (the
  * dashboard's pattern), or what went wrong. Undo puts back exactly what that change did (code review 04/12/2026), so a
- * checkout "No news or appeals" tick or the charity's own block is never lost or added. When nothing changed, it says
- * so, with no Undo. Home and Messages both use it.
+ * checkout "No news or appeals" tick or the charity's own block is never lost or added. The Undo bar goes away once
+ * anything else changes the stops, or after NEWS_UNDO_MINUTES (our server refuses an older Undo too). When nothing
+ * changed, it says so, with no Undo. An Undo that fails offers Try again. Home and Messages both use it.
  */
-export function stopWithUndo(setStop: SetStop, show: (u: UndoMessage | null) => void) {
+export function stopWithUndo(setStop: SetStop, show: Show) {
+  const undoIt = async (m: CharityMessage, charityId: string, undo: string): Promise<void> => {
+    const u = await setStop(charityId, { undo });
+    if (u.ok) return show({ text: undoneLine(m.charityName, u.changed, u.stop, u.tooLate === true) });
+    const retry: UndoMessage = {
+      text: u.message,
+      label: "Try again",
+      run: () => {
+        show(null);
+        void undoIt(m, charityId, undo);
+      },
+    };
+    show(retry);
+  };
   return async (m: CharityMessage, stop: boolean): Promise<void> => {
     const charityId = m.charityId;
     if (!charityId) return;
     const r = await setStop(charityId, stop);
     if (!r.ok) return show({ text: r.message });
     if (!r.changed) return show({ text: unchangedLine(m.charityName, stop, r.stop) });
+    const text = stop ? stoppedLine(m.charityName) : restartedLine(m.charityName, r.stop);
     const undo = r.undo;
-    show({
-      text: stop ? stoppedLine(m.charityName) : restartedLine(m.charityName, r.stop),
-      ...(undo
-        ? {
-            label: "Undo",
-            run: () => {
-              show(null);
-              void setStop(charityId, { undo }).then((u) => show({ text: u.ok ? undoneLine(m.charityName, u.changed, u.stop) : u.message }));
-            },
-          }
-        : {}),
-    });
+    if (!undo) return show({ text });
+    let stopWatching = () => {};
+    const mine: UndoMessage = {
+      text,
+      label: "Undo",
+      run: () => {
+        stopWatching();
+        show(null);
+        void undoIt(m, charityId, undo);
+      },
+    };
+    stopWatching = untilStopsChange(currentStops().changes, () => show((current) => (current === mine ? null : current)));
+    show(mine);
   };
 }

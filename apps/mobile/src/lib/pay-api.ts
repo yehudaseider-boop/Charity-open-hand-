@@ -357,19 +357,26 @@ export async function requestNewsStops(site: string, token: string, post: Post =
 /**
  * What our server did with a Stop, Turn back on or Undo (code review 04/12/2026): the kind of stop now in place for that
  * charity (null when none), whether anything changed (when nothing did, the app says so and never "Turned back on"),
- * and the id that undoes exactly this change (null when there is nothing to undo).
+ * and the id that undoes exactly this change (null when there is nothing to undo). `tooLate`: an Undo our server refused
+ * because something changed since or it was too long ago. `reload` (no reply, or only part of it saved): the change
+ * may or may not have been saved, so the app reads the stops again.
  */
-export type NewsStopResult = { ok: true; stop: NewsStop | null; changed: boolean; undo: string | null } | { ok: false; message: string };
+export type NewsStopResult = { ok: true; stop: NewsStop | null; changed: boolean; undo: string | null; tooLate?: true } | { ok: false; message: string; reload?: true };
+
+type NewsStopReply = { ok: boolean; message?: string; stop?: unknown; changed?: unknown; undo?: unknown; tooLate?: unknown; partial?: unknown; noReply?: boolean };
+const NEWS_STOP_PARTIAL = "We couldn't finish saving that. Some of it may have been saved. Please look again in a moment.";
 
 /** No usable reply: the request may have reached our server, so the change may have been saved (never "nothing was changed"). */
 const NEWS_STOP_NO_REPLY = "We couldn't hear back from Givezy, so this may or may not have been saved. Please check your connection, then look at this message again.";
 
-function newsStopAnswer(r: { ok: boolean; message?: string; stop?: unknown; changed?: unknown; undo?: unknown; noReply?: boolean }): NewsStopResult {
+function newsStopAnswer(r: NewsStopReply): NewsStopResult {
   if (r.ok) {
     // An older server says nothing about `changed`: it always saved what was asked.
-    return { ok: true, stop: asNewsStop(r.stop), changed: typeof r.changed === "boolean" ? r.changed : true, undo: typeof r.undo === "string" && r.undo ? r.undo : null };
+    const out: NewsStopResult = { ok: true, stop: asNewsStop(r.stop), changed: typeof r.changed === "boolean" ? r.changed : true, undo: typeof r.undo === "string" && r.undo ? r.undo : null };
+    return r.tooLate === true ? { ...out, tooLate: true } : out;
   }
-  if (r.noReply) return { ok: false, message: NEWS_STOP_NO_REPLY };
+  if (r.noReply) return { ok: false, message: NEWS_STOP_NO_REPLY, reload: true };
+  if (r.partial === true) return { ok: false, message: typeof r.message === "string" && r.message ? r.message : NEWS_STOP_PARTIAL, reload: true };
   return { ok: false, message: r.message ?? "We couldn't save that just now. Nothing was changed. Please try again." };
 }
 
@@ -379,12 +386,12 @@ function newsStopAnswer(r: { ok: boolean; message?: string; stop?: unknown; chan
  * didn't save.
  */
 export async function setNewsStop(site: string, token: string, charityId: string, stop: boolean, post: Post = fetchPost): Promise<NewsStopResult> {
-  return newsStopAnswer(await call<{ ok: boolean; message?: string; stop?: unknown; changed?: unknown; undo?: unknown; noReply?: boolean }>(post, api(site, "news-stop"), { charityId, stop }, token));
+  return newsStopAnswer(await call<NewsStopReply>(post, api(site, "news-stop"), { charityId, stop }, token));
 }
 
 /** Undo after Stop or Turn back on: our server puts back exactly what that change did, by the id it answered with. */
 export async function undoNewsStop(site: string, token: string, charityId: string, undo: string, post: Post = fetchPost): Promise<NewsStopResult> {
-  return newsStopAnswer(await call<{ ok: boolean; message?: string; stop?: unknown; changed?: unknown; undo?: unknown; noReply?: boolean }>(post, api(site, "news-stop"), { charityId, undo }, token));
+  return newsStopAnswer(await call<NewsStopReply>(post, api(site, "news-stop"), { charityId, undo }, token));
 }
 
 /**

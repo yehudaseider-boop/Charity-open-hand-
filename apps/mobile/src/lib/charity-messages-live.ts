@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useAccount } from "./account";
-import { MESSAGES_LIMIT, isMissingTable, markedRead, toMessages, type CharityMessage, type MessageRow } from "./charity-messages";
-import { changedStop, loadedStops, useSharedStops } from "./news-stops-store";
+import { MESSAGES_LIMIT, isMissingTable, markedRead, toMessages, withStop, type CharityMessage, type MessageRow } from "./charity-messages";
+import { changedStop, loadedStops, refreshStops, unsureStops, useSharedStops } from "./news-stops-store";
 import { requestNewsStops, setNewsStop, undoNewsStop, type NewsStop, type NewsStopResult } from "./pay-api";
 import { supabase } from "./supabase";
 import { SITE_URL } from "./website";
@@ -104,10 +104,9 @@ export function useCharityMessages() {
       }
       setFailed(false);
       setLoaded({ owner, list: error ? [] : toMessages((data ?? []) as MessageRow[]) });
-      // Which charities they stopped, and how. If our server can't say, each card offers Stop (saving it again changes nothing).
-      const token = SITE_URL ? await accessToken() : null;
-      const map = SITE_URL && token ? await requestNewsStops(SITE_URL, token).catch(() => null) : null;
-      if (current && map) loadedStops(owner, map);
+      // Which charities they stopped, and how. If our server can't say, each card offers Stop (saving it again changes
+      // nothing). One request for every screen asking at once; an answer older than a saved change is not used.
+      await refreshStops(owner, () => stopsFromServer(accessToken));
     })().catch(() => current && setFailed(true));
     return () => {
       current = false;
@@ -156,7 +155,13 @@ export function useCharityMessages() {
         const token = await accessToken();
         if (!SITE_URL || !token) return { ok: false, message: "Please sign in again. Nothing was changed." };
         const r = typeof change === "object" ? await undoNewsStop(SITE_URL, token, charityId, change.undo) : await setNewsStop(SITE_URL, token, charityId, change);
-        if (r.ok) changedStop(owner, charityId, r.stop);
+        if (r.ok && r.changed) changedStop(owner, charityId, r.stop);
+        else if (r.ok) loadedStops(owner, withStop(stops.owner === owner ? stops.map : new Map(), charityId, r.stop));
+        else if (r.reload) {
+          // It may or may not have been saved: read the stops again so the cards show what is true.
+          unsureStops(owner);
+          void refreshStops(owner, () => stopsFromServer(accessToken));
+        }
         return r;
       } finally {
         setSaving(null);
@@ -170,6 +175,11 @@ export function useCharityMessages() {
   // Someone else signed in on this phone: nothing until theirs has loaded.
   const messages = live && loaded?.owner === owner ? loaded.list : null;
   return { live, messages: live ? messages : [], failed: live && failed && !messages, retry, markRead, stops: stopsNow, saving, setStop };
+}
+
+async function stopsFromServer(accessToken: () => Promise<string | null>) {
+  const token = SITE_URL ? await accessToken() : null;
+  return SITE_URL && token ? requestNewsStops(SITE_URL, token).catch(() => null) : null;
 }
 
 // Home and Messages take it from here, with the hook.

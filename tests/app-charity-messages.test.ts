@@ -1,7 +1,7 @@
 /** "Messages from your charities" in the app (24/11/2026): the pure helpers (apps/mobile/src/lib/charity-messages.ts). */
 import { describe, expect, it } from "vitest";
 import { isLongMessage, isMissingTable, markedRead, restartedLine, stopOnCard, stopWithUndo, stoppedLine, toMessages, unchangedLine, undoneLine, unreadCount, withStop, type CharityMessage, type MessageRow } from "../apps/mobile/src/lib/charity-messages";
-import { changedStop, currentStops, loadedStops } from "../apps/mobile/src/lib/news-stops-store";
+import { changedStop, currentStops, loadedStops, refreshStops } from "../apps/mobile/src/lib/news-stops-store";
 import { requestNewsStops, setNewsStop, undoNewsStop, type NewsStopResult } from "../apps/mobile/src/lib/pay-api";
 import { reportLabel, reportSubject } from "../apps/mobile/src/lib/report";
 
@@ -14,6 +14,20 @@ const row = (over: Partial<MessageRow> = {}): MessageRow => ({
   charities: { name_en: "Northcliff Meals Fund", slug: "northcliff-meals-fund" },
   ...over,
 });
+
+type Bar = { text: string; label?: string; run?: () => void };
+/** A screen's Undo bar: what it shows now, and everything it has shown, with a React-style setter. */
+function screen() {
+  const shown: (Bar | null)[] = [];
+  let current: Bar | null = null;
+  const show = (u: Bar | null | ((c: Bar | null) => Bar | null)) => {
+    current = typeof u === "function" ? u(current) : u;
+    shown.push(current);
+  };
+  return { shown, show, now: () => current };
+}
+const message: CharityMessage = { id: "m1", charityName: "Northcliff Meals Fund", charityId: "c1", slug: "n", subject: "s", body: "b", sentAt: new Date(), read: true };
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("messages from charities", () => {
   it("are newest first, trimmed, with the charity's name, and new until read", () => {
@@ -99,7 +113,7 @@ describe("report and stop on a charity's message (store-rules check, 04/12/2026,
     // No usable reply: it may have reached our server, so never "Nothing was changed".
     const offline = async () => Promise.reject(new Error("offline"));
     const r = await setNewsStop("https://givezy.test", "tok", "c1", true, offline);
-    expect(r).toEqual({ ok: false, message: "We couldn't hear back from Givezy, so this may or may not have been saved. Please check your connection, then look at this message again." });
+    expect(r).toEqual({ ok: false, reload: true, message: "We couldn't hear back from Givezy, so this may or may not have been saved. Please check your connection, then look at this message again." });
     const down = async () => ({ status: 502, json: "<html>Bad gateway</html>" });
     expect(((await undoNewsStop("https://givezy.test", "tok", "c1", "u-1", down)) as { message: string }).message).not.toMatch(/Nothing was changed/);
   });
@@ -123,8 +137,8 @@ describe("report and stop on a charity's message (store-rules check, 04/12/2026,
     const asked: unknown[] = [];
     let answer: NewsStopResult = { ok: true, stop: "stop_link", changed: true, undo: "u-1" };
     const setStop = async (id: string, change: boolean | { undo: string }) => (asked.push([id, change]), answer);
-    const shown: ({ text: string; label?: string; run?: () => void } | null)[] = [];
-    const run = stopWithUndo(setStop, (u) => shown.push(u));
+    const { shown, show } = screen();
+    const run = stopWithUndo(setStop, show);
     await run(m, true);
     expect(shown.at(-1)).toMatchObject({ text: stoppedLine("Northcliff Meals Fund"), label: "Undo" });
     answer = { ok: true, stop: "checkout", changed: true, undo: null };
@@ -150,5 +164,74 @@ describe("report and stop on a charity's message (store-rules check, 04/12/2026,
     expect(currentStops().owner).toBe("u2");
     loadedStops("u2", new Map());
     expect(currentStops().changes).toBe(before + 2);
+  });
+
+  it("review of fca21c89: honest lines when nothing changed, or Undo came too late", () => {
+    expect(unchangedLine("Northcliff Meals Fund", true, null)).toBe("We couldn't find an email address on your account to stop these under. Nothing was changed.");
+    expect(undoneLine("Northcliff Meals Fund", false, "charity")).toBe("Northcliff Meals Fund has stopped sending you news and messages itself, and only the charity can change that. Nothing was changed.");
+    expect(undoneLine("Northcliff Meals Fund", false, "stop_link", true)).toBe("It's too late to undo that: it has changed since, or it was more than 15 minutes ago. Nothing was changed.");
+  });
+
+  it("review of fca21c89: no reply or a partly saved change asks the app to read the stops again; too late is passed on", async () => {
+    const offline = async () => Promise.reject(new Error("offline"));
+    expect(await undoNewsStop("https://givezy.test", "tok", "c1", "u-1", offline)).toMatchObject({ ok: false, reload: true });
+    const partly = async () => ({ status: 503, json: { ok: false, partial: true, message: "We couldn't finish saving that. Some of it may have been saved. Please look again in a moment." } });
+    expect(await setNewsStop("https://givezy.test", "tok", "c1", false, partly)).toEqual({ ok: false, reload: true, message: "We couldn't finish saving that. Some of it may have been saved. Please look again in a moment." });
+    const late = async () => ({ status: 200, json: { ok: true, stop: "stop_link", changed: false, undo: null, tooLate: true } });
+    expect(await undoNewsStop("https://givezy.test", "tok", "c1", "u-1", late)).toEqual({ ok: true, stop: "stop_link", changed: false, undo: null, tooLate: true });
+  });
+
+  it("review of fca21c89: the Undo bar goes once anything else changes the stops, but never clears another bar", async () => {
+    const setStop = async (id: string) => {
+      changedStop("u1", id, "stop_link");
+      return { ok: true as const, stop: "stop_link" as const, changed: true, undo: "u-1" };
+    };
+    const a = screen();
+    await stopWithUndo(setStop, a.show)(message, true);
+    expect(a.now()).toMatchObject({ label: "Undo" });
+    changedStop("u1", "c2", "stop_link");
+    expect(a.now()).toBeNull();
+    // Another bar showing (a different action) when the stops change: left alone.
+    const b = screen();
+    await stopWithUndo(setStop, b.show)(message, true);
+    b.show({ text: "Something else" });
+    changedStop("u1", "c2", null);
+    expect(b.now()).toEqual({ text: "Something else" });
+  });
+
+  it("review of fca21c89: an Undo that fails offers Try again, which asks for the same Undo", async () => {
+    const asked: unknown[] = [];
+    let answer: NewsStopResult = { ok: true, stop: "stop_link", changed: true, undo: "u-1" };
+    const setStop = async (id: string, change: boolean | { undo: string }) => (asked.push(change), answer);
+    const s = screen();
+    await stopWithUndo(setStop, s.show)(message, true);
+    answer = { ok: false, message: "We couldn't hear back from Givezy.", reload: true };
+    s.now()!.run!();
+    await tick();
+    expect(s.now()).toMatchObject({ text: "We couldn't hear back from Givezy.", label: "Try again" });
+    answer = { ok: true, stop: null, changed: true, undo: null };
+    s.now()!.run!();
+    await tick();
+    expect(asked).toEqual([true, { undo: "u-1" }, { undo: "u-1" }]);
+    expect(s.now()).toEqual({ text: "Undone. News and messages from Northcliff Meals Fund can reach you again." });
+  });
+
+  it("review of fca21c89: screens asking at once make one request, and an answer older than a saved change isn't used", async () => {
+    loadedStops("u9", new Map());
+    let calls = 0;
+    let release: (m: Map<string, "checkout">) => void = () => {};
+    const fetch = () => (calls++, new Promise<Map<string, "checkout">>((r) => (release = r)));
+    const one = refreshStops("u9", fetch);
+    const two = refreshStops("u9", fetch);
+    expect(calls).toBe(1);
+    changedStop("u9", "c1", "stop_link");
+    release(new Map([["c1", "checkout"]]));
+    await Promise.all([one, two]);
+    expect(currentStops().map.get("c1")).toBe("stop_link");
+    // With no change in between, the answer is used.
+    const three = refreshStops("u9", fetch);
+    release(new Map([["c1", "checkout"]]));
+    await three;
+    expect(currentStops().map.get("c1")).toBe("checkout");
   });
 });

@@ -20,6 +20,12 @@ let addresses: string[] = [];
 let failWrite = false;
 let failAudit = false;
 let longestIn = 0;
+/** Writes that succeed before the next one fails (null: none fail), for a change that is only partly saved. */
+let writesLeft: number | null = null;
+/** How old new audit entries are, for an Undo that is too late. */
+let auditAgeMs = 0;
+/** Runs just before the next write: someone else changing a row between the read and the write. */
+let beforeWrite: (() => void) | null = null;
 const col = (r: Row, c: string) => {
   const [name, key] = c.split("->>");
   return key ? (r[name] as Record<string, unknown> | undefined)?.[key] : r[name];
@@ -32,14 +38,28 @@ function query(table: string) {
     const list = (tables[table] ?? []).filter((r) => filters.every((f) => f(r)));
     return newestFirst ? [...list].reverse() : list;
   };
-  const write = (fn: () => void) => ({
+  // A write answers with the rows it changed when asked to (.select()), as Supabase does.
+  const attempt = () => {
+    if (beforeWrite) {
+      const f = beforeWrite;
+      beforeWrite = null;
+      f();
+    }
+    if (failWrite) return false;
+    if (writesLeft !== null) {
+      if (writesLeft <= 0) return false;
+      writesLeft--;
+    }
+    return true;
+  };
+  const answer = (fn: () => Row[]) => {
+    const p = { select: () => p, then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => (attempt() ? Promise.resolve({ data: fn().map((r) => ({ ...r })), error: null }) : Promise.resolve({ data: null, error: { message: "down" } })).then(ok, bad) };
+    return p;
+  };
+  const write = (fn: () => Row[]): Record<string, unknown> => ({
     eq: (c: string, v: unknown) => (filters.push((r) => col(r, c) === v), write(fn)),
     in: (c: string, v: unknown[]) => ((longestIn = Math.max(longestIn, v.length)), filters.push((r) => v.includes(col(r, c))), write(fn)),
-    then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => {
-      if (failWrite) return Promise.resolve({ error: { message: "down" } }).then(ok, bad);
-      fn();
-      return Promise.resolve({ error: null }).then(ok, bad);
-    },
+    ...answer(fn),
   });
   const b = {
     select: () => b,
@@ -51,27 +71,36 @@ function query(table: string) {
     then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve({ data: rows().map((r) => ({ ...r })), error: null }).then(ok, bad),
     insert: async (row: Row) => {
       if (failAudit) return { error: { message: "audit down" } };
-      (tables[table] ??= []).push({ ...row });
+      const t = (tables[table] ??= []);
+      t.push({ id: t.length + 1, created_at: new Date(Date.now() - auditAgeMs).toISOString(), ...row });
       return { error: null };
     },
     delete: () =>
       write(() => {
-        const gone = new Set(rows());
-        tables[table] = (tables[table] ?? []).filter((r) => !gone.has(r));
+        const gone = rows();
+        tables[table] = (tables[table] ?? []).filter((r) => !gone.includes(r));
+        return gone;
       }),
-    update: (patch: Row) => write(() => rows().forEach((r) => Object.assign(r, patch))),
-    upsert: async (list: Row[], opts: { onConflict: string; ignoreDuplicates?: boolean }) => {
-      if (failWrite) return { error: { message: "down" } };
-      const keys = opts.onConflict.split(",");
-      const t = (tables[table] ??= []);
-      for (const row of list) {
-        const had = t.find((r) => keys.every((k) => r[k] === row[k]));
-        if (had && !opts.ignoreDuplicates) Object.assign(had, row);
-        else if (had) continue;
-        else t.push({ ...row });
-      }
-      return { error: null };
-    },
+    update: (patch: Row) =>
+      write(() => {
+        const hit = rows();
+        hit.forEach((r) => Object.assign(r, patch));
+        return hit;
+      }),
+    upsert: (list: Row[], opts: { onConflict: string; ignoreDuplicates?: boolean }) =>
+      answer(() => {
+        const keys = opts.onConflict.split(",");
+        const t = (tables[table] ??= []);
+        const out: Row[] = [];
+        for (const row of list) {
+          const had = t.find((r) => keys.every((k) => r[k] === row[k]));
+          if (had && opts.ignoreDuplicates) continue;
+          if (had) Object.assign(had, row);
+          else t.push({ ...row });
+          out.push(row);
+        }
+        return out;
+      }),
   };
   return b;
 }
@@ -84,7 +113,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const { emailHash, storedEmailHash } = await import("@/lib/email-fingerprint");
-const { newsOptOutsFor, newsStopsFor, setNewsStopped, undoNewsChange } = await import("@/lib/charity/news-opt-outs");
+const { NewsChangePartlySaved, newsOptOutsFor, newsStopsFor, setNewsStopped, undoNewsChange } = await import("@/lib/charity/news-opt-outs");
 
 beforeEach(() => {
   vi.stubEnv("ENCRYPTION_KEY", KEY);
@@ -101,6 +130,9 @@ beforeEach(() => {
   failWrite = false;
   failAudit = false;
   longestIn = 0;
+  writesLeft = null;
+  auditAgeMs = 0;
+  beforeWrite = null;
 });
 
 const sortRows = (list: Row[]) => [...list].sort((a, b) => String(a.charity_id) + String(a.email_hash) < String(b.charity_id) + String(b.email_hash) ? -1 : 1);
@@ -137,13 +169,13 @@ describe("stopping news and messages from one charity in the app", () => {
     expect(r.stop).toBe("charity");
     expect(sortRows(tables.charity_email_opt_outs)).toEqual(sortRows([{ ...before[0], source: "stop_link" }, before[1]]));
     // Remembered first, by keyed fingerprint only.
-    expect(tables.audit_log).toEqual([
+    expect(tables.audit_log).toMatchObject([
       { actor_user_id: "u1", action: "app.news_stopped", entity_type: "charity", entity_id: "c1", details: { change: r.undo, checkout_ticks: [emailHash("donor@x.co")], added: [] } },
     ]);
     expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "charity", changed: true, undo: null });
     expect(sortRows(tables.charity_email_opt_outs)).toEqual(sortRows(before));
-    // Twice changes nothing, and says so.
-    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "charity", changed: false, undo: null });
+    // Twice changes nothing, and says so: the Undo is now the newest change.
+    expect(await undoNewsChange("u1", "c1", r.undo!)).toEqual({ stop: "charity", changed: false, undo: null, tooLate: true });
   });
 
   it("a tick alone: Stop, Undo, and the tick is back; Turn back on with no stop of their own changes nothing and says so", async () => {
@@ -299,19 +331,106 @@ describe("stopping news and messages from one charity in the app", () => {
     expect(tables.charity_email_opt_outs).toEqual([]);
   });
 
-  it("no address on record: nothing to stop; a failed save or audit write throws, so the app says nothing was changed", async () => {
+  it("no address on record: nothing to stop; a failed first write throws as it is, a failure after one is 'partly saved'", async () => {
     addresses = [];
     expect(await setNewsStopped("u1", "c1", true)).toEqual({ stop: null, changed: false, undo: null });
     expect(tables.charity_email_opt_outs).toEqual([]);
     addresses = ["donor@x.co"];
     tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }];
+    // The audit entry is written last, with what was actually saved: failing there is a partly saved change.
     failAudit = true;
-    await expect(setNewsStopped("u1", "c1", true)).rejects.toThrow("audit");
-    expect(tables.charity_email_opt_outs[0].source).toBe("checkout");
+    await expect(setNewsStopped("u1", "c1", true)).rejects.toBeInstanceOf(NewsChangePartlySaved);
     failAudit = false;
+    tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "checkout" }];
     failWrite = true;
     await expect(setNewsStopped("u1", "c1", true)).rejects.toThrow("down");
     tables.charity_email_opt_outs = [{ charity_id: "c1", ...storedEmailHash("donor@x.co"), source: "stop_link" }];
     await expect(setNewsStopped("u1", "c1", false)).rejects.toThrow("down");
+  });
+});
+
+describe("review of fca21c89 (04/12/2026)", () => {
+  const tick = (email: string) => ({ charity_id: "c1", ...storedEmailHash(email), source: "checkout" });
+  const stopRow = (email: string) => ({ charity_id: "c1", ...storedEmailHash(email), source: "stop_link" });
+
+  it("an old Undo can't undo a newer stop: Stop, Turn back on, an email stop link, then the old Undo changes nothing", async () => {
+    const a = await changed(true);
+    await changed(false);
+    tables.charity_email_opt_outs = [stopRow("donor@x.co")];
+    const after = copy(tables.charity_email_opt_outs);
+    expect(await undoNewsChange("u1", "c1", a.undo!)).toEqual({ stop: "stop_link", changed: false, undo: null, tooLate: true });
+    expect(tables.charity_email_opt_outs).toEqual(after);
+  });
+
+  it("an old Undo can't undo a newer stop: Stop, Turn back on, Stop again, then the first Undo changes nothing", async () => {
+    const a = await changed(true);
+    await changed(false);
+    await changed(true);
+    const after = copy(tables.charity_email_opt_outs);
+    expect(await undoNewsChange("u1", "c1", a.undo!)).toMatchObject({ changed: false, tooLate: true });
+    expect(tables.charity_email_opt_outs).toEqual(after);
+  });
+
+  it("an Undo more than 15 minutes old changes nothing", async () => {
+    auditAgeMs = 16 * 60_000;
+    const a = await changed(true);
+    expect(await undoNewsChange("u1", "c1", a.undo!)).toMatchObject({ stop: "stop_link", changed: false, tooLate: true });
+    expect(tables.charity_email_opt_outs).toHaveLength(2);
+  });
+
+  it("Turn back on keeps every tick an app Stop turned into a stop since the last Turn back on (a new address's too)", async () => {
+    addresses = ["donor@x.co"];
+    tables.charity_email_opt_outs = [tick("donor@x.co")];
+    await changed(true);
+    // Later they give with a new address and tick "No news or appeals" there, then press Stop again.
+    addresses = ["donor@x.co", "work@x.co"];
+    tables.charity_email_opt_outs.push(tick("work@x.co"));
+    await changed(true);
+    expect((await changed(false)).stop).toBe("checkout");
+    expect(sortRows(tables.charity_email_opt_outs)).toEqual(sortRows([tick("donor@x.co"), tick("work@x.co")]));
+  });
+
+  it("a tick from before the last Turn back on doesn't come back later", async () => {
+    addresses = ["donor@x.co"];
+    tables.charity_email_opt_outs = [tick("donor@x.co")];
+    await changed(true);
+    await changed(false);
+    // The tick has gone since, and an email stop link stopped them again.
+    tables.charity_email_opt_outs = [stopRow("donor@x.co")];
+    expect(await changed(false)).toMatchObject({ stop: null, changed: true });
+    expect(tables.charity_email_opt_outs).toEqual([]);
+  });
+
+  it("Stop never writes over a row made a moment earlier, and records only what it actually wrote", async () => {
+    tables.charity_email_opt_outs = [tick("donor@x.co")];
+    beforeWrite = () => {
+      // Between the read and the write, the charity records its own note under both addresses.
+      tables.charity_email_opt_outs[0].source = "charity";
+      tables.charity_email_opt_outs.push({ charity_id: "c1", ...storedEmailHash("work@x.co"), source: "charity" });
+    };
+    expect(await setNewsStopped("u1", "c1", true)).toEqual({ stop: "charity", changed: false, undo: null });
+    expect(tables.charity_email_opt_outs.map((r) => r.source)).toEqual(["charity", "charity"]);
+    expect(tables.audit_log).toEqual([]);
+  });
+
+  it("a change that fails after its first write says it was partly saved, never 'nothing was changed'", async () => {
+    tables.charity_email_opt_outs = [tick("donor@x.co")];
+    await changed(true);
+    // Turn back on: the tick goes back (first write), then removing the other stop fails.
+    writesLeft = 1;
+    await expect(setNewsStopped("u1", "c1", false)).rejects.toBeInstanceOf(NewsChangePartlySaved);
+    expect(tables.charity_email_opt_outs).toContainEqual(tick("donor@x.co"));
+    // Stop: the new stop is added, then turning the tick into a stop fails.
+    writesLeft = null;
+    tables.charity_email_opt_outs = [tick("donor@x.co")];
+    writesLeft = 1;
+    await expect(setNewsStopped("u1", "c1", true)).rejects.toBeInstanceOf(NewsChangePartlySaved);
+  });
+
+  it("Turn back on records the ticks it put back by keyed fingerprint", async () => {
+    tables.charity_email_opt_outs = [tick("donor@x.co")];
+    await changed(true);
+    await changed(false);
+    expect(tables.audit_log.at(-1)).toMatchObject({ action: "app.news_restarted", details: { to_ticks: [emailHash("donor@x.co")], removed: [emailHash("work@x.co")] } });
   });
 });

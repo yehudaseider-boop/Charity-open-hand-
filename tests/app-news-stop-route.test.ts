@@ -9,8 +9,8 @@ import { NextRequest } from "next/server";
 vi.mock("server-only", () => ({}));
 const state = vi.hoisted(() => ({
   limited: false as boolean | "error",
-  fails: false,
-  now: { stop: "stop_link", changed: true, undo: "5d1b0c3e-2f4a-4b6c-8d9e-0a1b2c3d4e5f" } as { stop: string | null; changed: boolean; undo: string | null } | "gone",
+  fails: false as boolean | "partly",
+  now: { stop: "stop_link", changed: true, undo: "5d1b0c3e-2f4a-4b6c-8d9e-0a1b2c3d4e5f" } as { stop: string | null; changed: boolean; undo: string | null; tooLate?: true } | "gone",
   calls: [] as unknown[][],
   limits: [] as string[][],
 }));
@@ -22,8 +22,10 @@ vi.mock("@/lib/rate-limit", () => ({
   },
 }));
 vi.mock("@/lib/charity/news-opt-outs", () => ({
+  NewsChangePartlySaved: class NewsChangePartlySaved extends Error {},
   setNewsStopped: async (...args: unknown[]) => {
     state.calls.push(["set", ...args]);
+    if (state.fails === "partly") throw new (await import("@/lib/charity/news-opt-outs")).NewsChangePartlySaved("half");
     if (state.fails) throw new Error("database down");
     return state.now;
   },
@@ -141,5 +143,16 @@ describe("POST /api/app/news-stop", () => {
     err.mockRestore();
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ ok: false, message: "We couldn't save that just now. Nothing was changed. Please try again." });
+  });
+
+  it("an Undo that is too late says so; a change only partly saved never says nothing was changed", async () => {
+    state.now = { stop: "stop_link", changed: false, undo: null, tooLate: true };
+    expect(await (await call("code", { charityId: ID, undo: UNDO })).json()).toEqual({ ok: true, stop: "stop_link", changed: false, undo: null, tooLate: true });
+    state.fails = "partly";
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await call("code", { charityId: ID, stop: false });
+    err.mockRestore();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false, partial: true, message: "We couldn't finish saving that. Some of it may have been saved. Please look again in a moment." });
   });
 });
