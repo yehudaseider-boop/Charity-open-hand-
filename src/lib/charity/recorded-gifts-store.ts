@@ -19,18 +19,29 @@ export async function recordedKeys(charityId: string): Promise<Set<string>> {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("donations")
-      .select("amount_cents, paid_at, external_ref, donation_checkout_details(email)")
+      .select("amount_cents, paid_at, external_ref, donation_checkout_details(email, donor_type, first_name, last_name, organisation_name)")
       .eq("charity_id", charityId)
       .eq("gateway", "recorded")
       .order("id")
       .range(from, from + 999);
     if (error) throw error;
     for (const d of data ?? []) {
-      const det = (Array.isArray(d.donation_checkout_details) ? d.donation_checkout_details[0] : d.donation_checkout_details) as { email: string } | null;
+      const det = (Array.isArray(d.donation_checkout_details) ? d.donation_checkout_details[0] : d.donation_checkout_details) as
+        { email: string | null; donor_type: string | null; first_name: string | null; last_name: string | null; organisation_name: string | null } | null;
       const date = String(d.paid_at).slice(0, 10);
-      keys.add(giftKey({ reference: d.external_ref as string | null, email: det?.email ?? "", amountCents: Number(d.amount_cents), date }));
-      // An erased donor's gift: its email is gone, so it is matched by amount and date (see erasedGiftKey).
-      if (!det?.email || isErasedEmail(det.email)) keys.add(erasedGiftKey({ amountCents: Number(d.amount_cents), date }));
+      keys.add(giftKey({
+        reference: d.external_ref as string | null,
+        email: det?.email ?? null,
+        amountCents: Number(d.amount_cents),
+        date,
+        donorType: det?.donor_type ?? null,
+        firstName: det?.first_name ?? null,
+        lastName: det?.last_name ?? null,
+        organisationName: det?.organisation_name ?? null,
+      }));
+      // An erased donor's gift: its email is gone, so it is matched by amount and date (see erasedGiftKey). A gift
+      // recorded without an email (04/12/2026) is not erased: it is matched by its name above.
+      if (!det || isErasedEmail(det.email)) keys.add(erasedGiftKey({ amountCents: Number(d.amount_cents), date }));
     }
     if (!data || data.length < 1000) break;
   }
@@ -106,8 +117,10 @@ export async function recordGifts(args: {
       return {
         ok: false,
         message: args.gifts.length === 1
-          ? "You've already recorded a gift from this email for this amount on this date. If it's a second gift, add a reference (for example the bank reference) and record it again."
-          : "One of these gifts is already recorded (the same email, amount and date), so nothing was recorded. Check the file again to see which.",
+          ? args.gifts[0].email
+            ? "You've already recorded a gift from this email for this amount on this date. If it's a second gift, add a reference (for example the bank reference) and record it again."
+            : "You've already recorded a gift from this donor for this amount on this date. If it's a second gift, add a reference (for example the bank reference) and record it again."
+          : "One of these gifts is already recorded (the same email or name, amount and date), so nothing was recorded. Check the file again to see which.",
       };
     }
     console.error("[recorded-gifts]", error.message);

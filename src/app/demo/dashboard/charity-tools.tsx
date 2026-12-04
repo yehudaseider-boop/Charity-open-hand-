@@ -308,7 +308,7 @@ export function DemoRecordGift({ today, campaigns }: { today: string; campaigns:
     if (!checked.ok) return { ok: false, message: "Some details need fixing. Nothing was recorded yet.", fieldErrors: checked.errors as Record<string, string> };
     const g = checked.gift;
     if (g.reference && recorded.some((r) => r.id === `ref:${g.reference}`)) return { ok: false, message: `You've already recorded a gift with the reference "${g.reference}". Nothing was recorded.` };
-    const who = g.donorType === "individual" ? `${g.firstName ?? ""} ${g.lastName ?? ""}`.trim() || g.email : g.organisationName ?? g.email;
+    const who = (g.donorType === "individual" ? `${g.firstName ?? ""} ${g.lastName ?? ""}`.trim() : g.organisationName) || g.email || "A donor";
     // The same gift twice (a second tap, a slow connection): the real dashboard refuses it the same way (QA 26/11/2026).
     if (!g.reference && recorded.some((r) => r.who === who && r.date === g.date && r.amountCents === g.amountCents)) {
       return { ok: false, message: `You've already recorded a gift from ${who} for this amount on this date. If it's a second gift, add a reference (for example the bank reference) so the two can be told apart. Nothing was recorded.` };
@@ -368,7 +368,7 @@ export function DemoImport({ today }: { today: string }) {
     const name = String(f.get("file_name") ?? "your file") || "your file";
     const gifts = file.rows.flatMap((r) => (r.check.ok ? [r.check.gift] : []));
     setRecorded([
-      ...gifts.map((g) => ({ id: demoId(), date: g.date, amountCents: g.amountCents, method: g.method, who: (g.donorType === "individual" ? `${g.firstName ?? ""} ${g.lastName ?? ""}`.trim() : g.organisationName) || g.email, at: demoNow(), from: name })),
+      ...gifts.map((g) => ({ id: demoId(), date: g.date, amountCents: g.amountCents, method: g.method, who: (g.donorType === "individual" ? `${g.firstName ?? ""} ${g.lastName ?? ""}`.trim() : g.organisationName) || g.email || "A donor", at: demoNow(), from: name })),
       ...recorded,
     ]);
     return { ok: true, message: `Imported ${gifts.length} ${gifts.length === 1 ? "gift" : "gifts"}. ${KEPT}` };

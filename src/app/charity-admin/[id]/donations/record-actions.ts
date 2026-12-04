@@ -91,7 +91,9 @@ export async function recordOneGift(charityId: string, _prev: FormState, formDat
         ? `You've already recorded a gift with the reference "${g.reference}". Nothing was recorded.`
         : hit === "erased"
           ? "You've already recorded a gift of this amount on this date for a donor whose details were erased at their request, so this may be the same gift. Nothing was recorded. If it's a different gift, add a reference (for example the bank reference) and record it again."
-          : "You've already recorded a gift from this email for this amount on this date. If it's a second gift, add a reference (for example the bank reference) and record it again.",
+          : g.email
+            ? "You've already recorded a gift from this email for this amount on this date. If it's a second gift, add a reference (for example the bank reference) and record it again."
+            : "You've already recorded a gift from this donor for this amount on this date. If it's a second gift, add a reference (for example the bank reference) and record it again.",
     };
   }
   const r = await recordGifts({ charityId, userId: viewer.userId, gifts: [{ ...g, campaignId: campaign }] });
@@ -163,7 +165,7 @@ export async function checkImport(charityId: string, _prev: ImportPreview, formD
       messages: r.check.ok
         ? [r.duplicateOfErased
           ? "May already be recorded: a gift of this amount on this date belongs to a donor whose details were erased. Left out. Add a reference if it's a different gift."
-          : "Already recorded (same reference, or the same email, amount and date). Left out."] : Object.values(r.check.errors).filter((m): m is string => Boolean(m)),
+          : "Already recorded (same reference, or the same email or name, amount and date). Left out."] : Object.values(r.check.errors).filter((m): m is string => Boolean(m)),
     }));
   const gifts = file.rows.flatMap((r) => (r.check.ok && !r.duplicateOf ? [r.check.gift] : []));
   const warnings: string[] = [];

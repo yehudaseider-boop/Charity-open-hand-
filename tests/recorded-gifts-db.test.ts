@@ -173,6 +173,38 @@ describe("recorded gifts", () => {
     });
   });
 
+  it("records a gift without an email, each with a donor of its own (Yehuda, 04/12/2026)", async () => {
+    await tx(async () => {
+      const gift = (o: Record<string, unknown> = {}) => ({ donor_type: "individual", email: null, first_name: "Thandi", last_name: "Mokoena", amount_cents: 20_000, paid_at: "2026-03-05T12:00:00+02:00", tax_year: 2027, method: "cash", wants_18a: false, campaign_id: null, reference: null, ...o });
+      const r = (await run("select public.record_gifts($1, $2, null, $3) as r", [charity, admin, JSON.stringify([gift(), gift({ first_name: "Sipho", email: "  " })])])).rows[0].r;
+      expect(r.donation_ids).toHaveLength(2);
+      const rows = (await run(
+        "select d.donor_id, dn.email as donor_email, x.email as detail_email from public.donations d join public.donors dn on dn.id = d.donor_id join public.donation_checkout_details x on x.donation_id = d.id where d.id = any($1::uuid[])",
+        [r.donation_ids],
+      )).rows;
+      // Two people, two donors, and no email stored anywhere (a blank one counts as none).
+      expect(new Set(rows.map((x) => x.donor_id)).size).toBe(2);
+      expect(rows.every((x) => x.donor_email === null && x.detail_email === null)).toBe(true);
+    });
+  });
+
+  it("refuses the same gift without an email twice by its name, amount and date", async () => {
+    await tx(async () => {
+      const gift = (o: Record<string, unknown> = {}) => ({ donor_type: "individual", email: null, first_name: "Thandi", last_name: "Mokoena", amount_cents: 20_000, paid_at: "2026-03-05T12:00:00+02:00", tax_year: 2027, method: "cash", wants_18a: false, campaign_id: null, reference: null, ...o });
+      await run("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([gift()])]);
+      // The same name in other capitals and spacing: the same gift.
+      await refused("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([gift({ first_name: " thandi ", last_name: "MOKOENA" })])], /recorded_gift_twice/);
+      // Another name, amount or day, a reference, or the same person with an email: a different gift.
+      await expect(run("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([
+        gift({ first_name: "Sipho" }), gift({ amount_cents: 20_100 }), gift({ paid_at: "2026-03-06T12:00:00+02:00" }), gift({ reference: "CASH-1" }), gift({ email: "thandi@x.test" }),
+      ])])).resolves.toBeTruthy();
+      // An organisation is told apart by its name.
+      const org = (o: Record<string, unknown> = {}) => gift({ donor_type: "company", first_name: null, last_name: null, organisation_name: "Acme Bakery", ...o });
+      await run("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([org()])]);
+      await refused("select public.record_gifts($1, $2, null, $3)", [charity, admin, JSON.stringify([org({ organisation_name: "acme  bakery" })])], /recorded_gift_twice/);
+    });
+  });
+
   it("only the server may call record_gifts", async () => {
     await tx(async () => {
       await run("set local role authenticated");

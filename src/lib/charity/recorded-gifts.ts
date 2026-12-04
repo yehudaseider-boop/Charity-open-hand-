@@ -52,7 +52,8 @@ export type CleanGift = {
   lastName: string | null;
   organisationName: string | null;
   registrationNumber: string | null;
-  email: string;
+  /** Needed only for an s18A receipt (Yehuda, 04/12/2026): a gift recorded without one has null here. */
+  email: string | null;
   phone: string | null;
   wants18a: boolean;
   idNumber: string | null;
@@ -168,17 +169,20 @@ export function checkGift(f: GiftFields, opts: { today: string; fallbackMethod?:
     if (!lastName) e.last_name = "Surname missing";
   } else if (donorType && !organisationName) e.organisation_name = "Organisation name missing";
 
+  const s18aRaw = (f.wants_18a ?? "").trim().toLowerCase();
+  const wants18a = YES.has(s18aRaw);
+  if (!wants18a && !NO.has(s18aRaw)) e.wants_18a = 'Write "yes" or "no" for the s18A receipt';
+
+  // An email only when an s18A receipt is wanted (Yehuda, 04/12/2026): a cash gift from someone with no email address
+  // can still be recorded. A mistyped one is refused either way.
   const email = (f.email ?? "").trim().toLowerCase();
-  if (!email) e.email = "Email missing (we send the s18A receipt there)";
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) e.email = `"${f.email?.trim()}" isn't an email address`;
+  if (!email) {
+    if (wants18a) e.email = "Email missing (we send the s18A receipt there)";
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) e.email = `"${f.email?.trim()}" isn't an email address`;
 
   // The same phone rule as the donor import and the donate form (src/lib/phone.ts).
   const phone = normaliseSaPhone(f.phone ?? "") || null;
   if (phone && !SA_PHONE.test(phone)) e.phone = "Use a South African number, e.g. 082 123 4567";
-
-  const s18aRaw = (f.wants_18a ?? "").trim().toLowerCase();
-  const wants18a = YES.has(s18aRaw);
-  if (!wants18a && !NO.has(s18aRaw)) e.wants_18a = 'Write "yes" or "no" for the s18A receipt';
 
   const idNumber = saIdDigits(f.id_number ?? "") || null;
   const taxReference = (f.tax_reference ?? "").replace(/\s/g, "") || null;
@@ -215,7 +219,7 @@ export function checkGift(f: GiftFields, opts: { today: string; fallbackMethod?:
       lastName: donorType === "individual" ? lastName : null,
       organisationName: donorType === "individual" ? null : organisationName,
       registrationNumber: donorType === "individual" ? null : registrationNumber,
-      email,
+      email: email || null,
       phone,
       wants18a,
       idNumber: wants18a ? idNumber : null,
@@ -320,7 +324,8 @@ export function mapHeadings(header: string[]): { columns: Partial<Record<GiftFie
     } else if (field && ONE_COLUMN_ONLY.includes(field)) seen[field]!.push(raw.trim());
     else if (h) unknown.push(raw.trim());
   });
-  const missing = (["date", "amount", "email"] as GiftField[]).filter((f) => columns[f] === undefined);
+  // No Email column is fine: a gift without an s18A receipt needs no email (04/12/2026); a row that wants one says so.
+  const missing = (["date", "amount"] as GiftField[]).filter((f) => columns[f] === undefined);
   const twice = Object.values(seen).filter((names): names is string[] => Boolean(names && names.length > 1));
   return { columns, unknown, missing, twice };
 }
@@ -340,7 +345,7 @@ export function checkFile(text: string, opts: { today: string; fallbackMethod: R
     return { ok: false, message: `Two columns mean the same thing (${twice.map((t) => t.map((n) => `"${n}"`).join(" and ")).join("; ")}), so we can't tell which one to use. Keep one of them and check the file again. Nothing was recorded.` };
   }
   if (missing.length) {
-    const names: Record<string, string> = { date: "Date", amount: "Amount", email: "Email" };
+    const names: Record<string, string> = { date: "Date", amount: "Amount" };
     return { ok: false, message: `We couldn't find the ${missing.map((m) => names[m]).join(", ")} column. Use the headings in our template (download it below).` };
   }
   if (all.length - 1 > MAX_IMPORT_ROWS) return { ok: false, message: `This file has ${all.length - 1} gifts. Import at most ${MAX_IMPORT_ROWS} at a time: split it into smaller files.` };
@@ -377,12 +382,32 @@ export function checkFile(text: string, opts: { today: string; fallbackMethod: R
   };
 }
 
+/** What giftKey needs to know about a gift. The names matter only for a gift without an email. */
+export type GiftKeyFacts = {
+  reference: string | null;
+  email: string | null;
+  amountCents: number;
+  date: string;
+  donorType?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  organisationName?: string | null;
+};
+
+/** A name as compared for repeats: lower case, spaces collapsed, trimmed (as record_gifts compares it). */
+const sameName = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
 /**
  * What makes a recorded gift "the same one" as another: the charity's own reference when there is one, else
- * the donor's email, the amount and the date. A second file with the same gifts is caught this way.
+ * the donor's email, the amount and the date. Without an email (04/12/2026): the donor type and name, the amount and
+ * the date. A second file with the same gifts is caught this way. The database holds the same rule (record_gifts,
+ * 20261204000001_recorded_gifts_without_email.sql).
  */
-export function giftKey(g: { reference: string | null; email: string; amountCents: number; date: string }): string {
-  return g.reference ? `ref:${g.reference.toLowerCase()}` : `gift:${g.email.toLowerCase()}|${g.amountCents}|${g.date}`;
+export function giftKey(g: GiftKeyFacts): string {
+  if (g.reference) return `ref:${g.reference.toLowerCase()}`;
+  if (g.email) return `gift:${g.email.toLowerCase()}|${g.amountCents}|${g.date}`;
+  const name = g.donorType === "individual" ? `${sameName(g.firstName)}|${sameName(g.lastName)}` : sameName(g.organisationName);
+  return `named:${g.donorType ?? ""}|${name}|${g.amountCents}|${g.date}`;
 }
 
 /**
@@ -395,7 +420,7 @@ export function erasedGiftKey(g: { amountCents: number; date: string }): string 
 }
 
 /** Is this gift already recorded: by its own key, or (without a reference) as an erased donor's gift? */
-export function alreadyRecorded(seen: Set<string>, g: { reference: string | null; email: string; amountCents: number; date: string }): "same" | "erased" | null {
+export function alreadyRecorded(seen: Set<string>, g: GiftKeyFacts): "same" | "erased" | null {
   if (seen.has(giftKey(g))) return "same";
   if (!g.reference && seen.has(erasedGiftKey(g))) return "erased";
   return null;

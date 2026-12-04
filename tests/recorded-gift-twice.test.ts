@@ -41,7 +41,7 @@ describe("the database refusing the same recorded gift twice", () => {
   it("says nothing in a file was recorded", async () => {
     rpcError = { message: "recorded_gift_twice: this gift is already recorded (the same email, amount and date)" };
     const r = await recordGifts({ charityId: "c1", userId: "u1", gifts: [gift, { ...gift, email: "b@x.test" }] as never, importOf: { fileName: "f.csv", fingerprint: "a".repeat(32), confirmedAt: "2026-11-23T10:00:00Z" } });
-    expect(r).toEqual({ ok: false, message: "One of these gifts is already recorded (the same email, amount and date), so nothing was recorded. Check the file again to see which." });
+    expect(r).toEqual({ ok: false, message: "One of these gifts is already recorded (the same email or name, amount and date), so nothing was recorded. Check the file again to see which." });
   });
 });
 
@@ -61,5 +61,28 @@ describe("the migration", () => {
     expect(sql).toMatch(/revoke update on public\.charity_private from anon, authenticated;/);
     const grant = /grant update \(([^)]*)\) on public\.charity_private to authenticated;/.exec(sql);
     expect(grant?.[1].split(",").map((c) => c.trim()).sort()).toEqual(["contact_email", "contact_name", "contact_phone", "notify_donations"]);
+  });
+});
+
+describe("the migration for gifts without an email (04/12/2026)", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261204000001_recorded_gifts_without_email.sql", import.meta.url), "utf8");
+  const body = sql.slice(sql.indexOf("create or replace function public.record_gifts"));
+
+  it("lets both email columns be empty, and keeps record_gifts locked, the server's and refusing repeats", () => {
+    expect(sql).toMatch(/alter table public\.donors alter column email drop not null;/);
+    expect(sql).toMatch(/alter table public\.donation_checkout_details alter column email drop not null;/);
+    expect(body.indexOf("pg_advisory_xact_lock")).toBeLessThan(body.indexOf("recorded_gift_twice"));
+    expect(body.match(/recorded_gift_twice/g)).toHaveLength(2);
+    expect(body).toContain("set search_path = ''");
+    expect(body).toMatch(/revoke execute on function public\.record_gifts\(uuid, uuid, jsonb, jsonb\) from public, anon, authenticated;/);
+    expect(body).toMatch(/grant execute on function public\.record_gifts\(uuid, uuid, jsonb, jsonb\) to service_role;/);
+  });
+
+  it("says a gift without an email was already recorded in the website's own words", async () => {
+    rpcError = { message: "recorded_gift_twice: this gift is already recorded (the same name, amount and date)" };
+    expect(await recordGifts({ charityId: "c1", userId: "u1", gifts: [{ ...gift, email: null }] as never })).toEqual({
+      ok: false,
+      message: "You've already recorded a gift from this donor for this amount on this date. If it's a second gift, add a reference (for example the bank reference) and record it again.",
+    });
   });
 });

@@ -89,6 +89,28 @@ describe("one gift", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["email", "id_number", "method", "wants_18a"]);
   });
+  it("records a gift without an email unless an s18A receipt is wanted (Yehuda, 04/12/2026)", () => {
+    const r = checkGift({ ...base, email: "  " }, { today });
+    expect(r.ok && r.gift.email).toBeNull();
+    const s18a = checkGift({ ...base, email: "", wants_18a: "yes", id_number: "8001015009087", tax_reference: "0000000001", address_line1: "1 Rd", city: "Jhb", postal_code: "2000" }, { today });
+    expect(s18a.ok).toBe(false);
+    if (!s18a.ok) expect(s18a.errors.email).toBe("Email missing (we send the s18A receipt there)");
+    // A mistyped one is still refused.
+    expect(checkGift({ ...base, email: "nope" }, { today }).ok).toBe(false);
+  });
+  it("tells gifts without an email apart by the donor's name, amount and date, as record_gifts does", () => {
+    const g = { reference: null, email: null, amountCents: 20_000, date: "2026-03-05", donorType: "individual", firstName: "Thandi", lastName: "Mokoena", organisationName: null };
+    expect(giftKey({ ...g, firstName: " thandi ", lastName: "MOKOENA" })).toBe(giftKey(g));
+    expect(giftKey({ ...g, firstName: "Sipho" })).not.toBe(giftKey(g));
+    expect(giftKey({ ...g, amountCents: 20_100 })).not.toBe(giftKey(g));
+    expect(giftKey({ ...g, email: "thandi@x.test" })).not.toBe(giftKey(g));
+    const org = { ...g, donorType: "company", firstName: null, lastName: null, organisationName: "Acme Bakery" };
+    expect(giftKey({ ...org, organisationName: "acme  bakery" })).toBe(giftKey(org));
+    expect(giftKey(org)).not.toBe(giftKey({ ...org, donorType: "trust" }));
+    // The same rule in a file: the second Thandi is caught, Sipho is not.
+    const file = checkFile("Date,Amount,First name,Surname\n05/03/2026,200,Thandi,Mokoena\n05/03/2026,200,thandi,mokoena\n05/03/2026,200,Sipho,Mokoena\n", { today, fallbackMethod: "cash" });
+    expect(file.ok && file.rows.map((x) => Boolean(x.duplicateOf))).toEqual([false, true, false]);
+  });
   it("uses the file's method where a row has none, and plain words for it", () => {
     const r = checkGift({ ...base, method: "" }, { today, fallbackMethod: "cash" });
     expect(r.ok && r.gift.method).toBe("cash");
@@ -113,7 +135,7 @@ describe("files", () => {
     expect(m.columns).toMatchObject({ date: 0, amount: 1, email: 2, last_name: 3 });
     expect(m.unknown).toEqual(["Favourite colour"]);
     expect(m.missing).toEqual([]);
-    expect(mapHeadings(["Name", "Amount"]).missing).toEqual(["date", "email"]);
+    expect(mapHeadings(["Name", "Amount"]).missing).toEqual(["date"]);
     expect(mapHeadings(["Date", "Amount", "Email"]).twice).toEqual([]);
   });
   it("refuses a file with two columns for the same field, naming them, instead of silently using the first (review 21/11/2026)", () => {
@@ -191,7 +213,7 @@ describe("files", () => {
   });
   it("refuses a file with no gifts, missing columns, too many rows or too many bytes, with what to do", () => {
     expect(checkFile("Date,Amount,Email\n", { today, fallbackMethod: "eft" })).toEqual({ ok: false, message: expect.stringMatching(/no gifts/) });
-    expect(checkFile("Name,Amount\nA,1\n", { today, fallbackMethod: "eft" })).toEqual({ ok: false, message: expect.stringMatching(/Date, Email column/) });
+    expect(checkFile("Name,Amount\nA,1\n", { today, fallbackMethod: "eft" })).toEqual({ ok: false, message: expect.stringMatching(/the Date column/) });
     const many = ["Date,Amount,Email", ...Array.from({ length: 1001 }, () => "05/03/2026,1,a@b.co")].join("\n");
     expect(checkFile(many, { today, fallbackMethod: "eft" })).toEqual({ ok: false, message: expect.stringMatching(/at most 1000/) });
     expect(checkFile("x".repeat(1_000_001), { today, fallbackMethod: "eft" })).toEqual({ ok: false, message: expect.stringMatching(/over 1 MB/) });

@@ -59,7 +59,8 @@ export function RecordGiftForm({
               hint={donorType === "trust" ? "The trust number, for example IT1234/2015." : "The CIPC number, for example 2015/123456/07."} />
           </>
         )}
-        <TextField name="email" label="Email" type="email" required hint="Their s18A receipt is emailed here." maxLength={254} />
+        <TextField name="email" label="Email" type="email" required={wants} maxLength={254}
+          hint={wants ? "Their s18A receipt is emailed here." : "Needed only if they want an s18A receipt."} />
         <TextField name="phone" label="Phone" type="tel" maxLength={20} />
       </fieldset>
       <fieldset className="space-y-3">
