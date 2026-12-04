@@ -1542,9 +1542,9 @@ export default function Give() {
               <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null} confirmed={confirmed} onConfirm={give} />
             )}
             {keyboardUp || (unsettled && askingStartAgain) ? null : (
-            <Text variant="label" style={styles.footerLine} numberOfLines={3}>
+            <Text variant="label" style={styles.footerLine} numberOfLines={heldContribution > 0 ? 4 : 3}>
               {/* On a small phone with a message showing, the button already names the total: the amount line gives way. */}
-              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge)} ${heldContribution > 0 ? `The total includes the ${rand(heldContribution)} for Givezy this gift was first sent with. ` : ""}` : ""}
+              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge)} ${heldContribution > 0 ? `Includes ${rand(heldContribution)} for Givezy from when you first sent this gift. ` : ""}` : ""}
               {payWithSaved && savedCard ? `Charged to your ${cardLabel(savedCard)}. Nothing is typed in the app.` : "You enter your card on a secure payment page, never in the app."}
             </Text>
             )}

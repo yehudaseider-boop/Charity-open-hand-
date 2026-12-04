@@ -36,7 +36,7 @@ export type StartResult =
    */
   | { ok: true; charged: true; redirectUrl?: undefined; reference: string; token: string }
   /** `savedCardDeclined`: the provider refused the saved card, so the app should offer the payment page with another card. */
-  | { ok: false; message: string; fieldErrors?: Record<string, string>; quote?: Quote; savedCardDeclined?: boolean; offerPaymentPage?: boolean; stillChecking?: boolean; attemptMismatch?: boolean; providerDown?: boolean; campaignEnded?: boolean; limited?: boolean };
+  | { ok: false; message: string; fieldErrors?: Record<string, string>; quote?: Quote; savedCardDeclined?: boolean; offerPaymentPage?: boolean; stillChecking?: boolean; attemptMismatch?: boolean; providerDown?: boolean; campaignEnded?: boolean; limited?: boolean; /** Refused for a contribution to Givezy on a gift the app started. */ refusedContribution?: boolean };
 
 /**
  * Record a pending donation and hand the donor to the gateway.
@@ -204,12 +204,30 @@ export async function startDonation(args: {
         }
         // Recorded by an older app build with a contribution to Givezy, and never sent to the provider: never charged
         // now (Yehuda, 04/12/2026: the app offers only the card charge cover). Closed as not charged, with the note
-        // failedNotByCard reads, so asking again gives the same answer.
+        // failedNotByCard reads, so asking again gives the same answer. Not while it may still be on its way to the
+        // provider (the same wait as below), and the note is written first (as chargeSavedCard does), so a gift
+        // marked failed always reads as "not the card".
         if (reached === "no" && args.fromApp === true && Number(prior.contribution_cents) > 0) {
-          const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", attemptId).eq("status", "pending");
-          if (closed.error) throw closed.error;
+          const startedAt = new Date(String(prior.created_at ?? "")).getTime();
+          if (!Number.isFinite(startedAt) || Date.now() - startedAt < RESUME_AFTER_MS) {
+            return { ok: false, stillChecking: true, message: "We're still sending this gift to the payment provider. Please wait a minute and try again. Your card won't be charged twice." };
+          }
           await logAudit({ actorUserId: null, action: "donation.checkout_closed", entityType: "donation", entityId: attemptId, details: { why: "a contribution to Givezy on a gift the app started; never sent to the payment provider" } });
-          return { ok: false, offerPaymentPage: true, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE };
+          const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", attemptId).eq("status", "pending").select("id");
+          if (closed.error) throw closed.error;
+          if (!closed.data?.length) {
+            // Moved on meanwhile (the payment check got there first): answer from what it is now.
+            const again = await db.from("donations").select("status").eq("id", attemptId).maybeSingle();
+            if (again.error) throw again.error;
+            const now = again.data?.status;
+            if (now === "paid") return { ok: true, charged: true, reference: attemptId, token: await reissueConfirmationToken(attemptId) };
+            if (now === "failed") {
+              if (await failedNotByCard(attemptId)) return { ok: false, offerPaymentPage: true, message: NOT_CHARGED_TRY_PAGE };
+              return { ok: false, savedCardDeclined: true, message: "Your saved card was declined. Please pay on the payment page with a different card." };
+            }
+            return { ok: false, stillChecking: true, message: "We couldn't check this gift with the payment provider. Please wait a minute and try again. Your card won't be charged twice." };
+          }
+          return { ok: false, offerPaymentPage: true, refusedContribution: true, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE };
         }
         if (reached === "no" && savedToken) {
           const startedAt = new Date(String(prior.created_at ?? "")).getTime();
@@ -243,7 +261,7 @@ export async function startDonation(args: {
   // `offerPaymentPage` with a saved card: the app's word for "nothing was charged, this attempt is over", so it
   // drops a held attempt instead of asking about it for ever.
   if (!contributionAllowed(args.fromApp === true, args.contributionCents)) {
-    return { ok: false, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE, ...(args.useSavedCardOf ? { offerPaymentPage: true } : {}) };
+    return { ok: false, refusedContribution: true, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE, ...(args.useSavedCardOf ? { offerPaymentPage: true } : {}) };
   }
   // Card-testing protection: only new attempts that would reach the payment page count (limits per email and per
   // address, a wait after several declined cards). Asking again about an attempt already recorded (above) is never

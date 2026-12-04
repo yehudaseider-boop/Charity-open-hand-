@@ -392,10 +392,43 @@ describe("asking twice about the same saved-card gift", () => {
     providerHas = "no";
     const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ ok: false, offerPaymentPage: true, message: expect.stringMatching(/can't be added in the app, so nothing was charged/) });
+    expect(await res.json()).toEqual({ ok: false, offerPaymentPage: true, refusedContribution: true, message: expect.stringMatching(/can't be added in the app, so nothing was charged/) });
     expect(charges).toHaveLength(0);
     expect(ops.filter((o) => o.table === "donations" && o.op === "update").map((o) => o.row?.status)).toEqual(["failed"]);
     expect(ops.some((o) => o.table === "audit_log" && o.row?.action === "donation.checkout_closed")).toBe(true);
+  });
+
+  it("an older build's gift recorded moments ago is never closed while it may still be on its way (review 04/12/2026)", async () => {
+    prior = { ...pendingPrior(new Date().toISOString()), contribution_cents: 1_000, total_charged_cents: 11_000 };
+    providerHas = "no";
+    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    expect(await res.json()).toMatchObject({ ok: false, stillChecking: true });
+    expect(charges).toHaveLength(0);
+    expect(ops.filter((o) => o.table === "donations" && o.op === "update")).toHaveLength(0);
+    expect(ops.filter((o) => o.table === "audit_log")).toHaveLength(0);
+  });
+
+  it("the not-charged note is written before the gift is closed: if it can't be written, the gift is left as it was (review 04/12/2026)", async () => {
+    prior = { ...pendingPrior(), contribution_cents: 1_000, total_charged_cents: 11_000 };
+    providerHas = "no";
+    failInsertOn = "audit_log";
+    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    expect(res.status).toBe(503);
+    expect(charges).toHaveLength(0);
+    expect(ops.filter((o) => o.table === "donations" && o.op === "update")).toHaveLength(0);
+  });
+
+  it("the gift moved on meanwhile (paid): the close moves nothing and the answer is the gift's own", async () => {
+    prior = { ...pendingPrior(), contribution_cents: 1_000, total_charged_cents: 11_000 };
+    providerHas = "no";
+    updateMoves = false;
+    // Read again after the close moved nothing: it was paid meanwhile.
+    const first = prior;
+    let reads = 0;
+    prior = new Proxy(first, { get: (t, k) => (k === "status" && reads++ > 0 ? "paid" : Reflect.get(t, k)) });
+    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    expect(await res.json()).toMatchObject({ ok: true, charged: true, reference: donationId });
+    expect(charges).toHaveLength(0);
   });
 
   it("the same total split differently is a mismatch, never a charge with a contribution the gift doesn't have (review 04/12/2026)", async () => {
@@ -412,7 +445,7 @@ describe("asking twice about the same saved-card gift", () => {
     // 422, as for a gift without a saved card; `offerPaymentPage` is the app's word for "nothing was charged, this
     // attempt is over", so a held attempt with no gift recorded is dropped and the form unlocks (review 04/12/2026).
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ ok: false, offerPaymentPage: true, message: "A contribution to Givezy can't be added in the app, so nothing was charged. Please update the app and try again." });
+    expect(await res.json()).toEqual({ ok: false, offerPaymentPage: true, refusedContribution: true, message: "A contribution to Givezy can't be added in the app, so nothing was charged. Please update the app and try again." });
     expect(charges).toHaveLength(0);
     expect(checkouts).toHaveLength(0);
     expect(ops.filter((o) => o.op === "insert")).toHaveLength(0);

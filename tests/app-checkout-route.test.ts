@@ -131,7 +131,7 @@ describe("app checkout endpoint", () => {
     const input = toCheckoutInput(details as never);
     if (!input.ok) throw new Error("the test's details should be valid");
     const r = await startDonation({ charitySlug: "meals", giftCents: 10_000, contributionCents: 1_000, shownTotalCents: 11_000, fromApp: true, input: input.input, ip: "1.2.3.4" });
-    expect(r).toEqual({ ok: false, message: expect.stringMatching(/can't be added to a gift started from the app, so nothing was charged/) });
+    expect(r).toEqual({ ok: false, refusedContribution: true, message: expect.stringMatching(/can't be added to a gift started from the app, so nothing was charged/) });
     expect(ops).toHaveLength(0);
     expect(checkouts).toHaveLength(0);
   });

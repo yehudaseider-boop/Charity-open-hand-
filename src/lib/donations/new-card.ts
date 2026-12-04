@@ -255,7 +255,12 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   // done, and no second page is opened. (Loaded here, not at the top: confirm.ts itself imports this file.)
   if (open) {
     const { confirmPayment } = await import("./confirm");
-    if ((await confirmPayment(open.donationId)) === "paid") return { ok: false, reason: "not_needed" };
+    const was = await confirmPayment(open.donationId);
+    if (was === "paid") return { ok: false, reason: "not_needed" };
+    // Held for a person (paid but not as expected, or refused for a reason other than the card) or paid and then
+    // reversed: the gift stays pending and may yet count, so no second page until it is settled (review 04/12/2026).
+    // A new page only when nothing was or may be charged on the earlier one.
+    if (was !== "pending" && was !== "failed" && was !== "not_found") return { ok: false, reason: "busy" };
   }
 
   const donationId = crypto.randomUUID();
@@ -267,7 +272,8 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
     if (marked.error) throw new Error(`Could not record the card update: ${marked.error.message}`);
     // Two pages opened at the same moment (two tabs) both passed the check above: the later one gives way, so
     // only one can be paid.
-    if (await anotherPageOpenBefore(recurringId, donationId, now)) {
+    // The held page this call replaces (a different amount) is not another page: it is closed below.
+    if (await anotherPageOpenBefore(recurringId, donationId, now, open?.donationId)) {
       await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", donationId).eq("status", "pending");
       return { ok: false, reason: "busy" };
     }
@@ -331,7 +337,7 @@ async function openPage(recurringId: string, now: Date): Promise<{ url: string; 
 }
 
 /** Another new-card page for this monthly donation, still pending and opened a moment before this one. */
-async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Date): Promise<boolean> {
+async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Date, replacingId?: string): Promise<boolean> {
   const db = createAdminClient();
   const { data, error } = await db
     .from("monthly_card_updates")
@@ -348,7 +354,7 @@ async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Da
   if (mine.error || !mine.data) throw new Error("Could not read this card update");
   const mineAt = new Date(mine.data.created_at as string).getTime();
   // Equal times: the smaller id goes first, so the two never both give way (or both go ahead).
-  return (data ?? []).some((o) => {
+  return (data ?? []).filter((o) => (o.donation_id as string) !== replacingId).some((o) => {
     const at = new Date(o.created_at as string).getTime();
     return at < mineAt || (at === mineAt && (o.donation_id as string) < ownId);
   });
