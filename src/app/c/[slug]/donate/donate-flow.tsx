@@ -129,8 +129,11 @@ export function DonateFlow({
   // The amount, the contribution and the card charge box decide the live total, worked out as the donor types.
   const [amountText, setAmountText] = useState(initialAmountCents ? centsToInput(initialAmountCents) : "");
   const [picked, setPicked] = useState<number | null>(initialAmountCents && suggestedCents.includes(initialAmountCents) ? initialAmountCents : null);
-  // The contribution to Givezy: the configured default preselected, or Other, or No thanks.
-  const [contribChoice, setContribChoice] = useState<ContributionChoice>(() => startingChoice(contributionPresets, platformConfig.contributionDefaultCents));
+  // The contribution to Givezy: the configured default preselected, or Other, or No thanks. Never offered to someone
+  // the phone app sent here (Yehuda, 04/12/2026): the app may link out to a donation to a charity, but a payment to
+  // Givezy itself, started from the app, could read to Apple as a purchase outside its own payments. The server
+  // refuses one too (contributionAllowed in src/lib/donations/contribution.ts).
+  const [contribChoice, setContribChoice] = useState<ContributionChoice>(() => (fromApp ? "none" : startingChoice(contributionPresets, platformConfig.contributionDefaultCents)));
   const [contributionText, setContributionText] = useState("");
   const [coverCharge, setCoverCharge] = useState(false);
   // An amount's problem shows once the donor leaves the box with something typed in it, or presses Give: not while
@@ -432,6 +435,7 @@ export function DonateFlow({
 
         {/* The contribution to Givezy: amount buttons, Other, and No thanks, one radio group (decided 09/11/2026).
             The preselected amount always shows as its own line in the total below, so it is never hidden. */}
+        {fromApp ? null : (
         <fieldset className={part("min-w-0 space-y-3")} aria-describedby="contribution-about">
           <legend className="float-left w-full font-semibold text-navy">Contribution to Givezy</legend>
           <p id="contribution-about" className="clear-both text-sm text-muted">{CONTRIBUTION_EXPLAINER}</p>
@@ -507,6 +511,7 @@ export function DonateFlow({
           ) : null}
           {contribChoice === "none" ? <p className="text-sm text-muted" aria-live="polite">{NO_CONTRIBUTION_NOTE}</p> : null}
         </fieldset>
+        )}
 
         {/* The total, always as it stands: it changes as the amount, the contribution or the card charge box changes.
             A screen reader hears one short line when it changes ("Total R260"), not the whole breakdown on every key

@@ -14,6 +14,7 @@ import { recordBlocked } from "@/lib/donations/giving-guard";
 import { verifyBotCheck } from "@/lib/bot-check";
 import { botCheckConfig } from "@/config/bot-check";
 import { botCheckRefusedMessage } from "@/lib/bot-check-words";
+import { contributionAllowed, NO_CONTRIBUTION_FROM_APP_MESSAGE } from "@/lib/donations/contribution";
 
 export type CheckoutState = {
   ok: boolean;
@@ -62,6 +63,11 @@ export async function submitDonation(
   if (!human.ok) {
     await recordBlocked("bot");
     return { ok: false, message: botCheckRefusedMessage("give", "Give", { contact: false }), failedToStart: true };
+  }
+
+  // No contribution to Givezy on a gift the phone app sent here (Yehuda, 04/12/2026; the page doesn't offer one).
+  if (!contributionAllowed(fromApp, contributionCents)) {
+    return { ok: false, message: NO_CONTRIBUTION_FROM_APP_MESSAGE };
   }
 
   // One agreement tick or two (platformConfig.checkout.singleAgreementTick): the same agreements are recorded either way.

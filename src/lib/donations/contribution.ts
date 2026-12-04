@@ -24,6 +24,19 @@ export function startingChoice(presetsCents: readonly number[], defaultCents: nu
   return defaultCents > 0 && presetsCents.includes(defaultCents) ? defaultCents : "none";
 }
 
+/**
+ * Whether a gift may carry a contribution to Givezy. Not when the phone app sent the donor to the website's give page
+ * (Yehuda, 04/12/2026): the app may link out to a donation to a charity (Apple's guideline 3.2.2(iv)), but a payment
+ * to Givezy itself, started from the app, could read to Apple as a purchase outside its own payments. The give page
+ * doesn't offer one to app visitors, and the server refuses one sent anyway.
+ */
+export function contributionAllowed(cameFromApp: boolean, cents: number): boolean {
+  return !cameFromApp || cents === 0;
+}
+
+/** The server's answer to a contribution sent with a gift the app started (only a changed form can do it). */
+export const NO_CONTRIBUTION_FROM_APP_MESSAGE = "A contribution to Givezy can't be added to a gift started from the app, so nothing was charged. Please refresh the page and press Give again.";
+
 /** "R20", or "R20 a month" when the gift is monthly (the contribution repeats with it). */
 export function contributionLabel(cents: number, monthly: boolean): string {
   return `${formatRand(cents)}${monthly ? " a month" : ""}`;
