@@ -252,9 +252,9 @@ export type RemoveProofResult = { ok: true; fileName: string } | { ok: false; wh
 
 /**
  * Whether any of these gifts is in a tax year whose s18A receipt list the charity has approved and Givezy hasn't
- * finished signing off (review 03/12/2026). Givezy checks the proof on that list before it signs off; removing a
- * document then (and adding another) would let receipts go out on proof Givezy never saw, with nothing in the list
- * itself changing. Read here rather than from receipts/runs, which reads this file.
+ * finished signing off (review 03/12/2026), including a signed-off run with approved receipts still to issue. Givezy
+ * checks the proof on that list before it signs off; removing a document then (and adding another) would let receipts
+ * go out on proof Givezy never saw, with nothing in the list itself changing. Read here rather than from receipts/runs, which reads this file.
  */
 async function onListAwaitingSignOff(charityId: string, donationIds: string[]): Promise<boolean> {
   if (!donationIds.length) return false;
@@ -270,7 +270,17 @@ async function onListAwaitingSignOff(charityId: string, donationIds: string[]): 
     .in("tax_year", years)
     .in("status", ["charity_approved", "issuing"]);
   if (runError) throw runError;
-  return (count ?? 0) > 0;
+  if ((count ?? 0) > 0) return true;
+  // A sign-off that stopped for time is "done" with approved receipts still to issue (code review, 04/12/2026): Finish
+  // issues them on the proof Givezy checked, so until none are left the list is still waiting for sign-off.
+  const { data: done, error: doneError } = await db
+    .from("receipt_runs")
+    .select("remaining:summary->remaining")
+    .eq("charity_id", charityId)
+    .in("tax_year", years)
+    .eq("status", "done");
+  if (doneError) throw doneError;
+  return (done ?? []).some((r) => Number((r as { remaining?: unknown }).remaining ?? 0) > 0);
 }
 
 /**

@@ -105,11 +105,22 @@ export type GiftProofLine = { id: string; fileName: string; status: "submitted" 
  * give the same fingerprint; any change, including a certificate approved, declined, corrected or reopened
  * after the list was approved, gives a different one, so the run goes back to the charity.
  */
-export function fingerprintPlan(
-  receipts: (Pick<PlannedReceipt, "donorId" | "donorIdentity" | "donationIds" | "totalCents"> & { status?: string; decidedAt?: string | null })[],
-): string {
-  const lines = receipts.map((r) => `${r.donorId}|${r.donorIdentity}|${[...r.donationIds].sort().join(",")}|${r.totalCents}${r.status ? `|${r.status}|${r.decidedAt ?? ""}` : ""}`).sort();
-  return createHash("sha256").update(lines.join("\n")).digest("hex");
+export function fingerprintPlan(receipts: PlanLineInput[]): string {
+  return createHash("sha256").update(planLines(receipts).join("\n")).digest("hex");
+}
+
+type PlanLineInput = Pick<PlannedReceipt, "donorId" | "donorIdentity" | "donationIds" | "totalCents"> & { status?: string; decidedAt?: string | null };
+const planLines = (receipts: PlanLineInput[]) =>
+  receipts.map((r) => `${r.donorId}|${r.donorIdentity}|${[...r.donationIds].sort().join(",")}|${r.totalCents}${r.status ? `|${r.status}|${r.decidedAt ?? ""}` : ""}`).sort();
+
+/**
+ * Each line of a list hashed on its own (the lines fingerprintPlan hashes together), kept with a run that stopped for
+ * time (04/12/2026). A Finish pass cut off after issuing some of the rest leaves the list shorter than the saved
+ * fingerprint: the next Finish checks that what is left is the saved lines less exactly as many as were issued since,
+ * so it carries on rather than sending the list back. Hashes only: no donor id, identity or amount is kept.
+ */
+export function planLineHashes(receipts: PlanLineInput[]): string[] {
+  return planLines(receipts).map((l) => createHash("sha256").update(l).digest("hex").slice(0, 32)).sort();
 }
 
 /** The tax years a charity can approve receipts for now: the last two that have closed. */
@@ -497,6 +508,7 @@ export async function signOffRun(args: { runId: string; userId: string; now?: Da
       render: j.render,
       deadline: args.deadline ?? Date.now() + REQUEST_MS,
       fingerprint: fingerprintPlan,
+      lines: planLineHashes,
       // The list is checked again at the last moment, so a gift paid or refunded since the check above is
       // never issued without the charity's approval.
       checkPlan: (receipts) => {
@@ -581,7 +593,20 @@ export async function markRunStopped(args: { runId: string; userId: string; now?
   return true;
 }
 
-/** Make any missing PDFs and send any unsent emails for a finished run. Never issues a new receipt. */
+/** A run's summary while a Finish pass is going: when it started (cleared when it ends). */
+type RunSummary = JobSummary & { finishingSince?: string };
+const withoutMark = (s: RunSummary | null): JobSummary | null => {
+  if (!s) return null;
+  const { finishingSince: _mark, ...rest } = s;
+  void _mark;
+  return rest;
+};
+const FINISH_RUNNING: SignOffResult = { ok: false, why: "error", message: "Finish is already running for this list (someone pressed it a moment ago). Nothing was done twice. Wait a minute, then open the page again." };
+
+/**
+ * Make any missing PDFs and send any unsent emails for a finished run, and carry on issuing the approved receipts a
+ * run that stopped for time left (exactly those, checked against the list as it was left). Never issues anything else.
+ */
 export async function finishRun(args: { runId: string; userId: string; now?: Date; deadline?: number }): Promise<SignOffResult> {
   if (!receiptsEnabled()) return { ok: false, why: "switched_off" };
   const now = args.now ?? new Date();
@@ -590,62 +615,87 @@ export async function finishRun(args: { runId: string; userId: string; now?: Dat
   if (error) throw error;
   if (!run || run.status !== "done") return { ok: false, why: "gone" };
   // One Finish at a time (review 30/11/2026), so two (two admins, two tabs, a retry after a timeout) can't run together:
-  // the second would overwrite the first's record of what is left, and the rest would then need approving again. A
-  // pass moves finished_at when it starts and when it ends, and runs for at most REQUEST_MS: a run whose finished_at
-  // moved within that time may still have a pass going, so this one waits. The claim below then closes the same-moment
-  // case: it moves finished_at only if nobody moved it since this read. A pass that stops part way leaves the record as
-  // it was, so the next Finish (after the wait) simply carries on.
-  if (run.finished_at && now.getTime() - new Date(run.finished_at as string).getTime() < REQUEST_MS) {
-    return { ok: false, why: "error", message: "Finish ran or is still running for this list (in the last minute). Nothing was done twice. Wait a minute, then open the page again." };
-  }
-  const claim = db.from("receipt_runs").update({ finished_at: now.toISOString() }).eq("id", run.id).eq("status", "done");
-  const { data: claimed, error: claimError } = await (run.finished_at ? claim.eq("finished_at", run.finished_at) : claim.is("finished_at", null)).select("id");
-  if (claimError) throw claimError;
-  if (!claimed?.length) return { ok: false, why: "error", message: "Finish is already running for this list (someone pressed it a moment ago). Nothing was done twice. Wait a minute, then open the page again." };
-  const j = job(run.id);
-  const before = run.summary as JobSummary | null;
+  // the second would overwrite the first's record of what is left. A pass marks the run's summary as being finished
+  // (finishingSince) when it starts and clears the mark when it ends (04/12/2026). While the mark is there, and younger
+  // than REQUEST_MS (no pass can outlive its request), a second press is refused; once a pass has ended, the next press
+  // carries on at once; a mark left by a pass that was cut off expires after REQUEST_MS. The mark is set by a
+  // compare-and-set on finished_at: the claim writes only if finished_at is still what this press read, so of two
+  // presses at the same moment Postgres lets one write (the other's condition no longer matches once the first has
+  // committed), and the other is refused.
+  const read = (run.summary ?? null) as RunSummary | null;
+  const markedAt = read?.finishingSince ? new Date(read.finishingSince).getTime() : NaN;
+  if (Number.isFinite(markedAt) && now.getTime() - markedAt < REQUEST_MS) return FINISH_RUNNING;
+  const before = withoutMark(read);
   // A sign-off that ran out of time left approved receipts unissued (summary.remaining): this pass carries on with them
   // in the same way, after checking the list is still exactly what was left (23/11/2026). Otherwise it only makes
   // missing PDFs and sends unsent emails, and never issues a receipt.
   const carryOn = Boolean(before?.remaining && before.remaining > 0 && before.remainingFingerprint);
+  // What is actually issued so far, counted from the receipts (04/12/2026): a pass cut off after issuing some left the
+  // summary's count, and its record of what is left, behind. Read before the claim, so a failed read holds nothing up.
+  const issuedNow = carryOn && run.signed_off_at ? (await issuedSince(run.charity_id, run.tax_year, run.signed_off_at as string)).issued : null;
+  const issuedByLostPass = issuedNow === null ? 0 : Math.max(0, issuedNow - (before?.issued ?? 0));
+
+  const claimedAt = now.toISOString();
+  const claim = db.from("receipt_runs").update({ finished_at: claimedAt, summary: { ...(read ?? {}), finishingSince: claimedAt } }).eq("id", run.id).eq("status", "done");
+  const { data: claimed, error: claimError } = await (run.finished_at ? claim.eq("finished_at", run.finished_at) : claim.is("finished_at", null)).select("id");
+  if (claimError) throw claimError;
+  if (!claimed?.length) return FINISH_RUNNING;
+  // Every write from here on is this pass's only while its claim stands (a pass that outlived its mark never overwrites the next).
+  const save = (summary: JobSummary) => db.from("receipt_runs").update({ finished_at: new Date().toISOString(), summary }).eq("id", run.id).eq("finished_at", claimedAt).select("id");
+
+  const j = job(run.id);
   let step: JobSummary;
   try {
     step = await runReceiptsJob({
       store: store(), taxYear: run.tax_year, today: today(now), now, mode: carryOn ? "issue" : "finish", charityId: run.charity_id, mailer: j.mailer, render: j.render,
       deadline: args.deadline ?? Date.now() + REQUEST_MS,
       fingerprint: fingerprintPlan,
+      lines: planLineHashes,
       checkPlan: carryOn
         ? (receipts) => {
-            if (fingerprintPlan(receipts) !== before!.remainingFingerprint) throw new PlanChanged();
+            if (fingerprintPlan(receipts) === before!.remainingFingerprint) return;
+            // A pass cut off after issuing some of the rest: what is left must be the saved lines less exactly as many
+            // as were issued since. Anything else (a gift refunded or paid late, a decision changed) is a changed list.
+            const saved = before!.remainingLines;
+            if (!saved || !issuedByLostPass) throw new PlanChanged();
+            const savedSet = new Set(saved);
+            const left = planLineHashes(receipts);
+            if (!left.every((l) => savedSet.has(l)) || saved.length - left.length !== issuedByLostPass) throw new PlanChanged();
           }
         : undefined,
     });
   } catch (e) {
-    if (!(e instanceof PlanChanged)) throw e;
+    if (!(e instanceof PlanChanged)) {
+      // Nothing more is known: the mark is cleared so the next press needn't wait (best effort; it expires anyway).
+      await db.from("receipt_runs").update({ summary: before }).eq("id", run.id).eq("finished_at", claimedAt).then(() => undefined, () => undefined);
+      throw e;
+    }
     // The list changed since the run stopped (a gift refunded or paid late, a decision changed): the rest is not issued.
-    const stopped: JobSummary = { ...before!, remaining: 0, remainingFingerprint: undefined, stoppedForTime: false, failed: [{ what: "the rest of the receipts", message: "The list changed after the run stopped, so the rest were not issued. Ask the charity to approve the new list." }] };
-    const { error: stopError } = await db.from("receipt_runs").update({ finished_at: new Date().toISOString(), summary: stopped }).eq("id", run.id);
+    const stopped: JobSummary = { ...before!, issued: issuedNow ?? before!.issued, remaining: 0, remainingFingerprint: undefined, remainingLines: undefined, stoppedForTime: false, failed: [{ what: "the rest of the receipts", message: "The list changed after the run stopped, so the rest were not issued. Ask the charity to approve the new list." }] };
+    const { error: stopError } = await save(stopped);
     if (stopError) console.error("[receipts] could not save the changed run", run.id, stopError.message);
     return { ok: false, why: "changed" };
   } finally {
     await j.close().catch(() => undefined);
   }
-  // The issued count is the first run's plus this pass's; this pass adds PDFs and emails, and replaces what failed.
+  // The issued count is what was issued before this pass (counted from the receipts when carrying on) plus this pass's;
+  // this pass adds PDFs and emails, and replaces what failed.
   const summary: JobSummary = {
     ...(before ?? step),
     mode: "issue",
-    issued: (before?.issued ?? 0) + (carryOn ? step.issued : 0),
+    issued: carryOn ? (issuedNow ?? before?.issued ?? 0) + step.issued : (before?.issued ?? 0),
     pdfsMade: (before?.pdfsMade ?? 0) + step.pdfsMade,
     emailed: (before?.emailed ?? 0) + step.emailed,
     emailFailed: step.emailFailed,
     failed: step.failed,
     remaining: carryOn ? (step.remaining ?? 0) : 0,
     remainingFingerprint: carryOn ? step.remainingFingerprint : undefined,
+    remainingLines: carryOn ? step.remainingLines : undefined,
     stoppedForTime: step.stoppedForTime ?? false,
   };
-  const { error: doneError } = await db.from("receipt_runs").update({ finished_at: new Date().toISOString(), summary }).eq("id", run.id);
-  if (doneError) {
-    console.error("[receipts] could not save what Finish did", run.id, doneError.message);
+  const { data: savedRows, error: doneError } = await save(summary);
+  if (doneError || !savedRows?.length) {
+    console.error("[receipts] could not save what Finish did", run.id, doneError?.message ?? "its claim was taken over");
     return { ok: false, why: "error", message: "Finish ran, but its result could not be saved, so this page may still show the old numbers. Nothing was lost and nothing is sent twice: open the page again and press Finish once more." };
   }
   await logAudit({ actorUserId: args.userId, action: "receipts.run_finished", entityType: "charity", entityId: run.charity_id, details: { runId: run.id, pdfs: step.pdfsMade, emailed: step.emailed, issued: carryOn ? step.issued : 0, remaining: summary.remaining } });

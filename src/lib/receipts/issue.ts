@@ -81,6 +81,11 @@ export type JobSummary = {
    */
   remaining?: number;
   remainingFingerprint?: string;
+  /**
+   * The same list, each line hashed on its own (04/12/2026): a Finish pass cut off after issuing some of the rest is
+   * checked against these less what it issued, so it carries on instead of sending the list back.
+   */
+  remainingLines?: string[];
   /** The run stopped to stay inside the request's time limit: PDFs or emails may be left too. */
   stoppedForTime?: boolean;
 };
@@ -137,6 +142,8 @@ export async function runReceiptsJob(args: {
   clock?: () => number;
   /** The fingerprint of a list (runs.ts), saved with the run when it stops for time, so a later pass can check the rest. */
   fingerprint?: (receipts: DecidedReceipt[]) => string;
+  /** Each line of that list hashed on its own (runs.ts), saved alongside the fingerprint. */
+  lines?: (receipts: DecidedReceipt[]) => string[];
 }): Promise<JobSummary> {
   const { store, taxYear, charityId } = args;
   const { start, end } = taxYearRange(taxYear);
@@ -238,7 +245,9 @@ export async function runReceiptsJob(args: {
     if (outOfTime()) {
       stopForTime();
       summary.remaining = toIssue.length - index;
-      if (args.fingerprint) summary.remainingFingerprint = args.fingerprint(decided.filter((d) => !issuedKeys.has(d.key)));
+      const left = decided.filter((d) => !issuedKeys.has(d.key));
+      if (args.fingerprint) summary.remainingFingerprint = args.fingerprint(left);
+      if (args.lines) summary.remainingLines = args.lines(left);
       break;
     }
     const what = `receipt for donor ${r.donorId} (donations ${r.donationIds.join(", ")})`;

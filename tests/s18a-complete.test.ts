@@ -416,8 +416,8 @@ describe("a tax number added once counts for all of that donor's gifts (Yehuda, 
     tables.s18a_receipt_donations = [{ donation_id: "other-receipted", status: "issued" }];
   });
 
-  it("goes onto the donor's other s18A gifts with the same ID number that still lack one, and nowhere else", async () => {
-    const r = await run(undefined, { tax_reference: TAX });
+  it("for the signed-in donor: goes onto their other s18A gifts with the same ID number that still lack one, and nowhere else", async () => {
+    const r = await run({ userId: "u1" }, { tax_reference: TAX });
     expect(r.ok).toBe(true);
     const withNumber = tables.donation_checkout_details.filter((d) => d.tax_reference_encrypted === `enc(${TAX})`).map((d) => d.donation_id);
     expect(withNumber.sort()).toEqual([ID, "other-paid", "other-pending"].sort());
@@ -430,10 +430,23 @@ describe("a tax number added once counts for all of that donor's gifts (Yehuda, 
     expect(audits[0].details).toMatchObject({ tax_number_added_to: 2, tax_number_carry_failed: false });
   });
 
+  it("the holder of a payment link changes only that gift, never another gift of the same donor record (code review, 04/12/2026)", async () => {
+    // Someone gave with another person's email, so their gift sits on that person's donor record; the link proves only this gift.
+    const before = structuredClone(tables.donation_checkout_details.filter((d) => d.donation_id !== ID));
+    const r = await run({ token: "good-credential" }, { tax_reference: TAX });
+    expect(r.ok).toBe(true);
+    expect(details(ID).tax_reference_encrypted).toBe(`enc(${TAX})`);
+    expect(tables.donation_checkout_details.filter((d) => d.donation_id !== ID)).toEqual(before);
+    expect(detailWrites().flatMap((w) => w.ids)).toEqual([ID]);
+    // Nothing says another gift changed.
+    expect(r.message).not.toMatch(/other gift/);
+    expect(audits[0].details).toMatchObject({ tax_number_added_to: 0, tax_number_carry_failed: false });
+  });
+
   it("a failed write onto the other gifts keeps this gift's save, and is said plainly", async () => {
     failures = [{ op: "update", table: "donation_checkout_details", nth: 2 }];
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const r = await run(undefined, { tax_reference: TAX });
+    const r = await run({ userId: "u1" }, { tax_reference: TAX });
     logged.mockRestore();
     expect(r.ok).toBe(true);
     expect(details(ID).tax_reference_encrypted).toBe(`enc(${TAX})`);
@@ -454,7 +467,8 @@ describe("a tax number added once counts for all of that donor's gifts (Yehuda, 
 });
 
 describe("every failed read or write changes nothing", () => {
-  const cases: [string, typeof failures][] = [
+  const signedIn = { userId: "u1" };
+  const cases: [string, typeof failures, ({ token: string } | { userId: string })?][] = [
     ["reading the gift", [{ op: "read", table: "donations", nth: 1 }]],
     ["reading its details", [{ op: "read", table: "donation_checkout_details", nth: 1 }]],
     ["the gift's issued-receipt lookup", [{ op: "read", table: "s18a_receipt_donations", nth: 1 }]],
@@ -462,16 +476,17 @@ describe("every failed read or write changes nothing", () => {
     ["reading its other gifts", [{ op: "read", table: "donations", nth: 2 }]],
     ["their issued-receipt lookup", [{ op: "read", table: "s18a_receipt_donations", nth: 2 }]],
     ["reading the donor record", [{ op: "read", table: "donors" }]],
-    ["reading the donor's other gifts (for the income tax number)", [{ op: "read", table: "donations", nth: 3 }]],
+    ["reading the signed-in donor's donor records", [{ op: "read", table: "donors", nth: 1 }], signedIn],
+    ["reading the donor's other gifts (for the income tax number, signed in)", [{ op: "read", table: "donations", nth: 3 }], signedIn],
     ["the issued-receipt lookup right before writing", [{ op: "read", table: "s18a_receipt_donations", nth: 3 }]],
     ["writing this gift's details", [{ op: "update", table: "donation_checkout_details", nth: 1 }]],
   ];
-  it.each(cases)("%s", async (_label, f) => {
+  it.each(cases)("%s", async (_label, f, who) => {
     tables.recurring_donations = [{ id: REC, donor_id: "donor-1", first_donation_id: FIRST, status: "active" }];
     tables.donations = [giftRow(ID, { recurring_id: REC }), giftRow(FIRST, { recurring_id: REC })];
     tables.donation_checkout_details = [emptyDetails(ID), emptyDetails(FIRST)];
     failures = f;
-    const r = await run();
+    const r = await run(who);
     expect(r.ok).toBe(false);
     expect(r.message).toBe("We couldn't save your details just now. Nothing was changed. Please try again.");
     expect(updates).toHaveLength(0);

@@ -11,7 +11,7 @@ import type { CharityRow, DonorRow } from "@/lib/receipts/details";
 import { runReceiptsJob, remainingText, TIME_SPARE_MS, type IssuedReceipt, type JobSummary, type ReceiptStore } from "@/lib/receipts/issue";
 import type { PlanCharity, PlanDonation } from "@/lib/receipts/plan";
 import { planReceipts } from "@/lib/receipts/plan";
-import { certificateFingerprint, type StoredDecision } from "@/lib/receipts/review";
+import { certificateFingerprint, type DecidedReceipt, type StoredDecision } from "@/lib/receipts/review";
 import { supabaseReceiptStore } from "@/lib/receipts/store";
 
 vi.mock("server-only", () => ({}));
@@ -141,45 +141,93 @@ function makeDb(answer: (op: Op) => { data?: unknown; error?: { message: string;
 
 describe("a Finish that carries on, and one that fails to save", () => {
   const summaryOf = (o: Partial<JobSummary>): JobSummary => ({ taxYear: 2027, mode: "issue", planned: 6, issued: 5, pdfsMade: 5, emailed: 5, emailFailed: 0, skippedByReason: {}, needsAttention: [], checkIdentities: [], failed: [], ...o });
+  type RunRow = Record<string, unknown> & { summary: (JobSummary & { finishingSince?: string }) | null; finished_at: string | null };
 
-  async function load(opts: { run: Record<string, unknown>; failSave?: boolean; claimTaken?: boolean; job: (a: Parameters<typeof runReceiptsJob>[0]) => Promise<JobSummary> }) {
+  /**
+   * A stand-in for the receipt_runs row that honours eq and is (null) on writes, as Postgres does: a write whose
+   * condition no longer matches the row changes nothing and returns no rows. Reads of the run can be held until
+   * `readers` presses have all read it (two presses at the same moment).
+   */
+  async function load(opts: { run: RunRow; issuedSoFar?: number; readers?: number; failSave?: boolean; job: (a: Parameters<typeof runReceiptsJob>[0]) => Promise<JobSummary> }) {
     vi.resetModules();
-    const { db, ops } = makeDb((op) => {
-      if (op.table === "receipt_runs" && op.op === "select") return { data: opts.run };
-      // The claim (only finished_at moves) comes first; the saved result (with the summary) comes last.
-      if (op.table === "receipt_runs" && op.op === "update" && !op.patch?.summary) return opts.claimTaken ? { data: [] } : { data: [{ id: "run1" }] };
-      if (op.table === "receipt_runs" && op.op === "update") return opts.failSave ? { error: { message: "connection lost" } } : { data: [{ id: "run1" }] };
-      return {};
-    });
+    const row = structuredClone(opts.run);
+    const writes: Record<string, unknown>[] = [];
+    let waiting: (() => void)[] = [];
+    const from = (table: string) => {
+      const eqs: [string, unknown][] = [];
+      const nulls: string[] = [];
+      let patch: Record<string, unknown> | null = null;
+      const b: Record<string, unknown> = {};
+      for (const m of ["select", "order", "range", "limit", "not", "lt", "gte", "in", "or"]) b[m] = () => b;
+      b.eq = (c: string, v: unknown) => (eqs.push([c, v]), b);
+      b.is = (c: string) => (nulls.push(c), b);
+      b.update = (p: Record<string, unknown>) => ((patch = p), b);
+      const exec = async () => {
+        if (table === "s18a_receipts") return { data: null, error: null, count: opts.issuedSoFar ?? 0 };
+        if (table !== "receipt_runs") return { data: null, error: null };
+        if (!patch) {
+          const snapshot = structuredClone(row);
+          if (opts.readers && opts.readers > 1) {
+            await new Promise<void>((go) => {
+              waiting.push(go);
+              if (waiting.length === opts.readers) {
+                waiting.forEach((w) => w());
+                waiting = [];
+              }
+            });
+          }
+          return { data: snapshot, error: null };
+        }
+        if (opts.failSave && (patch.summary as RunRow["summary"])?.finishingSince === undefined && "summary" in patch && "finished_at" in patch) return { data: null, error: { message: "connection lost" } };
+        const hit = eqs.every(([c, v]) => row[c] === v) && nulls.every((c) => row[c] === null || row[c] === undefined);
+        if (!hit) return { data: [], error: null };
+        Object.assign(row, structuredClone(patch));
+        writes.push(structuredClone(patch));
+        return { data: [{ id: row.id }], error: null };
+      };
+      b.maybeSingle = exec;
+      b.single = exec;
+      b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => exec().then(res, rej);
+      return b;
+    };
     const jobCalls: Parameters<typeof runReceiptsJob>[0][] = [];
     vi.doMock("@/lib/audit", () => ({ logAudit: async () => {} }));
     vi.doMock("@/config/receipts", async (orig) => ({ ...(await orig<object>()), receiptsEnabled: () => true }));
-    vi.doMock("@/lib/supabase/admin", () => ({ createAdminClient: () => db }));
+    vi.doMock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from }) }));
     vi.doMock("@/lib/receipts/store", () => ({ supabaseReceiptStore: () => ({}) }));
     vi.doMock("@/lib/receipts/issue", async (orig) => ({
       ...(await orig<object>()),
       runReceiptsJob: async (a: Parameters<typeof runReceiptsJob>[0]) => (jobCalls.push(a), opts.job(a)),
     }));
     const runs = await import("@/lib/receipts/runs");
-    return { runs, ops, jobCalls };
+    return { runs, row, writes, jobCalls };
   }
-  const run = (summary: JobSummary) => ({ id: "run1", charity_id: "c1", tax_year: 2027, status: "done", plan_fingerprint: "f", receipts_planned: 6, total_cents: 300_000, finished_at: "2026-11-01T10:00:00+00:00", summary });
+  const run = (summary: JobSummary & { finishingSince?: string }, o: Partial<RunRow> = {}): RunRow => ({
+    id: "run1", charity_id: "c1", tax_year: 2027, status: "done", plan_fingerprint: "f", receipts_planned: 6, total_cents: 300_000,
+    signed_off_at: "2027-03-10T07:59:00+00:00", finished_at: "2027-03-10T08:00:00+00:00", summary, ...o,
+  });
+  // Lines of a list as the job hands them to checkPlan.
+  const line = (n: number) => ({ key: `k${n}`, donorId: `donor-${n}`, donorIdentity: `id-${n}`, donationIds: [`g${n}`], totalCents: 50_000, status: "approved", decidedAt: "2027-03-02T08:00:00Z" }) as unknown as DecidedReceipt;
+  const leftOver = [line(6), line(7), line(8)];
 
   it("carries on issuing the approved remainder, in issue mode, after checking it is still the list that was left", async () => {
     const before = summaryOf({ remaining: 1, remainingFingerprint: "left-list", stoppedForTime: true });
-    const { runs, jobCalls, ops } = await load({ run: run(before), job: async () => summaryOf({ mode: "issue", planned: 1, issued: 1, pdfsMade: 1, emailed: 1 }) });
+    const { runs, jobCalls, row } = await load({ run: run(before), issuedSoFar: 5, job: async () => summaryOf({ mode: "issue", planned: 1, issued: 1, pdfsMade: 1, emailed: 1 }) });
     const r = await runs.finishRun({ runId: "run1", userId: "admin1" });
     expect(jobCalls[0].mode).toBe("issue");
     expect(jobCalls[0].deadline).toBeGreaterThan(Date.now());
     expect(() => jobCalls[0].checkPlan!([])).toThrow();
     expect(r).toMatchObject({ ok: true, summary: { issued: 6, pdfsMade: 6, emailed: 6, remaining: 0 } });
-    expect(ops.some((o) => o.table === "receipt_runs" && o.op === "update")).toBe(true);
+    // The pass's mark is cleared when it ends.
+    expect(row.summary).not.toHaveProperty("finishingSince");
+    expect(row.summary).toMatchObject({ issued: 6, remaining: 0 });
   });
 
   it("refuses, and issues nothing more, when the list changed since the run stopped", async () => {
     const before = summaryOf({ remaining: 1, remainingFingerprint: "left-list", stoppedForTime: true });
-    const { runs, ops } = await load({
+    const { runs, row } = await load({
       run: run(before),
+      issuedSoFar: 5,
       job: async (a) => {
         // The list now differs from the one saved when the run stopped.
         a.checkPlan!([]);
@@ -188,9 +236,9 @@ describe("a Finish that carries on, and one that fails to save", () => {
     });
     const r = await runs.finishRun({ runId: "run1", userId: "admin1" });
     expect(r).toEqual({ ok: false, why: "changed" });
-    const saved = ops.find((o) => o.table === "receipt_runs" && o.op === "update" && o.patch?.summary)!.patch!.summary as JobSummary;
-    expect(saved.remaining).toBe(0);
-    expect(saved.failed[0].message).toMatch(/list changed/);
+    expect(row.summary!.remaining).toBe(0);
+    expect(row.summary!.failed[0].message).toMatch(/list changed/);
+    expect(row.summary).not.toHaveProperty("finishingSince");
   });
 
   it("an older run with nothing left to issue only finishes PDFs and emails, as before", async () => {
@@ -200,23 +248,96 @@ describe("a Finish that carries on, and one that fails to save", () => {
     expect(jobCalls[0].checkPlan).toBeUndefined();
   });
 
-  it("two Finish presses at once: the second does nothing and says so, so the first's record of what is left stands (review 30/11/2026)", async () => {
+  it("two Finish presses at the same moment: only one pass runs, the other does nothing and says so (review 30/11/2026)", async () => {
     const before = summaryOf({ remaining: 1, remainingFingerprint: "left-list", stoppedForTime: true });
-    const { runs, jobCalls, ops } = await load({ run: run(before), claimTaken: true, job: async () => summaryOf({}) });
-    const r = await runs.finishRun({ runId: "run1", userId: "admin1" });
-    expect(r).toMatchObject({ ok: false, why: "error", message: expect.stringMatching(/already running/) });
-    expect(jobCalls).toHaveLength(0);
-    expect(ops.filter((o) => o.table === "receipt_runs" && o.op === "update" && o.patch?.summary)).toHaveLength(0);
+    // Both presses read the run before either claims it.
+    const { runs, jobCalls, row } = await load({ run: run(before), issuedSoFar: 5, readers: 2, job: async () => summaryOf({ mode: "issue", planned: 1, issued: 1, pdfsMade: 1, emailed: 1 }) });
+    const results = await Promise.all([runs.finishRun({ runId: "run1", userId: "admin1" }), runs.finishRun({ runId: "run1", userId: "admin2" })]);
+    expect(jobCalls).toHaveLength(1);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.find((r) => !r.ok)).toMatchObject({ ok: false, why: "error", message: expect.stringMatching(/already running/) });
+    // The pass that ran recorded what it did; nothing was overwritten.
+    expect(row.summary).toMatchObject({ issued: 6, remaining: 0 });
   });
 
-  it("a Finish pressed while another pass may still be running (moved in the last minute) waits, and does nothing (fresh review 30/11/2026)", async () => {
+  it("a second press while a pass is still going is refused; once it has ended, the next press carries on at once (04/12/2026)", async () => {
+    const before = summaryOf({ remaining: 3, remainingFingerprint: "left-list", stoppedForTime: true });
+    let release: () => void = () => {};
+    let passes = 0;
+    const { runs, jobCalls, row } = await load({
+      run: run(before),
+      issuedSoFar: 5,
+      job: async () => {
+        passes += 1;
+        if (passes === 1) await new Promise<void>((go) => (release = go));
+        // Each pass issues one and stops for time again.
+        return summaryOf({ mode: "issue", planned: 3, issued: 1, pdfsMade: 1, emailed: 1, remaining: 3 - passes, remainingFingerprint: "left-list", stoppedForTime: true });
+      },
+    });
+    const first = runs.finishRun({ runId: "run1", userId: "admin1" });
+    await vi.waitFor(() => expect(jobCalls).toHaveLength(1));
+    expect(row.summary?.finishingSince).toEqual(expect.any(String));
+    const second = await runs.finishRun({ runId: "run1", userId: "admin1" });
+    expect(second).toMatchObject({ ok: false, why: "error", message: expect.stringMatching(/already running/) });
+    expect(jobCalls).toHaveLength(1);
+    release();
+    expect(await first).toMatchObject({ ok: true, summary: { remaining: 2 } });
+    // Pressed again straight away (well inside a minute of the last pass ending): it carries on, no wait.
+    const third = await runs.finishRun({ runId: "run1", userId: "admin1" });
+    expect(third).toMatchObject({ ok: true });
+    expect(jobCalls).toHaveLength(2);
+  });
+
+  it("a mark left by a pass that was cut off expires after a minute, and the next press carries on", async () => {
+    const stale = new Date(Date.now() - 2 * 60_000).toISOString();
+    const fresh = new Date(Date.now() - 5_000).toISOString();
     const before = summaryOf({ remaining: 1, remainingFingerprint: "left-list", stoppedForTime: true });
-    const recent = { ...run(before), finished_at: new Date(Date.now() - 5_000).toISOString() };
-    const { runs, jobCalls, ops } = await load({ run: recent, job: async () => summaryOf({}) });
+    const held = await load({ run: run({ ...before, finishingSince: fresh }, { finished_at: fresh }), issuedSoFar: 5, job: async () => summaryOf({}) });
+    expect(await held.runs.finishRun({ runId: "run1", userId: "admin1" })).toMatchObject({ ok: false, message: expect.stringMatching(/already running/) });
+    expect(held.jobCalls).toHaveLength(0);
+    expect(held.writes).toHaveLength(0);
+    const expired = await load({ run: run({ ...before, finishingSince: stale }, { finished_at: stale }), issuedSoFar: 5, job: async () => summaryOf({ issued: 1, remaining: 0 }) });
+    expect(await expired.runs.finishRun({ runId: "run1", userId: "admin1" })).toMatchObject({ ok: true });
+    expect(expired.jobCalls).toHaveLength(1);
+  });
+
+  it("a pass cut off after issuing some carries on with the rest, counted from what was issued, instead of sending the list back (04/12/2026)", async () => {
+    const { planLineHashes, fingerprintPlan } = await import("@/lib/receipts/runs");
+    // The sign-off issued 5 and left 3; a Finish pass then issued one (the receipt for line 6) and was cut off before saving.
+    const before = { ...summaryOf({ remaining: 3, remainingFingerprint: fingerprintPlan(leftOver), remainingLines: planLineHashes(leftOver), stoppedForTime: true }), finishingSince: new Date(Date.now() - 2 * 60_000).toISOString() };
+    let checked: unknown = "not checked";
+    const { runs, row } = await load({
+      run: run(before),
+      issuedSoFar: 6,
+      job: async (a) => {
+        try {
+          a.checkPlan!([line(7), line(8)]);
+          checked = "passed";
+        } catch (e) {
+          checked = e;
+        }
+        return summaryOf({ mode: "issue", planned: 2, issued: 2, pdfsMade: 2, emailed: 2, remaining: 0 });
+      },
+    });
     const r = await runs.finishRun({ runId: "run1", userId: "admin1" });
-    expect(r).toMatchObject({ ok: false, why: "error", message: expect.stringMatching(/Wait a minute/) });
-    expect(jobCalls).toHaveLength(0);
-    expect(ops.filter((o) => o.table === "receipt_runs" && o.op === "update")).toHaveLength(0);
+    expect(checked).toBe("passed");
+    expect(r).toMatchObject({ ok: true, summary: { issued: 8, remaining: 0 } });
+    expect(row.summary).toMatchObject({ issued: 8, remaining: 0 });
+  });
+
+  it("after a pass cut off part way, a list that changed in any other way is still refused", async () => {
+    const { planLineHashes, fingerprintPlan } = await import("@/lib/receipts/runs");
+    const before = summaryOf({ remaining: 3, remainingFingerprint: fingerprintPlan(leftOver), remainingLines: planLineHashes(leftOver), stoppedForTime: true });
+    const changed = { ...line(8), totalCents: 20_000 } as DecidedReceipt;
+    for (const [issuedSoFar, now] of [
+      [6, [line(7), changed]], // one issued, and another gift's amount changed
+      [6, [line(8)]], // one issued, and another dropped off the list (refunded)
+      [5, [line(7), line(8)]], // nothing issued, yet one is missing
+    ] as const) {
+      const { runs, jobCalls } = await load({ run: run(before), issuedSoFar, job: async (a) => (a.checkPlan!([...now]), summaryOf({})) });
+      expect(await runs.finishRun({ runId: "run1", userId: "admin1" })).toEqual({ ok: false, why: "changed" });
+      expect(jobCalls).toHaveLength(1);
+    }
   });
 
   it("says plainly when its final summary could not be saved, instead of ignoring it", async () => {

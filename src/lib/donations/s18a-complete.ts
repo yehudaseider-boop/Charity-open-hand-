@@ -116,8 +116,10 @@ const shape = (s: Record<string, unknown>): ShapedGift => {
  * four digits (03/12/2026), and the address, onto this gift's checkout
  * details. For a monthly donation also onto its first gift (every new monthly gift is copied from it, so future
  * gifts carry them) and its other gifts in the same window that still lack them, paid or still waiting for the
- * payment provider. An income tax number also goes onto the donor's other s18A gifts with the same ID or
- * registration number that still lack one (Yehuda, 03/12/2026: added once, it counts for all of that donor's gifts).
+ * payment provider. For the signed-in donor only, an income tax number also goes onto their other s18A gifts with
+ * the same ID or registration number that still lack one (Yehuda, 03/12/2026: added once, it counts for all of that
+ * donor's gifts). The holder of a payment link changes only that gift (and its monthly donation's own gifts), never
+ * another gift of the same donor record (04/12/2026).
  *
  * Only what is missing is written, never over a value already there: an ID or registration number typed that
  * differs from the one on file is refused with a way to reach a person. Every write applies only while the target
@@ -231,11 +233,15 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   if (donorError) return { ok: false, message: NOTHING_CHANGED };
 
   // A tax number added once counts for all of this donor's gifts (Yehuda, 03/12/2026): their other s18A gifts with the
-  // same ID or registration number that still lack one, read now with everything else.
+  // same ID or registration number that still lack one, read now with everything else. Only for the signed-in donor
+  // (their own donor record, found by their account): a payment link proves only this one gift, and the email on a
+  // gift is whatever was typed at checkout, so a link's holder must never write onto another gift of that donor
+  // record (code review, 04/12/2026). A link's holder changes this gift, and this monthly donation's own gifts.
   const mine = patchFor(row, v);
   const ownIdentity = (mine?.patch.receipt_identity as string | undefined) ?? row.receipt_identity ?? null;
+  const mayCarryTax = "userId" in args.who && Boolean(donorIds?.has(gift.donor_id as string));
   let taxCandidates: ShapedGift[] = [];
-  if (v.taxReference && ownIdentity) {
+  if (v.taxReference && ownIdentity && mayCarryTax) {
     const { data: donorGifts, error: donorGiftsError } = await db
       .from("donations")
       .select(`id, status, wants_18a, tax_year, donor_id, recurring_id, donation_checkout_details(${DETAILS_COLUMNS})`)
@@ -298,7 +304,7 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   let taxCarried: string[] = [];
   let taxCarryFailed = false;
   const taxIds = taxCandidates.filter((o) => !issuedNow.has(o.id)).map((o) => o.id);
-  if (v.taxReference && ownIdentity && taxIds.length) {
+  if (v.taxReference && ownIdentity && mayCarryTax && taxIds.length) {
     const { data, error } = await db
       .from("donation_checkout_details")
       .update({ tax_reference_encrypted: encrypt(v.taxReference), tax_reference_last4: last4(v.taxReference) })

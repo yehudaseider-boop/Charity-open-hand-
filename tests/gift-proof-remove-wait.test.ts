@@ -12,6 +12,8 @@ const state = {
   proof: null as null | { id: string; storage_path: string; file_name: string; gift_proof_donations: { donation_id: string }[] },
   giftYears: [] as number[],
   openRuns: 0,
+  /** Signed-off ("done") runs in those years, by what each still has to issue (null: an older summary without it). */
+  doneRuns: [] as (number | null)[],
   removeError: null as null | { message: string },
   calls: [] as Call[],
   deleted: false,
@@ -26,6 +28,9 @@ function answer(c: Call): unknown {
   }
   if (c.table === "gift_proofs") return { data: state.proof, error: null };
   if (c.table === "donations") return { data: state.giftYears.map((y) => ({ tax_year: y })), error: null };
+  if (c.table === "receipt_runs" && c.ops.some(([o, a]) => o === "eq" && a[0] === "status" && a[1] === "done")) {
+    return { data: state.doneRuns.map((remaining) => ({ remaining })), error: null };
+  }
   if (c.table === "receipt_runs") {
     const statuses = c.ops.filter(([o, a]) => o === "in" && a[0] === "status").map(([, a]) => a[1]);
     expect(statuses).toEqual([["charity_approved", "issuing"]]);
@@ -72,6 +77,7 @@ beforeEach(() => {
   state.proof = { id: PROOF, storage_path: "charity/one.pdf", file_name: "deposit slip.pdf", gift_proof_donations: [{ donation_id: "g1" }, { donation_id: "g2" }] };
   state.giftYears = [2026];
   state.openRuns = 0;
+  state.doneRuns = [];
   state.removeError = null;
   state.calls = [];
   state.deleted = false;
@@ -88,6 +94,22 @@ describe("removing proof while the receipt list waits for Givezy", () => {
     const runs = state.calls.find((c) => c.table === "receipt_runs")!;
     expect(runs.ops).toContainEqual(["eq", ["charity_id", CHARITY]]);
     expect(runs.ops).toContainEqual(["in", ["tax_year", [2026]]]);
+  });
+
+  it("refuses while a signed-off run that stopped for time still has approved receipts to issue (code review, 04/12/2026)", async () => {
+    state.doneRuns = [0, 3];
+    expect(await removeProof({ charityId: CHARITY, userId: "u1", proofId: PROOF })).toEqual({ ok: false, why: "awaiting_sign_off" });
+    expect(state.deleted).toBe(false);
+    expect(state.filesRemoved).toEqual([]);
+    const done = state.calls.find((c) => c.table === "receipt_runs" && c.ops.some(([o, a]) => o === "eq" && a[1] === "done"))!;
+    expect(done.ops).toContainEqual(["eq", ["charity_id", CHARITY]]);
+    expect(done.ops).toContainEqual(["in", ["tax_year", [2026]]]);
+  });
+
+  it("a signed-off run with nothing left to issue no longer holds it", async () => {
+    state.doneRuns = [0, null];
+    expect(await removeProof({ charityId: CHARITY, userId: "u1", proofId: PROOF })).toEqual({ ok: true, fileName: "deposit slip.pdf" });
+    expect(state.deleted).toBe(true);
   });
 
   it("removes it, file and all, when no list is waiting", async () => {
