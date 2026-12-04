@@ -11,24 +11,24 @@ export const APP_RETURN_LINK = "nedivlev://giving";
 
 /**
  * The in-app payment sheet is a switch, off unless EXPO_PUBLIC_IN_APP_GIVING is "yes" when the
- * app is built or published. Off, "Give" opens the phone's browser instead. On in store builds from the
- * first one (Yehuda, 03/12/2026); turn it off only if Apple or Google say no.
+ * app is built or published. Off, "Give" opens the phone's browser instead. Off in store builds
+ * (Yehuda, 04/12/2026): donors pay on the website until Apple and Google have answered.
  * Saving a card for once-off gifts is a second switch, EXPO_PUBLIC_SAVED_CARDS (and the server's SAVED_CARDS).
  * The app reads both through `giving-switches.ts`.
  */
 export const inAppGivingEnabled = (value: string | undefined): boolean => value === "yes";
 
 /**
- * Whether the saved-cards switch is on (in-app giving no longer goes through this, 03/12/2026). `testBuild` is the app's one test-build rule
+ * Whether a giving switch (in-app giving, saved cards) is on. `testBuild` is the app's one test-build rule
  * (test-build.ts: a development build, Expo Go, or the preview update channel), passed in so this file keeps no
  * imports. Anywhere else (the store app, a local release build with no update channel, any other channel) a switch
  * also needs EXPO_PUBLIC_STORES_APPROVED_GIVING to be "yes": `eas update` takes its settings from the EAS environment
  * and the local shell, never from eas.json's build profile, so a "yes" left in either would otherwise reach every
  * store phone over the air (review 02/12/2026). A build with no channel used to count as a test build, which let a
- * local release build turn giving on without the approval (code review 02/12/2026). Set the approval only once Yosef
- * has approved the saved-card consent wording and Apple and Google have not objected.
+ * local release build turn giving on without the approval (code review 02/12/2026). Set the approval only once Apple
+ * and Google have said yes in writing.
  *
- * Both build profiles in eas.json set EXPO_PUBLIC_IN_APP_GIVING to "yes" (03/12/2026) and EXPO_PUBLIC_SAVED_CARDS to
+ * Both build profiles in eas.json set EXPO_PUBLIC_IN_APP_GIVING to "no" (04/12/2026: store builds pay on the website) and EXPO_PUBLIC_SAVED_CARDS to
  * "no". Saved cards stay off until Yosef approves their wording.
  */
 export function givingSwitchOn(value: string | undefined, testBuild: boolean, storesApproved: string | undefined): boolean {

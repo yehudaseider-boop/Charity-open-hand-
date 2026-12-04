@@ -75,8 +75,8 @@ describe("the settings check", () => {
   });
 
   it("switches that stay off for launch are not problems", () => {
-    expect(status(testSite, "APP_GIVING")?.status).toBe("later");
-    expect(status({ ...testSite, APP_GIVING: "yes" }, "APP_GIVING")?.status).toBe("ok");
+    expect(status(testSite, "APP_GIVING")?.status).toBe("ok");
+    expect(status({ ...testSite, APP_GIVING: "yes" }, "APP_GIVING")?.status).toBe("later");
     expect(status(testSite, "RECEIPTS_ENABLED")?.status).toBe("later");
   });
 });

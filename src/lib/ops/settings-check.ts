@@ -133,7 +133,7 @@ export function settingsCheck(env: Env): SettingCheck[] {
   );
   // The pause switch: if it is on, nobody can give. It must never be left on by mistake.
   add("GIVING_PAUSED", env.GIVING_PAUSED === "yes" ? "fix" : "ok", env.GIVING_PAUSED === "yes" ? "ON: giving is paused everywhere and nobody can give. Remove it in Vercel (Settings, Environment Variables) and redeploy to open giving again." : "Off: giving is open.");
-  add("APP_GIVING", env.APP_GIVING === "yes" ? "ok" : "later", env.APP_GIVING === "yes" ? "On: the app can take gifts." : "Off: the app sends people to the website to give. Turn it on (APP_GIVING=yes) before the store app goes out (decided 03/12/2026).");
+  add("APP_GIVING", env.APP_GIVING === "yes" ? "later" : "ok", env.APP_GIVING === "yes" ? "On: the app can take gifts. Keep it off until Apple and Google confirm in writing." : "Off: the app sends people to the website to give.");
   add("SAVED_CARDS", env.SAVED_CARDS === "yes" ? "later" : "ok", env.SAVED_CARDS === "yes" ? "On. Off for launch until the consent wording is agreed." : "Off.");
   const receipts = env.RECEIPTS_ENABLED === "yes" && env.RECEIPT_WORDING_CONFIRMED === "yes";
   add("RECEIPTS_ENABLED", receipts ? "ok" : "later", receipts ? "On: s18A receipts are issued." : "Off: s18A receipts stay drafts until Yosef approves the wording.");

@@ -41,10 +41,9 @@ describe("the app reads its giving switches only through the test-build check", 
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
 
-  it("in-app giving follows its own setting; saved cards also need the test-build rule or the approval", () => {
+  it("passes both switches and the app's one test-build rule to givingSwitchOn", () => {
     const src = readFileSync("apps/mobile/src/lib/giving-switches.ts", "utf8");
-    // Yehuda, 03/12/2026: in-app giving is on in store builds from the first one.
-    expect(src).toMatch(/IN_APP_GIVING = inAppGivingEnabled\(process\.env\.EXPO_PUBLIC_IN_APP_GIVING\)/);
+    expect(src).toMatch(/IN_APP_GIVING = givingSwitchOn\(process\.env\.EXPO_PUBLIC_IN_APP_GIVING, TEST_BUILD, STORES_APPROVED\)/);
     expect(src).toMatch(/SAVED_CARDS = givingSwitchOn\(process\.env\.EXPO_PUBLIC_SAVED_CARDS, TEST_BUILD, STORES_APPROVED\)/);
     expect(src).toMatch(/import \{ TEST_BUILD \} from "\.\/test-build"/);
     // A build with no update channel (a local release build) is not a test build.
@@ -52,10 +51,10 @@ describe("the app reads its giving switches only through the test-build check", 
     expect(rule).toMatch(/TEST_BUILD = __DEV__ \|\| Constants\.executionEnvironment === ExecutionEnvironment\.StoreClient \|\| Updates\.channel === "preview";/);
   });
 
-  it("store and preview builds give inside the app, with saved cards still off (Yehuda, 03/12/2026)", () => {
+  it("store and preview builds send donors to the website to pay (Yehuda, 04/12/2026)", () => {
     const eas = JSON.parse(readFileSync("apps/mobile/eas.json", "utf8"));
     for (const profile of ["production", "preview"]) {
-      expect(eas.build[profile].env.EXPO_PUBLIC_IN_APP_GIVING, profile).toBe("yes");
+      expect(eas.build[profile].env.EXPO_PUBLIC_IN_APP_GIVING, profile).toBe("no");
       expect(eas.build[profile].env.EXPO_PUBLIC_SAVED_CARDS, profile).toBe("no");
     }
   });
