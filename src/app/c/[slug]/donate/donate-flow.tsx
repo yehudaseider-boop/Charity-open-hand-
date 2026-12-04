@@ -15,7 +15,8 @@ import { Check } from "./check";
 import { impactLine, impactSource, type ImpactUnit } from "@/lib/charity/impact";
 import { platformConfig } from "@/config/platform";
 import { quoteFromTyped, type Quote } from "@/lib/donations/quote";
-import { CONTRIBUTION_EXPLAINER, NO_CONTRIBUTION_NOTE, contributionLabel, startingChoice, type ContributionChoice } from "@/lib/donations/contribution";
+import { CONTRIBUTION_EXPLAINER, NO_CONTRIBUTION_NOTE, startingChoice, type ContributionChoice } from "@/lib/donations/contribution";
+import { asSentence } from "@/lib/text";
 import { LABEL_MAX } from "@/lib/donations/labels";
 import { NO_TAX_NUMBER_NOTE, registrationNumberProblem, TAX_NUMBER_HINT, taxNumberProblem } from "@/lib/donations/s18a-rules";
 import { givePrecheck } from "@/lib/donations/donor-details";
@@ -252,18 +253,26 @@ export function DonateFlow({
   // server's words, before the bot check or anything is sent. Only for that answer: the server's next answer replaces it.
   const [precheck, setPrecheck] = useState<{ answer: CheckoutState; errors: Record<string, string> } | null>(null);
   const shownState: CheckoutState = (() => {
-    const base: CheckoutState =
-      precheck && precheck.answer === state
-        ? { ok: false, fieldErrors: precheck.errors, message: fixLine(Object.keys(precheck.errors).length) }
-        : state;
-    if (!rechecked || rechecked.answer !== state || !base.fieldErrors) return base;
+    const base: CheckoutState = (() => {
+      if (!(precheck && precheck.answer === state)) return state;
+      // The amount and the contribution count only while they are still wrong: their own messages follow the live
+      // total, so typing an amount after Give takes it off the count at once (review 04/12/2026).
+      const errors = { ...precheck.errors };
+      if (live.ok || live.field !== "amount") delete errors.amount;
+      if (live.ok || live.field !== "contribution") delete errors.contribution;
+      if (!Object.keys(errors).length) return state;
+      return { ok: false, fieldErrors: errors, message: fixLine(Object.keys(errors).length) };
+    })();
+    const sentences = (s: CheckoutState): CheckoutState =>
+      s.fieldErrors ? { ...s, fieldErrors: Object.fromEntries(Object.entries(s.fieldErrors).map(([k, m]) => [k, asSentence(m)])) } : s;
+    if (!rechecked || rechecked.answer !== state || !base.fieldErrors) return sentences(base);
     const fieldErrors: Record<string, string> = { ...base.fieldErrors };
     for (const [k, m] of Object.entries(rechecked.errors)) {
       if (m) fieldErrors[k] = m;
       else delete fieldErrors[k];
     }
     // The count follows what is still marked (a trust number fixed by switching to "A trust" is one fewer).
-    return { ...base, fieldErrors, ...(base === state ? {} : { message: fixLine(Object.keys(fieldErrors).length) }) };
+    return sentences({ ...base, fieldErrors, ...(base === state ? {} : { message: fixLine(Object.keys(fieldErrors).length) }) });
   })();
   // Coming back from the payment provider (declined, Try again, Back) finds the details still filled in.
   useFormDraft(formRef, `donate:${slug}`);
@@ -284,8 +293,8 @@ export function DonateFlow({
     first?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [state, precheck]);
 
-  const amountError = !live.ok && live.field === "amount" && amountTouched && !serverQuote ? live.message : null;
-  const contributionError = !live.ok && live.field === "contribution" && contributionTouched && !serverQuote ? live.message : null;
+  const amountError = !live.ok && live.field === "amount" && amountTouched && !serverQuote ? asSentence(live.message) : null;
+  const contributionError = !live.ok && live.field === "contribution" && contributionTouched && !serverQuote ? asSentence(live.message) : null;
   const total = quote ? formatRand(quote.totalCents) : null;
 
   return (
@@ -299,20 +308,21 @@ export function DonateFlow({
           e.preventDefault();
           // Busy: the button keeps keyboard focus (aria-disabled, not disabled) but a second press sends nothing.
           if (pending || opening) return;
-          if (!quote) {
-            // Nothing is sent with an amount we can't take: say what to fix, next to the box.
-            setAmountTouched(true);
-            setContributionTouched(true);
-            (live.ok || live.field === "amount" ? amountRef : contributionRef).current?.focus();
-            return;
-          }
           const fd = new FormData(e.currentTarget);
           const typed: Record<string, string> = {};
           fd.forEach((v, k) => {
             if (typeof v === "string") typed[k] = v;
           });
           const problems = givePrecheck(typed, { receiptsAvailable, singleTick: singleAgreementTick });
-          if (Object.keys(problems).length) {
+          if (!quote) {
+            // Nothing is sent with an amount we can't take. Everything to fix shows at once, the amount (or the
+            // contribution) by its box and the details by theirs (review 04/12/2026: the details waited for a second
+            // press). The amount is counted only while it is still wrong (see shownState).
+            setAmountTouched(true);
+            setContributionTouched(true);
+            if (!live.ok) problems[live.field] = live.message;
+          }
+          if (!quote || Object.keys(problems).length) {
             setPrecheck({ answer: state, errors: problems });
             setRechecked(null);
             return;
@@ -504,7 +514,10 @@ export function DonateFlow({
         <div>
           {quote ? <Breakdown q={quote} charityName={charityName} monthly={monthlyOn} /> : (
             <p className="rounded-control bg-honey-soft p-4 text-[15px] text-muted">
-              {!live.ok && live.field === "contribution" ? "Your total shows here once the contribution above is fixed." : "Your total shows here once you choose an amount."}
+              {/* Plain words for Other (review 04/12/2026: "once the contribution is fixed" read as "repaired"). */}
+              {!live.ok && live.field === "contribution"
+                ? contributionText.trim() ? "Check your contribution above to see your total." : "Type your contribution above to see your total."
+                : "Your total shows here once you choose an amount."}
             </p>
           )}
           <p role="status" data-total-spoken className="sr-only">{total ? `${monthlyOn ? "Total each month" : "Total"} ${total}` : ""}</p>
@@ -594,9 +607,9 @@ export function DonateFlow({
                 {/* Hidden and disabled rather than removed, so a number typed here survives switching back and forth. */}
                 <fieldset hidden={!idBoxesShown} disabled={!idBoxesShown} className="space-y-3">
                   <fieldset hidden={org} disabled={org}>
-                    <TextField name="id_number" label="SA ID number" required={detailsNow && !org} inputMode="numeric" check={saIdProblem} hint="13 digits. SARS needs it to match your s18A receipt to you." maxLength={17} />
+                    <TextField name="id_number" label="SA ID number" required={detailsNow && !org} inputMode="numeric" check={(v) => sentenceOrNull(saIdProblem(v))} hint="13 digits. SARS needs it to match your s18A receipt to you." maxLength={17} />
                   </fieldset>
-                  <TextField name="tax_reference" label="Income tax number" required={detailsNow} inputMode="numeric" maxLength={12} check={(v) => (v.trim() ? taxNumberProblem(v, donorType) : null)} hint={`${TAX_NUMBER_HINT} ${NO_TAX_NUMBER_NOTE}`} />
+                  <TextField name="tax_reference" label="Income tax number" required={detailsNow} inputMode="numeric" maxLength={12} check={(v) => (v.trim() ? sentenceOrNull(taxNumberProblem(v, donorType)) : null)} hint={`${TAX_NUMBER_HINT} ${NO_TAX_NUMBER_NOTE}`} />
                 </fieldset>
                 <fieldset className="space-y-3">
                   <legend className="text-sm font-semibold">{org ? "Registered address" : "Your address"}</legend>
@@ -673,7 +686,9 @@ export function DonateFlow({
                 // Say what is actually missing: with an amount chosen and only the contribution wrong, "Choose an
                 // amount" sent the donor to a box that was already filled in (24/11/2026).
                 <p className="text-sm text-muted">
-                  {!live.ok && live.field === "contribution" ? "Fix the contribution above to authorise the monthly payments." : "Choose an amount above to authorise the monthly payments."}
+                  {!live.ok && live.field === "contribution"
+                    ? `${contributionText.trim() ? "Check" : "Type"} your contribution above to authorise the monthly payments.`
+                    : "Choose an amount above to authorise the monthly payments."}
                 </p>
               )}
             </>
@@ -761,17 +776,26 @@ export function DonateFlow({
   );
 }
 
-/** The total, line by line. The contribution to Givezy always has its own line, R0 included, so a preselected amount is never hidden. */
+/**
+ * The total, line by line. A chosen contribution always has its own line, so a preselected amount is never hidden;
+ * R0 (No thanks) has none, as the note under No thanks says it (review 04/12/2026). Monthly, one "Each month" heading
+ * covers every line, so no line says "a month" on its own (the same review: only the contribution line did).
+ */
 function Breakdown({ q, charityName, monthly }: { q: Quote; charityName: string; monthly: boolean }) {
   return (
-    <dl className="space-y-1.5 rounded-control bg-honey-soft p-4 text-[15px] tabular-nums">
-      <div className="flex justify-between gap-3"><dt className="min-w-0">Donation to <bdi>{charityName}</bdi></dt><dd className="shrink-0">{formatRand(q.amountCents)}</dd></div>
-      <div className="flex justify-between gap-3"><dt>Contribution to Givezy</dt><dd className="shrink-0">{contributionLabel(q.contributionCents, monthly)}</dd></div>
-      {q.cardChargeCents > 0 ? (
-        <div className="flex justify-between gap-3"><dt className="min-w-0">Card charge, so <bdi>{charityName}</bdi> gets the full {formatRand(q.amountCents)}</dt><dd className="shrink-0">{formatRand(q.cardChargeCents)}</dd></div>
-      ) : null}
-      <div className="flex justify-between gap-3 border-t-2 border-border pt-2 text-lg font-bold"><dt>{monthly ? "Total each month" : "Total"}</dt><dd className="shrink-0">{formatRand(q.totalCents)}</dd></div>
-    </dl>
+    <div className="rounded-control bg-honey-soft p-4 text-[15px] tabular-nums">
+      {monthly ? <p className="mb-2 text-sm font-semibold text-navy">Each month</p> : null}
+      <dl className="space-y-1.5">
+        <div className="flex justify-between gap-3"><dt className="min-w-0">Donation to <bdi>{charityName}</bdi></dt><dd className="shrink-0">{formatRand(q.amountCents)}</dd></div>
+        {q.contributionCents > 0 ? (
+          <div className="flex justify-between gap-3"><dt>Contribution to Givezy</dt><dd className="shrink-0">{formatRand(q.contributionCents)}</dd></div>
+        ) : null}
+        {q.cardChargeCents > 0 ? (
+          <div className="flex justify-between gap-3"><dt className="min-w-0">Card charge, so <bdi>{charityName}</bdi> gets the full {formatRand(q.amountCents)}</dt><dd className="shrink-0">{formatRand(q.cardChargeCents)}</dd></div>
+        ) : null}
+        <div className="flex justify-between gap-3 border-t-2 border-border pt-2 text-lg font-bold"><dt>Total</dt><dd className="shrink-0">{formatRand(q.totalCents)}</dd></div>
+      </dl>
+    </div>
   );
 }
 
@@ -827,6 +851,9 @@ function monthlyParts(q: { amountCents: number; contributionCents: number; cardC
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   return `Each month's ${formatRand(q.totalCents)} is ${list}.`;
 }
+
+/** A shared rule's problem as a sentence, the way every message on this form ends (review 04/12/2026). */
+const sentenceOrNull = (m: string | null): string | null => (m ? asSentence(m) : null);
 
 const charityLabel = (kind: "honour" | "memory") => (kind === "honour" ? "Shown as “In honour of” this person." : "Shown as “In memory of” this person.");
 

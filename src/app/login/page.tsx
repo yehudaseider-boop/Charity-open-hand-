@@ -105,7 +105,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             required
             autoComplete="email"
             defaultValue={email}
-            aria-invalid={params.error === "email" ? true : undefined}
+            aria-invalid={params.error === "email" || params.error === "email-empty" ? true : undefined}
             aria-describedby={error ? "email-error" : undefined}
             className="w-full rounded-control border-2 border-border bg-surface px-4 py-3 text-[17px] outline-none focus:border-brand focus:ring-4 focus:ring-brand-soft aria-invalid:border-danger"
           />

@@ -226,6 +226,12 @@ describe("trying to break sign-in (24/11/2026)", () => {
 });
 
 describe("the apply page's form", () => {
+  it("an empty email box says so, not 'valid' (review 04/12/2026)", async () => {
+    expect(await askLink("")).toContain("error=email-empty");
+    expect(await askLink("   ")).toContain("error=email-empty");
+    expect(await askLink("dana")).toContain("error=email&");
+  });
+
   it("a bad email goes back to the apply page with the message and both fields kept", async () => {
     const url = new URL(await askLink("a@b", { apply_name: "Soup Kitchen", next: "/apply" }), "https://x.test");
     expect(url.pathname).toBe("/apply");
@@ -263,8 +269,9 @@ describe("the apply page's form", () => {
     expect(await typedEmail()).toBe("");
   });
 
-  it("has one wording for every message", () => {
-    expect(signInMessages.email).toBe("Please enter a valid email address.");
+  it("has one wording for every message, the give form's for an email (review 04/12/2026)", () => {
+    expect(signInMessages.email).toBe("Enter a valid email address.");
+    expect(signInMessages["email-empty"]).toBe("Enter your email address.");
     expect(signInMessages.tries).not.toMatch(/!/);
   });
 });

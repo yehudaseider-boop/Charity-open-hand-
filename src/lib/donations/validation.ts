@@ -2,7 +2,7 @@ import { z } from "zod";
 import { normaliseSaPhone } from "@/lib/phone";
 import { saIdDigits } from "@/lib/sa-id";
 import { plainPunctuation } from "@/lib/plain-text";
-import { normaliseLineBreaks } from "@/lib/text";
+import { EMAIL_MESSAGES, normaliseLineBreaks } from "@/lib/text";
 // Moved to s18a-rules.ts (24/11/2026) so the give form need not load zod just to run it; still exported from here.
 export { registrationNumberProblem };
 import { cleanDedicationName } from "./dedication";
@@ -35,7 +35,8 @@ const yes = z.literal("on").optional();
 /** Checkout form, as sent. Cross-field rules are applied in checkDonorDetails. */
 export const checkoutSchema = z.object({
   donor_type: z.enum(["individual", "company", "trust"]),
-  email: z.email("Enter a valid email address"),
+  // An empty box and a mistyped address in the give form's words (review 04/12/2026).
+  email: z.email({ error: (iss) => (iss.input ? EMAIL_MESSAGES.invalid : EMAIL_MESSAGES.empty) }),
   first_name: line(80, "your first name"),
   last_name: line(80, "your surname"),
   organisation_name: line(200, "the name"),

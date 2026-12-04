@@ -14,3 +14,18 @@ export const isolate = (name: string): string => `⁨${name}⁩`;
  * the length of anything typed in a text box (as checkThankYou does).
  */
 export const normaliseLineBreaks = (s: string): string => s.replace(/\r\n?/g, "\n");
+
+/**
+ * A message shown as a sentence ends with a full stop (review 04/12/2026: on the give form some had one and some
+ * didn't, because they come from several shared rule files). Anything already ending in . ? or a closing quote stays.
+ */
+export const asSentence = (s: string): string => {
+  const t = s.trimEnd();
+  return !t || /[.?!”"')]$/.test(t) ? t : `${t}.`;
+};
+
+/** The words for an email box, the same on Sign in and the give form (review 04/12/2026). */
+export const EMAIL_MESSAGES = {
+  empty: "Enter your email address.",
+  invalid: "Enter a valid email address.",
+} as const;

@@ -13,6 +13,8 @@ import { platformConfig } from "@/config/platform";
 import { formatRand } from "@/lib/money";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom draws nothing, so it has no scrolling: the form's "take me to the first problem" scroll does nothing here.
+Element.prototype.scrollIntoView ??= () => {};
 
 type Sent = { giftCents: number; contributionCents: number; cover: boolean; shownTotalCents: number };
 const sent: Sent[] = [];
@@ -105,7 +107,8 @@ describe("the contribution to Givezy: buttons, Other and No thanks (decided 09/1
 
   it("No thanks makes it R0, says so, and an amount can be chosen again", async () => {
     await choose("none");
-    expect(breakdown()).toContain("Contribution to GivezyR0");
+    // No R0 line in the total (review 04/12/2026): the note under No thanks says it.
+    expect(breakdown()).not.toContain("Contribution to Givezy");
     expect(host.textContent).toContain("No contribution this time. Choose an amount above to add one.");
     expect(giveButton().textContent).toBe("Give R250");
     await give();
@@ -130,12 +133,23 @@ describe("the contribution to Givezy: buttons, Other and No thanks (decided 09/1
     expect($<HTMLInputElement>("#contribution").value).toBe("45");
   });
 
-  it("says a month on the buttons and in the total when the gift is monthly", async () => {
+  it("says a month on the buttons, and once over the total when the gift is monthly (review 04/12/2026)", async () => {
     await tick("monthly");
     const labels = [...host.querySelectorAll('input[name="contribution_choice"]')].map((i) => i.closest("label")?.textContent);
     expect(labels).toContain("R10 a month");
-    expect(breakdown()).toContain("Contribution to GivezyR10 a month");
-    expect(breakdown()).toContain("Total each month");
+    // One heading says "Each month" for every line, so no line says it on its own.
+    expect(host.querySelector("dl")?.previousElementSibling?.textContent).toBe("Each month");
+    expect(breakdown()).toContain("Contribution to GivezyR10");
+    expect(breakdown()).not.toMatch(/a month|each month/);
+    expect(breakdown()).toContain("TotalR");
+  });
+
+  it("asks for a contribution under Other in plain words, never 'once it is fixed' (review 04/12/2026)", async () => {
+    await choose("other");
+    expect(host.textContent).toContain("Type your contribution above to see your total.");
+    await type("#contribution", "5");
+    expect(host.textContent).toContain("Check your contribution above to see your total.");
+    expect(host.textContent).not.toContain("fixed");
   });
 });
 
@@ -162,7 +176,7 @@ describe("a donor on a phone sees what to fix, next to the box it is about (24/1
     await tick("monthly");
     await choose("other");
     await type("#contribution", "5");
-    expect(host.textContent).toContain("Fix the contribution above to authorise the monthly payments.");
+    expect(host.textContent).toContain("Check your contribution above to authorise the monthly payments.");
     expect(host.textContent).not.toContain("Choose an amount above to authorise");
     // With no amount, it still asks for one.
     await choose("1000");
@@ -234,5 +248,30 @@ describe("offline on the give form (QA 26/11/2026)", () => {
     expect(host.textContent).toContain("Nothing was charged");
     expect($<HTMLInputElement>('input[name="amount"]').value).toBe("100");
     await setOnline(true);
+  });
+});
+
+describe("Give on an empty form says everything to fix at once (review 04/12/2026)", () => {
+  it("marks the amount and the details together, ends every message with a full stop, and goes to the amount first", async () => {
+    await type("#amount", "");
+    await act(async () => {
+      $<HTMLFormElement>("form").requestSubmit();
+    });
+    expect(sent).toHaveLength(0);
+    expect($("#amount-error").textContent).toBeTruthy();
+    for (const name of ["first_name", "last_name", "email"]) {
+      expect($<HTMLInputElement>(`input[name="${name}"]`).getAttribute("aria-invalid")).toBe("true");
+    }
+    expect(host.textContent).toContain("Enter your email address.");
+    // The amount, the two names, the email and the two ticks.
+    expect(host.textContent).toContain("Please fix the 6 fields marked in red above.");
+    expect(document.activeElement).toBe($("#amount"));
+    const messages = [...host.querySelectorAll('[id$="-error"]')].map((e) => e.textContent?.trim() ?? "").filter(Boolean);
+    expect(messages.length).toBeGreaterThan(3);
+    for (const m of messages) expect(m).toMatch(/[.?]$/);
+
+    // Typing an amount takes it off the count; the details stay marked until the next Give.
+    await type("#amount", "100");
+    expect(host.textContent).toContain("Please fix the 5 fields marked in red above.");
   });
 });

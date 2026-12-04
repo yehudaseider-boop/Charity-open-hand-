@@ -25,6 +25,25 @@ export function isoDateInJhb(date: Date = new Date()): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+/**
+ * The next time a monthly day comes round after today in Johannesburg, as dd/mm/yyyy: later this month, or next
+ * month from that day on (the last day of a shorter month). For sample pictures that must never show a date already
+ * gone (review 04/12/2026).
+ */
+export function nextDayOfMonth(now: Date, day: number): string {
+  const today = zonedParts(now);
+  const dayIn = (y: number, m: number) => Math.min(day, new Date(Date.UTC(y, m, 0)).getUTCDate());
+  let { year, month } = today;
+  if (today.day >= dayIn(year, month)) {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return `${String(dayIn(year, month)).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
+}
+
 /** 2026-10-06T14:00:00Z -> "06/10/2026" (in Johannesburg time). */
 export function formatDate(date: Date | string): string {
   const { year, month, day } = zonedParts(new Date(date));
