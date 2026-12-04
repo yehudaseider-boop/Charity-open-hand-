@@ -105,9 +105,10 @@ export function isComingSoonHost(hostname: string, setting: string | undefined):
  * The charity sign-up path stays open on a coming-soon address (Yehuda, 17/11/2026): a charity can apply, sign in with
  * the emailed code, finish its application, read the policies and try the demo dashboard (made-up data). Everything else (donating, the charity list, the
  * app's and payment provider's calls) stays closed. These pages post to themselves (server actions), so they take
- * any method.
+ * any method. "/proofs" (review 04/12/2026): the proof documents for gifts recorded by hand, linked from the dashboard
+ * like "/documents"; each opening checks the signed-in person may see it (src/app/proofs/[id]/route.ts).
  */
-const CHARITY_SIGN_UP_PATHS = ["/apply", "/login", "/auth", "/charity-admin", "/mfa", "/agree", "/documents", "/demo"];
+const CHARITY_SIGN_UP_PATHS = ["/apply", "/login", "/auth", "/charity-admin", "/mfa", "/agree", "/documents", "/proofs", "/demo"];
 /**
  * How to delete your account and data (25/11/2026): always open, on every address, to read signed out. Google Play wants
  * a public page like this in the store listing, and the page is information only (it asks for nothing). GET and HEAD only.

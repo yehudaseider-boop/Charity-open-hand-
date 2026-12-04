@@ -435,3 +435,28 @@ describe("deleting your own account in the app (25/11/2026)", () => {
     expect(emails).toHaveLength(0);
   });
 });
+
+describe("erasing a donor a charity recorded without an email, by their donor record (review 04/12/2026)", () => {
+  const THANDI = "d0000000-0000-0000-0000-000000000001";
+
+  it("erases that record with the same database erasure, and nothing found by address or account", async () => {
+    const s = await eraseDonor({ donorIds: [THANDI], actorUserId: "admin1" });
+    expect(rpcIds).toEqual([THANDI]);
+    // What charities kept about them goes, as for any donor.
+    expect(deletedByDonor).toEqual(expect.arrayContaining(["charity_donor_notes", "charity_donor_tags", "charity_donor_reminders", "charity_appeal_recipients", "charity_donor_thanks"]));
+    expect(calls.filter((c) => /launch_list|charity_contacts|charity_requests|rate_limit_events|deleteUser|consents/.test(c))).toEqual([]);
+    expect(s).toMatchObject({ donors: 1, accountDeleted: false });
+    // There is no address to tell them at.
+    expect(emails).toHaveLength(0);
+  });
+
+  it("writes the same audit entry as the other erasures, counts only, naming the donor record", async () => {
+    await eraseDonor({ donorIds: [THANDI], actorUserId: "admin1" });
+    expect(audits).toEqual([{ actorUserId: "admin1", action: "privacy.donor_erased", entityType: "donor", entityId: THANDI, details: expect.objectContaining({ donors: 1, other_records: 0, accountDeleted: false }) }]);
+  });
+
+  it("still refuses when it isn't told whose information to erase", async () => {
+    await expect(eraseDonor({ donorIds: ["not-an-id"], actorUserId: "admin1" })).rejects.toThrow(/Say whose information/);
+    expect(rpcIds).toBeNull();
+  });
+});

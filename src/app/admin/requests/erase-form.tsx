@@ -34,3 +34,30 @@ export function EraseByEmailForm({ action }: { action: (state: FormState, formDa
     </ActionForm>
   );
 }
+
+/** What is still to do before "Erase this donor's information?" is asked: the tick. Null when it is there. */
+export function eraseRecordStillToDo(formData: FormData): string | null {
+  return formData.get("checked") === "on" ? null : "Still to tick: I have checked this is really the person.";
+}
+
+/**
+ * Erase one donor a charity recorded without an email, from that charity's donor page (Givezy's Admin only). Asked
+ * first on the page; it can't be undone.
+ */
+export function EraseDonorRecordForm({ action }: { action: (state: FormState, formData: FormData) => Promise<FormState> }) {
+  return (
+    <ActionForm
+      action={action}
+      submitLabel="Erase this donor"
+      pendingLabel="Erasing…"
+      confirm="Erase this donor's information? Their name, phone number and address go from Givezy and from this charity's records. This can't be undone."
+      confirmLabel="Yes, erase it"
+      checkFirst={eraseRecordStillToDo}
+    >
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="checked" className="mt-1" />
+        <span>I have checked this is really the person.</span>
+      </label>
+    </ActionForm>
+  );
+}

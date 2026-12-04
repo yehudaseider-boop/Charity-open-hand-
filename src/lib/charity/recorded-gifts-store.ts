@@ -142,7 +142,7 @@ export type RemoveResult = { ok: true; removed: number } | { ok: false; why: "go
 /** Remove recorded gifts (one, or a whole import), only while none of them is on a receipt. */
 export async function removeRecorded(args: { charityId: string; userId: string; donationId?: string; importId?: string }): Promise<RemoveResult> {
   const db = createAdminClient();
-  let q = db.from("donations").select("id, import_id").eq("charity_id", args.charityId).eq("gateway", "recorded");
+  let q = db.from("donations").select("id, import_id, donor_id").eq("charity_id", args.charityId).eq("gateway", "recorded");
   q = args.importId ? q.eq("import_id", args.importId) : q.eq("id", args.donationId ?? "");
   const { data: rows, error } = await q;
   if (error) throw error;
@@ -158,10 +158,60 @@ export async function removeRecorded(args: { charityId: string; userId: string; 
     throw delError;
   }
   await dropEmptyImports(args.charityId, [...new Set((rows ?? []).map((r) => r.import_id as string | null).filter((x): x is string => Boolean(x)))]);
+  // A donor recorded without an email had a record of its own for this gift: it goes with it.
+  await dropLeftOverDonors(args.charityId, (rows ?? []).map((r) => r.donor_id as string));
   // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
   await dropEmptyProofs(args.charityId);
   await logAudit({ actorUserId: args.userId, action: "gifts.removed", entityType: "charity", entityId: args.charityId, details: { removed: ids.length, importId: args.importId ?? null } });
   return { ok: true, removed: ids.length };
+}
+
+/**
+ * The donor records a removal left behind (review 04/12/2026). A gift recorded without an email has a donor record of
+ * its own (20261204000001), with a name, phone and address but no address or account to find it by: once its gifts are
+ * removed it is on no screen and no erasure can reach it, so it is deleted. Only among the donors of the gifts just
+ * removed (`donorIds`), and only a record with no email, no account and nothing else of theirs: no gift at any
+ * charity, no monthly donation, no s18A receipt. The charity's notes, tags, follow-ups and thank-yous about it go with
+ * it (their links cascade), and its name on the charity's "recorded a gift" rows is taken out, as an erasure does.
+ * Records with an email or an account stay: their person can still be found and erased. Returns how many went.
+ */
+export async function dropLeftOverDonors(charityId: string, donorIds: string[]): Promise<number> {
+  const db = createAdminClient();
+  const asked = [...new Set(donorIds.filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)))];
+  let dropped = 0;
+  for (let i = 0; i < asked.length; i += 200) {
+    const chunk = asked.slice(i, i + 200);
+    const { data: bare, error } = await db.from("donors").select("id").in("id", chunk).is("email", null).is("user_id", null);
+    if (error) throw error;
+    const candidates = new Set((bare ?? []).map((d) => d.id as string));
+    if (!candidates.size) continue;
+    // Anything else of theirs keeps the record (each table that must point at a donor record).
+    for (const table of ["donations", "recurring_donations", "s18a_receipts"] as const) {
+      const { data: kept, error: keptError } = await db.from(table).select("donor_id").in("donor_id", [...candidates]);
+      if (keptError) throw keptError;
+      for (const k of kept ?? []) candidates.delete(k.donor_id as string);
+      if (!candidates.size) break;
+    }
+    if (!candidates.size) continue;
+    const gone = [...candidates];
+    // Their name on this charity's "recorded a gift" rows (kept with the donor record since 30/11/2026).
+    const { data: actions, error: actionError } = await db
+      .from("charity_actions")
+      .select("id, details")
+      .eq("charity_id", charityId)
+      .eq("kind", "gift_recorded")
+      .in("details->>donorId", gone);
+    if (actionError) throw actionError;
+    for (const a of actions ?? []) {
+      const { error: e } = await db.from("charity_actions").update({ details: { ...((a.details ?? {}) as Record<string, unknown>), name: "a donor" } }).eq("id", a.id);
+      if (e) throw e;
+    }
+    // Checked again in the delete itself, so a record that gained an email or an account meanwhile stays.
+    const { error: delError, count } = await db.from("donors").delete({ count: "exact" }).in("id", gone).is("email", null).is("user_id", null);
+    if (delError) throw delError;
+    dropped += count ?? 0;
+  }
+  return dropped;
 }
 
 /** A short fingerprint of a file's text, so "Import" records exactly the file that was checked. */

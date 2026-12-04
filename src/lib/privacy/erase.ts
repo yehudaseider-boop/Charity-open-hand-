@@ -35,7 +35,8 @@ export { ERASE_KEPT_TEXT };
  * Erase everything that identifies a person, keeping only the records tax law requires
  * (donation amounts and dates, issued s18A receipts, and for gifts on an issued s18A receipt the
  * names, numbers and address the charity reports to SARS in its IT3(d) file). Either by their account, or, for a
- * donor who never had one, by the email address they gave with.
+ * donor who never had one, by the email address they gave with, or, for a donor a charity recorded without an email
+ * (20261204000001: each such gift has a donor record of its own, with no address to find it by), by that donor record.
  *
  * Order matters: everything that finds the person by their donor records or address (charities' notes, tags,
  * follow-ups, journeys, thank-yous, activity rows, imported contact lists) is cleared first, and the database erasure, which removes that
@@ -47,6 +48,12 @@ export { ERASE_KEPT_TEXT };
 export async function eraseDonor(args: {
   userId?: string;
   email?: string;
+  /**
+   * Donor records to erase by their id (review 04/12/2026: a donor a charity recorded without an email had no other way
+   * to be found). Only for records with no address and no account: the caller checks that (Admin finds them on the
+   * charity's donor page), since the address or account would find their other records too.
+   */
+  donorIds?: string[];
   actorUserId: string;
   /** The audit action to record (default "privacy.donor_erased"). The in-app deletion records its own. */
   auditAction?: string;
@@ -61,7 +68,8 @@ export async function eraseDonor(args: {
   const db = createAdminClient();
   const userId = args.userId && UUID.test(args.userId) ? args.userId : undefined;
   let email = args.email?.trim().toLowerCase();
-  if (!userId && !email) throw new Error("Say whose information to erase.");
+  const byId = [...new Set((args.donorIds ?? []).filter((id) => UUID.test(id)))];
+  if (!userId && !email && !byId.length) throw new Error("Say whose information to erase.");
 
   if (userId && !email) {
     const { data, error } = await db.from("profiles").select("email").eq("id", userId).maybeSingle();
@@ -71,7 +79,7 @@ export async function eraseDonor(args: {
 
   // Every donor record that is theirs: linked to their account, or given with their address. The addresses on the
   // records linked to their account are theirs too (a charity may have imported them under any of them).
-  const ids = new Set<string>();
+  const ids = new Set<string>(byId);
   const theirEmails = new Set<string>();
   if (userId) {
     const { data, error } = await db.from("donors").select("id, email").eq("user_id", userId);
@@ -325,11 +333,44 @@ export async function eraseDonor(args: {
     actorUserId: args.actorUserId,
     action: args.auditAction ?? "privacy.donor_erased",
     entityType: userId ? "user" : "donor",
-    entityId: userId ?? null,
+    entityId: userId ?? (byId.length === 1 && !email ? byId[0] : null),
     details: { ...summary },
   });
   return summary;
 }
+
+/**
+ * Whether Admin can erase this donor record on its own, from the charity's donor page (review 04/12/2026). Only a record
+ * with no email and no account ("recorded"): a charity recorded their gift without an email, so nothing else finds them.
+ * A record with an address or an account is erased by that, on Admin, Privacy requests, so every record of theirs goes.
+ */
+export type DonorRecordErasure = "recorded" | "erased" | "has_email" | "has_account" | "not_found";
+
+export async function donorRecordErasure(donorId: string, charityId: string): Promise<DonorRecordErasure> {
+  if (!UUID.test(donorId) || !UUID.test(charityId)) return "not_found";
+  const db = createAdminClient();
+  const [{ data: donor, error }, { count, error: giftError }] = await Promise.all([
+    db.from("donors").select("email, user_id, erased_at").eq("id", donorId).maybeSingle(),
+    // Only a donor of the charity whose page it is on.
+    db.from("donations").select("id", { count: "exact", head: true }).eq("donor_id", donorId).eq("charity_id", charityId),
+  ]);
+  if (error) throw error;
+  if (giftError) throw giftError;
+  if (!donor || !count) return "not_found";
+  if (donor.erased_at || (typeof donor.email === "string" && donor.email.endsWith("@erased.invalid"))) return "erased";
+  if (donor.user_id) return "has_account";
+  if (donor.email) return "has_email";
+  return "recorded";
+}
+
+/** Why a donor record can't be erased from its page, in plain words: nothing was erased, and where to do it instead. */
+export const DONOR_RECORD_REFUSED: Record<"erased" | "has_email" | "has_account" | "not_found", string> = {
+  erased: "Nothing was erased: their information has already been erased.",
+  has_email:
+    "Nothing was erased. This donor gave with an email address: erase them by that address on Admin, Privacy requests, so every record with it goes.",
+  has_account: "Nothing was erased. This donor has a sign-in account: erase them from their delete request on Admin, Privacy requests.",
+  not_found: "Nothing was erased. That donor wasn't found at this charity. They may have been removed since: open the Donors list again.",
+};
 
 /** True when an account exists for this address, so the person must be erased from their own request instead. */
 export async function hasAccountFor(email: string): Promise<boolean> {

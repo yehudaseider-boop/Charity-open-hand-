@@ -73,6 +73,11 @@ describe("comingSoonAction", () => {
     }
     expect(act("https://givezy.co.za/api/viewer")).toBe("pass-through");
     expect(act("https://givezy.co.za/api/viewer", "POST")).toBe("not-found");
+    // A proof document for a gift recorded by hand, opened from the dashboard (review 04/12/2026): it was sent to the
+    // front page. The route checks the person may see it itself. Only that path, not one that starts the same.
+    expect(act("https://givezy.co.za/proofs/0b6f3c1e-2f4a-4c55-9d7e-1a2b3c4d5e6f")).toBe("pass-through");
+    expect(act("https://givezy.co.za/proofsheet")).toBe("redirect-home");
+    expect(closed("https://givezy.co.za/proofs/0b6f3c1e-2f4a-4c55-9d7e-1a2b3c4d5e6f")).toBe("redirect-home");
     expect(act("https://givezy.co.za/api/app/quote")).toBe("not-found");
     expect(act("https://givezy.co.za/applications")).toBe("redirect-home");
   });

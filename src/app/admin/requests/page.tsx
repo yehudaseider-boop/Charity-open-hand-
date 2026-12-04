@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
@@ -90,6 +91,11 @@ export default async function PrivacyRequestsPage({ searchParams }: PageProps<"/
         <h2 className="font-semibold">Erase a donor with no account</h2>
         <p className="text-muted">For someone who gave as a guest and asked by email. Check who they are first. Type their email address twice.</p>
         <EraseByEmailForm action={eraseByEmailForm} />
+        <p className="text-muted">
+          A donor a charity recorded without an email address can&apos;t be found here. Open that charity from{" "}
+          <Link href="/admin/charities" className="font-semibold text-brand underline">Charities</Link>, then its dashboard, Donors, and their
+          name: &quot;Erase this donor&quot; is at the bottom of their page.
+        </p>
       </section>
     </div>
   );

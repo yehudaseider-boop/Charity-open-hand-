@@ -23,6 +23,9 @@ import { BackLink } from "@/components/back-link";
 import { PageHeader, rowLink } from "@/components/dash";
 import { DonorStory, DonorStoryLoading } from "./story";
 import { viewerCan } from "@/lib/charity/team";
+import { donorRecordErasure } from "@/lib/privacy/erase";
+import { eraseDonorRecordForm } from "@/app/admin/requests/actions";
+import { EraseDonorRecordForm } from "@/app/admin/requests/erase-form";
 
 export const metadata: Metadata = { title: "Donor" };
 
@@ -30,7 +33,7 @@ export const metadata: Metadata = { title: "Donor" };
 export default async function DonorPage({ params, searchParams }: PageProps<"/charity-admin/[id]/donors/[donorId]">) {
   const { id, donorId } = await params;
   const sp = await searchParams;
-  await requireViewer(`/charity-admin/${id}/donors/${donorId}`);
+  const viewer = await requireViewer(`/charity-admin/${id}/donors/${donorId}`);
   await loadCharityForManager(id);
   // Notes, follow-ups, tags and thanking are for the roles that look after donors (team roles, 10/11/2026).
   const canCare = await viewerCan(id, "message");
@@ -39,7 +42,7 @@ export default async function DonorPage({ params, searchParams }: PageProps<"/ch
   if (!donor) notFound();
 
   const supabase = await createClient();
-  const [{ data: gifts, error }, notes, reminders, tags, byDonor, lapsedDays, paidGifts, campaignTitles] = await Promise.all([
+  const [{ data: gifts, error }, notes, reminders, tags, byDonor, lapsedDays, paidGifts, campaignTitles, erasure] = await Promise.all([
     supabase
       .from("charity_donations")
       .select("id, status, amount_cents, refunded_cents, paid_at, created_at, recorded_method, wants_18a, campaign_id")
@@ -54,6 +57,8 @@ export default async function DonorPage({ params, searchParams }: PageProps<"/ch
     lapsedDaysFor(id),
     loadDonorPaidGifts(id, donorId),
     loadCampaignTitles(id),
+    // Givezy's Admin only: whether this donor can be erased from here (one a charity recorded without an email).
+    viewer.isPlatformAdmin ? donorRecordErasure(donorId, id) : Promise.resolve(null),
   ]);
   const giving = donorGiving(paidGifts, campaignTitles);
   if (error) throw error;
@@ -84,6 +89,19 @@ export default async function DonorPage({ params, searchParams }: PageProps<"/ch
           </>
         }
       />
+      {viewer.isPlatformAdmin && typeof sp.erased === "string" ? (
+        // After Admin erased this donor (review 04/12/2026): what happened, that it can't be taken back, and what next.
+        <div role="status" className="space-y-1 rounded-card bg-success-soft p-3 text-sm text-success">
+          <p>
+            {sp.erased === "0"
+              ? "Nothing more was erased: their information had already been erased."
+              : "Done. This donor's information is erased: their name, phone number and address, on their record and on each gift. Each gift's amount, date and charity stay, as tax law requires. There was no email address to tell them at, and an erasure can't be undone."}
+          </p>
+          <p>
+            <Link href="/admin/requests" className="font-semibold underline">Back to Privacy requests</Link>
+          </p>
+        </div>
+      ) : null}
       {typeof sp.did === "string" && CARE_DONE[sp.did] ? (
         <p role="status" className="rounded-card bg-success-soft p-3 text-sm text-success">{CARE_DONE[sp.did]}</p>
       ) : null}
@@ -208,6 +226,33 @@ export default async function DonorPage({ params, searchParams }: PageProps<"/ch
           </p>
         ) : null}
       </Card>
+
+      {erasure && erasure !== "not_found" ? (
+        <Card title="Erase this donor (Givezy only)">
+          <div className="space-y-3 text-sm">
+            {erasure === "recorded" ? (
+              <>
+                <p className="text-muted">
+                  This charity recorded their gift without an email address, so they can&apos;t be found on Privacy requests. If they
+                  asked to be erased, check who is asking first. Erasing removes their name, phone number and address from their
+                  record and each gift, and the charity&apos;s notes, tags and follow-ups about them. Each gift&apos;s amount, date and
+                  charity stay, as tax law requires. The charity sees &quot;{ERASED_DONOR}&quot;. This can&apos;t be undone.
+                </p>
+                <EraseDonorRecordForm action={eraseDonorRecordForm.bind(null, id, donorId)} />
+              </>
+            ) : erasure === "erased" ? (
+              <p className="text-muted">Their information has been erased. Nothing more to do here.</p>
+            ) : (
+              <p className="text-muted">
+                {erasure === "has_account"
+                  ? "This donor has a sign-in account. To erase them, use their delete request on "
+                  : "This donor gave with an email address. To erase them, use that address on "}
+                <Link href="/admin/requests" className="font-semibold text-brand underline">Privacy requests</Link>, so every record of theirs goes.
+              </p>
+            )}
+          </div>
+        </Card>
+      ) : null}
     </div>
   );
 }

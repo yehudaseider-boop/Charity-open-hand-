@@ -1,7 +1,7 @@
 import "server-only";
 import { logAudit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dropEmptyImports } from "./recorded-gifts-store";
+import { dropEmptyImports, dropLeftOverDonors } from "./recorded-gifts-store";
 import { dropEmptyProofs, removeProof } from "./gift-proof-store";
 import { removeContactImport } from "./contacts-store";
 import { memberRole } from "./team";
@@ -390,7 +390,7 @@ async function apply(charityId: string, undo: Undo, extra: Details = {}): Promis
     }
     case "remove_recorded": {
       const ids = undo.importId ? null : (undo.donationIds ?? []);
-      let q = db.from("donations").select("id, import_id").eq("charity_id", charityId).eq("gateway", "recorded");
+      let q = db.from("donations").select("id, import_id, donor_id").eq("charity_id", charityId).eq("gateway", "recorded");
       q = undo.importId ? q.eq("import_id", undo.importId) : q.in("id", ids ?? []);
       const { data: rows, error } = await q;
       if (error) throw error;
@@ -405,6 +405,8 @@ async function apply(charityId: string, undo: Undo, extra: Details = {}): Promis
         throw delError;
       }
       await dropEmptyImports(charityId, [...new Set((rows ?? []).map((r) => r.import_id as string | null).filter((x): x is string => Boolean(x)))]);
+      // A donor recorded without an email had a record of its own for these gifts: it goes with them (04/12/2026).
+      await dropLeftOverDonors(charityId, (rows ?? []).map((r) => r.donor_id as string));
       // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
       await dropEmptyProofs(charityId);
       return null;

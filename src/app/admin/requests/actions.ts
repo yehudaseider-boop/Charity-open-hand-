@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { logAudit } from "@/lib/audit";
 import { requirePlatformAdmin } from "@/lib/auth";
-import { ERASE_KEPT_TEXT, eraseDonor, hasAccountFor } from "@/lib/privacy/erase";
+import { DONOR_RECORD_REFUSED, ERASE_KEPT_TEXT, donorRecordErasure, eraseDonor, hasAccountFor } from "@/lib/privacy/erase";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { FormState } from "@/lib/form";
 
@@ -89,4 +89,20 @@ export async function eraseByEmailForm(_prev: FormState, formData: FormData): Pr
   const summary = await eraseDonor({ email: parsed.data.email, actorUserId: admin.userId });
   revalidatePath("/admin/requests");
   redirect(`/admin/requests?erased=guest&donors=${summary.donors}&other=${summary.other_records}`);
+}
+
+/**
+ * Erase one donor record a charity recorded without an email (review 04/12/2026): there is no address or account to
+ * find them by, so Admin erases them from the charity's donor page, by the record's id. The same erasure, audit entry
+ * (counts only) and placeholders as every other erasure. Asked first on the page; the second sign-in step is checked.
+ */
+export async function eraseDonorRecordForm(charityId: string, donorId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requirePlatformAdmin();
+  if (formData.get("checked") !== "on") return { ok: false, message: "Nothing was erased. Tick the box to confirm you have checked who is asking." };
+  const state = await donorRecordErasure(donorId, charityId);
+  if (state !== "recorded") return { ok: false, message: DONOR_RECORD_REFUSED[state] };
+  const summary = await eraseDonor({ donorIds: [donorId], actorUserId: admin.userId });
+  revalidatePath(`/charity-admin/${charityId}/donors`);
+  revalidatePath(`/charity-admin/${charityId}/donors/${donorId}`);
+  redirect(`/charity-admin/${charityId}/donors/${donorId}?erased=${summary.donors}`);
 }
