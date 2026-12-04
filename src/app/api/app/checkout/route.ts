@@ -85,5 +85,7 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ ok: false, message: "We couldn't start your payment, so nothing was charged. Please try again in a minute." }, { status: 503 });
   }
-  return NextResponse.json(result, { status: result.ok ? 200 : result.limited ? 429 : result.fieldErrors ? 422 : 409 });
+  // The contribution refusal is 422 whichever check made it (the one above, or startDonation's for a saved-card attempt).
+  const refusedContribution = !result.ok && result.message === NO_CONTRIBUTION_IN_APP_MESSAGE;
+  return NextResponse.json(result, { status: result.ok ? 200 : result.limited ? 429 : result.fieldErrors || refusedContribution ? 422 : 409 });
 }

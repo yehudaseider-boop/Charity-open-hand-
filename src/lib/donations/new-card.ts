@@ -246,14 +246,16 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   // Only when that page charges exactly what this offer shows (review 04/12/2026): a page opened from the website
   // carries the monthly donation's contribution to Givezy and one opened from the app doesn't, and the card charge can
   // change with the provider's rates, so the donor must never be shown one amount and sent to a page for another.
-  // A held page for a different amount is closed as failed (nothing was charged), the way an unpaid checkout is, and a
-  // new page is opened for this offer. If the old page is paid after all, the gift is marked paid as usual, and
-  // finishNewCard alerts Givezy when both were paid for the month.
+  // For a held page for a different amount, a new page is opened for this offer and the old gift is then closed as
+  // failed (nothing was charged), the way an unpaid checkout is. If the old page is paid after all, the gift is
+  // marked paid as usual, and finishNewCard alerts Givezy when both were paid for the month.
   const open = await openPage(recurringId, now);
   if (open && open.totalCents === offer.totalCents && open.contributionCents === offer.contributionCents) return { ok: true, redirectUrl: open.url };
+  // A held page for a different amount may have been paid a moment ago: ask the provider first. Paid: the month is
+  // done, and no second page is opened. (Loaded here, not at the top: confirm.ts itself imports this file.)
   if (open) {
-    const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", open.donationId).eq("status", "pending");
-    if (closed.error) throw new Error(`Could not close the earlier payment page: ${closed.error.message}`);
+    const { confirmPayment } = await import("./confirm");
+    if ((await confirmPayment(open.donationId)) === "paid") return { ok: false, reason: "not_needed" };
   }
 
   const donationId = crypto.randomUUID();
@@ -287,6 +289,13 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
     });
     // Kept, so the same page can be opened again within half an hour (see openPage).
     await db.from("monthly_card_updates").update({ checkout_url: redirectUrl }).eq("donation_id", donationId);
+    // Only now is the earlier page for a different amount closed (failed, as an unpaid checkout: nothing was charged).
+    // Had the new page failed to open, the earlier one stays pending, so the monthly job still leaves the old card
+    // alone while it could be paid (newCardPendingFor).
+    if (open) {
+      const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", open.donationId).eq("status", "pending");
+      if (closed.error) console.error(`Could not close the earlier payment page: ${closed.error.message}`);
+    }
     return { ok: true, redirectUrl };
   } catch (e) {
     await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", donationId).eq("status", "pending");

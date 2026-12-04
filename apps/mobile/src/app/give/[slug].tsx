@@ -1544,7 +1544,7 @@ export default function Give() {
             {keyboardUp || (unsettled && askingStartAgain) ? null : (
             <Text variant="label" style={styles.footerLine} numberOfLines={3}>
               {/* On a small phone with a message showing, the button already names the total: the amount line gives way. */}
-              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge)} ` : ""}
+              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge)} ${heldContribution > 0 ? `The total includes the ${rand(heldContribution)} for Givezy this gift was first sent with. ` : ""}` : ""}
               {payWithSaved && savedCard ? `Charged to your ${cardLabel(savedCard)}. Nothing is typed in the app.` : "You enter your card on a secure payment page, never in the app."}
             </Text>
             )}

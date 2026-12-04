@@ -167,7 +167,7 @@ export async function startDonation(args: {
   if (attemptId) {
     const { data: prior, error: priorError } = await db
       .from("donations")
-      .select("status, charity_id, total_charged_cents, created_at, donation_checkout_details(email, started_by_user)")
+      .select("status, charity_id, amount_cents, contribution_cents, total_charged_cents, created_at, donation_checkout_details(email, started_by_user)")
       .eq("id", attemptId)
       .maybeSingle();
     if (priorError) throw priorError;
@@ -180,7 +180,10 @@ export async function startDonation(args: {
       // ever asked about again by the account whose saved card it charged.
       const priorOwner = details?.started_by_user ?? null;
       const ownerMatches = !args.useSavedCardOf || priorOwner === args.useSavedCardOf.userId;
-      if (!ownerMatches || prior.charity_id !== charity.id || priorEmail.toLowerCase() !== v.email.toLowerCase() || Number(prior.total_charged_cents) !== fees.totalCents) {
+      // The gift and the contribution must each be as recorded, not only their total (review 04/12/2026): the same
+      // total split differently would otherwise charge a contribution the recorded gift doesn't have.
+      const sameMoney = Number(prior.total_charged_cents) === fees.totalCents && Number(prior.amount_cents) === args.giftCents && Number(prior.contribution_cents) === args.contributionCents;
+      if (!ownerMatches || prior.charity_id !== charity.id || priorEmail.toLowerCase() !== v.email.toLowerCase() || !sameMoney) {
         // The same attempt with different details: the app keeps the attempt id, so a changed
         // amount can never become a second charge on this screen.
         return { ok: false, attemptMismatch: true, message: "Something went wrong. Please close this screen and try again." };
@@ -198,6 +201,15 @@ export async function startDonation(args: {
         const reached = await providerKnows(attemptId);
         if (reached === "unknown") {
           return { ok: false, stillChecking: true, message: "We couldn't check this gift with the payment provider. Please wait a minute and try again. Your card won't be charged twice." };
+        }
+        // Recorded by an older app build with a contribution to Givezy, and never sent to the provider: never charged
+        // now (Yehuda, 04/12/2026: the app offers only the card charge cover). Closed as not charged, with the note
+        // failedNotByCard reads, so asking again gives the same answer.
+        if (reached === "no" && args.fromApp === true && Number(prior.contribution_cents) > 0) {
+          const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", attemptId).eq("status", "pending");
+          if (closed.error) throw closed.error;
+          await logAudit({ actorUserId: null, action: "donation.checkout_closed", entityType: "donation", entityId: attemptId, details: { why: "a contribution to Givezy on a gift the app started; never sent to the payment provider" } });
+          return { ok: false, offerPaymentPage: true, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE };
         }
         if (reached === "no" && savedToken) {
           const startedAt = new Date(String(prior.created_at ?? "")).getTime();
@@ -228,7 +240,11 @@ export async function startDonation(args: {
   // recorded or charged. Asking again about a saved-card attempt already recorded (above) is answered first (review
   // 04/12/2026): a gift an older app build sent with a contribution may already be charged, and "nothing was charged"
   // would then be untrue.
-  if (!contributionAllowed(args.fromApp === true, args.contributionCents)) return { ok: false, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE };
+  // `offerPaymentPage` with a saved card: the app's word for "nothing was charged, this attempt is over", so it
+  // drops a held attempt instead of asking about it for ever.
+  if (!contributionAllowed(args.fromApp === true, args.contributionCents)) {
+    return { ok: false, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE, ...(args.useSavedCardOf ? { offerPaymentPage: true } : {}) };
+  }
   // Card-testing protection: only new attempts that would reach the payment page count (limits per email and per
   // address, a wait after several declined cards). Asking again about an attempt already recorded (above) is never
   // refused: that gift may already be charged. See giving-guard.ts; the values are in platformConfig.givingGuard.

@@ -368,7 +368,7 @@ describe("asking twice about the same saved-card gift", () => {
   });
 
   const longAgo = new Date(Date.now() - 10 * 60_000).toISOString();
-  const pendingPrior = (createdAt = longAgo) => ({ status: "pending", charity_id: "c1", total_charged_cents: 10_000, created_at: createdAt, donation_checkout_details: { email: "a@example.com", started_by_user: "u1" } });
+  const pendingPrior = (createdAt = longAgo) => ({ status: "pending", charity_id: "c1", amount_cents: 10_000, contribution_cents: 0, total_charged_cents: 10_000, created_at: createdAt, donation_checkout_details: { email: "a@example.com", started_by_user: "u1" } });
 
   it("a retry of an attempt already recorded is never refused by the attempt limits (it may already be charged)", async () => {
     prior = pendingPrior();
@@ -380,17 +380,39 @@ describe("asking twice about the same saved-card gift", () => {
   });
 
   it("a gift an older app build sent with a contribution is answered, never told 'nothing was charged' (review 04/12/2026)", async () => {
-    prior = { ...pendingPrior(), total_charged_cents: 11_000 };
+    prior = { ...pendingPrior(), contribution_cents: 1_000, total_charged_cents: 11_000 };
     const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, charged: true, reference: donationId });
     expect(charges).toHaveLength(0);
   });
 
+  it("an older build's gift with a contribution, recorded but never sent to the provider, is closed and never charged (review 04/12/2026)", async () => {
+    prior = { ...pendingPrior(), contribution_cents: 1_000, total_charged_cents: 11_000 };
+    providerHas = "no";
+    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ ok: false, offerPaymentPage: true, message: expect.stringMatching(/can't be added in the app, so nothing was charged/) });
+    expect(charges).toHaveLength(0);
+    expect(ops.filter((o) => o.table === "donations" && o.op === "update").map((o) => o.row?.status)).toEqual(["failed"]);
+    expect(ops.some((o) => o.table === "audit_log" && o.row?.action === "donation.checkout_closed")).toBe(true);
+  });
+
+  it("the same total split differently is a mismatch, never a charge with a contribution the gift doesn't have (review 04/12/2026)", async () => {
+    // Recorded: R110 gift, no contribution. Asked again as R100 + R10: the same R110 total.
+    prior = { ...pendingPrior(), amount_cents: 11_000, total_charged_cents: 11_000 };
+    providerHas = "no";
+    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    expect(await res.json()).toMatchObject({ ok: false, attemptMismatch: true });
+    expect(charges).toHaveLength(0);
+  });
+
   it("a new saved-card gift with a contribution is refused, with nothing recorded and no charge (Yehuda, 04/12/2026)", async () => {
     const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ ok: false, message: "A contribution to Givezy can't be added in the app, so nothing was charged. Please update the app and try again." });
+    // 422, as for a gift without a saved card; `offerPaymentPage` is the app's word for "nothing was charged, this
+    // attempt is over", so a held attempt with no gift recorded is dropped and the form unlocks (review 04/12/2026).
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ ok: false, offerPaymentPage: true, message: "A contribution to Givezy can't be added in the app, so nothing was charged. Please update the app and try again." });
     expect(charges).toHaveLength(0);
     expect(checkouts).toHaveLength(0);
     expect(ops.filter((o) => o.op === "insert")).toHaveLength(0);
@@ -531,7 +553,7 @@ describe("asking twice about the same saved-card gift", () => {
   });
 
   it("a declined first try stays declined, and is not counted a second time", async () => {
-    prior = { status: "failed", charity_id: "c1", total_charged_cents: 10_000, created_at: longAgo, donation_checkout_details: { email: "a@example.com", started_by_user: "u1" } };
+    prior = { status: "failed", charity_id: "c1", amount_cents: 10_000, contribution_cents: 0, total_charged_cents: 10_000, created_at: longAgo, donation_checkout_details: { email: "a@example.com", started_by_user: "u1" } };
     const res = await call({ ...gift, useSavedCard: true, attemptId, details });
     expect(await res.json()).toMatchObject({ ok: false, savedCardDeclined: true });
     expect(charges).toHaveLength(0);
@@ -539,7 +561,7 @@ describe("asking twice about the same saved-card gift", () => {
   });
 
   it("an earlier try that failed for a reason other than the card is never answered as declined (review 18/11/2026)", async () => {
-    prior = { status: "failed", charity_id: "c1", total_charged_cents: 10_000, created_at: longAgo, donation_checkout_details: { email: "a@example.com", started_by_user: "u1" } };
+    prior = { status: "failed", charity_id: "c1", amount_cents: 10_000, contribution_cents: 0, total_charged_cents: 10_000, created_at: longAgo, donation_checkout_details: { email: "a@example.com", started_by_user: "u1" } };
     auditRows = [{ id: "a1" }];
     const body = await (await call({ ...gift, useSavedCard: true, attemptId, details })).json();
     expect(body).toMatchObject({ ok: false, offerPaymentPage: true });
@@ -575,7 +597,7 @@ describe("asking twice about the same saved-card gift", () => {
       { total_charged_cents: 10_000, charity_id: "c2", email: "a@example.com" },
       { total_charged_cents: 10_000, charity_id: "c1", email: "b@example.com" },
     ]) {
-      prior = { status: "paid", charity_id: p.charity_id, total_charged_cents: p.total_charged_cents, donation_checkout_details: { email: p.email, started_by_user: "u1" } };
+      prior = { status: "paid", charity_id: p.charity_id, amount_cents: p.total_charged_cents, contribution_cents: 0, total_charged_cents: p.total_charged_cents, donation_checkout_details: { email: p.email, started_by_user: "u1" } };
       const res = await call({ ...gift, useSavedCard: true, attemptId, details });
       expect((await res.json()).ok).toBe(false);
     }

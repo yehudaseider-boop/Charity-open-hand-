@@ -61,6 +61,12 @@ vi.mock("@/lib/donations/monthly-store", () => ({
     stored.push(money);
   },
 }));
+/** What the payment provider says about the held page's gift when asked. */
+let heldOutcome: "pending" | "paid" | "failed";
+const asked: string[] = [];
+vi.mock("@/lib/donations/confirm", () => ({
+  confirmPayment: async (reference: string) => (asked.push(reference), heldOutcome),
+}));
 vi.mock("@/lib/donations/confirmation-access", () => ({ issueConfirmationToken: async () => "token" }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -117,6 +123,8 @@ beforeEach(() => {
   monthlyUpdates = [];
   held = null;
   closedGifts = [];
+  heldOutcome = "pending";
+  asked.length = 0;
 });
 
 describe("Update my card from the phone app", () => {
@@ -190,5 +198,22 @@ describe("a page already open for a different amount (review 04/12/2026)", () =>
   it("the same total with a different split is not reused (a card charge change inside the half hour)", async () => {
     held = page(20_600, 1_000);
     expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
+    expect(closedGifts).toEqual([{ id: "held-gift", patch: { status: "failed", failed_at: expect.any(String) } }]);
+  });
+
+  it("the earlier page was paid in the meantime: no second page, and nothing is closed", async () => {
+    held = page(21_630, 1_000);
+    heldOutcome = "paid";
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "not_needed" });
+    expect(asked).toEqual(["held-gift"]);
+    expect(checkouts).toHaveLength(0);
+    expect(stored).toHaveLength(0);
+    expect(closedGifts).toEqual([]);
+  });
+
+  it("the provider is asked about the earlier page before it is closed", async () => {
+    held = page(21_630, 1_000);
+    await startNewCardPayment(RID, NOW, { fromApp: true });
+    expect(asked).toEqual(["held-gift"]);
   });
 });
