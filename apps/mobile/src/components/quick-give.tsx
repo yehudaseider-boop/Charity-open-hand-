@@ -106,7 +106,7 @@ function Faces({ title, charities, live, onPick }: { title: string; charities: C
         {charities.map((c) => (
           <Pressable key={c.slug} onPress={() => onPick(c)} accessibilityRole="button" accessibilityLabel={`Give to ${c.nameEn}`} style={({ pressed }) => [styles.face, pressed && { opacity: 0.8 }]}>
             <CharityImage charity={c} live={live} compact style={styles.faceImage} />
-            <Text style={styles.faceName} numberOfLines={2}>{c.nameEn}</Text>
+            <Text style={styles.faceName} numberOfLines={3}>{c.nameEn}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -119,7 +119,7 @@ function Row({ charity, live, last, onPress }: { charity: Charity; live: boolean
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Give to ${charity.nameEn}`} style={({ pressed }) => [styles.row, !last && styles.rule, pressed && { opacity: 0.7 }]}>
       <CharityImage charity={charity} live={live} compact style={styles.rowImage} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.rowName} numberOfLines={1}>{charity.nameEn}</Text>
+        <Text style={styles.rowName} numberOfLines={2}>{charity.nameEn}</Text>
         {charity.area ? <Text variant="label" numberOfLines={1}>{charity.area}</Text> : null}
       </View>
       <View style={styles.rowGivePill}><Text style={styles.rowGive}>Give</Text></View>
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 10 },
   rule: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
   rowImage: { width: 46, height: 46, borderRadius: 16 },
-  rowName: { fontFamily: fonts.bodySemibold, fontSize: 16, color: colors.ink },
+  rowName: { fontFamily: fonts.bodySemibold, fontSize: 16, lineHeight: 21, color: colors.ink },
   rowGivePill: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.lilacSoft, justifyContent: "center" },
   rowGive: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.blue },
   back: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 44 },

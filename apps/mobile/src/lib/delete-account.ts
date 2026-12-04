@@ -22,6 +22,39 @@ const fetchSend: Send = (method, url, token, body) =>
  */
 export const DELETE_TIMEOUT_MS = 75_000;
 
+/**
+ * The app's own words for a manager's or Givezy admin's refusal (04/12/2026; DRAFT for Yosef like all the delete wording).
+ * The shared words put two cases in one message ("If you had already started deleting, part of your data was deleted
+ * ..."). The app knows which call was refused, so it says only what is true of that call.
+ *
+ * At the check, before anything was pressed: nothing can have been deleted.
+ */
+export const REFUSED_AT_CHECK = {
+  manager: "You manage a charity on Givezy, so your account can't be deleted here. Nothing was deleted. To delete it, first hand the charity over to someone else, or contact us and a person will help.",
+  platform_admin: "This account runs Givezy itself, so it can't be deleted here. Nothing was deleted. Please contact us and a person will help.",
+} as const;
+
+/**
+ * After pressing Delete. The server refuses with the same code before it starts and, rarely, after part of the
+ * deletion ran (src/lib/privacy/self-delete.ts), and its answer doesn't say which. Either way the sign-in account is
+ * kept, so that is what is said, with one next step: a person checks and finishes it.
+ */
+export const REFUSED_AFTER_PRESS = {
+  manager: "You manage a charity on Givezy, so we stopped and your account is still there. Please contact us: a person will check what, if anything, was deleted and finish it with you.",
+  platform_admin: "This account runs Givezy itself, so we stopped and your account is still there. Please contact us: a person will check what, if anything, was deleted and finish it with you.",
+} as const;
+
+/**
+ * No usable answer to the delete press (04/12/2026: "Nothing was deleted that we know of" hedged). It may or may not have
+ * gone through, so that is said plainly, with one next step: pressing again is safe, since the server carries on where it
+ * stopped, and a deleted account then reads as "may already be deleted" (outcomeFor's maybe_done).
+ */
+export function deleteNoAnswerMessage(status: number | null): string {
+  return status === null
+    ? "We couldn't reach Givezy, so we can't tell whether your account was deleted. What you typed is still here. Check your connection and press Delete my account again: it's safe, and it carries on where it stopped."
+    : "Givezy didn't answer properly, so we can't tell whether your account was deleted. What you typed is still here. Please try again in a few minutes: it's safe, and it carries on where it stopped.";
+}
+
 const endpoint = (site: string) => `${site.replace(/\/+$/, "")}/api/app/delete-account`;
 
 /** What the check before the screen's confirm step found. */
@@ -43,7 +76,7 @@ export async function checkDeletion(site: string, token: string, send: Send = fe
   const body = (json && typeof json === "object" ? json : null) as { ok?: unknown; signInAgain?: unknown } | null;
   if (status === 200 && body?.ok === true) return { kind: "ok", signInAgain: body.signInAgain === true };
   const o = outcomeFor(status, json, false);
-  if (o.kind === "refused") return { kind: "refused", code: o.code, message: o.message };
+  if (o.kind === "refused") return { kind: "refused", code: o.code, message: o.code === "manager" || o.code === "platform_admin" ? REFUSED_AT_CHECK[o.code] : o.message };
   // An expired sign-in is not a reason to refuse: the person signs in again and then deletes.
   if (o.kind === "sign_in_again") return { kind: "ok", signInAgain: true };
   // Nothing can have been deleted by a check: say only that we couldn't look (the phone's connection, or our side).
@@ -52,12 +85,18 @@ export async function checkDeletion(site: string, token: string, send: Send = fe
 
 /** Delete the account now. `confirm` is exactly what was typed. `attemptedBefore`: an earlier try got no answer. */
 export async function requestDeletion(site: string, token: string, confirm: string, attemptedBefore = false, send: Send = fetchSend): Promise<DeleteOutcome> {
+  let status: number | null = null;
+  let json: unknown = null;
   try {
-    const { status, json } = await send("POST", endpoint(site), token, { confirm });
-    return outcomeFor(status, json, attemptedBefore);
+    ({ status, json } = await send("POST", endpoint(site), token, { confirm }));
   } catch {
-    return outcomeFor(null, null, attemptedBefore);
+    status = null;
+    json = null;
   }
+  const o = outcomeFor(status, json, attemptedBefore);
+  if (o.kind === "refused" && (o.code === "manager" || o.code === "platform_admin")) return { ...o, message: REFUSED_AFTER_PRESS[o.code] };
+  if (o.kind === "no_answer") return { kind: "no_answer", message: deleteNoAnswerMessage(status) };
+  return o;
 }
 
 /** The delete button is ready only when the right words are typed and nothing is already running. */

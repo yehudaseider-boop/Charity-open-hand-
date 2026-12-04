@@ -150,6 +150,30 @@ export function causesFirst<T extends Charity>(list: T[], picked: string[]): T[]
   return [...list.filter(mine), ...list.filter((c) => !mine(c))];
 }
 
+/** How many campaigns "Raising now" on Discover shows; the directory keeps a few more so the chosen causes can lead. */
+export const RAISING_SHOWN = 6;
+
+/**
+ * "Raising now" with the campaigns of the causes picked on first open first (04/12/2026: picking Animals still led with
+ * food campaigns), each group in its own order (closest to goal first), at most RAISING_SHOWN. Nothing is made up: with
+ * no pick, or no campaign in a picked cause, the order is the normal one.
+ */
+export function raisingCausesFirst(items: RaisingNow[], picked: string[]): RaisingNow[] {
+  if (!picked.length) return items.slice(0, RAISING_SHOWN);
+  const mine = (x: RaisingNow) => picked.some((p) => inCause(x.charity, p));
+  return [...items.filter(mine), ...items.filter((x) => !mine(x))].slice(0, RAISING_SHOWN);
+}
+
+/**
+ * The cause of the week is Givezy's own pick and is never swapped for another charity. It leads the page unless the donor
+ * picked causes on first open, it isn't in them, and some of the other charities are: then their charities come first
+ * and the pick follows them (04/12/2026).
+ */
+export function weekPickFirst(pick: Charity, picked: string[], others: Charity[]): boolean {
+  if (!picked.length || picked.some((p) => inCause(pick, p))) return true;
+  return !others.some((c) => picked.some((p) => inCause(c, p)));
+}
+
 /**
  * Saved charities, newest first, without repeats. Used when someone who saved
  * charities on this phone signs in: those join the ones already on their account.

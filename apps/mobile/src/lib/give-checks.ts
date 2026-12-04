@@ -63,9 +63,10 @@ export function waitingGiftLine(g: { charityName: string; sentAt: string; summar
  * The line under the Give button. A long charity name is already in the top bar, so it is not repeated here past a
  * few words: "R180 to the charity" keeps the footer short on a small phone (320 wide).
  */
-export function footerAmountLine(giftCents: number, charityName: string, cardChargeCents: number, contribution: string): string {
+/** `contribution`: the contribution's words ("R10 a month"), or null when there is none, which leaves the line out (04/12/2026: "Contribution to Givezy: R0" after No thanks). */
+export function footerAmountLine(giftCents: number, charityName: string, cardChargeCents: number, contribution: string | null): string {
   const to = charityName.length <= 28 ? charityName : "the charity";
-  return `${rand(giftCents)} to ${to}${cardChargeCents ? `, plus ${rand(cardChargeCents)} card charge` : ""}. Contribution to Givezy: ${contribution}.`;
+  return `${rand(giftCents)} to ${to}${cardChargeCents ? `, plus ${rand(cardChargeCents)} card charge` : ""}.${contribution ? ` Contribution to Givezy: ${contribution}.` : ""}`;
 }
 
 /** After this long, a slow first load says so in words, not only grey blocks. */
@@ -76,8 +77,8 @@ export const STILL_CONNECTING = "Still connecting… this is taking longer than 
 
 /**
  * What a loading screen says, by how long it has waited: `first` (or nothing) at once, then "Still connecting…".
- * `offline`: the phone says it has no connection (the web build can tell; the phone apps can't without a new
- * package, so there it stays undefined), which is said at once.
+ * `offline`: the phone says it has no connection (useOffline, from Expo's network package on phones since
+ * 04/12/2026, the browser on the web build), which is said at once.
  */
 export function loadingLine(elapsedMs: number, slowAfterMs: number, first: string | null = null, offline?: boolean): string | null {
   if (offline === true) return "You're offline. Check your connection: this opens as soon as you're back.";
@@ -96,4 +97,24 @@ export function buttonTextFit(text: string, width: number, baseSize: number): { 
   if (needed <= room) return null;
   const size = Math.max(12, Math.floor((baseSize * room) / needed));
   return { fontSize: size, lineHeight: Math.round(size * 1.3) };
+}
+
+/**
+ * A message that quotes what the donor typed ('can't hold "م".') with each quoted part in Unicode first-strong
+ * isolate marks, so a right-to-left letter keeps to itself and the quotes and full stop stay where they belong
+ * (04/12/2026). The marks are invisible.
+ */
+export function isolateQuoted(message: string): string {
+  return message.replace(/"([^"]+)"/g, "\"⁨$1⁩\"");
+}
+
+/** The give screen while the phone has no connection (04/12/2026): what can't happen, and that nothing typed is lost. */
+export const GIVE_OFFLINE = "You're offline. Nothing can be paid until you're back online. What you type here is kept.";
+
+/**
+ * Offline only when the phone says it has no connection. A state not read yet (the first moment after opening) counts
+ * as online, so the screen never claims "offline" without cause; the server call still fails plainly if it is.
+ */
+export function offlineFrom(state: { isConnected?: boolean | null; isInternetReachable?: boolean | null } | null | undefined): boolean {
+  return state?.isConnected === false;
 }

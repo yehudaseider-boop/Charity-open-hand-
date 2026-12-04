@@ -31,7 +31,7 @@ vi.mock("../apps/mobile/src/lib/supabase", () => ({
 
 const { isFirstGift, shouldInviteGoal, goalInvited, markGoalInvited, goalCardDismissed, dismissGoalCard, undoDismissGoalCard } = await import("../apps/mobile/src/lib/first-run");
 const { cleanGiverType, saveGiverType, syncGiverType, GIVER_TYPES } = await import("../apps/mobile/src/lib/giver-type");
-const { causesFirst } = await import("../apps/mobile/src/lib/live-charities");
+const { causesFirst, raisingCausesFirst, weekPickFirst } = await import("../apps/mobile/src/lib/live-charities");
 
 beforeEach(() => {
   store.clear();
@@ -113,5 +113,27 @@ describe("charities for the chosen causes come first", () => {
   });
   it("changes nothing when no cause was chosen", () => {
     expect(causesFirst(list, [])).toBe(list);
+  });
+});
+
+describe("Raising now and the cause of the week follow the causes chosen on first open (04/12/2026)", () => {
+  const c = (nameEn: string, causeId: string) => ({ slug: nameEn, nameEn, causeId, causeIds: [] as string[] });
+  const r = (name: string, cause: string) => ({ campaign: { id: name }, charity: c(name, cause) });
+  const names = (l: { charity: { nameEn: string } }[]) => l.map((x) => x.charity.nameEn).join("");
+  it("puts campaigns of the chosen causes first, each group in its own order, at most six shown", () => {
+    const items = [r("A", "food"), r("B", "animals"), r("C", "health"), r("D", "animals"), r("E", "food"), r("F", "food"), r("G", "food"), r("H", "animals")];
+    expect(names(raisingCausesFirst(items as never, ["animals"]))).toBe("BDHACE");
+  });
+  it("keeps the normal order when nothing was chosen, or no campaign is in a chosen cause", () => {
+    const items = [r("A", "food"), r("B", "health")];
+    expect(names(raisingCausesFirst(items as never, []))).toBe("AB");
+    expect(names(raisingCausesFirst(items as never, ["animals"]))).toBe("AB");
+  });
+  it("the cause of the week stays Givezy's pick; it leads only when it is in a chosen cause or none of the charities are", () => {
+    const pick = c("P", "food");
+    expect(weekPickFirst(pick as never, [], [])).toBe(true);
+    expect(weekPickFirst(pick as never, ["food"], [c("X", "animals")] as never)).toBe(true);
+    expect(weekPickFirst(pick as never, ["animals"], [c("X", "animals")] as never)).toBe(false);
+    expect(weekPickFirst(pick as never, ["animals"], [c("X", "health")] as never)).toBe(true);
   });
 });

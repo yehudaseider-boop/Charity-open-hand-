@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CANT_UNDO, DELETED_LIST, DELETE_MESSAGES, KEPT_LIST, KEPT_WHY, TAKES_HOW_LONG } from "@shared/delete-account";
+import { CANT_UNDO, DELETED_LIST, KEPT_LIST, KEPT_WHY, TAKES_HOW_LONG } from "@shared/delete-account";
 import { Backdrop, BlueHeader } from "@/components/backdrop";
 import { Button, TextLink } from "@/components/button";
 import { Field } from "@/components/field";
@@ -14,7 +14,7 @@ import { useStatusCover } from "@/components/status-cover";
 import { Text } from "@/components/text";
 import { sampleDonor } from "@/data/giving";
 import { useAccount } from "@/lib/account";
-import { checkDeletion, deleteReady, phoneKeysFor, requestDeletion, stageAfterRefusal } from "@/lib/delete-account";
+import { checkDeletion, deleteNoAnswerMessage, deleteReady, phoneKeysFor, REFUSED_AT_CHECK, requestDeletion, stageAfterRefusal } from "@/lib/delete-account";
 import { startAgainAsNewDonor } from "@/lib/first-run";
 import { haptic } from "@/lib/haptics";
 import { useReminder } from "@/lib/reminder";
@@ -53,8 +53,8 @@ export default function DeleteAccount() {
 
   const [stage, setStage] = useState<Stage>(shot === "confirm" || shot === "error" ? "confirm" : shot === "code" ? "code" : shot === "done" ? "done" : preview ? "intro" : "check");
   const [typed, setTyped] = useState(shot === "confirm" || shot === "error" ? "DELETE" : "");
-  const [refusal, setRefusal] = useState<string | null>(shot === "refused" ? DELETE_MESSAGES.manager : null);
-  const [problem, setProblem] = useState<ProblemInfo | null>(shot === "error" ? { title: "Your account wasn't deleted", message: "We couldn't reach Givezy. Check your connection and try again. Nothing was deleted that we know of, and what you typed is still here." } : null);
+  const [refusal, setRefusal] = useState<string | null>(shot === "refused" ? REFUSED_AT_CHECK.manager : null);
+  const [problem, setProblem] = useState<ProblemInfo | null>(shot === "error" ? { title: "We didn't hear back", message: deleteNoAnswerMessage(null) } : null);
   const [needsFreshSignIn, setNeedsFreshSignIn] = useState(false);
   const [codeSent, setCodeSent] = useState(shot === "code" ? true : false);
   const [code, setCode] = useState("");

@@ -2,8 +2,9 @@ import { GIVING_PAUSED_MESSAGE } from "@shared/giving-pause";
 import { parseRandToCents } from "@shared/money";
 import { cardChargeToCover } from "@shared/fees";
 import { impactLine, impactSource } from "@shared/charity/impact";
-import { AMOUNT_MAX_LENGTH, groupedAmountInput } from "@/lib/amount-input";
-import { footerAmountLine, GIVE_STILL_CONNECTING_MS, giftAmountError, givableTotal, waitingGiftLine } from "@/lib/give-checks";
+import { AMOUNT_BOX_MAX_LENGTH, groupedAmountInput, keepAmountLength } from "@/lib/amount-input";
+import { footerAmountLine, GIVE_OFFLINE, GIVE_STILL_CONNECTING_MS, giftAmountError, givableTotal, isolateQuoted, waitingGiftLine } from "@/lib/give-checks";
+import { useOffline } from "@/lib/network";
 import { saIdProblem } from "@shared/sa-id";
 import { InfoButton } from "@/components/info-button";
 import { ADDRESS_MESSAGES, postalCodeProblem, sarsAddressProblems, sarsTextProblem, giveTaxNumberProblem } from "@shared/donations/s18a-rules";
@@ -67,6 +68,9 @@ const noGoals: Goal[] = [];
 const noIncome: IncomeEntry[] = [];
 
 /** How a problem is named in "2 things to fix: ...". */
+/** An amount as the box shows it: "1 000", the way amounts are written everywhere (centsToInput only past the box's digits). */
+const shownAmount = (cents: number) => groupedAmountInput(cents) ?? centsToInput(cents);
+
 const FIELD_NAMES: Record<string, string> = {
   amount: "the amount", extra: "your contribution", first_name: "your first name", last_name: "your surname", email: "your email",
   phone: "your phone number", id_number: "your ID number", tax_reference: "your income tax number", address_line1: "your street address", suburb: "your suburb", city: "your city or town",
@@ -117,6 +121,8 @@ function paymentPageOrigins(site: string): string[] {
 export default function Give() {
   const insets = useSafeAreaInsets();
   const { width, height: windowHeight } = useWindowDimensions();
+  // No connection: said plainly above the button, which isn't ready until the phone is back online (04/12/2026).
+  const offline = useOffline();
   // The pinned footer gives way to the form while the keyboard is up (small phones, 12/11/2026).
   const [keyboardUp, setKeyboardUp] = useState(false);
   useEffect(() => {
@@ -171,10 +177,11 @@ export default function Give() {
   // Starts empty, or with the amount from "Make it monthly" after a gift (the donor's own figure, never ours).
   const [amount, setAmount] = useState(() => {
     const c = amountFromParam(amountParam);
-    return c ? centsToInput(c) : "";
+    return c ? shownAmount(c) : "";
   });
-  // Starts from the label passed in, else the one used last time at this charity (an older link's ?kind= is ignored).
-  const startLabel = cleanLabel(labelParam) || (slug ? lastLabel(history, slug) : null);
+  // Starts from the label passed in (an older link's ?kind= is ignored), else none: a new gift has no label unless the
+  // donor picks one (04/12/2026: last time's label was preselected silently). Last time's label is named under the picker.
+  const startLabel = cleanLabel(labelParam) || null;
   const [label, setLabel] = useState<string | null>(startLabel);
   // The optional extras (monthly, label, anonymous, message, dedication, save card), closed unless something is already chosen.
   const [more, setMore] = useState(Boolean(startLabel));
@@ -767,6 +774,12 @@ export default function Give() {
       showProblems(e);
       return;
     }
+    // Offline: nothing is sent. The status above the button already says so, and everything typed stays.
+    if (offline) {
+      haptic.tap();
+      AccessibilityInfo.announceForAccessibility(GIVE_OFFLINE);
+      return;
+    }
     if (!site) {
       setMessage(`This is the demo, so no payment is taken. In the real app this opens the secure payment page for ${rand(total)}.`, "info");
       return;
@@ -1055,10 +1068,15 @@ export default function Give() {
     }
   }
 
-  const err = (k: string) => errors[k];
+  // A quoted character from what the donor typed keeps its own direction next to the full stop (isolateQuoted).
+  const err = (k: string): string | undefined => (errors[k] ? isolateQuoted(errors[k]) : undefined);
+  // The label used last time at this charity, named (never chosen) for the donor while this gift has none.
+  const lastHere = slug ? lastLabel(history, slug) : null;
+  // Long amounts step down a size so the whole figure fits the card on one line, "R99 999 999 999" included (04/12/2026).
+  const amountFit = amount.length > (width < 340 ? 10 : 12) ? { fontSize: 26, lineHeight: 36 } : amount.length > (width < 340 ? 7 : 9) ? { fontSize: 34, lineHeight: 44 } : amount.length > (width < 340 ? 5 : 6) ? { fontSize: 44, lineHeight: 54 } : null;
   const locked = busy !== false || confirmed || heldAttempt !== null;
   const chosenExtras = [
-    label ? `Label: ${label}` : null,
+    label ? `${label} label` : null,
     anonymous ? "Anonymous" : null,
     noNews ? "No news" : null,
     note.trim() ? "Message" : null,
@@ -1084,24 +1102,25 @@ export default function Give() {
           ) : null}
           {/* The amount, big, on blue, with what a gift does in the charity's own words. */}
           <View style={styles.amountCard} onLayout={at("amount")}>
-            {/* The website's blue colour-block card: a lavender ring and an orange dot bleeding off its edges. */}
+            {/* The website's blue colour-block card: a lavender ring and an orange dot bleeding off its edges. The ring sits
+                in the top corner, above the amount and away from the + button (04/12/2026: it covered both). */}
             <Bubbles
               items={[
-                { size: 110, color: colors.lilac, ring: true, at: { right: -36, bottom: -40 } },
-                { size: 16, color: colors.orange, float: true, at: { right: 26, top: 24 } },
-                { size: 8, color: colors.lilac, float: true, at: { right: 64, top: 52 } },
+                { size: 100, color: colors.lilac, ring: true, at: { right: -50, top: -58 } },
+                { size: 16, color: colors.orange, float: true, at: { right: 64, top: 14 } },
+                { size: 8, color: colors.lilac, float: true, at: { right: 98, top: 34 } },
               ]}
             />
             <Text style={styles.amountKicker}>Your gift</Text>
-            <AmountSwipe cents={gift} min={minGift} max={maxGift} disabled={locked} onChange={(c) => setAmount(centsToInput(c))}>
+            <AmountSwipe cents={gift} min={minGift} max={maxGift} disabled={locked} onChange={(c) => setAmount(shownAmount(c))}>
             <View style={styles.amountRow}>
               {/* Before an amount is chosen: "Choose an amount", never an "R0" that reads like a R0 gift (walk-through, 25/11/2026). */}
-              {amount ? <Text style={styles.amountR}>R</Text> : null}
+              {amount ? <Text style={[styles.amountR, amountFit && amountFit.fontSize < 44 ? amountFit : null]}>R</Text> : null}
               <TextInput
                 ref={amountRef}
                 editable={!locked}
                 value={amount}
-                onChangeText={setAmount}
+                onChangeText={(t) => setAmount((was) => keepAmountLength(t, was))}
                 onFocus={() => setOwnAmountOpen(true)}
                 // Shown the way amounts are written everywhere else once the donor moves on: "1234.5" becomes "1 234.50".
                 onBlur={() => {
@@ -1110,14 +1129,14 @@ export default function Give() {
                   if (shown && shown !== amount) setAmount(shown);
                 }}
                 keyboardType="decimal-pad"
-                maxLength={AMOUNT_MAX_LENGTH}
+                maxLength={AMOUNT_BOX_MAX_LENGTH}
                 // Lets a sideways slide across the digits nudge the amount (AmountSwipe); iOS otherwise keeps the touch.
                 rejectResponderTermination={false}
                 placeholder="Choose an amount"
                 placeholderTextColor={colors.lilacSoft}
                 accessibilityLabel="Amount in Rand"
                 accessibilityHint={minGift ? `At least ${rand(minGift)}` : undefined}
-                style={[styles.amountInput, !amount ? { fontSize: 28, lineHeight: 64 } : amount.length > (width < 340 ? 7 : 9) ? { fontSize: 34, lineHeight: 44 } : amount.length > (width < 340 ? 5 : 6) ? { fontSize: 44, lineHeight: 54 } : null]}
+                style={[styles.amountInput, !amount ? { fontSize: 28, lineHeight: 64 } : amountFit]}
               />
             </View>
             </AmountSwipe>
@@ -1136,7 +1155,7 @@ export default function Give() {
               disabled={locked}
               onPress={() => {
                 haptic.tap();
-                setAmount(centsToInput(lastGift.cents));
+                setAmount(shownAmount(lastGift.cents));
               }}
               accessibilityRole="button"
               accessibilityLabel={`Same as last time: ${rand(lastGift.cents)}`}
@@ -1152,7 +1171,7 @@ export default function Give() {
             {quick.filter((c) => c !== lastGift?.cents).sort((a, b) => a - b).map((c) => {
               const on = gift === c;
               return (
-                <Pressable key={c} disabled={locked} onPress={() => { haptic.tap(); setAmount(centsToInput(c)); }} accessibilityRole="button" accessibilityLabel={`${rand(c)}, set as the amount`} accessibilityState={{ selected: on, disabled: locked }} style={[styles.chip, styles.chipRow, on && styles.chipOn, locked && styles.chipOff]}>
+                <Pressable key={c} disabled={locked} onPress={() => { haptic.tap(); setAmount(shownAmount(c)); }} accessibilityRole="button" accessibilityLabel={`${rand(c)}, set as the amount`} accessibilityState={{ selected: on, disabled: locked }} style={[styles.chip, styles.chipRow, on && styles.chipOn, locked && styles.chipOff]}>
                   {on ? <CheckIcon size={16} color={colors.onInk} /> : null}
                   <Text style={[styles.chipText, on && { color: colors.onInk }]}>{rand(c)}</Text>
                 </Pressable>
@@ -1268,7 +1287,25 @@ export default function Give() {
                 })}
               </View>
               {extraChoice === "other" ? (
-                <Field label={isMonthly ? "Your contribution each month" : "Your contribution"} prefix="R" keyboardType="decimal-pad" maxLength={AMOUNT_MAX_LENGTH} editable={!locked} value={extraAmount} onChangeText={setExtraAmount} error={err("extra")} placeholder="0" helper={minExtra ? `Any amount from ${rand(minExtra)}.` : undefined} />
+                <Field
+                  label={isMonthly ? "Your contribution each month" : "Your contribution"}
+                  prefix="R"
+                  keyboardType="decimal-pad"
+                  maxLength={AMOUNT_BOX_MAX_LENGTH}
+                  editable={!locked}
+                  value={extraAmount}
+                  onChangeText={(t) => setExtraAmount((was) => keepAmountLength(t, was))}
+                  // Written the way the gift amount is once the donor moves on: "1500" becomes "1 500".
+                  onBlur={() => {
+                    const c = parseRandToCents(extraAmount);
+                    const shown = c !== null && c > 0 ? groupedAmountInput(c) : null;
+                    if (shown && shown !== extraAmount) setExtraAmount(shown);
+                  }}
+                  // A typed amount that can't be added says why at once (04/12/2026), in the shared contribution rules' words.
+                  error={(extraAmount.trim() && !extraResult.ok ? extraResult.message : null) ?? err("extra")}
+                  placeholder="0"
+                  helper={minExtra ? `Any amount from ${rand(minExtra)}.` : undefined}
+                />
               ) : null}
               <Pressable
                 disabled={locked}
@@ -1423,6 +1460,7 @@ export default function Give() {
               <View style={{ gap: 18, paddingTop: 10, paddingBottom: 4 }}>
             
             <LabelPicker value={label} onChange={setLabel} suggestions={labelSuggestions} />
+            {label === null && lastHere && !locked ? <TextLink label={`Use ${lastHere}, your label last time`} onPress={() => setLabel(lastHere)} /> : null}
 
 
             <SwitchRow
@@ -1557,6 +1595,11 @@ export default function Give() {
             </View>
           ) : null}
           <View style={{ gap: 8 }}>
+            {offline && !unsettled ? (
+              <View style={styles.waitNote} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                <Text style={{ fontSize: 16, lineHeight: 23, color: colors.ink }}>{GIVE_OFFLINE}</Text>
+              </View>
+            ) : null}
             {unsettled && askingStartAgain ? (
               // Asked on the screen, not in a pop-up, so the gift it is about stays in view above (22/11/2026).
               <View style={styles.askBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -1579,12 +1622,12 @@ export default function Give() {
                 {unsettled.charged ? null : <TextLink label="I didn't pay: start again" disabled={busy !== false} onPress={() => setAskingStartAgain(true)} />}
               </>
             ) : (
-              <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null} confirmed={confirmed} onConfirm={give} />
+              <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null && !offline} confirmed={confirmed} onConfirm={give} />
             )}
             {keyboardUp || (unsettled && askingStartAgain) ? null : (
             <Text variant="label" style={styles.footerLine} numberOfLines={3}>
               {/* On a small phone with a message showing, the button already names the total: the amount line gives way. */}
-              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge, contributionLabel(contribution ?? 0, isMonthly))} ` : ""}
+              {total !== null && !unsettled && !(smallScreen && message) ? `${footerAmountLine(gift ?? 0, charity.nameEn, cardCharge, contribution ? contributionLabel(contribution, isMonthly) : null)} ` : ""}
               {payWithSaved && savedCard ? `Charged to your ${cardLabel(savedCard)}. Nothing is typed in the app.` : "You enter your card on a secure payment page, never in the app."}
             </Text>
             )}

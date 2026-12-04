@@ -42,7 +42,8 @@ async function loadDirectory(): Promise<Directory> {
   // Campaigns are a bonus: if they can't load, Discover still works without the row.
   const rows = campaigns.error ? [] : ((campaigns.data ?? []) as (CampaignRow & { charity_id: string })[]);
   const progress = rows.length ? await db.rpc("campaign_progress", { p_campaign_ids: rows.map((c) => c.id) }) : { data: [] };
-  return { charities: list, causes: toCauses((categories.data ?? []) as CategoryRow[], list), raising: raisingNow(rows, (progress.data ?? []) as ProgressRow[], list) };
+  // Ten campaigns kept (the most this phone saves), so Discover can put the donor's chosen causes first and still show six.
+  return { charities: list, causes: toCauses((categories.data ?? []) as CategoryRow[], list), raising: raisingNow(rows, (progress.data ?? []) as ProgressRow[], list, 10) };
 }
 
 /**

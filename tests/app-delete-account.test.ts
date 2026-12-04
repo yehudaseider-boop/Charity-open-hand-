@@ -4,7 +4,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkDeletion, deleteReady, mayDeleteAs, phoneKeysFor, requestDeletion, stageAfterRefusal } from "../apps/mobile/src/lib/delete-account";
+import { checkDeletion, deleteReady, mayDeleteAs, phoneKeysFor, REFUSED_AFTER_PRESS, REFUSED_AT_CHECK, requestDeletion, stageAfterRefusal } from "../apps/mobile/src/lib/delete-account";
 import { DELETE_MESSAGES, type DeleteCode } from "@/lib/delete-account";
 
 const site = "https://givezy.example/";
@@ -30,7 +30,22 @@ describe("the check before anything is typed", () => {
 
   it("shows a refusal up front, in the server's plain words", async () => {
     const r = await checkDeletion(site, "tok", sender({ status: 409, json: { ok: false, code: "manager", message: "x" } }).send);
-    expect(r).toEqual({ kind: "refused", code: "manager", message: DELETE_MESSAGES.manager });
+    expect(r).toEqual({ kind: "refused", code: "manager", message: REFUSED_AT_CHECK.manager });
+  });
+
+  it("a manager or admin refused before anything was pressed is told plainly that nothing was deleted (04/12/2026)", async () => {
+    for (const code of ["manager", "platform_admin"] as const) {
+      const r = await checkDeletion(site, "tok", sender({ status: 409, json: { ok: false, code } }).send);
+      const m = r.kind === "refused" ? r.message : "";
+      expect(m).toMatch(/Nothing was deleted\./);
+      expect(m).not.toMatch(/already started|part of your data/);
+      expect(m).toMatch(/contact us/);
+    }
+  });
+
+  it("other refusals at the check keep the shared words", async () => {
+    const r = await checkDeletion(site, "tok", sender({ status: 409, json: { ok: false, code: "request_open" } }).send);
+    expect(r).toEqual({ kind: "refused", code: "request_open", message: DELETE_MESSAGES.request_open });
   });
 
   it("an ended sign-in is not a refusal: the person signs in again", async () => {
@@ -64,10 +79,31 @@ describe("deleting", () => {
     expect((await requestDeletion(site, "tok", "DELETE", false, sender({ status: 401, json: { ok: false, code: "sign_in_again" } }).send)).kind).toBe("sign_in_again");
   });
 
-  it("no answer keeps what was typed (nothing is cleared here) and says nothing was deleted that we know of", async () => {
+  it("no answer keeps what was typed and says plainly that we can't tell yet, without hedging (04/12/2026)", async () => {
     const o = await requestDeletion(site, "tok", "DELETE", false, sender(new Error("timeout")).send);
     expect(o.kind).toBe("no_answer");
-    expect(o.kind === "no_answer" && o.message).toMatch(/still here/);
+    const m = o.kind === "no_answer" ? o.message : "";
+    expect(m).toMatch(/still here/);
+    expect(m).toMatch(/can't tell whether your account was deleted/);
+    expect(m).toMatch(/connection/);
+    expect(m).not.toMatch(/that we know of/);
+    const broken = await requestDeletion(site, "tok", "DELETE", false, sender({ status: 504, json: null }).send);
+    const b = broken.kind === "no_answer" ? broken.message : "";
+    expect(b).toMatch(/can't tell whether your account was deleted/);
+    expect(b).not.toMatch(/that we know of|connection/);
+  });
+
+  it("a manager or admin refused after pressing Delete hears one case: the account is still there, and a person will check (04/12/2026)", async () => {
+    for (const code of ["manager", "platform_admin"] as const) {
+      const o = await requestDeletion(site, "tok", "DELETE", false, sender({ status: 409, json: { ok: false, code } }).send);
+      expect(o).toEqual({ kind: "refused", code, message: REFUSED_AFTER_PRESS[code] });
+      expect(REFUSED_AFTER_PRESS[code]).toMatch(/your account is still there/);
+      expect(REFUSED_AFTER_PRESS[code]).not.toMatch(/If you had already started/);
+    }
+  });
+
+  it("the app's own delete words have no exclamation marks", () => {
+    for (const m of [...Object.values(REFUSED_AT_CHECK), ...Object.values(REFUSED_AFTER_PRESS)]) expect(m).not.toContain("!");
   });
 
   it("after an unanswered try, a dead sign-in means the account may already be gone", async () => {

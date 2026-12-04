@@ -20,7 +20,7 @@ import { Text } from "@/components/text";
 import { SEARCH_MAX_LENGTH, useDirectory } from "@/lib/directory";
 import { haptic } from "@/lib/haptics";
 import { loadCausePrefs } from "@/lib/cause-prefs";
-import { causesFirst, inCause, nearSearchLine, searchCharitiesForgiving } from "@/lib/live-charities";
+import { causesFirst, inCause, nearSearchLine, raisingCausesFirst, searchCharitiesForgiving, weekPickFirst } from "@/lib/live-charities";
 import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
 import { Bubbles, People } from "@/components/people";
@@ -82,6 +82,8 @@ export default function Discover() {
   // Only say "the causes you chose, first" when at least one charity is in them.
   const sortedByCauses = !searching && cause === "all" && results.some((c) => picked.some((p) => inCause(c, p)));
   const noneYet = live && charities.length === 0;
+  // Givezy's pick follows the charities of the donor's chosen causes when it isn't in one of them (04/12/2026).
+  const pickLeads = featured ? weekPickFirst(featured, picked, results) : true;
   // Kept between renders unless the charities or the search change (review 24/11/2026), so the list isn't redrawn on every scroll tick.
   const { deck, list, rest } = useMemo(() => {
     const others = results.filter((c) => c !== featured);
@@ -208,10 +210,10 @@ export default function Discover() {
             <View style={{ gap: space.block }}>
               {!query && cause === "all" && directory.data?.raising.length ? (
                 <View style={{ marginHorizontal: -space.gutter }}>
-                  <RaisingNowRow items={directory.data.raising} />
+                  <RaisingNowRow items={raisingCausesFirst(directory.data.raising, picked)} />
                 </View>
               ) : null}
-              {featured ? (
+              {featured && pickLeads ? (
                 <FadeUp index={0}>
                   <CauseOfTheWeek charity={featured} live={live} />
                 </FadeUp>
@@ -220,6 +222,11 @@ export default function Discover() {
                 <View style={{ marginHorizontal: -space.gutter }}>
                   <StoryDeck charities={deck} live={live} onGive={onGive} />
                 </View>
+              ) : null}
+              {featured && !pickLeads ? (
+                <FadeUp index={0}>
+                  <CauseOfTheWeek charity={featured} live={live} />
+                </FadeUp>
               ) : null}
               <View style={{ gap: 14 }}>
                 {near ? <Text style={styles.near}>{near}</Text> : null}

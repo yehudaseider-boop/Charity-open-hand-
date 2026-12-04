@@ -28,9 +28,8 @@ export const inAppGivingEnabled = (value: string | undefined): boolean => value 
  * local release build turn giving on without the approval (code review 02/12/2026). Set the approval only once Yosef
  * has approved the saved-card consent wording and Apple and Google have not objected.
  *
- * The "preview" build profile in eas.json pins both switches to "no" on purpose (Yossi's Android test build,
- * 02/12/2026). Only a preview over-the-air update published with the preview environment (the preview channel, with
- * the switch set to "yes" in that environment) can switch giving on in that build.
+ * Both build profiles in eas.json set EXPO_PUBLIC_IN_APP_GIVING to "yes" (03/12/2026) and EXPO_PUBLIC_SAVED_CARDS to
+ * "no". Saved cards stay off until Yosef approves their wording.
  */
 export function givingSwitchOn(value: string | undefined, testBuild: boolean, storesApproved: string | undefined): boolean {
   if (!inAppGivingEnabled(value)) return false;

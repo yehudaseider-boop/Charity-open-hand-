@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { platformConfig } from "@/config/platform";
-import { buttonTextFit, CHOOSE_AN_AMOUNT, footerAmountLine, giftAmountError, giftTotalWords, givableTotal, loadingLine, STILL_CONNECTING, TYPE_AN_AMOUNT, waitingGiftLine } from "../apps/mobile/src/lib/give-checks";
+import { buttonTextFit, CHOOSE_AN_AMOUNT, footerAmountLine, GIVE_OFFLINE, isolateQuoted, offlineFrom, giftAmountError, giftTotalWords, givableTotal, loadingLine, STILL_CONNECTING, TYPE_AN_AMOUNT, waitingGiftLine } from "../apps/mobile/src/lib/give-checks";
 import { afterPaymentMade, leavePrompt, type LeaveState } from "../apps/mobile/src/lib/give-leave";
 import { nextFirstOfMonth, recurring, sampleContributionMaxCents } from "../apps/mobile/src/data/giving";
 import { nextChargeText } from "../apps/mobile/src/lib/live-giving";
@@ -76,6 +76,11 @@ describe("the line under the Give button", () => {
   it("names a short charity, and says 'the charity' for a long name already in the top bar", () => {
     expect(footerAmountLine(18_000, "Demo Charity", 0, "R10")).toBe("R180 to Demo Charity. Contribution to Givezy: R10.");
     expect(footerAmountLine(18_000, "Linksfield Evening Learning Centre Trust", 560, "R10 a month")).toBe("R180 to the charity, plus R5.60 card charge. Contribution to Givezy: R10 a month.");
+  });
+
+  it("leaves the contribution out when there is none (04/12/2026: \"Contribution to Givezy: R0\" after No thanks)", () => {
+    expect(footerAmountLine(18_000, "Demo Charity", 0, null)).toBe("R180 to Demo Charity.");
+    expect(footerAmountLine(18_000, "Demo Charity", 560, null)).toBe("R180 to Demo Charity, plus R5.60 card charge.");
   });
 });
 
@@ -174,8 +179,45 @@ describe("amounts as the app shows them once the donor moves on (25/11/2026)", (
     expect(groupedAmountInput(34_57)).toBe("34.57");
   });
 
-  it("stays as typed when the spaced form would not fit the box", async () => {
+  it("groups the longest amounts the box takes too (04/12/2026: R99999999999 showed ungrouped)", async () => {
+    const { groupedAmountInput, AMOUNT_BOX_MAX_LENGTH } = await import("../apps/mobile/src/lib/amount-input");
+    expect(groupedAmountInput(99_999_999_99)).toBe("99 999 999.99");
+    expect(groupedAmountInput(99_999_999_999_00)).toBe("99 999 999 999");
+    expect(groupedAmountInput(99_999_999_999_00)!.length).toBeLessThanOrEqual(AMOUNT_BOX_MAX_LENGTH);
+  });
+
+  it("stays as typed only when the digits are longer than the box takes", async () => {
     const { groupedAmountInput } = await import("../apps/mobile/src/lib/amount-input");
-    expect(groupedAmountInput(99_999_999_99)).toBeNull();
+    expect(groupedAmountInput(999_999_999_999_00)).toBeNull();
+  });
+
+  it("limits typing by the digits, not the spaces the box adds", async () => {
+    const { keepAmountLength } = await import("../apps/mobile/src/lib/amount-input");
+    expect(keepAmountLength("99 999 999 9999", "99 999 999 999")).toBe("99 999 999 999");
+    expect(keepAmountLength("99 999 999 99", "99 999 999 999")).toBe("99 999 999 99");
+    expect(keepAmountLength("1 2345", "1 234")).toBe("1 2345");
+  });
+});
+
+describe("a quoted character in a message keeps its own direction (04/12/2026: an Arabic letter pulled the full stop)", () => {
+  it("wraps each quoted part in Unicode first-strong isolate marks", () => {
+    expect(isolateQuoted('SARS\'s receipt file can\'t hold "\u0645". Please type it in Latin letters.')).toBe('SARS\'s receipt file can\'t hold "\u2068\u0645\u2069". Please type it in Latin letters.');
+  });
+  it("leaves a message without quotes as it is", () => {
+    expect(isolateQuoted("Enter your first name")).toBe("Enter your first name");
+  });
+});
+
+describe("offline on a real phone, from the network state (04/12/2026)", () => {
+  it("is offline only when the phone says it has no connection", () => {
+    expect(offlineFrom({ isConnected: false })).toBe(true);
+    expect(offlineFrom({ isConnected: true, isInternetReachable: true })).toBe(false);
+  });
+  it("an unknown state (still being read when the app opens) is not offline", () => {
+    expect(offlineFrom({})).toBe(false);
+    expect(offlineFrom(null)).toBe(false);
+  });
+  it("says what can't happen, and that what was typed is kept, in plain words", () => {
+    expect(GIVE_OFFLINE).toBe("You're offline. Nothing can be paid until you're back online. What you type here is kept.");
   });
 });

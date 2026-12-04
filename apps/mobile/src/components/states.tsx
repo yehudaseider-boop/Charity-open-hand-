@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { loadingLine, STILL_CONNECTING_MS } from "@/lib/give-checks";
+import { useOffline } from "@/lib/network";
 import { reduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/theme/tokens";
 import { Button, TextLink } from "./button";
@@ -29,7 +30,7 @@ export function SkeletonBlock({ height, width = "100%", style }: { height: numbe
 /**
  * Words with the grey blocks while something loads (22/11/2026): `first` at once (or nothing), then "Still
  * connecting… this is taking longer than usual." once it has taken `slowAfterMs`, so a slow or dead connection is
- * never only grey blocks. The web build can tell when the device is offline and says so at once.
+ * never only grey blocks. Offline is said at once (phones too since 04/12/2026, useOffline).
  */
 export function LoadingNote({ first = null, slowAfterMs = STILL_CONNECTING_MS }: { first?: string | null; slowAfterMs?: number }) {
   const [slow, setSlow] = useState(false);
@@ -37,8 +38,8 @@ export function LoadingNote({ first = null, slowAfterMs = STILL_CONNECTING_MS }:
     const id = setTimeout(() => setSlow(true), slowAfterMs);
     return () => clearTimeout(id);
   }, [slowAfterMs]);
-  const onLine = (globalThis as { navigator?: { onLine?: unknown } }).navigator?.onLine;
-  const line = loadingLine(slow ? slowAfterMs : 0, slowAfterMs, first, onLine === false ? true : undefined);
+  const offline = useOffline();
+  const line = loadingLine(slow ? slowAfterMs : 0, slowAfterMs, first, offline || undefined);
   useEffect(() => {
     if (line && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(line);
   }, [line]);
