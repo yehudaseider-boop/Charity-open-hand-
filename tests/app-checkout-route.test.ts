@@ -125,9 +125,12 @@ describe("app checkout endpoint", () => {
     expect(limits).toHaveLength(0);
   });
 
-  it("startDonation itself refuses a contribution on a gift the app started, before anything is recorded", async () => {
+  it("startDonation itself refuses a contribution on a new gift the app started, before anything is recorded", async () => {
     const { startDonation } = await import("@/lib/donations/checkout");
-    const r = await startDonation({ charitySlug: "meals", giftCents: 10_000, contributionCents: 1_000, shownTotalCents: 11_000, fromApp: true, input: {} as never, ip: "1.2.3.4" });
+    const { toCheckoutInput } = await import("@/lib/donations/app-api");
+    const input = toCheckoutInput(details as never);
+    if (!input.ok) throw new Error("the test's details should be valid");
+    const r = await startDonation({ charitySlug: "meals", giftCents: 10_000, contributionCents: 1_000, shownTotalCents: 11_000, fromApp: true, input: input.input, ip: "1.2.3.4" });
     expect(r).toEqual({ ok: false, message: expect.stringMatching(/can't be added to a gift started from the app, so nothing was charged/) });
     expect(ops).toHaveLength(0);
     expect(checkouts).toHaveLength(0);

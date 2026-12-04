@@ -243,8 +243,18 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
 
   // Still holding the page from a moment ago (closed by mistake, or a second tab)? Back to that same page: one
   // page means one payment, so this month can't be paid twice by opening another.
+  // Only when that page charges exactly what this offer shows (review 04/12/2026): a page opened from the website
+  // carries the monthly donation's contribution to Givezy and one opened from the app doesn't, and the card charge can
+  // change with the provider's rates, so the donor must never be shown one amount and sent to a page for another.
+  // A held page for a different amount is closed as failed (nothing was charged), the way an unpaid checkout is, and a
+  // new page is opened for this offer. If the old page is paid after all, the gift is marked paid as usual, and
+  // finishNewCard alerts Givezy when both were paid for the month.
   const open = await openPage(recurringId, now);
-  if (open) return { ok: true, redirectUrl: open };
+  if (open && open.totalCents === offer.totalCents && open.contributionCents === offer.contributionCents) return { ok: true, redirectUrl: open.url };
+  if (open) {
+    const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", open.donationId).eq("status", "pending");
+    if (closed.error) throw new Error(`Could not close the earlier payment page: ${closed.error.message}`);
+  }
 
   const donationId = crypto.randomUUID();
   await createMonthlyGift(recurringId, donationId, { amountCents: offer.amountCents, contributionCents: offer.contributionCents, cardChargeCents: offer.cardChargeCents, totalCents: offer.totalCents });
@@ -288,11 +298,14 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   }
 }
 
-/** The payment page opened within the last half hour for this monthly donation, if it is still unpaid and its address was kept. */
-async function openPage(recurringId: string, now: Date): Promise<string | null> {
+/**
+ * The payment page opened within the last half hour for this monthly donation, if it is still unpaid and its address
+ * was kept, with what its gift charges (so it is only reused for the same amounts).
+ */
+async function openPage(recurringId: string, now: Date): Promise<{ url: string; donationId: string; totalCents: number; contributionCents: number } | null> {
   const { data, error } = await createAdminClient()
     .from("monthly_card_updates")
-    .select("checkout_url, created_at, donations!inner(status)")
+    .select("donation_id, checkout_url, created_at, donations!inner(status, total_charged_cents, contribution_cents)")
     .eq("recurring_id", recurringId)
     .is("finished_at", null)
     .eq("donations.status", "pending")
@@ -301,7 +314,11 @@ async function openPage(recurringId: string, now: Date): Promise<string | null> 
     .order("created_at", { ascending: false })
     .limit(1);
   if (error) throw new Error(`Could not check for an open payment page: ${error.message}`);
-  return (data?.[0]?.checkout_url as string | undefined) ?? null;
+  const row = data?.[0] as { donation_id: string; checkout_url: string | null; donations: unknown } | undefined;
+  if (!row?.checkout_url) return null;
+  const gift = (Array.isArray(row.donations) ? row.donations[0] : row.donations) as { total_charged_cents?: number | string | null; contribution_cents?: number | string | null } | null;
+  // Amounts that can't be read never match an offer, so the page is not reused.
+  return { url: row.checkout_url, donationId: row.donation_id, totalCents: Number(gift?.total_charged_cents ?? NaN), contributionCents: Number(gift?.contribution_cents ?? NaN) };
 }
 
 /** Another new-card page for this monthly donation, still pending and opened a moment before this one. */

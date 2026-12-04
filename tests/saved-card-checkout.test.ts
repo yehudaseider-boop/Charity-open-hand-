@@ -379,6 +379,23 @@ describe("asking twice about the same saved-card gift", () => {
     expect(charges).toHaveLength(0);
   });
 
+  it("a gift an older app build sent with a contribution is answered, never told 'nothing was charged' (review 04/12/2026)", async () => {
+    prior = { ...pendingPrior(), total_charged_cents: 11_000 };
+    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, charged: true, reference: donationId });
+    expect(charges).toHaveLength(0);
+  });
+
+  it("a new saved-card gift with a contribution is refused, with nothing recorded and no charge (Yehuda, 04/12/2026)", async () => {
+    const res = await call({ ...gift, contributionCents: 1_000, shownTotalCents: 11_000, useSavedCard: true, attemptId, details });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, message: "A contribution to Givezy can't be added in the app, so nothing was charged. Please update the app and try again." });
+    expect(charges).toHaveLength(0);
+    expect(checkouts).toHaveLength(0);
+    expect(ops.filter((o) => o.op === "insert")).toHaveLength(0);
+  });
+
   it("a new attempt with every limit used up is refused plainly, before anything is recorded or charged", async () => {
     limitsUsedUp = true;
     const res = await call({ ...gift, useSavedCard: true, attemptId, details });

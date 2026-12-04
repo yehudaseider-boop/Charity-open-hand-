@@ -30,8 +30,11 @@ export async function POST(request: NextRequest) {
     );
   }
   // The app offers no contribution to Givezy, only the card charge cover (Yehuda, 04/12/2026): one sent anyway (an
-  // older app build) is refused before anything is recorded, so nothing is charged.
-  if (!contributionAllowed(true, body.data.contributionCents)) {
+  // older app build) is refused before anything is recorded, so nothing is charged. Except when the app asks again
+  // about a saved-card attempt (review 04/12/2026): that gift may already be charged, so startDonation looks the
+  // attempt up first and refuses the contribution only when the attempt is new.
+  const askingAgain = body.data.useSavedCard === true && Boolean(body.data.attemptId);
+  if (!askingAgain && !contributionAllowed(true, body.data.contributionCents)) {
     return NextResponse.json({ ok: false, message: NO_CONTRIBUTION_IN_APP_MESSAGE }, { status: 422 });
   }
   const details = toCheckoutInput(body.data.details);
@@ -70,6 +73,7 @@ export async function POST(request: NextRequest) {
       saveCardFor: body.data.saveCard ? account : undefined,
       useSavedCardOf: body.data.useSavedCard ? account : undefined,
       attemptId: body.data.attemptId,
+      noContributionMessage: NO_CONTRIBUTION_IN_APP_MESSAGE,
     });
   } catch (e) {
     console.error("[app checkout] the gift could not be started", e);

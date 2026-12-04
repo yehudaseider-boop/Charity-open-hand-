@@ -42,6 +42,9 @@ let gifts: Record<string, unknown>[];
 let checkouts: { totalCents: number; lines: { charityCents: number; contributionCents: number }; returnUrl: string }[];
 let stored: { amountCents: number; contributionCents: number; cardChargeCents: number; totalCents: number }[];
 let monthlyUpdates: Record<string, unknown>[];
+/** A new-card page opened a few minutes ago and not paid yet, with what its gift charges. */
+let held: { donation_id: string; checkout_url: string; created_at: string; donations: { status: string; total_charged_cents: number; contribution_cents: number } } | null;
+let closedGifts: { patch: Record<string, unknown>; id: unknown }[];
 
 vi.mock("@/lib/gateway", () => ({
   getGateway: () => ({
@@ -66,21 +69,36 @@ vi.mock("@/lib/supabase/admin", () => ({
       const rows = (): Record<string, unknown>[] =>
         table === "donations" ? gifts : table === "recurring_donations" ? [monthly] : table === "donation_checkout_details" ? [{ donation_id: FIRST, email: "sarah@example.co.za" }] : [];
       const found = () => rows().filter((r) => tests.every((t) => t(r)));
+      let askedForPage = false;
       const q = {
         select: () => q,
         eq: (c: string, v: unknown) => (tests.push((r) => r[c] === undefined || r[c] === v), q),
         neq: () => q,
         is: () => q,
-        not: () => q,
+        // Only openPage asks for a kept address (`checkout_url` not null).
+        not: () => ((askedForPage = true), q),
         in: (c: string, v: unknown[]) => (tests.push((r) => v.includes(r[c])), q),
         gte: () => q,
         order: () => q,
         insert: async () => ({ error: null }),
         update: (patch: Record<string, unknown>) => {
           if (table === "recurring_donations") monthlyUpdates.push(patch);
+          if (table === "donations") {
+            const done = { patch, id: undefined as unknown };
+            closedGifts.push(done);
+            const eq = q.eq;
+            q.eq = (c: string, v: unknown) => {
+              if (c === "id") {
+                done.id = v;
+                if (held && held.donation_id === v && patch.status) held.donations.status = String(patch.status);
+              }
+              return eq(c, v);
+            };
+          }
           return q;
         },
-        limit: async () => ({ data: table === "monthly_card_updates" ? [] : found(), error: null }),
+        // openPage: the held page, while its gift is still unpaid.
+        limit: async () => ({ data: table === "monthly_card_updates" ? (askedForPage && held && held.donations.status === "pending" ? [held] : []) : found(), error: null }),
         // The card update this payment just recorded (read back to see whether another page was opened first).
         maybeSingle: async () => ({ data: table === "monthly_card_updates" ? { created_at: NOW.toISOString() } : (found()[0] ?? null), error: null }),
         then: (resolve: (v: unknown) => void) => resolve({ data: table === "monthly_card_updates" ? [] : found(), error: null }),
@@ -97,6 +115,8 @@ beforeEach(() => {
   checkouts = [];
   stored = [];
   monthlyUpdates = [];
+  held = null;
+  closedGifts = [];
 });
 
 describe("Update my card from the phone app", () => {
@@ -132,5 +152,43 @@ describe("Update my card from the email or the website", () => {
     expect(r).toMatchObject({ ok: true });
     expect(checkouts[0]).toMatchObject({ totalCents: 21_630, lines: { charityCents: 20_630, contributionCents: 1_000 } });
     expect(checkouts[0].returnUrl).not.toMatch(/from=app/);
+  });
+});
+
+describe("a page already open for a different amount (review 04/12/2026)", () => {
+  const page = (total: number, contribution: number) => ({ donation_id: "held-gift", checkout_url: "https://pay.test/earlier", created_at: daysAgo(0), donations: { status: "pending", total_charged_cents: total, contribution_cents: contribution } });
+
+  it("website first, then the app: the app never lands on the page that pays Givezy", async () => {
+    held = page(21_630, 1_000);
+    const r = await startNewCardPayment(RID, NOW, { fromApp: true });
+    expect(r).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
+    expect(checkouts).toHaveLength(1);
+    expect(checkouts[0]).toMatchObject({ totalCents: 20_600, lines: { charityCents: 20_600, contributionCents: 0 } });
+    expect(checkouts[0].returnUrl).toMatch(/&from=app$/);
+    // The earlier page's gift is closed as an unpaid checkout: nothing was charged on it.
+    expect(closedGifts).toEqual([{ id: "held-gift", patch: { status: "failed", failed_at: expect.any(String) } }]);
+  });
+
+  it("the app first, then the website: the website pays what its page showed, contribution included", async () => {
+    held = page(20_600, 0);
+    const r = await startNewCardPayment(RID, NOW);
+    expect(r).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
+    expect(checkouts[0]).toMatchObject({ totalCents: 21_630, lines: { charityCents: 20_630, contributionCents: 1_000 } });
+    expect(checkouts[0].returnUrl).not.toMatch(/from=app/);
+    expect(closedGifts.map((c) => c.id)).toEqual(["held-gift"]);
+  });
+
+  it("the same amounts still go back to the same page: one page, one payment", async () => {
+    held = page(20_600, 0);
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
+    held = page(21_630, 1_000);
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
+    expect(checkouts).toHaveLength(0);
+    expect(closedGifts).toEqual([]);
+  });
+
+  it("the same total with a different split is not reused (a card charge change inside the half hour)", async () => {
+    held = page(20_600, 1_000);
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
   });
 });

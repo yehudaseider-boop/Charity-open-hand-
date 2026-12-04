@@ -81,10 +81,9 @@ export async function startDonation(args: {
    * answer, a second tap) returns the first answer instead of charging the card a second time.
    */
   attemptId?: string;
+  /** The words for refusing a contribution on a gift the app started, when the caller has its own (the app's endpoint). */
+  noContributionMessage?: string;
 }): Promise<StartResult> {
-  // A gift the app started never carries a contribution to Givezy (Yehuda, 04/12/2026). Each caller refuses one in its
-  // own words first; this is the last check, before anything is recorded.
-  if (!contributionAllowed(args.fromApp === true, args.contributionCents)) return { ok: false, message: NO_CONTRIBUTION_FROM_APP_MESSAGE };
   const charity = await loadDonatableCharity(args.charitySlug);
   if (charity?.givingPaused) return { ok: false, message: GIVING_PAUSED_MESSAGE };
   if (!charity || !charity.acceptingPayments) {
@@ -225,6 +224,11 @@ export async function startDonation(args: {
       return { ok: true, charged: true, reference: attemptId, token: await reissueConfirmationToken(attemptId) };
     }
   }
+  // A new gift the app started never carries a contribution to Givezy (Yehuda, 04/12/2026), checked before anything is
+  // recorded or charged. Asking again about a saved-card attempt already recorded (above) is answered first (review
+  // 04/12/2026): a gift an older app build sent with a contribution may already be charged, and "nothing was charged"
+  // would then be untrue.
+  if (!contributionAllowed(args.fromApp === true, args.contributionCents)) return { ok: false, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE };
   // Card-testing protection: only new attempts that would reach the payment page count (limits per email and per
   // address, a wait after several declined cards). Asking again about an attempt already recorded (above) is never
   // refused: that gift may already be charged. See giving-guard.ts; the values are in platformConfig.givingGuard.

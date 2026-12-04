@@ -7,6 +7,7 @@ import { loadDonatableCharity } from "@/lib/donations/charity";
 import { quoteDonation } from "@/lib/donations/checkout";
 import { tooManyTriesMessage } from "@/lib/donations/giving-guard-rules";
 import { legalConfig } from "@/config/legal";
+import { contributionAllowed, NO_CONTRIBUTION_IN_APP_MESSAGE } from "@/lib/donations/contribution";
 
 /** What a gift comes to, for the phone app. Nothing is recorded. */
 export async function POST(request: NextRequest) {
@@ -18,6 +19,8 @@ export async function POST(request: NextRequest) {
   }
   const body = appQuoteSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ ok: false, message: "Check the amount and try again." }, { status: 400 });
+  // The app offers no contribution to Givezy (Yehuda, 04/12/2026), so no total is quoted with one, as checkout refuses it.
+  if (!contributionAllowed(true, body.data.contributionCents)) return NextResponse.json({ ok: false, message: NO_CONTRIBUTION_IN_APP_MESSAGE }, { status: 422 });
   const charity = await loadDonatableCharity(body.data.slug);
   if (charity?.givingPaused) return NextResponse.json({ ok: false, message: GIVING_PAUSED_MESSAGE }, { status: 409 });
   if (!charity?.acceptingPayments) return NextResponse.json({ ok: false, message: "This charity can't take online donations right now." }, { status: 409 });

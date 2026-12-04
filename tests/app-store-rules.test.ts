@@ -52,13 +52,15 @@ describe("no contribution to Givezy anywhere in the app (row 3; Yehuda, 04/12/20
     expect(app("src/app/how-it-works.tsx")).toMatch(/\{PROMISE_LINE\}/);
     expect(app("src/app/how-it-works.tsx")).not.toMatch(/contribution/i);
   });
-  it("the give screen has no contribution choice: only the card charge cover, and it always sends 0", () => {
+  it("the give screen has no contribution choice: only the card charge cover, and a new gift always sends 0", () => {
     const give = app("src/app/give/[slug].tsx");
     expect(give).not.toMatch(/Contribution to Givezy|No thanks|CONTRIBUTION_EXPLAINER|contributionLabel|startingChoice|setExtraPick/);
     expect(give).not.toMatch(/@shared\/donations\/contribution/);
     expect(give).toMatch(/label="Cover the card charge"/);
-    expect(give).toMatch(/contributionCents: 0,/);
-    expect(give).not.toMatch(/contributionCents: contribution/);
+    // The only contribution it can send is a held gift's own, from an older app version (asked about as it was sent).
+    expect(give).toMatch(/const heldContribution = heldAttempt\?\.contributionCents \?\? 0;/);
+    expect(give).toMatch(/contributionCents: heldContribution,/);
+    expect(give).not.toMatch(/contributionCents: (contribution|extra)/);
   });
   it("the monthly donation lines never name Givezy", () => {
     const giving = app("src/app/(tabs)/giving.tsx");

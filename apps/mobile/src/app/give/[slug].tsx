@@ -590,7 +590,12 @@ export default function Give() {
   // The amount's problem, as the Give check words it (null when it can be given). The button names a total only when
   // the gift can be given: the gift, plus the card charge when the donor covers it.
   const amountError = giftAmountError(amount, gift, minGift, maxGift, ownAmountOpen);
-  const total = givableTotal(gift, amountError, cardCharge);
+  // A saved-card gift an older app version sent with a contribution to Givezy, still unresolved: asked about again
+  // exactly as it was sent, so the server matches the attempt and answers about that charge (review 04/12/2026).
+  // Always 0 for a gift given in this version.
+  const heldContribution = heldAttempt?.contributionCents ?? 0;
+  const giftTotal = givableTotal(gift, amountError, cardCharge);
+  const total = giftTotal === null ? null : giftTotal + heldContribution;
   // While a saved-card attempt is unresolved the gift can't become monthly: that would bypass the attempt check.
   const isMonthly = monthly && !campaignId && !heldAttempt;
   // What the typed amount pays for, by the charity's own figure (none when it set no figure).
@@ -795,7 +800,7 @@ export default function Give() {
       age_confirmed: agreed,
       popia_consent: agreed,
     };
-    const sent: Snapshot = { cents: gift!, contributionCents: 0, ...(cardCharge > 0 ? { cardChargeCents: cardCharge } : {}), email: details.email, monthly: isMonthly, label, amountText: amount };
+    const sent: Snapshot = { cents: gift!, contributionCents: heldContribution, ...(cardCharge > 0 ? { cardChargeCents: cardCharge } : {}), email: details.email, monthly: isMonthly, label, amountText: amount };
     // A saved-card charge is kept on the phone under its attempt id *before* it is sent (review 16/11/2026): if the app
     // is closed or the phone dies while the charge is on its way, the next visit asks about that same attempt instead of
     // starting a new one, so the card can never be charged twice. A storage failure doesn't stop the gift (as before).
@@ -816,8 +821,9 @@ export default function Give() {
         {
           slug: charity!.slug,
           giftCents: gift!,
-          // Never a contribution to Givezy from the app (Yehuda, 04/12/2026); the server refuses one.
-          contributionCents: 0,
+          // Never a contribution to Givezy from the app (Yehuda, 04/12/2026); the server refuses one on a new gift.
+          // Only a held gift from an older version carries its own, so it is asked about as it was sent.
+          contributionCents: heldContribution,
           coverCardCharge: cardCharge > 0 || undefined,
           shownTotalCents: total,
           campaignId,

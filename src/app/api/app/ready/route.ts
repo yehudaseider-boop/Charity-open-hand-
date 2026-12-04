@@ -46,6 +46,8 @@ export async function POST(request: NextRequest) {
     s18aDetailsBy: charity?.receiptsAvailable ? lateDetailsDeadlineForGiftOn() : null,
     campaignOpen,
     minGiftCents: platformConfig.minDonationCents,
+    // Kept though the app no longer asks for a contribution (04/12/2026): every app build, this one included, treats a
+    // reply without a numeric minContributionCents as unreadable, and an older build shows "Other" whatever is sent.
     minContributionCents: platformConfig.minContributionCents,
     // The most a donor can add for Givezy (22/11/2026), so the app can say so before the server refuses it.
     maxContributionCents: platformConfig.maxContributionCents,
