@@ -59,3 +59,22 @@ describe("where Give leads", () => {
     expect(app("src/components/pending-gifts.tsx")).toContain("openGiveScreen(g.slug)");
   });
 });
+
+describe("a saved-card gift whose answer was lost, on Progress (review 05/12/2026)", () => {
+  const src = app("src/components/pending-gifts.tsx");
+  const card = src.slice(src.indexOf("if (!g.reference) {"), src.indexOf("const checking = s.kind"));
+  it("promises a check and no double charge only with giving in the app on, the only way that check exists", () => {
+    const on = card.slice(card.indexOf("{GIVE_IN_APP ? ("), card.indexOf(") : ("));
+    expect(on).toContain("we check first, and never charge twice");
+    expect(on).toContain('label="Open your gift"');
+    // Nowhere else in the file: not in the "off" words, nor anywhere outside the card.
+    expect(src.split("never charge twice").length - 1).toBe(1);
+    expect(src.split('label="Open your gift"').length - 1).toBe(1);
+  });
+  it("with it off (store builds), no button: says it can't be checked here and not to give again yet", () => {
+    const off = card.slice(card.indexOf(") : ("), card.indexOf("{helpLine()}"));
+    expect(off).toContain("We can't check it from this app, so please don't give again until we've looked at it.");
+    expect(off).not.toContain("<Button");
+    expect(card).toContain("{helpLine()}");
+  });
+});

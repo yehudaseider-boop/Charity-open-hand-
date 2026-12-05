@@ -147,25 +147,37 @@ describe("when the phone's reminders may be re-set (review 30/11/2026)", () => {
 
 describe("Undo of Turn off (review 05/12/2026)", () => {
   const known = [new Date(2026, 11, 3)];
+  const ann = { owner: "ann", dates: known };
   it("with the donor's gifts known, the regular check sets it again (nothing extra here)", async () => {
     const { undoSetsFrom } = await import("../apps/mobile/src/lib/reminders");
-    expect(undoSetsFrom(true, known)).toBeNull();
+    expect(undoSetsFrom(true, ann, { signedOut: false, userId: "ann" })).toBeNull();
   });
-  it("signed out or while giving loads, sets it again at once from the gifts last known, so it is never on with nothing set", async () => {
+  it("while the same person's giving loads, or signed out, sets it again at once from the gifts last known", async () => {
     const { undoSetsFrom, upcomingReminders } = await import("../apps/mobile/src/lib/reminders");
-    expect(undoSetsFrom(false, known)).toBe(known);
+    expect(undoSetsFrom(false, ann, { signedOut: false, userId: "ann" })).toBe(known);
+    // Signed out, the phone's reminder is still the last person's, as it was before Turn off.
+    expect(undoSetsFrom(false, ann, { signedOut: true, userId: null })).toBe(known);
     // The month already given in stays skipped, as it was a moment before Turn off.
-    const dates = upcomingReminders(on(25), at(2026, 12, 5), gaveInMonth(undoSetsFrom(false, known) ?? []));
+    const dates = upcomingReminders(on(25), at(2026, 12, 5), gaveInMonth(undoSetsFrom(false, ann, { signedOut: true, userId: null }) ?? []));
     expect(dates[0]).toEqual(new Date(2027, 0, 25, 9));
+  });
+  it("never from another person's months: someone else signed in waits for their own gifts", async () => {
+    const { undoSetsFrom } = await import("../apps/mobile/src/lib/reminders");
+    expect(undoSetsFrom(false, ann, { signedOut: false, userId: "ben" })).toBeNull();
+    // Still loading who is signed in: not signed out, and no matching account.
+    expect(undoSetsFrom(false, ann, { signedOut: false, userId: null })).toBeNull();
   });
   it("never from a guess: with no gifts known this session it waits until they are", async () => {
     const { undoSetsFrom } = await import("../apps/mobile/src/lib/reminders");
-    expect(undoSetsFrom(false, null)).toBeNull();
+    expect(undoSetsFrom(false, null, { signedOut: true, userId: null })).toBeNull();
   });
-  it("the reminder's Undo uses it after saving", () => {
-    const src = readFileSync(path.resolve(import.meta.dirname, "../apps/mobile/src/lib/reminder.tsx"), "utf8");
-    const restore = src.slice(src.indexOf("async restore(previous)"), src.indexOf("async skipThisMonth()"));
-    expect(restore).toContain("undoSetsFrom(giftsKnown, lastKnownGifts.current)");
+  const src = () => readFileSync(path.resolve(import.meta.dirname, "../apps/mobile/src/lib/reminder.tsx"), "utf8");
+  it("the gifts are kept, with whose they are, whenever they are known", () => {
+    expect(src()).toMatch(/useEffect\(\(\) => \{\s*if \(giftsKnown\) lastKnownGifts\.current = \{ owner: userId, dates: giftDates \};\s*\}, \[giftsKnown, giftDates, userId\]\);/);
+  });
+  it("the reminder's Undo uses them after saving, for the person using the app now", () => {
+    const restore = src().slice(src().indexOf("async restore(previous)"), src().indexOf("async skipThisMonth()"));
+    expect(restore).toContain("undoSetsFrom(giftsKnown, lastKnownGifts.current, { signedOut, userId })");
     expect(restore).toMatch(/if \(from\) setState\(await syncAny\(sample, previous, from\)\)/);
   });
 });

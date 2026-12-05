@@ -103,8 +103,10 @@ describe("words while loading", () => {
   it("offline, says what to do, never that it opens by itself when the phone is back (review 05/12/2026)", () => {
     // Nothing retries on reconnect, so no promise that it does: the screen's own Try again (or pull down) loads it.
     expect(loadingLine(0, 4_000, null, true)).toBe(LOADING_OFFLINE);
-    expect(LOADING_OFFLINE).toBe("You're offline. Check your connection, then try again.");
-    expect(loadingLine(0, 4_000, null, true)).not.toMatch(/as soon as|when you're back|opens/);
+    // Still loading, there is no Try again yet: it says one comes if it doesn't load (second review 05/12/2026).
+    expect(LOADING_OFFLINE).toBe("You're offline. If this doesn't load, you'll be able to try again.");
+    expect(loadingLine(0, 4_000, null, true)).not.toMatch(/as soon as|when you're back|opens|, then try again/);
+    expect(LOADING_OFFLINE).not.toMatch(/!/);
   });
 });
 

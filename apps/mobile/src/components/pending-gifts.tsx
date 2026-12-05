@@ -6,7 +6,7 @@ import { Text } from "@/components/text";
 import { useAccount } from "@/lib/account";
 import { ddmmyyyy, hhmm, jhbDay } from "@/lib/format";
 import { giftTotalWords } from "@/lib/give-checks";
-import { openGiveScreen } from "@/lib/give-entry";
+import { GIVE_IN_APP, openGiveScreen } from "@/lib/give-entry";
 import { refreshAfterGiving } from "@/lib/give-flow";
 import { haptic } from "@/lib/haptics";
 import { helpLine } from "@/lib/help";
@@ -150,11 +150,19 @@ export function PendingGifts() {
         }
         if (!g.reference) {
           // A saved-card charge whose answer was lost: only the give screen can ask again (under the same attempt id).
+          // With giving in the app off (store builds), there is no give screen to ask from, and the website knows
+          // nothing of this attempt, so no button and no promise of a check first (review 05/12/2026).
           return (
             <View key={g.slug} style={[styles.card, styles.waiting]} accessibilityRole="alert">
               <Text style={styles.title}>Your gift may still be going through</Text>
-              <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. Open it and tap Give: we check first, and never charge twice.`}</Text>
-              <Button label="Open your gift" onPress={() => open(g)} />
+              {GIVE_IN_APP ? (
+                <>
+                  <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. Open it and tap Give: we check first, and never charge twice.`}</Text>
+                  <Button label="Open your gift" onPress={() => open(g)} />
+                </>
+              ) : (
+                <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. We can't check it from this app, so please don't give again until we've looked at it.`}</Text>
+              )}
               <Text variant="label">{helpLine()}</Text>
             </View>
           );

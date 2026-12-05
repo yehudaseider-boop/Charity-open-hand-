@@ -137,13 +137,19 @@ export function mayResetReminders(status: string, givingLoaded: boolean, setting
   return status === "preview" || (status === "signed-in" && givingLoaded);
 }
 
+/** The donor's gifts as last known this session, and whose they were (the signed-in account's id, null in the preview). */
+export type KnownGifts = { owner: string | null; dates: readonly Date[] };
+
 /**
  * Undo of "Turn off" (review 05/12/2026): which gifts to set the phone's reminders again from, straight away. Turning
  * it off clears them at once, but the regular check only sets them while the donor's gifts are known (`giftsKnown`), so
- * signed out, or while their giving loads, Undo said "on" with nothing set. Then the donor's gifts as last known this
- * session are used, as the reminder was set from them a moment ago. Null when the regular check will do it (gifts
- * known), or when the gifts weren't known at any point this session: then it waits until they are, never a guess.
+ * signed out, or while their giving loads, Undo said "on" with nothing set. Then the gifts last known this session are
+ * used, as the reminder was set from them a moment ago, but only when they are this person's: signed out (the phone's
+ * reminder is the last person's, as it was), or the same account. Someone else signed in gets null, never another
+ * person's months. Null too when the regular check will do it (gifts known), or when the gifts weren't known at any
+ * point this session: then it waits until they are, never a guess.
  */
-export function undoSetsFrom(giftsKnown: boolean, lastKnown: readonly Date[] | null): readonly Date[] | null {
-  return giftsKnown ? null : lastKnown;
+export function undoSetsFrom(giftsKnown: boolean, lastKnown: KnownGifts | null, now: { signedOut: boolean; userId: string | null }): readonly Date[] | null {
+  if (giftsKnown || !lastKnown) return null;
+  return now.signedOut || lastKnown.owner === now.userId ? lastKnown.dates : null;
 }

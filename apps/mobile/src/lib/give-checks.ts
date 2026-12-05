@@ -76,11 +76,11 @@ export const GIVE_STILL_CONNECTING_MS = 6_000;
 export const STILL_CONNECTING = "Still connecting… this is taking longer than usual.";
 
 /**
- * A loading screen while the phone is offline (review 05/12/2026). Nothing retries by itself when the connection comes
- * back, so it says what to do instead of promising "this opens as soon as you're back": the request then fails and
- * the screen's own "Try again" (or pull down) loads it.
+ * A loading screen while the phone is offline (reviews 05/12/2026). Nothing retries by itself when the connection
+ * comes back, and there is no "Try again" yet while it is still loading, so it promises neither: it says what is
+ * happening and what comes next (the screen's own "Try again", or pull down, once the request gives up).
  */
-export const LOADING_OFFLINE = "You're offline. Check your connection, then try again.";
+export const LOADING_OFFLINE = "You're offline. If this doesn't load, you'll be able to try again.";
 
 /**
  * What a loading screen says, by how long it has waited: `first` (or nothing) at once, then "Still connecting…".
