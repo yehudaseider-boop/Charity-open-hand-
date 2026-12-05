@@ -2,6 +2,8 @@
  * The app's payday reminder rules (27/11/2026): when it goes off, that it skips a month the donor already gave in or
  * said "Not this month" to, the last day of short months, the approved words, and settings read back safely.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   NO_REMINDER,
@@ -140,5 +142,30 @@ describe("when the phone's reminders may be re-set (review 30/11/2026)", () => {
     const { mayResetReminders } = await import("../apps/mobile/src/lib/reminders");
     expect(mayResetReminders("signed-out", false, { on: false })).toBe(true);
     expect(mayResetReminders("loading", false, { on: false })).toBe(false);
+  });
+});
+
+describe("Undo of Turn off (review 05/12/2026)", () => {
+  const known = [new Date(2026, 11, 3)];
+  it("with the donor's gifts known, the regular check sets it again (nothing extra here)", async () => {
+    const { undoSetsFrom } = await import("../apps/mobile/src/lib/reminders");
+    expect(undoSetsFrom(true, known)).toBeNull();
+  });
+  it("signed out or while giving loads, sets it again at once from the gifts last known, so it is never on with nothing set", async () => {
+    const { undoSetsFrom, upcomingReminders } = await import("../apps/mobile/src/lib/reminders");
+    expect(undoSetsFrom(false, known)).toBe(known);
+    // The month already given in stays skipped, as it was a moment before Turn off.
+    const dates = upcomingReminders(on(25), at(2026, 12, 5), gaveInMonth(undoSetsFrom(false, known) ?? []));
+    expect(dates[0]).toEqual(new Date(2027, 0, 25, 9));
+  });
+  it("never from a guess: with no gifts known this session it waits until they are", async () => {
+    const { undoSetsFrom } = await import("../apps/mobile/src/lib/reminders");
+    expect(undoSetsFrom(false, null)).toBeNull();
+  });
+  it("the reminder's Undo uses it after saving", () => {
+    const src = readFileSync(path.resolve(import.meta.dirname, "../apps/mobile/src/lib/reminder.tsx"), "utf8");
+    const restore = src.slice(src.indexOf("async restore(previous)"), src.indexOf("async skipThisMonth()"));
+    expect(restore).toContain("undoSetsFrom(giftsKnown, lastKnownGifts.current)");
+    expect(restore).toMatch(/if \(from\) setState\(await syncAny\(sample, previous, from\)\)/);
   });
 });

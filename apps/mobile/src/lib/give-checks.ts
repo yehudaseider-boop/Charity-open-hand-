@@ -76,12 +76,19 @@ export const GIVE_STILL_CONNECTING_MS = 6_000;
 export const STILL_CONNECTING = "Still connecting… this is taking longer than usual.";
 
 /**
+ * A loading screen while the phone is offline (review 05/12/2026). Nothing retries by itself when the connection comes
+ * back, so it says what to do instead of promising "this opens as soon as you're back": the request then fails and
+ * the screen's own "Try again" (or pull down) loads it.
+ */
+export const LOADING_OFFLINE = "You're offline. Check your connection, then try again.";
+
+/**
  * What a loading screen says, by how long it has waited: `first` (or nothing) at once, then "Still connecting…".
  * `offline`: the phone says it has no connection (useOffline, from Expo's network package on phones since
  * 04/12/2026, the browser on the web build), which is said at once.
  */
 export function loadingLine(elapsedMs: number, slowAfterMs: number, first: string | null = null, offline?: boolean): string | null {
-  if (offline === true) return "You're offline. Check your connection: this opens as soon as you're back.";
+  if (offline === true) return LOADING_OFFLINE;
   return elapsedMs >= slowAfterMs ? STILL_CONNECTING : first;
 }
 

@@ -6,7 +6,7 @@ import { useAccount } from "./account";
 import { askForReminders, clearReminder, onReminderTapped, remindersAvailable } from "./phone-reminders";
 import { loadReminder, REMINDER_KEY, saveReminder, syncReminder, type ReminderState } from "./reminder-store";
 import { secureStorage } from "./secure-storage";
-import { gaveInMonth, mayResetReminders, monthKeyOf, nextReminderAt, NO_REMINDER, withDay, type ReminderDay, type ReminderSettings } from "./reminders";
+import { gaveInMonth, mayResetReminders, monthKeyOf, nextReminderAt, NO_REMINDER, undoSetsFrom, withDay, type ReminderDay, type ReminderSettings } from "./reminders";
 
 /**
  * The payday reminder for every screen (27/11/2026). One place keeps the phone's reminder in step with the setting and
@@ -81,12 +81,19 @@ export function ReminderProvider({ children }: { children: React.ReactNode }) {
   // already gave in (reviews 27/11 and 30/11/2026). Signed out, the reminder keeps the months it last knew about until
   // the next sign-in. Turning it off always goes through (mayResetReminders).
   const ready = settings ? mayResetReminders(account.status, account.live !== null, settings) : false;
+  // Whether the donor's gifts are known: what an "on" reminder needs before it is set (also for Undo of "Turn off").
+  const giftsKnown = mayResetReminders(account.status, account.live !== null, { on: true });
 
   // The latest of each, for the app-comes-back check, which runs outside React's own updates.
   const latest = useRef({ settings, giftDates, ready });
   useEffect(() => {
     latest.current = { settings, giftDates, ready };
   }, [settings, giftDates, ready]);
+  // The donor's gifts as last known this session, for Undo of "Turn off" while they can't be read (undoSetsFrom).
+  const lastKnownGifts = useRef<readonly Date[] | null>(null);
+  useEffect(() => {
+    if (giftsKnown) lastKnownGifts.current = giftDates;
+  }, [giftsKnown, giftDates]);
 
   useEffect(() => {
     let alive = true;
@@ -166,7 +173,12 @@ export function ReminderProvider({ children }: { children: React.ReactNode }) {
         return (await save({ ...settings, on: false })) ? { previous } : "not-saved";
       },
       async restore(previous) {
-        return save(previous);
+        if (!(await save(previous))) return false;
+        // Gifts known, the regular check sets it again now. Otherwise (signed out, giving still loading) it would wait,
+        // so the screen would say "on" with nothing set: set it again here from the gifts last known this session.
+        const from = undoSetsFrom(giftsKnown, lastKnownGifts.current);
+        if (from) setState(await syncAny(sample, previous, from));
+        return true;
       },
       async skipThisMonth() {
         if (!settings?.on) return { next: null };
@@ -188,7 +200,7 @@ export function ReminderProvider({ children }: { children: React.ReactNode }) {
         setState({ kind: "off" });
       },
     };
-  }, [available, settings, state, giftDates, save, sample]);
+  }, [available, settings, state, giftDates, save, sample, giftsKnown]);
 
   return <ReminderContext.Provider value={value}>{children}</ReminderContext.Provider>;
 }

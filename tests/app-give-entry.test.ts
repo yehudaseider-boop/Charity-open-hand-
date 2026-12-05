@@ -1,0 +1,61 @@
+/**
+ * Where "Give" leads in the app, and when the give screen may show its own form (review 05/12/2026). In-app giving is
+ * off in store builds (Yehuda, 04/12/2026): there the give screen only says "Give on our website", and every way into
+ * it, Progress's waiting gifts included, goes through openGiveScreen.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+const pushed = vi.hoisted(() => [] as unknown[]);
+// The phone app's own copy of expo-router (the website has none), replaced so nothing native loads.
+vi.mock("../apps/mobile/node_modules/expo-router/build/index.js", () => ({ router: { push: (r: unknown) => void pushed.push(r) } }));
+vi.mock("../apps/mobile/src/lib/supabase", () => ({ supabase: null }));
+vi.mock("../apps/mobile/src/lib/test-build", () => ({ TEST_BUILD: false }));
+vi.mock("../apps/mobile/src/lib/website", () => ({ SITE_URL: "https://test.givezy.co.za" }));
+vi.mock("../apps/mobile/src/lib/giving-switches", () => ({ IN_APP_GIVING: false, SAVED_CARDS: false }));
+
+// Loaded by a path the website's type check doesn't follow: give-entry.ts reaches test-build.ts, whose __DEV__ only the
+// phone app's own type check knows (that check covers give-entry.ts itself).
+type GiveEntry = {
+  giveScreenOpens(s: { giveInApp: boolean; preview: boolean; closedByServer: boolean }): boolean;
+  giveRoute(giveInApp: boolean, slug: string, extra?: { label?: string; campaign?: string }): unknown;
+  openGiveScreen(slug: string, extra?: { label?: string; campaign?: string }): void;
+};
+const giveEntryPath = "../apps/mobile/src/lib/give-entry";
+const { giveScreenOpens, giveRoute, openGiveScreen } = (await import(/* @vite-ignore */ giveEntryPath)) as GiveEntry;
+const app = (f: string) => readFileSync(path.resolve(import.meta.dirname, "../apps/mobile", f), "utf8");
+
+describe("whether the give screen shows its form", () => {
+  it("never live with giving in the app switched off, as in store builds", () => {
+    expect(giveScreenOpens({ giveInApp: false, preview: false, closedByServer: false })).toBe(false);
+    expect(giveScreenOpens({ giveInApp: false, preview: false, closedByServer: true })).toBe(false);
+  });
+  it("live with it on, unless the server has closed it", () => {
+    expect(giveScreenOpens({ giveInApp: true, preview: false, closedByServer: false })).toBe(true);
+    expect(giveScreenOpens({ giveInApp: true, preview: false, closedByServer: true })).toBe(false);
+  });
+  it("always in the design preview, where nothing is charged", () => {
+    expect(giveScreenOpens({ giveInApp: false, preview: true, closedByServer: false })).toBe(true);
+    expect(giveScreenOpens({ giveInApp: false, preview: true, closedByServer: true })).toBe(true);
+  });
+  it("is what the give screen uses, with the in-app switch", () => {
+    expect(app("src/app/give/[slug].tsx")).toMatch(/const closedHere = !giveScreenOpens\(\{ giveInApp: GIVE_IN_APP, preview,/);
+  });
+});
+
+describe("where Give leads", () => {
+  it("the give screen only when giving in the app is on, else the charity's page with its give sheet", () => {
+    expect(giveRoute(true, "soup-kitchen", { campaign: "c1" })).toEqual({ pathname: "/give/[slug]", params: { slug: "soup-kitchen", campaign: "c1" } });
+    expect(giveRoute(false, "soup-kitchen", { campaign: "c1" })).toEqual({ pathname: "/charity/[slug]", params: { slug: "soup-kitchen", sheet: "give" } });
+  });
+  it("openGiveScreen follows the switch (off here, as in a store build)", () => {
+    pushed.length = 0;
+    openGiveScreen("soup-kitchen");
+    expect(pushed).toEqual([{ pathname: "/charity/[slug]", params: { slug: "soup-kitchen", sheet: "give" } }]);
+  });
+  it("nothing else pushes the give screen directly: Progress's waiting gifts go through openGiveScreen", () => {
+    expect(app("src/components/pending-gifts.tsx")).not.toMatch(/pathname: "\/give\/\[slug\]"/);
+    expect(app("src/components/pending-gifts.tsx")).toContain("openGiveScreen(g.slug)");
+  });
+});

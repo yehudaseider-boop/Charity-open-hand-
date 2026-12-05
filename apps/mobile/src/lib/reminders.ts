@@ -136,3 +136,14 @@ export function mayResetReminders(status: string, givingLoaded: boolean, setting
   if (!settings.on) return status !== "loading";
   return status === "preview" || (status === "signed-in" && givingLoaded);
 }
+
+/**
+ * Undo of "Turn off" (review 05/12/2026): which gifts to set the phone's reminders again from, straight away. Turning
+ * it off clears them at once, but the regular check only sets them while the donor's gifts are known (`giftsKnown`), so
+ * signed out, or while their giving loads, Undo said "on" with nothing set. Then the donor's gifts as last known this
+ * session are used, as the reminder was set from them a moment ago. Null when the regular check will do it (gifts
+ * known), or when the gifts weren't known at any point this session: then it waits until they are, never a guess.
+ */
+export function undoSetsFrom(giftsKnown: boolean, lastKnown: readonly Date[] | null): readonly Date[] | null {
+  return giftsKnown ? null : lastKnown;
+}

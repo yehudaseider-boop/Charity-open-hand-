@@ -36,7 +36,7 @@ import { loadIncome } from "@/lib/income-store";
 import { inCause, savedCharities } from "@/lib/live-charities";
 import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, nextChargeText } from "@/lib/live-giving";
 import { loadCausePrefs } from "@/lib/cause-prefs";
-import { dismissGoalCard, goalCardDismissed, undoDismissGoalCard } from "@/lib/first-run";
+import { dismissGoalCard, goalCardDismissed, goalCardUndoText, undoDismissGoalCard } from "@/lib/first-run";
 import { useReminder } from "@/lib/reminder";
 import type { IncomeEntry } from "@/lib/ledger";
 import { useSaved } from "@/lib/saved";
@@ -278,8 +278,9 @@ export default function Home() {
                         label: "Undo",
                         run: () => {
                           setCardGone(false);
-                          setUndo({ text: "Taken back. The goal card is back." });
-                          void undoDismissGoalCard();
+                          setUndo(null);
+                          // "Taken back" only when the phone kept it (goalCardUndoText).
+                          void undoDismissGoalCard().then((ok) => setUndo({ text: goalCardUndoText(ok) }));
                         },
                       });
                     }}

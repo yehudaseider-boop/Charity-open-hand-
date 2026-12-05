@@ -42,6 +42,16 @@ export async function undoDismissGoalCard(): Promise<boolean> {
 }
 
 /**
+ * What Undo of "Not now" on the goal card says (review 05/12/2026): "Taken back" only when the phone forgot the
+ * dismissal. Otherwise the card is back on screen now, but would be hidden again next time, and it says so.
+ */
+export function goalCardUndoText(kept: boolean): string {
+  return kept
+    ? "Taken back. The goal card is back."
+    : "The goal card is back for now, but this phone didn't save that, so it may be hidden next time. You can set a goal on Progress any time.";
+}
+
+/**
  * Whether this gift is the donor's first, as far as the phone can tell: signed in, only when their giving
  * history has loaded fresh from the server and is empty; signed out (no history to see), only for someone who
  * came through the new first open and hasn't been invited yet.

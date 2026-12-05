@@ -1,13 +1,20 @@
 /** "Small yes first": who is invited to set a goal, the "kind of giver" answer, and causes sorted first. */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const store = new Map<string, string>();
+// The phone refusing to forget something (a locked keychain): removeItem throws while this is set.
+let removeFails = false;
 vi.mock("../apps/mobile/src/lib/secure-storage", () => ({
   secureStorage: {
     getItem: async (k: string) => store.get(k) ?? null,
     getItemStrict: async (k: string) => store.get(k) ?? null,
     setItem: async (k: string, v: string) => void store.set(k, v),
-    removeItem: async (k: string) => void store.delete(k),
+    removeItem: async (k: string) => {
+      if (removeFails) throw new Error("keychain locked");
+      store.delete(k);
+    },
   },
 }));
 // The account's profile row, as the signed-in donor's session sees it.
@@ -29,12 +36,13 @@ vi.mock("../apps/mobile/src/lib/supabase", () => ({
   },
 }));
 
-const { isFirstGift, shouldInviteGoal, goalInvited, markGoalInvited, goalCardDismissed, dismissGoalCard, undoDismissGoalCard } = await import("../apps/mobile/src/lib/first-run");
+const { isFirstGift, shouldInviteGoal, goalInvited, markGoalInvited, goalCardDismissed, dismissGoalCard, undoDismissGoalCard, goalCardUndoText } = await import("../apps/mobile/src/lib/first-run");
 const { cleanGiverType, saveGiverType, syncGiverType, GIVER_TYPES } = await import("../apps/mobile/src/lib/giver-type");
 const { causesFirst, raisingCausesFirst, weekPickFirst } = await import("../apps/mobile/src/lib/live-charities");
 
 beforeEach(() => {
   store.clear();
+  removeFails = false;
   Object.assign(profile, { giver_type: null, updates: 0, fail: false });
 });
 
@@ -71,6 +79,23 @@ describe("the goal invitation after a first gift", () => {
     await dismissGoalCard();
     expect(await undoDismissGoalCard()).toBe(true);
     expect(await goalCardDismissed()).toBe(false);
+    expect(goalCardUndoText(true)).toBe("Taken back. The goal card is back.");
+  });
+  it("never says Taken back when the phone wouldn't forget Not now (review 05/12/2026)", async () => {
+    await dismissGoalCard();
+    removeFails = true;
+    const kept = await undoDismissGoalCard();
+    expect(kept).toBe(false);
+    expect(await goalCardDismissed()).toBe(true);
+    const text = goalCardUndoText(kept);
+    expect(text).not.toMatch(/Taken back/);
+    expect(text).toMatch(/may be hidden next time/);
+    expect(text).not.toMatch(/!/);
+  });
+  it("Home shows what the phone answered, not a fixed Taken back", () => {
+    const home = readFileSync(path.resolve(import.meta.dirname, "../apps/mobile/src/app/(tabs)/home.tsx"), "utf8");
+    expect(home).toContain("undoDismissGoalCard().then((ok) => setUndo({ text: goalCardUndoText(ok) }))");
+    expect(home).not.toContain('"Taken back. The goal card is back."');
   });
 });
 

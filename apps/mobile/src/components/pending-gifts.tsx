@@ -6,6 +6,7 @@ import { Text } from "@/components/text";
 import { useAccount } from "@/lib/account";
 import { ddmmyyyy, hhmm, jhbDay } from "@/lib/format";
 import { giftTotalWords } from "@/lib/give-checks";
+import { openGiveScreen } from "@/lib/give-entry";
 import { refreshAfterGiving } from "@/lib/give-flow";
 import { haptic } from "@/lib/haptics";
 import { helpLine } from "@/lib/help";
@@ -90,7 +91,8 @@ export function PendingGifts() {
     };
   }, [known, owner, accountEmail, ask]);
 
-  const open = (g: PendingGift) => router.push({ pathname: "/give/[slug]", params: { slug: g.slug } });
+  // Like every other "Give" in the app (give-entry.ts): the give screen only when giving in the app is on.
+  const open = (g: PendingGift) => openGiveScreen(g.slug);
   const dismiss = (slug: string) => {
     setSettled((list) => list.filter((x) => x.slug !== slug));
     setShown((s) => {

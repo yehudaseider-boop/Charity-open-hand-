@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buttonTextFit, CHOOSE_AN_AMOUNT, footerAmountLine, GIVE_OFFLINE, isolateQuoted, offlineFrom, giftAmountError, giftTotalWords, givableTotal, loadingLine, STILL_CONNECTING, TYPE_AN_AMOUNT, waitingGiftLine } from "../apps/mobile/src/lib/give-checks";
+import { buttonTextFit, CHOOSE_AN_AMOUNT, LOADING_OFFLINE, footerAmountLine, GIVE_OFFLINE, isolateQuoted, offlineFrom, giftAmountError, giftTotalWords, givableTotal, loadingLine, STILL_CONNECTING, TYPE_AN_AMOUNT, waitingGiftLine } from "../apps/mobile/src/lib/give-checks";
 import { afterPaymentMade, leavePrompt, type LeaveState } from "../apps/mobile/src/lib/give-leave";
 import { nextFirstOfMonth, recurring } from "../apps/mobile/src/data/giving";
 import { nextChargeText } from "../apps/mobile/src/lib/live-giving";
@@ -99,6 +99,12 @@ describe("words while loading", () => {
     expect(loadingLine(0, 4_000)).toBeNull();
     expect(loadingLine(4_000, 4_000)).toBe("Still connecting… this is taking longer than usual.");
     expect(loadingLine(0, 4_000, null, true)).toMatch(/^You're offline/);
+  });
+  it("offline, says what to do, never that it opens by itself when the phone is back (review 05/12/2026)", () => {
+    // Nothing retries on reconnect, so no promise that it does: the screen's own Try again (or pull down) loads it.
+    expect(loadingLine(0, 4_000, null, true)).toBe(LOADING_OFFLINE);
+    expect(LOADING_OFFLINE).toBe("You're offline. Check your connection, then try again.");
+    expect(loadingLine(0, 4_000, null, true)).not.toMatch(/as soon as|when you're back|opens/);
   });
 });
 

@@ -50,7 +50,7 @@ import { charityShareText } from "@/lib/share";
 import { openGivingPage, refreshAfterGiving } from "@/lib/give-flow";
 import { SAVED_CARDS } from "@/lib/giving-switches";
 import { CHECKOUT_ORIGINS } from "@shared/gateway/checkout-origins";
-import { GIVE_IN_APP } from "@/lib/give-entry";
+import { GIVE_IN_APP, giveScreenOpens } from "@/lib/give-entry";
 import { haptic } from "@/lib/haptics";
 import { celebrates, stageLabel, TICK_MS, type GiveStage } from "@/lib/give-stage";
 import { confirmThen, openSite, openUrl } from "@/lib/open-site";
@@ -120,7 +120,8 @@ function paymentPageOrigins(site: string): string[] {
 export default function Give() {
   const insets = useSafeAreaInsets();
   const { width, height: windowHeight } = useWindowDimensions();
-  // No connection: said plainly above the button, which isn't ready until the phone is back online (04/12/2026).
+  // No connection: said plainly above the button (04/12/2026). The button still works: a phone's network reading can be
+  // wrong, so the gift is tried anyway and a real failure gets the usual plain message (see giveOnce).
   const offline = useOffline();
   // The pinned footer gives way to the form while the keyboard is up (small phones, 12/11/2026).
   const [keyboardUp, setKeyboardUp] = useState(false);
@@ -447,8 +448,9 @@ export default function Give() {
 
   // Giving on the website: the amount and monthly choice made here go along, so the website starts with them.
   const websiteUrl = slug ? donateUrl(SITE_URL, slug, label, campaignParam, { amountCents: parseRandToCents(amount), monthly }) : null;
-  // The preview and the demo always show the form (nothing is charged there); live, the switch decides.
-  const closedHere = !preview && (!GIVE_IN_APP || (ready && !ready.ok && ready.closed));
+  // The preview and the demo always show the form (nothing is charged there); live, the switch decides (off in store
+  // builds, so donors there give on the website) and then the server (giveScreenOpens, tested).
+  const closedHere = !giveScreenOpens({ giveInApp: GIVE_IN_APP, preview, closedByServer: Boolean(ready && !ready.ok && ready.closed) });
   // A link to a charity that isn't in the directory (QA 02/12/2026): said here, not sent to a website page that doesn't exist.
   if (closedHere && charity === null) {
     return (
