@@ -228,7 +228,7 @@ Deferred, low risk (listed so they are not forgotten): a stuck monthly attempt i
 - [ ] **A failed nightly job delays clean-up of left-over donor records.** The nightly job now also deletes donor records left over after a charity removes gifts. If it fails, they stay until the next night that works.
 - [ ] **Yosef: keyed email fingerprints in the audit log of the app's Stop changes.** When an account is erased, may the keyed email fingerprints in the audit rows of the app's Stop (charity messages) changes stay? They can't be read back to an address without our key.
 - [ ] **Decide (Yehuda): should the automatic jobs skip Shabbos and yom tov until launch?** The working rule covers our own work; the nightly rebuild, daily email and scheduled jobs still run by themselves.
-- [ ] **Check the payment provider's test webhook points at test.givezy.co.za.** In Paystack's test dashboard (and Stitch's, once set up), the webhook address must be `https://test.givezy.co.za/api/webhooks/paystack` (or `/stitch`), not a vercel.app address. The webhook address stays open on vercel.app, but the test site's own address is the one we keep everything on.
+- [ ] **Check the payment provider's test webhook points at test.givezy.co.za.** Details in "Coming-soon address" under A, point (1).
 - [ ] **Decide (Yehuda): a charity's notes when it removes a gift for a donor with no email.** Keep the charity's notes on that donor, or delete them with the left-over donor record?
 
 ## A2. Ask when you reach them (added 21/10/2026, from the Angel Network and Feed a Child meetings)
