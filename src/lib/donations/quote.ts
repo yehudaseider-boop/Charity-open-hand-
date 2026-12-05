@@ -1,12 +1,13 @@
 /**
  * What a donor pays, worked out the same way in the browser (the give form's live total) and on the server
  * (which works it out again at submit and refuses a total the donor did not see). Pure and dependency-free:
- * the config, the fee maths and the card charge rates only.
+ * the config and the fee maths. The card charge rates are passed in by the caller: the server reads them with
+ * cardChargeRates (src/lib/donations/card-charge.ts) and hands the give form the same ones, so nothing here reads
+ * which payment provider is active and no gateway code reaches the browser (review 05/12/2026).
  */
 import { platformConfig } from "@/config/platform";
 import { FeeError, priceDonation, type CardChargeRates, type Pricing } from "@/lib/fees";
 import { COMMA_THOUSANDS_MESSAGE, formatRand, looksLikeAmount, parseRandToCents, usesCommaThousands } from "@/lib/money";
-import { cardChargeRates } from "./card-charge";
 import { contributionAboveMaximumMessage, contributionCents, type ContributionChoice } from "./contribution";
 
 export type Quote = Pricing;
@@ -43,8 +44,8 @@ function feeErrorMessage(e: FeeError): string {
 export function quoteDonation(
   giftCents: number,
   contributionCents: number,
-  coverCardCharge = false,
-  rates: CardChargeRates | null = cardChargeRates(),
+  coverCardCharge: boolean,
+  rates: CardChargeRates | null,
 ): QuoteResult {
   try {
     const quote = priceDonation(giftCents, contributionCents, minimums, coverCardCharge ? rates : null);
@@ -70,7 +71,7 @@ export function quoteFromTyped(
   contribution: ContributionChoice,
   otherText: string,
   cover: boolean,
-  rates: CardChargeRates | null = null,
+  rates: CardChargeRates | null,
 ): { ok: true; quote: Quote } | { ok: false; message: string; field: "amount" | "contribution" } {
   const gift = parseRandToCents(amountText);
   if (gift === null) {
@@ -97,8 +98,9 @@ export function checkShownTotal(
   contributionCents: number,
   coverCardCharge: boolean,
   shownTotalCents: number,
+  rates: CardChargeRates | null,
 ): { ok: true; quote: Quote } | { ok: false; message: string; quote?: Quote } {
-  const quoted = quoteDonation(giftCents, contributionCents, coverCardCharge);
+  const quoted = quoteDonation(giftCents, contributionCents, coverCardCharge, rates);
   if (!quoted.ok) return { ok: false, message: quoted.message };
   if (quoted.quote.totalCents !== shownTotalCents) {
     return {

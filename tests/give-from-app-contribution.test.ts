@@ -19,7 +19,7 @@ const sent: Sent[] = [];
 vi.mock("@/app/c/[slug]/donate/actions", () => ({
   submitDonation: async (_slug: string, giftCents: number, contributionCents: number, cover: boolean, shownTotalCents: number, fromApp: boolean) => {
     sent.push({ giftCents, contributionCents, cover, shownTotalCents, fromApp });
-    const r = checkShownTotal(giftCents, contributionCents, cover, shownTotalCents);
+    const r = checkShownTotal(giftCents, contributionCents, cover, shownTotalCents, null);
     return r.ok ? { ok: false, message: "Accepted by the server." } : r;
   },
 }));

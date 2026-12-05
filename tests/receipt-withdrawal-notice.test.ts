@@ -124,7 +124,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-const { EMAIL_SWITCHED_OFF, RECEIPT_NEVER_EMAILED, noticeCanBeSentAgain, notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, missingNotice, whyFromVoidReason } = await import("@/lib/receipts/withdrawal-notice");
+const { EMAIL_SWITCHED_OFF, noticeCanBeSentAgain, notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, missingNotice, whyFromVoidReason } = await import("@/lib/receipts/withdrawal-notice");
 
 beforeEach(() => {
   notices = new Map();
@@ -207,12 +207,11 @@ describe("telling the donor", () => {
     expect(sent).toEqual([]);
   });
 
-  it("a receipt that was never emailed needs no withdrawal email: recorded as not needed, never sent (review 05/12/2026)", async () => {
+  it("a receipt that was never emailed is still told about: the donor can download it from their account or the app (review 05/12/2026)", async () => {
     receipt = { ...receipt, emailed_at: null, email_claimed_at: null };
-    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("skipped");
-    expect(notices.get("r1")).toMatchObject({ status: "skipped", last_error: RECEIPT_NEVER_EMAILED });
-    expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
-    expect(sent).toEqual([]);
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("sent");
+    expect(notices.get("r1")).toMatchObject({ status: "sent", last_error: null });
+    expect(sent).toHaveLength(1);
   });
 
   it("a receipt whose own email was started but not confirmed may have reached the donor, so they are told", async () => {

@@ -10,9 +10,9 @@ import { viewerCan } from "@/lib/charity/team";
  * when none wait; a plain line when it can't be read, never silence about held gifts.
  */
 export async function ProofWaitingNotice({ charityId }: { charityId: string }) {
-  // Asked together, not one after the other (review 05/12/2026); the count is shown only to a role that may see it.
-  const [can, n] = await Promise.all([viewerCan(charityId, "gifts"), countWaitingForProof(charityId)]);
-  if (!can) return null;
+  // The role first: a role that may not record gifts never has the count run for it (review 05/12/2026).
+  if (!(await viewerCan(charityId, "gifts"))) return null;
+  const n = await countWaitingForProof(charityId);
   const href = `/charity-admin/${charityId}/donations/proof`;
   if (n === null) {
     const on = await proofsSwitchedOn().catch(() => true);

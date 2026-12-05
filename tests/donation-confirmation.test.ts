@@ -100,8 +100,8 @@ const { quoteDonation } = await import("@/lib/donations/checkout");
 
 describe("the website's amount check", () => {
   it("refuses more than R1 000 000 in one go, as a typo guard", () => {
-    expect(quoteDonation(100_000_000, 0).ok).toBe(true);
-    const r = quoteDonation(100_000_001, 0);
+    expect(quoteDonation(100_000_000, 0, false, null).ok).toBe(true);
+    const r = quoteDonation(100_000_001, 0, false, null);
     expect(r.ok === false && r.message).toMatch(/most you can give online in one go is R1 000 000/);
   });
 });

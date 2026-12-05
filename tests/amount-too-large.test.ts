@@ -4,7 +4,7 @@ import { looksLikeAmount } from "@/lib/money";
 
 describe("a typed amount far too large to count", () => {
   it("says the maximum, not 'enter an amount'", () => {
-    const r = quoteFromTyped("99999999999999", "none", "", false);
+    const r = quoteFromTyped("99999999999999", "none", "", false, null);
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.field).toBe("amount");
@@ -12,7 +12,7 @@ describe("a typed amount far too large to count", () => {
     }
   });
   it("still asks for an amount when it isn't one", () => {
-    const r = quoteFromTyped("abc", "none", "", false);
+    const r = quoteFromTyped("abc", "none", "", false, null);
     expect(!r.ok && r.message).toBe("Enter an amount in Rand, for example 180 or 180.50.");
   });
   it("knows an amount when it sees one", () => {

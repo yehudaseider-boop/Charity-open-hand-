@@ -92,7 +92,7 @@ export function DashboardPicture() {
           ))}
         </ul>
         <div className="mt-4 flex items-center justify-between gap-3 rounded-[1rem] border-[1.5px] border-border px-4 py-3">
-          <span className="text-[14px] text-muted">s18A receipts for <ThisTaxYear built={taxYearFor(new Date())} /></span>
+          <span className="text-[14px] text-muted">s18A receipts for <ThisTaxYear built={taxYearFor(new Date()) - 1} ago={1} /></span>
           <span className="text-[14px] font-bold text-success">Ready to approve</span>
         </div>
       </Panel>

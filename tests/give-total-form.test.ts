@@ -39,7 +39,7 @@ let root: Root;
 let host: HTMLDivElement;
 beforeEach(async () => {
   sent.length = 0;
-  server = (s) => checkShownTotal(s.giftCents, s.contributionCents, s.cover, s.shownTotalCents);
+  server = (s) => checkShownTotal(s.giftCents, s.contributionCents, s.cover, s.shownTotalCents, null);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -204,7 +204,7 @@ describe("a total the server refuses", () => {
   it("shows the server's figures and message, sends exactly those next time, and goes back to the live total once the donor edits", async () => {
     await choose("1000");
     // The server's re-quote sees a different contribution than the one the total was shown for.
-    server = (s) => checkShownTotal(s.giftCents, s.contributionCents + 500, s.cover, s.shownTotalCents);
+    server = (s) => checkShownTotal(s.giftCents, s.contributionCents + 500, s.cover, s.shownTotalCents, null);
     await give();
     expect(sent.at(-1)?.shownTotalCents).toBe(26_000);
     expect(alertText()).toContain("The total is now R265, not the R260 you saw, so nothing was charged.");
@@ -213,7 +213,7 @@ describe("a total the server refuses", () => {
     expect(giveButton().textContent).toBe("Give R265");
     expect(host.textContent).toContain("R265");
 
-    server = (s) => checkShownTotal(s.giftCents, s.contributionCents, s.cover, s.shownTotalCents);
+    server = (s) => checkShownTotal(s.giftCents, s.contributionCents, s.cover, s.shownTotalCents, null);
     await give();
     expect(sent.at(-1)).toEqual({ giftCents: 25_000, contributionCents: 1_500, cover: false, shownTotalCents: 26_500 });
     expect(alertText()).toContain("Accepted by the server.");

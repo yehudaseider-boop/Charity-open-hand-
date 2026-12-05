@@ -23,10 +23,17 @@ function signingKeyBytes(b64: string): number {
 /**
  * Whether a Stitch webhook signing secret is whole and long enough to trust (review 05/12/2026): "whsec_" and at least
  * MIN_SIGNING_KEY_BYTES of key. The webhook refuses every message while it isn't, as Settings says "fix" for it: a key
- * short enough to guess would let anyone send a "paid" message that passes the check.
+ * short enough to guess would let anyone send a "paid" message that passes the check. Read through stitchSigningSecret,
+ * as the webhook signs with, so a secret pasted with a trailing newline or space passes both the same way.
  */
 export function stitchSigningSecretUsable(secret: string): boolean {
-  return secret.startsWith("whsec_") && signingKeyBytes(secret.slice("whsec_".length)) >= MIN_SIGNING_KEY_BYTES;
+  const s = stitchSigningSecret(secret);
+  return s.startsWith("whsec_") && signingKeyBytes(s.slice("whsec_".length)) >= MIN_SIGNING_KEY_BYTES;
+}
+
+/** The signing secret as checked and as signed with: spaces and newlines around it (easy to paste in) dropped. */
+export function stitchSigningSecret(secret: string | undefined): string {
+  return (secret ?? "").trim();
 }
 
 export function gatewaySettings(env: Env, site: "live" | "test" | "unknown"): SettingCheck[] {
@@ -54,7 +61,7 @@ export function gatewaySettings(env: Env, site: "live" | "test" | "unknown"): Se
       if (wrongKind) out.push({ name, status: "fix", says: `${wrongKind.replace(" Nothing was sent to the payment provider.", "")} Every gift is refused until it is changed.` });
       else out.push({ name, status: "ok", says: name === "STITCH_CLIENT_ID" ? (env[name].startsWith("test-") ? "A test client." : "A live client.") : "Set." });
     }
-    const secret = env.STITCH_WEBHOOK_SECRET ?? "";
+    const secret = stitchSigningSecret(env.STITCH_WEBHOOK_SECRET);
     if (!secret) out.push({ name: "STITCH_WEBHOOK_SECRET", status: "fix", says: "Missing. Payment messages from Stitch can't be checked, so no gift would ever be marked paid by them." });
     else if (!secret.startsWith("whsec_")) out.push({ name: "STITCH_WEBHOOK_SECRET", status: "fix", says: "Doesn't look like Stitch's signing secret. It starts with whsec_." });
     else if (signingKeyBytes(secret.slice("whsec_".length)) < MIN_SIGNING_KEY_BYTES) {

@@ -44,10 +44,10 @@ describe("Withdraw receipt", () => {
 describe("Send the email again", () => {
   it("never says the email has gone when it was skipped: it says why nothing was sent (review 05/12/2026)", async () => {
     againAnswer = "already";
-    notice = { status: "skipped", lastError: "not needed, because the s18A receipt itself was never emailed to the donor" };
+    notice = { status: "skipped", lastError: "no email address to send to (none given, or the donor's details were erased)" };
     expect(await resendWithdrawalNotice(ID, { ok: false }, new FormData())).toEqual({
       ok: false,
-      message: "Nothing was sent: not needed, because the s18A receipt itself was never emailed to the donor.",
+      message: "The donor can't be emailed: no email address to send to (none given, or the donor's details were erased). Nothing more was sent.",
     });
     notice = { status: "sent", lastError: null };
     expect(await resendWithdrawalNotice(ID, { ok: false }, new FormData())).toEqual({ ok: false, message: "This email has already gone, or is being sent right now. Nothing more was sent." });

@@ -458,6 +458,17 @@ describe("webhooks", () => {
     expect(await send(completed)).not.toBeNull();
   });
 
+  it("a whole signing secret pasted with a trailing newline or spaces is checked and signed with the same, so messages are accepted (review 05/12/2026)", async () => {
+    const { gatewaySettings } = await import("@/lib/gateway/settings");
+    for (const padded of [SECRET + "\n", ` ${SECRET} `, SECRET + "\r\n"]) {
+      process.env.STITCH_WEBHOOK_SECRET = padded;
+      expect(await send(completed)).not.toBeNull();
+      const check = gatewaySettings({ PAYMENT_GATEWAY: "stitch", STITCH_WEBHOOK_SECRET: padded }, "test").find((c) => c.name === "STITCH_WEBHOOK_SECRET");
+      expect(check?.status).toBe("ok");
+    }
+    process.env.STITCH_WEBHOOK_SECRET = SECRET;
+  });
+
   it("bug 2: a payment event shaped like Stitch's own example (no top-level type or id) is still read", async () => {
     const asDocumented = { data: completed.data };
     expect(await send(asDocumented, { id: "msg_doc" })).toMatchObject({ type: "payment_succeeded", reference: base.reference, eventId: "payment:msg_doc" });

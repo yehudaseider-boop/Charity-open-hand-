@@ -56,7 +56,7 @@ function withdrawalNoticeText(r: NoticeResult): string {
     case "sent":
       return "The donor was emailed to say so.";
     case "skipped":
-      return "The donor wasn't emailed: the s18A receipt itself was never emailed to them, there is no address to send to, or email is switched off here. The Withdrawn tab says which.";
+      return "The donor wasn't emailed: there is no address to send to, or email is switched off here. The Withdrawn tab says which.";
     case "already":
       return "The donor has already been emailed about it.";
     case "unknown":
@@ -77,7 +77,7 @@ export async function resendWithdrawalNotice(receiptId: string, _prev: FormState
   if (r === "already") {
     // Say what is really there (review 05/12/2026): a skipped notice never went, so "already gone" would be untrue.
     const notice = (await withdrawalNotices([receiptId]).catch(() => null))?.get(receiptId);
-    if (notice?.status === "skipped") return { ok: false, message: `Nothing was sent: ${notice.lastError ?? "there was no address to send to"}.` };
+    if (notice?.status === "skipped") return { ok: false, message: `The donor can't be emailed: ${notice.lastError ?? "there is no address to send to"}. Nothing more was sent.` };
     return { ok: false, message: "This email has already gone, or is being sent right now. Nothing more was sent." };
   }
   return { ok: r === "sent" || r === "skipped", message: withdrawalNoticeText(r) };

@@ -92,27 +92,27 @@ describe("the words", () => {
 
 describe("the live total and the server's check", () => {
   it("adds the chosen contribution as its own figure", () => {
-    expect(quoteFromTyped("250", 2_000, "", false)).toMatchObject({ ok: true, quote: { amountCents: 25_000, contributionCents: 2_000, totalCents: 27_000 } });
-    expect(quoteFromTyped("250", "none", "", false)).toMatchObject({ ok: true, quote: { contributionCents: 0, totalCents: 25_000 } });
-    expect(quoteFromTyped("250", "other", "45", false)).toMatchObject({ ok: true, quote: { contributionCents: 4_500, totalCents: 29_500 } });
+    expect(quoteFromTyped("250", 2_000, "", false, null)).toMatchObject({ ok: true, quote: { amountCents: 25_000, contributionCents: 2_000, totalCents: 27_000 } });
+    expect(quoteFromTyped("250", "none", "", false, null)).toMatchObject({ ok: true, quote: { contributionCents: 0, totalCents: 25_000 } });
+    expect(quoteFromTyped("250", "other", "45", false, null)).toMatchObject({ ok: true, quote: { contributionCents: 4_500, totalCents: 29_500 } });
   });
   it("puts a contribution over the cap, or 0 under Other, on the contribution box", () => {
-    expect(quoteFromTyped("250", "other", "6000", false)).toEqual({ ok: false, field: "contribution", message: "The most you can add for Givezy is R5 000. Choose a smaller amount, or No thanks." });
-    expect(quoteFromTyped("250", "other", "0", false)).toMatchObject({ ok: false, field: "contribution", message: expect.stringContaining("No thanks") });
+    expect(quoteFromTyped("250", "other", "6000", false, null)).toEqual({ ok: false, field: "contribution", message: "The most you can add for Givezy is R5 000. Choose a smaller amount, or No thanks." });
+    expect(quoteFromTyped("250", "other", "0", false, null)).toMatchObject({ ok: false, field: "contribution", message: expect.stringContaining("No thanks") });
   });
   it("still names the amount box first when both are wrong", () => {
-    expect(quoteFromTyped("", "other", "5", false)).toMatchObject({ ok: false, field: "amount" });
+    expect(quoteFromTyped("", "other", "5", false, null)).toMatchObject({ ok: false, field: "amount" });
   });
   it("the server allows R0, refuses under the minimum, and refuses a total the donor did not see", () => {
-    expect(quoteDonation(25_000, 0).ok).toBe(true);
-    expect(quoteDonation(25_000, 500)).toMatchObject({ ok: false, code: "contribution_below_minimum", message: "The minimum contribution to Givezy is R10." });
+    expect(quoteDonation(25_000, 0, false, null).ok).toBe(true);
+    expect(quoteDonation(25_000, 500, false, null)).toMatchObject({ ok: false, code: "contribution_below_minimum", message: "The minimum contribution to Givezy is R10." });
     // Over the cap: refused with the contribution's own words, never the gift's "contact the charity" (22/11/2026).
-    expect(quoteDonation(25_000, 500_001)).toEqual({ ok: false, code: "contribution_above_maximum", message: "The most you can add for Givezy is R5 000. Choose a smaller amount, or No thanks." });
-    expect(checkShownTotal(25_000, 5_000_000, false, 5_025_000)).toEqual({ ok: false, message: "The most you can add for Givezy is R5 000. Choose a smaller amount, or No thanks." });
-    expect(quoteDonation(25_000, 500_000).ok).toBe(true);
-    expect(checkShownTotal(25_000, 2_000, false, 27_000).ok).toBe(true);
+    expect(quoteDonation(25_000, 500_001, false, null)).toEqual({ ok: false, code: "contribution_above_maximum", message: "The most you can add for Givezy is R5 000. Choose a smaller amount, or No thanks." });
+    expect(checkShownTotal(25_000, 5_000_000, false, 5_025_000, null)).toEqual({ ok: false, message: "The most you can add for Givezy is R5 000. Choose a smaller amount, or No thanks." });
+    expect(quoteDonation(25_000, 500_000, false, null).ok).toBe(true);
+    expect(checkShownTotal(25_000, 2_000, false, 27_000, null).ok).toBe(true);
     // A preselected R20 the page didn't show (an old page that showed R250) is refused, nothing charged.
-    expect(checkShownTotal(25_000, 2_000, false, 25_000)).toMatchObject({ ok: false, message: expect.stringContaining("nothing was charged") });
+    expect(checkShownTotal(25_000, 2_000, false, 25_000, null)).toMatchObject({ ok: false, message: expect.stringContaining("nothing was charged") });
   });
 });
 

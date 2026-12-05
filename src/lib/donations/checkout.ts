@@ -14,6 +14,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { loadDonatableCharity } from "./charity";
 import { checkShownTotal, type Quote } from "./quote";
+import { cardChargeRates } from "./card-charge";
 import { issueConfirmationToken, reissueConfirmationToken } from "./confirmation-access";
 import { chargeDayOf, savedCardDonationId } from "./schedule";
 import { cameFromOf } from "./source";
@@ -141,7 +142,7 @@ export async function startDonation(args: {
   if (campaign && input.monthly === "on") return { ok: false, message: "Campaign gifts are once-off. Switch off monthly giving, or give monthly to the charity itself." };
 
   // Never charge a total the donor did not see: stop, say so plainly, and show the new figures (the form keeps everything typed).
-  const checked = checkShownTotal(args.giftCents, args.contributionCents, Boolean(args.coverCardCharge), args.shownTotalCents);
+  const checked = checkShownTotal(args.giftCents, args.contributionCents, Boolean(args.coverCardCharge), args.shownTotalCents, cardChargeRates());
   if (!checked.ok) return checked.quote ? { ok: false, message: checked.message, quote: checked.quote } : { ok: false, message: checked.message };
   const fees = checked.quote;
 

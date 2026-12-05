@@ -5,6 +5,7 @@ import { hitRateLimit, ipKeys } from "@/lib/rate-limit";
 import { appGivingOpen, appQuoteSchema } from "@/lib/donations/app-api";
 import { loadDonatableCharity } from "@/lib/donations/charity";
 import { quoteDonation } from "@/lib/donations/checkout";
+import { cardChargeRates } from "@/lib/donations/card-charge";
 import { tooManyTriesMessage } from "@/lib/donations/giving-guard-rules";
 import { legalConfig } from "@/config/legal";
 import { contributionAllowed, NO_CONTRIBUTION_IN_APP_MESSAGE } from "@/lib/donations/contribution";
@@ -24,6 +25,6 @@ export async function POST(request: NextRequest) {
   const charity = await loadDonatableCharity(body.data.slug);
   if (charity?.givingPaused) return NextResponse.json({ ok: false, message: GIVING_PAUSED_MESSAGE }, { status: 409 });
   if (!charity?.acceptingPayments) return NextResponse.json({ ok: false, message: "This charity can't take online donations right now." }, { status: 409 });
-  const result = quoteDonation(body.data.giftCents, body.data.contributionCents, body.data.coverCardCharge === true);
+  const result = quoteDonation(body.data.giftCents, body.data.contributionCents, body.data.coverCardCharge === true, cardChargeRates());
   return NextResponse.json(result, { status: result.ok ? 200 : 422 });
 }
