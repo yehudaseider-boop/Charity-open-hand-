@@ -73,8 +73,17 @@ describe("a saved-card gift whose answer was lost, on Progress (review 05/12/202
   });
   it("with it off (store builds), no button: says it can't be checked here and not to give again yet", () => {
     const off = card.slice(card.indexOf(") : ("), card.indexOf("{helpLine()}"));
-    expect(off).toContain("We can't check it from this app, so please don't give again until we've looked at it.");
+    // Nothing alerts the team, so it never says we will look at it: the donor checks with us (contact line below).
+    expect(off).toContain("We can't check it from this app, so please don't give again until you've checked with us.");
+    expect(off).not.toMatch(/we've looked at it|we'll look/);
     expect(off).not.toContain("<Button");
     expect(card).toContain("{helpLine()}");
+  });
+  it("with it off, has a way out: Done, asked first like the other waiting card, removing only this attempt", () => {
+    const off = card.slice(card.indexOf(") : ("), card.indexOf("{helpLine()}"));
+    expect(off).toContain('label="Done"');
+    expect(off).toMatch(/confirmThen\(\s*"Remove this gift\?",[\s\S]*"Remove",\s*\(\) => void \(g\.attemptId \? dropPendingAttempt\(owner, g\.slug, g\.attemptId\) : undefined\),\s*"Keep it",/);
+    // The other waiting card asks the same question.
+    expect(src.split('"Remove this gift?"').length - 1).toBe(2);
   });
 });

@@ -13,7 +13,7 @@ import { helpLine } from "@/lib/help";
 import { confirmThen } from "@/lib/open-site";
 import { afterPaymentMessage, expiredCheckMessage, paymentStatus } from "@/lib/pay-api";
 import { settles, type PendingGift } from "@/lib/pending-gift";
-import { dropPendingGift, loadPendingGifts, onPendingGiftsChange } from "@/lib/pending-gift-store";
+import { dropPendingAttempt, dropPendingGift, loadPendingGifts, onPendingGiftsChange } from "@/lib/pending-gift-store";
 import { SITE_URL } from "@/lib/website";
 import { colors, fonts, radius } from "@/theme/tokens";
 
@@ -161,7 +161,26 @@ export function PendingGifts() {
                   <Button label="Open your gift" onPress={() => open(g)} />
                 </>
               ) : (
-                <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. We can't check it from this app, so please don't give again until we've looked at it.`}</Text>
+                <>
+                  <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. We can't check it from this app, so please don't give again until you've checked with us.`}</Text>
+                  {/* A way out, asked first as on the other waiting card (nothing alerts us, so it would stay forever). */}
+                  {g.attemptId ? (
+                    <View style={styles.actions}>
+                      <TextLink
+                        label="Done"
+                        onPress={() =>
+                          confirmThen(
+                            "Remove this gift?",
+                            "Only once you've checked with us. If it did go through, the gift still arrives and you'll get an email.",
+                            "Remove",
+                            () => void (g.attemptId ? dropPendingAttempt(owner, g.slug, g.attemptId) : undefined),
+                            "Keep it",
+                          )
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </>
               )}
               <Text variant="label">{helpLine()}</Text>
             </View>
