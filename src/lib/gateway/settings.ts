@@ -20,6 +20,15 @@ function signingKeyBytes(b64: string): number {
   return Math.floor(((b64.length - padding) * 3) / 4);
 }
 
+/**
+ * Whether a Stitch webhook signing secret is whole and long enough to trust (review 05/12/2026): "whsec_" and at least
+ * MIN_SIGNING_KEY_BYTES of key. The webhook refuses every message while it isn't, as Settings says "fix" for it: a key
+ * short enough to guess would let anyone send a "paid" message that passes the check.
+ */
+export function stitchSigningSecretUsable(secret: string): boolean {
+  return secret.startsWith("whsec_") && signingKeyBytes(secret.slice("whsec_".length)) >= MIN_SIGNING_KEY_BYTES;
+}
+
 export function gatewaySettings(env: Env, site: "live" | "test" | "unknown"): SettingCheck[] {
   const gateway = env.PAYMENT_GATEWAY ?? "test";
   const out: SettingCheck[] = [];

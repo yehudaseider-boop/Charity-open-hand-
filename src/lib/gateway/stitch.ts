@@ -4,6 +4,7 @@ import { emailHash } from "@/lib/email-fingerprint";
 import { sameSecret } from "@/lib/secret-compare";
 import { gatewayTimeoutOverride } from "./timeout";
 import { keyModeProblem, siteKind } from "./key-mode";
+import { stitchSigningSecretUsable } from "./settings";
 import { GatewayError, type CardAuthorization, type ChargeRequest, type CheckoutRequest, type PaymentGateway, type VerifiedTransaction, type WebhookEvent } from "./types";
 
 /**
@@ -707,7 +708,13 @@ export const stitchGateway: PaymentGateway = {
     if (Math.abs(Date.now() / 1000 - Number(timestamp)) > WEBHOOK_TOLERANCE_SECONDS) return null;
     let want: string;
     try {
-      want = webhookSignature(setting("STITCH_WEBHOOK_SECRET"), id, timestamp, rawBody);
+      const secret = setting("STITCH_WEBHOOK_SECRET");
+      // Set but too short (or cut off when pasted): every message is refused, never checked against a guessable key.
+      if (!stitchSigningSecretUsable(secret)) {
+        console.error("[stitch] STITCH_WEBHOOK_SECRET is too short or not the whole secret, so every webhook is refused. Paste the full signing secret (admin Settings check).");
+        return null;
+      }
+      want = webhookSignature(secret, id, timestamp, rawBody);
     } catch {
       return null;
     }

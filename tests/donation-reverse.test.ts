@@ -30,17 +30,20 @@ const audits: { action: string; entityId?: string | null; details?: Record<strin
 const notices: [string, string][] = [];
 vi.mock("@/lib/receipts/withdrawal-notice", () => ({ notifyReceiptWithdrawn: async (id: string, why: string) => void notices.push([id, why]) }));
 
-/** record_partial_refund (migration 20261127000001), as the database answers it. */
+/** record_partial_refund (migration 20261201000002), as the database answers it. */
 function recordPartialRefundInDb(a: { p_donation_id: string; p_amount_cents: number; p_source: string; p_same_amount?: string }): string {
   const d = donations.find((x) => x.id === a.p_donation_id);
   if (!d) return "not_found";
   if (refundSources.has(a.p_source)) return "already";
   if (d.status !== "paid") return "not_paid";
   // (One gift in these tests, so every recorded refund is on it.)
-  const sameAmount = [...refundSources].filter(([, cents]) => cents === a.p_amount_cents).map(([source]) => source);
+  const all = [...refundSources];
+  const byHand = all.filter(([source]) => source.startsWith("admin:"));
   const rule = a.p_same_amount ?? "refuse";
-  if (rule === "refuse" && sameAmount.length) return "same_amount";
-  if (rule === "hold_if_by_hand" && sameAmount.some((x) => x.startsWith("admin:"))) return "same_amount";
+  // Any refund already on the gift (an admin entry without "a second, separate refund" ticked); any recorded by hand
+  // (the provider's report): the same amount or another, never counted without a person (01/12/2026).
+  if (rule === "refuse" && all.length) return all.some(([, cents]) => cents === a.p_amount_cents) ? "same_amount" : "other_amount";
+  if (rule === "hold_if_by_hand" && byHand.length) return byHand.some(([, cents]) => cents === a.p_amount_cents) ? "same_amount" : "other_amount";
   if (d.refunded_cents + a.p_amount_cents > d.amount_cents) return "too_much";
   refundSources.set(a.p_source, a.p_amount_cents);
   d.refunded_cents += a.p_amount_cents;
@@ -69,6 +72,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         update: (p: Record<string, unknown>) => ((patch = p), q),
         eq: (c: string, v: unknown) => ((f[c] = v), q),
         is: (c: string, v: unknown) => ((f[`${c}:is`] = v), q),
+        order: () => q,
         maybeSingle: async () => {
           if (table === "donation_refunds") {
             // The refund's own record (looked up by its source) exists only once record_partial_refund counted it.
@@ -83,7 +87,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         not: (c: string) => ((f[`${c}:set`] = true), q),
         then: (ok: (v: unknown) => unknown) => {
           if (table === "donation_refunds") {
-            const rows = [...refundSources].filter(([, cents]) => f.amount_cents === undefined || cents === f.amount_cents).map(([source]) => ({ source }));
+            const rows = [...refundSources].filter(([, cents]) => f.amount_cents === undefined || cents === f.amount_cents).map(([source, amount_cents]) => ({ source, amount_cents }));
             return Promise.resolve({ data: rows, error: null }).then(ok);
           }
           if (table === "s18a_receipt_donations") return Promise.resolve({ data: receiptLinks.filter((l) => l.donation_id === f.donation_id), error: null }).then(ok);
@@ -297,10 +301,29 @@ describe("partial refunds (20/11/2026)", () => {
     await handleRefund("paystack", "ref-1", 40_000, "evt-a");
     expect(donations[0]).toMatchObject({ status: "paid", refunded_cents: 40_000, receipt_hold: "refund being reviewed" });
     expect(audits).toEqual([expect.objectContaining({ action: "donation.refund_review", details: expect.objectContaining({ matchesRecordedByHand: true }) })]);
-    // A different amount is a different refund, and counts.
-    audits.length = 0;
+  });
+
+  it("a provider refund at a different amount from one recorded by hand is held too, with both amounts for the person (01/12/2026)", async () => {
+    // It may be the same refund typed in at the wrong amount (R400 by hand, the provider says R100): never counted twice.
+    donations = [gift({ amount_cents: 100_000, total_charged_cents: 100_000, refunded_cents: 40_000 })];
+    refundSources.set("admin:entry-1", 40_000);
     await handleRefund("paystack", "ref-1", 10_000, "evt-b");
-    expect(donations[0].refunded_cents).toBe(50_000);
+    expect(donations[0]).toMatchObject({ status: "paid", refunded_cents: 40_000, receipt_hold: "refund being reviewed" });
+    expect(refundSources.has("gateway_event:evt-b")).toBe(false);
+    expect(audits).toEqual([
+      expect.objectContaining({
+        action: "donation.refund_review",
+        entityId: "d1",
+        details: expect.objectContaining({ amountCents: 10_000, differsFromRecordedByHand: true, recordedByHandCents: [40_000] }),
+      }),
+    ]);
+  });
+
+  it("two refunds the provider reported are two refunds: only one recorded by hand holds the gift", async () => {
+    donations = [gift({ amount_cents: 100_000, total_charged_cents: 100_000 })];
+    await handleRefund("paystack", "ref-1", 40_000, "evt-a");
+    await handleRefund("paystack", "ref-1", 10_000, "evt-b");
+    expect(donations[0]).toMatchObject({ refunded_cents: 50_000, receipt_hold: null });
   });
 
   it("refunded in full in parts: the gift is marked refunded", async () => {
@@ -329,7 +352,9 @@ describe("partial refunds (20/11/2026)", () => {
     expect(await recordPartialRefund("d1", 5_000, "admin:e1", "admin-1", "recorded by a platform admin")).toBe("done");
     expect(await recordPartialRefund("d1", 5_000, "admin:e1", "admin-1", "recorded by a platform admin")).toBe("already");
     expect(donations[0].refunded_cents).toBe(5_000);
-    expect(await recordPartialRefund("d1", 15_001, "admin:e2", "admin-1", "x")).toBe("too_much");
+    // Another amount already on the gift is asked about first; ticked "a second, separate refund", it can't pass what is left.
+    expect(await recordPartialRefund("d1", 15_001, "admin:e2", "admin-1", "x")).toBe("other_amount");
+    expect(await recordPartialRefund("d1", 15_001, "admin:e2", "admin-1", "x", "allow")).toBe("too_much");
     expect(donations[0].refunded_cents).toBe(5_000);
     expect(await recordPartialRefund("zzz", 100, "admin:e3", "admin-1", "x")).toBe("not_found");
     donations[0].status = "charged_back";

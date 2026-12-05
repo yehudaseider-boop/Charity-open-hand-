@@ -11,9 +11,12 @@ vi.mock("@/lib/auth", () => ({ requirePlatformAdmin: async () => ({ userId: "111
 vi.mock("@/lib/audit", () => ({ logAudit: async () => { throw new Error("Audit log write failed: test"); } }));
 vi.mock("@/lib/receipts/runs", () => ({}));
 const told: [string, string][] = [];
+let againAnswer = "sent";
+let notice: { status: string; lastError: string | null } | null = null;
 vi.mock("@/lib/receipts/withdrawal-notice", () => ({
   notifyReceiptWithdrawn: async (id: string, why: string) => (told.push([id, why]), "sent"),
-  sendWithdrawalNoticeAgain: async () => "sent",
+  sendWithdrawalNoticeAgain: async () => againAnswer,
+  withdrawalNotices: async (ids: string[]) => new Map(notice ? [[ids[0], { receiptId: ids[0], sentAt: null, stuck: false, ...notice }]] : []),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
@@ -27,7 +30,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const ID = "22222222-2222-4222-8222-222222222222";
-const { voidReceipt } = await import("@/app/admin/receipts/actions");
+const { resendWithdrawalNotice, voidReceipt } = await import("@/app/admin/receipts/actions");
 
 describe("Withdraw receipt", () => {
   it("tells the donor even when the audit write after the withdrawal fails", async () => {
@@ -35,5 +38,18 @@ describe("Withdraw receipt", () => {
     f.set("reason", "Wrong address on it");
     await expect(voidReceipt(ID, { ok: false }, f)).rejects.toThrow(/Audit log/);
     expect(told).toEqual([[ID, "by_hand"]]);
+  });
+});
+
+describe("Send the email again", () => {
+  it("never says the email has gone when it was skipped: it says why nothing was sent (review 05/12/2026)", async () => {
+    againAnswer = "already";
+    notice = { status: "skipped", lastError: "not needed, because the s18A receipt itself was never emailed to the donor" };
+    expect(await resendWithdrawalNotice(ID, { ok: false }, new FormData())).toEqual({
+      ok: false,
+      message: "Nothing was sent: not needed, because the s18A receipt itself was never emailed to the donor.",
+    });
+    notice = { status: "sent", lastError: null };
+    expect(await resendWithdrawalNotice(ID, { ok: false }, new FormData())).toEqual({ ok: false, message: "This email has already gone, or is being sent right now. Nothing more was sent." });
   });
 });

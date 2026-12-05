@@ -15,6 +15,7 @@ import { Check } from "./check";
 import { impactLine, impactSource, type ImpactUnit } from "@/lib/charity/impact";
 import { platformConfig } from "@/config/platform";
 import { quoteFromTyped, type Quote } from "@/lib/donations/quote";
+import type { CardChargeRates } from "@/lib/fees";
 import { CONTRIBUTION_EXPLAINER, NO_CONTRIBUTION_NOTE, startingChoice, type ContributionChoice } from "@/lib/donations/contribution";
 import { asSentence } from "@/lib/text";
 import { LABEL_MAX } from "@/lib/donations/labels";
@@ -50,8 +51,11 @@ type Props = {
   source?: SourceTag | null;
   /** What one gift pays for, in the charity's own figure. */
   impactUnit?: ImpactUnit | null;
-  /** The payment provider's rates are known, so the donor may cover the card charge. */
-  cardChargeAvailable?: boolean;
+  /**
+   * The payment provider's card charge rates, from the server (cardChargeRates): when known, the donor may cover the
+   * card charge. Null or missing: no box. The browser never decides this itself (review 05/12/2026).
+   */
+  cardRates?: CardChargeRates | null;
   /** One agreement tick instead of the age tick and the Terms tick (platformConfig.checkout.singleAgreementTick). */
   singleAgreementTick?: boolean;
   /** Cloudflare's bot check site key, when the check is on (23/11/2026). */
@@ -119,7 +123,7 @@ function offlineOrDown(e: unknown): { ok: false; message: string } {
 
 export function DonateFlow({
   slug, charityName, receiptsAvailable, s18aDetailsBy, minimumLabel, suggestedCents = [], contributionMinimumLabel, initialLabel, initialAmountCents, initialMonthly = false,
-  fromApp, campaign, account, source, impactUnit, cardChargeAvailable = false, singleAgreementTick = false, botCheckKey = null,
+  fromApp, campaign, account, source, impactUnit, cardRates = null, singleAgreementTick = false, botCheckKey = null,
 }: Props) {
   /**
    * One part of the form (27/11/2026, Yehuda approved the flatter look): a thin line above it, never a lilac box round
@@ -140,14 +144,15 @@ export function DonateFlow({
   // they are still typing "3" of "300", and not for tabbing past an empty box (22/11/2026).
   const [amountTouched, setAmountTouched] = useState(false);
   const [contributionTouched, setContributionTouched] = useState(false);
-  const live = quoteFromTyped(amountText, contribChoice, contributionText, coverCharge);
+  const cardChargeAvailable = cardRates !== null;
+  const live = quoteFromTyped(amountText, contribChoice, contributionText, coverCharge, cardRates);
   // When the server worked out a different total (the provider's rates changed since the page opened), its figures
   // are shown instead until the donor changes the amount again, so Give always sends the total on screen.
   const [serverQuote, setServerQuote] = useState<Quote | null>(null);
   const quote = serverQuote ?? (live.ok ? live.quote : null);
   // What ticking "Cover the card charge" adds, in Rand, ticked or not (fresh review, 25/11/2026: it said "the total
   // below includes it" while unticked). The same sum the total uses; null until there is an amount to work it out from.
-  const coverWith = cardChargeAvailable ? (coverCharge ? live : quoteFromTyped(amountText, contribChoice, contributionText, true)) : null;
+  const coverWith = cardChargeAvailable ? (coverCharge ? live : quoteFromTyped(amountText, contribChoice, contributionText, true, cardRates)) : null;
   const coverAdds = coverWith?.ok && coverWith.quote.cardChargeCents > 0 ? coverWith.quote.cardChargeCents : null;
   const changed = () => setServerQuote(null);
   const chooseContribution = (c: ContributionChoice) => {

@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useFieldError } from "./action-form";
 import { shapeTypedDay, showDay, TYPED_DAY_PLACEHOLDER } from "@/lib/typed-date";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/charity/validation";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/charity/upload-limits";
 
 /** A page-unique id, so two forms with the same field name never share a label. */
 export function useFieldId(name: string) {

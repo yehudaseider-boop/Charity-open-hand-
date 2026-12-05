@@ -13,7 +13,10 @@ import { buildWithdrawalEmail, type WithdrawnWhy } from "./withdrawal-email";
  * 20261202000001_receipt_withdrawal_notices.sql) keeps it to one email: the row is claimed before the send, so two
  * calls at once, or a repeat of the refund message, never send twice.
  *
- * - sent: it went. skipped: nothing to send (no address, the donor's details were erased, or email is switched off).
+ * - sent: it went. skipped: nothing to send (no address, or the donor's details were erased), not needed (the receipt
+ *   itself was never emailed, so the donor was never told they had one: review 05/12/2026), or email is switched off
+ *   here. Only the last can be sent again later, from Admin, once email is on (review 05/12/2026: it said "This email
+ *   has already gone", which wasn't true).
  * - failed: the email service said no, so it surely didn't go. Admin, s18A receipts shows it with "Send the email
  *   again" (and it is a held item on Admin, Payments and in the daily email).
  * - unknown: the send was cut off part-way, so it may have gone. Never sent again by itself; a person asks the donor,
@@ -25,6 +28,18 @@ const TABLE = "s18a_receipt_withdrawal_notices";
 /** A send takes seconds; one claimed longer ago than this stopped part-way (it may have gone). */
 const CLAIM_MINUTES = 15;
 const SEND_LIMIT_MS = 8_000;
+
+/** Why a notice was skipped while email is switched off here: the one skip that can be sent again later. */
+export const EMAIL_SWITCHED_OFF = "email is switched off here, so nothing was sent";
+/** Why no notice is needed: the receipt's own email never went (nor started), so the donor was never sent it. */
+export const RECEIPT_NEVER_EMAILED = "not needed, because the s18A receipt itself was never emailed to the donor";
+
+/** May "Send the email again" be used on this notice? A failed one, one that may have gone, or one skipped while email was off. */
+export function noticeCanBeSentAgain(n: Pick<WithdrawalNotice, "status" | "lastError" | "stuck">): boolean {
+  if (n.status === "failed" || n.status === "unknown") return true;
+  if (n.status === "sending") return n.stuck;
+  return n.status === "skipped" && n.lastError === EMAIL_SWITCHED_OFF;
+}
 
 export type NoticeStatus = "sending" | "sent" | "skipped" | "failed" | "unknown";
 export type NoticeResult = "sent" | "skipped" | "failed" | "unknown" | "already" | "not_set_up";
@@ -54,6 +69,12 @@ export async function sendWithdrawalNoticeAgain(receiptId: string): Promise<Noti
     const first = await db.from(TABLE).update(retake).eq("receipt_id", receiptId).in("status", ["failed", "unknown"]).select("receipt_id");
     if (first.error) return first.error;
     let got = Boolean(first.data?.length);
+    if (!got) {
+      // Skipped only because email was switched off then: it never went, so it may go now.
+      const off = await db.from(TABLE).update(retake).eq("receipt_id", receiptId).eq("status", "skipped").eq("last_error", EMAIL_SWITCHED_OFF).select("receipt_id");
+      if (off.error) return off.error;
+      got = Boolean(off.data?.length);
+    }
     if (!got) {
       const stale = new Date(Date.now() - CLAIM_MINUTES * 60_000).toISOString();
       const second = await db.from(TABLE).update(retake).eq("receipt_id", receiptId).eq("status", "sending").lt("claimed_at", stale).select("receipt_id");
@@ -148,11 +169,14 @@ async function attempt(receiptId: string, claim: (db: Db, token: string) => Prom
   try {
     const { data: r, error } = await db
       .from("s18a_receipts")
-      .select("details, s18a_receipt_donations(donations(paid_at, donation_checkout_details(email)))")
+      .select("details, emailed_at, email_claimed_at, s18a_receipt_donations(donations(paid_at, donation_checkout_details(email)))")
       .eq("id", receiptId)
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!r) return await finish("failed", "The receipt was not found");
+    // Its own email never went and was never started (a start cut off may have gone): the donor was never sent this
+    // receipt, so there is nothing to take back by email. Recorded as not needed, never sent (review 05/12/2026).
+    if (!r.emailed_at && !r.email_claimed_at) return await finish("skipped", RECEIPT_NEVER_EMAILED);
     const details = r.details as ReceiptDetails & { receipt_reference: string };
     // The donor's email as typed with their most recent gift on the receipt (as the receipt email itself).
     type Link = { donations: { paid_at: string; donation_checkout_details: { email: string } | { email: string }[] | null } | null };
@@ -166,7 +190,7 @@ async function attempt(receiptId: string, claim: (db: Db, token: string) => Prom
     const mail = buildWithdrawalEmail({ details, reference: details.receipt_reference, why: claimed.why, siteUrl, platformName: platformConfig.appName });
     sending = true;
     const outcome = await getEmailTransport().send({ to, ...mail, signal: AbortSignal.timeout(SEND_LIMIT_MS) });
-    return await finish(outcome === "sent" ? "sent" : "skipped", outcome === "sent" ? null : "email is switched off here, so nothing was sent");
+    return await finish(outcome === "sent" ? "sent" : "skipped", outcome === "sent" ? null : EMAIL_SWITCHED_OFF);
   } catch (e) {
     // Only a send cut off on its way may have gone; anything before the send, or a refusal, surely didn't.
     return finish(sending && wasCutOff(e) ? "unknown" : "failed", safeErrorText(e)).catch(() => "failed" as const);

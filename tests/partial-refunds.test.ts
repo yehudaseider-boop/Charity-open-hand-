@@ -107,12 +107,14 @@ vi.mock("@/lib/donations/reverse", () => ({
   releaseDisputeHold: async () => true,
   reverseDonation: async () => "done",
   sameAmountRefunds: async () => sameAmount,
+  refundsOnGift: async () => onGift,
 }));
 
 const { clearHold, recordPartRefund } = await import("@/app/admin/payments/actions");
 const DONATION = "3f9a2c71-0b1d-4e5f-9a8b-123456789abc";
 const ENTRY = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 let sameAmount = { provider: 0, person: 0 };
+let onGift: { cents: number; by: "provider" | "person" }[] = [];
 const send = (amount: string, donation = DONATION, entry = ENTRY, separate = false) => {
   const f = new FormData();
   f.set("amount", amount);
@@ -184,6 +186,18 @@ describe("an admin records part of a gift refunded", () => {
     expect((await send("400")).ok).toBe(false);
     expect(await send("400", DONATION, ENTRY, true)).toMatchObject({ ok: true });
     expect(recorded.map((a) => a[5])).toEqual(["refuse", "refuse", "allow"]);
+  });
+
+  it("a refund at another amount already on the gift: names each one and who recorded it, and records nothing without the tick (01/12/2026)", async () => {
+    outcome = "other_amount";
+    onGift = [{ cents: 50_000, by: "provider" }, { cents: 5_500, by: "person" }];
+    expect(await send("55")).toEqual({
+      ok: false,
+      message:
+        "This gift already has a refund recorded: R500 (the payment provider told us), R55 (recorded here by hand). If yours is that same refund, don't record it again: check the amount at the payment provider first. If it's a second, separate refund, tick the box and save again.",
+    });
+    expect(recorded.map((a) => a[5])).toEqual(["refuse"]);
+    onGift = [];
   });
 
   it("needs a platform admin, as the other payment actions do", async () => {

@@ -54,6 +54,11 @@ async function removeFile(path: string): Promise<void> {
 }
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
+const issuedOn = (db: ReturnType<typeof createAdminClient>, slice: string[]) =>
+  db.from("s18a_receipt_donations").select("donation_id, s18a_receipts!inner(status)").in("donation_id", slice).eq("s18a_receipts.status", "issued");
+const proofsOn = (db: ReturnType<typeof createAdminClient>, slice: string[]) =>
+  db.from("gift_proof_donations").select("donation_id, gift_proofs!inner(status, review_note, created_at)").in("donation_id", slice);
+
 /**
  * The charity's gifts recorded by hand that ask for an s18A receipt, are paid, aren't on an issued receipt and whose
  * donor wasn't erased, with whether each is covered by proof. Read in pages: a charity can record thousands.
@@ -80,12 +85,18 @@ async function receiptableRecorded(charityId: string): Promise<(ProofGift & { co
   const ids = rows.map((r) => r.id as string);
   const issued = new Set<string>();
   const statuses = new Map<string, { status: ProofStatus; note: string | null; at: string }[]>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const slice = ids.slice(i, i + 200);
-    const [r, p] = await Promise.all([
-      db.from("s18a_receipt_donations").select("donation_id, s18a_receipts!inner(status)").in("donation_id", slice).eq("s18a_receipts.status", "issued"),
-      db.from("gift_proof_donations").select("donation_id, gift_proofs!inner(status, review_note, created_at)").in("donation_id", slice),
-    ]);
+  // In 200s, up to four lots at a time rather than one after the other (review 05/12/2026: the dashboard's notice waited
+  // on each lot in turn).
+  const slices: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) slices.push(ids.slice(i, i + 200));
+  const answers: { r: Awaited<ReturnType<typeof issuedOn>>; p: Awaited<ReturnType<typeof proofsOn>> }[] = [];
+  for (let i = 0; i < slices.length; i += 4) {
+    answers.push(...(await Promise.all(slices.slice(i, i + 4).map(async (slice) => {
+      const [r, p] = await Promise.all([issuedOn(db, slice), proofsOn(db, slice)]);
+      return { r, p };
+    }))));
+  }
+  for (const { r, p } of answers) {
     if (r.error) throw r.error;
     if (p.error) throw isMissing(p.error) ? new ProofsNotSetUp() : p.error;
     for (const x of r.data ?? []) issued.add(x.donation_id as string);
@@ -271,9 +282,14 @@ export function awaitingFinishMessage(): string {
 async function onListAwaitingSignOff(charityId: string, donationIds: string[]): Promise<"sign_off" | "finish" | null> {
   if (!donationIds.length) return null;
   const db = createAdminClient();
-  const { data: gifts, error } = await db.from("donations").select("tax_year").in("id", donationIds.slice(0, 1000));
-  if (error) throw error;
-  const years = [...new Set((gifts ?? []).map((g) => g.tax_year as number | null).filter((y): y is number => y !== null))];
+  // In 200s, like every other id list here (review 05/12/2026: up to 1 000 ids in one request made a very long address).
+  const found = new Set<number>();
+  for (let i = 0; i < donationIds.length; i += 200) {
+    const { data: gifts, error } = await db.from("donations").select("tax_year").in("id", donationIds.slice(i, i + 200));
+    if (error) throw error;
+    for (const g of gifts ?? []) if (g.tax_year !== null) found.add(g.tax_year as number);
+  }
+  const years = [...found];
   if (!years.length) return null;
   const { count, error: runError } = await db
     .from("receipt_runs")

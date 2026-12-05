@@ -5,7 +5,7 @@
  * picture. Every such gift, whatever the amount. One document can cover several gifts. Givezy can mark a document "not
  * accepted" with a short note; its gifts then wait for proof again. Pure: the words and checks, no database.
  */
-import { DOCUMENT_MIME, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/charity/validation";
+import { DOCUMENT_MIME, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/charity/upload-limits";
 
 export type ProofStatus = "submitted" | "not_accepted";
 

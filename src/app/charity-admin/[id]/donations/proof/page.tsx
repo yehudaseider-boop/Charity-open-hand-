@@ -19,6 +19,8 @@ export const metadata: Metadata = { title: "Proof for gifts recorded by hand" };
 
 /** How many waiting gifts the form lists at once (newest first): a charity can have recorded thousands. */
 const LIST_AT_MOST = 300;
+/** How many documents it lists (newest first), so the page stays quick however many are added (review 05/12/2026). */
+const DOCS_AT_MOST = 50;
 
 /**
  * Proof for gifts the charity recorded by hand (Yehuda, 02/12/2026): a deposit slip, EFT confirmation or bank statement
@@ -52,7 +54,8 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
   let docs: ProofDocument[] | null = null;
   let notSetUp = false;
   try {
-    [waiting, docs] = await Promise.all([giftsWaitingForProof(id), listProofs(id)]);
+    // One more document than is shown, to know whether there are more.
+    [waiting, docs] = await Promise.all([giftsWaitingForProof(id), listProofs(id, DOCS_AT_MOST + 1)]);
   } catch (e) {
     notSetUp = e instanceof ProofsNotSetUp;
     if (!notSetUp) console.error("[proof page]", e instanceof Error ? e.message : e);
@@ -112,8 +115,11 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
           </Card>
           {docs.length ? (
             <Card title="Documents you've added">
+              {docs.length > DOCS_AT_MOST ? (
+                <p className="mb-3 text-sm text-muted">Showing the newest {DOCS_AT_MOST} documents. Older ones are still kept and still count.</p>
+              ) : null}
               <ul className="divide-y divide-border text-sm">
-                {docs.map((d) => {
+                {docs.slice(0, DOCS_AT_MOST).map((d) => {
                   const kept = d.gifts.some((g) => g.onReceipt);
                   return (
                     <li key={d.id} className="space-y-2 py-3 first:pt-0 last:pb-0">

@@ -1,8 +1,9 @@
 import Image from "next/image";
 import { Icon, type IconName } from "@/components/marketing";
 import { platformConfig } from "@/config/platform";
-import { nextDayOfMonth } from "@/lib/dates";
+import { nextDayOfMonth, taxYearFor } from "@/lib/dates";
 import { NextGiftDate } from "./next-gift-date";
+import { ThisTaxYear } from "./this-tax-year";
 
 /**
  * Sample pictures for the public pages (home, For donors, For charities), drawn in the Givezy look. Every one is a
@@ -40,6 +41,7 @@ function Panel({ children, caption, className = "" }: { children: React.ReactNod
  * browser preview, so it is sharp on a phone. 390 × 704 (a 16:9 phone) shows the two top cards whole above the tab bar,
  * never a card cut in half (30/11/2026). Retake it when the app's Home changes: export the app for the web, open Home
  * (welcome already seen), screenshot at 390 × 704 with deviceScaleFactor 3, save as WebP with a new version number.
+ * Served as it is (`unoptimized`), like the other landing screens (gift-story.tsx): sharp, and no paid image resizing.
  */
 export function PhonePicture() {
   return (
@@ -54,8 +56,7 @@ export function PhonePicture() {
             alt="The Givezy app's Home screen, with sample data: give again to a charity you gave to, and a giving goal ring for the tax year."
             width={1170}
             height={2112}
-            sizes="(min-width: 768px) 20rem, 90vw"
-            quality={90}
+            unoptimized
             className="block h-auto w-full rounded-[1.75rem]"
           />
         </div>
@@ -91,7 +92,7 @@ export function DashboardPicture() {
           ))}
         </ul>
         <div className="mt-4 flex items-center justify-between gap-3 rounded-[1rem] border-[1.5px] border-border px-4 py-3">
-          <span className="text-[14px] text-muted">s18A receipts for 2026/27</span>
+          <span className="text-[14px] text-muted">s18A receipts for <ThisTaxYear built={taxYearFor(new Date())} /></span>
           <span className="text-[14px] font-bold text-success">Ready to approve</span>
         </div>
       </Panel>
@@ -166,7 +167,7 @@ export function ReceiptPicture() {
           <p className="font-display text-[1.25rem] font-bold">s18A receipt</p>
           <SampleTag />
         </div>
-        <p className="mt-1 text-[13px] text-muted">Tax year 01/03/2026 to 28/02/2027</p>
+        <p className="mt-1 text-[13px] text-muted">Tax year <ThisTaxYear built={taxYearFor(new Date())} as="span" /></p>
         <ul className="mt-4 flex flex-col text-[14px]">
           <li className="flex justify-between border-b border-border py-2"><span>A school charity</span><span className="font-bold">R1 250</span></li>
           <li className="flex justify-between border-b border-border py-2"><span>A food parcel charity</span><span className="font-bold">R2 160</span></li>

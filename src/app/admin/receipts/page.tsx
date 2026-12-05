@@ -13,7 +13,7 @@ import { adminReceiptsReads } from "@/lib/receipts/admin-reads";
 import { getRun, runNeedsFinishing, STUCK_MINUTES, type PlanSources } from "@/lib/receipts/runs";
 import { finishReceipts, markReceiptsStopped, notAcceptProof, receiptEmailArrived, receiptEmailSendAgain, resendWithdrawalNotice, sendBackReceipts, signOffReceipts, voidReceipt } from "./actions";
 import { EmailArrivedForm, EmailSendAgainForm, FinishForm, MarkStoppedForm, NotAcceptProofForm, SendBackForm, SignOffForm, VoidForm, WithdrawalEmailAgainForm } from "./forms";
-import { missingNotice, withdrawalNotices, type WithdrawalNotice } from "@/lib/receipts/withdrawal-notice";
+import { missingNotice, noticeCanBeSentAgain, withdrawalNotices, type WithdrawalNotice } from "@/lib/receipts/withdrawal-notice";
 import { Card } from "@/components/card";
 
 export const metadata: Metadata = { title: "Receipts" };
@@ -346,7 +346,16 @@ function WithdrawalNoticeLine({ receiptId, voidedAt, notice }: { receiptId: stri
     );
   }
   if (notice.status === "sent") return <p className="mt-1"><Badge tone="success">Donor emailed {notice.sentAt ? formatDate(notice.sentAt) : ""}</Badge></p>;
-  if (notice.status === "skipped") return <p className="mt-1 text-muted">Donor not emailed: {notice.lastError ?? "no address to send to"}.</p>;
+  if (notice.status === "skipped" && !noticeCanBeSentAgain(notice)) return <p className="mt-1 text-muted">Donor not emailed: {notice.lastError ?? "no address to send to"}.</p>;
+  // Skipped while email was switched off: it never went, so it can be sent once email is on (review 05/12/2026).
+  if (notice.status === "skipped") {
+    return (
+      <div className="mt-2 space-y-2 rounded-control bg-warning-soft p-3 text-warning">
+        <p>The donor hasn&apos;t been emailed about it: email was switched off here when it was withdrawn. Nothing was sent.</p>
+        <WithdrawalEmailAgainForm action={resendWithdrawalNotice.bind(null, receiptId)} mayHaveGone={false} />
+      </div>
+    );
+  }
   if (notice.status === "sending" && !notice.stuck) return <p className="mt-1 text-muted">Emailing the donor now. Refresh in a minute.</p>;
   const mayHaveGone = notice.status === "unknown" || notice.status === "sending";
   return (

@@ -12,7 +12,7 @@ import { approveRun, cancelRun, closedTaxYears } from "@/lib/receipts/runs";
 import { approveCertificate, declineCertificate, editCertificate, reopenCertificate, reviewFailureText, type Certificate, type ReviewFailure } from "@/lib/receipts/review-store";
 import { formToObject } from "@/lib/form";
 import { charityMissingRefusal, missingForCharity } from "@/lib/receipts/details";
-import { receiptRefusal, refusal } from "@/lib/charity/team";
+import { receiptRefusal } from "@/lib/charity/team";
 
 /** The charity approves the list of s18A receipts it was shown for a closed tax year. */
 export async function approveReceipts(charityId: string, taxYear: number, fingerprint: string, _prev: FormState, _formData: FormData): Promise<FormState> {
@@ -36,11 +36,15 @@ export async function approveReceipts(charityId: string, taxYear: number, finger
   redirect(`/charity-admin/${charityId}/receipts?done=${done}`);
 }
 
-/** Withdraw an approval Givezy hasn't signed off yet. It can be approved again afterwards. */
+/**
+ * Withdraw an approval Givezy hasn't signed off yet. It can be approved again afterwards. The same people as Approve
+ * (review 05/12/2026): the approval is the charity's own, so a Givezy admin can't take it back for the charity either
+ * (Givezy sends a list back from Admin instead).
+ */
 export async function withdrawReceipts(charityId: string, runId: string, _prev: FormState, _formData: FormData): Promise<FormState> {
   const viewer = await requireViewer();
   await loadCharityForManager(charityId);
-  const refused = await refusal(charityId, "receipts");
+  const refused = await receiptRefusal(charityId);
   if (refused) return { ok: false, message: refused };
   const ok = await cancelRun({ runId, charityId, userId: viewer.userId, reason: "The charity took back its approval." });
   revalidatePath(`/charity-admin/${charityId}/receipts`);

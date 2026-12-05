@@ -7,6 +7,7 @@ import { recordAction } from "@/lib/charity/charity-actions";
 import { checkChosenGifts } from "@/lib/charity/gift-proof";
 import { awaitingFinishMessage, checkProofFile, countWaitingForProof, ownRecordedIds, removeProof, saveProof } from "@/lib/charity/gift-proof-store";
 import { loadCharityForManager } from "@/lib/charity/queries";
+import { isUuid } from "@/lib/ids";
 import { refusal } from "@/lib/charity/team";
 import type { FormState } from "@/lib/form";
 
@@ -22,7 +23,7 @@ export async function addProof(charityId: string, _prev: FormState, formData: Fo
   const file = formData.get("proof");
   const fileProblem = file instanceof File ? await checkProofFile(file) : "Choose a file";
   const chosen = formData.getAll("gift").map(String);
-  const own = await ownRecordedIds(charityId, chosen.filter((v) => /^[0-9a-f-]{36}$/i.test(v)));
+  const own = await ownRecordedIds(charityId, chosen.filter(isUuid));
   const gifts = checkChosenGifts(chosen, own);
   if (fileProblem || !gifts.ok) {
     return {
@@ -53,7 +54,7 @@ export async function removeProofDocument(charityId: string, proofId: string, _p
   await loadCharityForManager(charityId);
   const refused = await refusal(charityId, "gifts");
   if (refused) return { ok: false, message: refused };
-  if (!/^[0-9a-f-]{36}$/i.test(proofId)) return { ok: false, message: "Nothing to remove." };
+  if (!isUuid(proofId)) return { ok: false, message: "Nothing to remove." };
   const r = await removeProof({ charityId, userId: viewer.userId, proofId });
   revalidatePath(`/charity-admin/${charityId}/donations`);
   if (!r.ok) {

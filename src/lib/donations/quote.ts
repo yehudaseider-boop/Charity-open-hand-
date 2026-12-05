@@ -4,7 +4,7 @@
  * the config, the fee maths and the card charge rates only.
  */
 import { platformConfig } from "@/config/platform";
-import { FeeError, priceDonation, type Pricing } from "@/lib/fees";
+import { FeeError, priceDonation, type CardChargeRates, type Pricing } from "@/lib/fees";
 import { COMMA_THOUSANDS_MESSAGE, formatRand, looksLikeAmount, parseRandToCents, usesCommaThousands } from "@/lib/money";
 import { cardChargeRates } from "./card-charge";
 import { contributionAboveMaximumMessage, contributionCents, type ContributionChoice } from "./contribution";
@@ -40,9 +40,13 @@ function feeErrorMessage(e: FeeError): string {
  * Work out what the donor will pay: the donation plus any contribution, plus the card charge when the donor ticked
  * "cover the card charge" and the provider's rates are known. No fees.
  */
-export function quoteDonation(giftCents: number, contributionCents: number, coverCardCharge = false): QuoteResult {
+export function quoteDonation(
+  giftCents: number,
+  contributionCents: number,
+  coverCardCharge = false,
+  rates: CardChargeRates | null = cardChargeRates(),
+): QuoteResult {
   try {
-    const rates = cardChargeRates();
     const quote = priceDonation(giftCents, contributionCents, minimums, coverCardCharge ? rates : null);
     const cardChargeOffer = rates ? (quote.cardChargeCents || priceDonation(giftCents, contributionCents, minimums, rates).cardChargeCents) : null;
     return { ok: true, quote, cardChargeOffer };
@@ -56,12 +60,17 @@ export function quoteDonation(giftCents: number, contributionCents: number, cove
  * The give form's live total, from what is chosen: the amount typed, and the contribution to Givezy (a preset
  * button, an amount typed under "Other", or "No thanks"). The same `quoteDonation` the server runs again at Give,
  * so the total on the button is the total charged. A problem names the box it belongs to.
+ *
+ * `rates` are the card charge rates the server gave the page (cardChargeRates, null when the box doesn't show): the
+ * browser never works out for itself which payment provider is taking payments, since that is a server setting it
+ * can't read (review 05/12/2026).
  */
 export function quoteFromTyped(
   amountText: string,
   contribution: ContributionChoice,
   otherText: string,
   cover: boolean,
+  rates: CardChargeRates | null = null,
 ): { ok: true; quote: Quote } | { ok: false; message: string; field: "amount" | "contribution" } {
   const gift = parseRandToCents(amountText);
   if (gift === null) {
@@ -73,7 +82,7 @@ export function quoteFromTyped(
   if (gift === 0) return { ok: false, field: "amount", message: `The minimum donation is ${formatRand(platformConfig.minDonationCents)}.` };
   const chosen = contributionCents(contribution, otherText, platformConfig.minContributionCents, platformConfig.maxContributionCents);
   if (!chosen.ok) return { ok: false, field: "contribution", message: chosen.message };
-  const result = quoteDonation(gift, chosen.cents, cover);
+  const result = quoteDonation(gift, chosen.cents, cover, rates);
   if (result.ok) return { ok: true, quote: result.quote };
   const contributionProblem = result.code === "contribution_below_minimum" || result.code === "contribution_above_maximum";
   return { ok: false, field: contributionProblem ? "contribution" : "amount", message: result.message };

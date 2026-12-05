@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { ChromeMark } from "@/components/chrome-mark";
 import PrivacyPage, { metadata as page } from "@/app/privacy/page";
 
-export const metadata: Metadata = { ...page };
+// Never listed by search engines (review 05/12/2026): these pages repeat the real page's title and description, and
+// only stand in for it on a holding address until launch. Links on them are still followed.
+export const metadata: Metadata = { ...page, robots: { index: false, follow: true } };
 
 /**
  * The privacy policy as a holding address (givezy.co.za until launch) shows it: the same page, with the holding page's

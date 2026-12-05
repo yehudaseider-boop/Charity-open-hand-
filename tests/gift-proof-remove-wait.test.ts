@@ -9,7 +9,7 @@ vi.mock("server-only", () => ({}));
 
 type Call = { table: string; ops: [string, unknown[]][] };
 const state = {
-  proof: null as null | { id: string; storage_path: string; file_name: string; gift_proof_donations: { donation_id: string }[] },
+  proof: null as null | { id: string; charity_id: string; storage_path: string; file_name: string; gift_proof_donations: { donation_id: string }[] },
   giftYears: [] as number[],
   openRuns: 0,
   /** Signed-off ("done") runs in those years, by what each still has to issue (null: an older summary without it). */
@@ -22,11 +22,19 @@ const state = {
 
 function answer(c: Call): unknown {
   const has = (op: string) => c.ops.some(([o]) => o === op);
-  if (c.table === "gift_proofs" && has("delete")) {
-    state.deleted = true;
-    return { data: [{ id: state.proof?.id }], error: null };
+  // Like the database: a document is found only by its own id and its own charity's id (review 05/12/2026: the fake
+  // ignored the charity filter, so a check that left it out would still have passed).
+  const eqs = c.ops.filter(([o]) => o === "eq").map(([, a]) => a as [string, unknown]);
+  const matches = (row: Record<string, unknown> | null) => Boolean(row) && eqs.every(([col, v]) => row![col] === v);
+  if (c.table === "gift_proofs") {
+    expect(eqs.map(([col]) => col)).toEqual(expect.arrayContaining(["id", "charity_id"]));
+    const found = matches(state.proof) ? state.proof : null;
+    if (has("delete")) {
+      if (found) state.deleted = true;
+      return { data: found ? [{ id: found.id }] : [], error: null };
+    }
+    return { data: found, error: null };
   }
-  if (c.table === "gift_proofs") return { data: state.proof, error: null };
   if (c.table === "donations") return { data: state.giftYears.map((y) => ({ tax_year: y })), error: null };
   if (c.table === "receipt_runs" && c.ops.some(([o, a]) => o === "eq" && a[0] === "status" && a[1] === "done")) {
     return { data: state.doneRuns.map((remaining) => ({ remaining })), error: null };
@@ -74,7 +82,7 @@ const CHARITY = "11111111-2222-4333-8444-000000000001";
 const PROOF = "11111111-2222-4333-8444-0000000000p1".replace("p", "a");
 
 beforeEach(() => {
-  state.proof = { id: PROOF, storage_path: "charity/one.pdf", file_name: "deposit slip.pdf", gift_proof_donations: [{ donation_id: "g1" }, { donation_id: "g2" }] };
+  state.proof = { id: PROOF, charity_id: CHARITY, storage_path: "charity/one.pdf", file_name: "deposit slip.pdf", gift_proof_donations: [{ donation_id: "g1" }, { donation_id: "g2" }] };
   state.giftYears = [2026];
   state.openRuns = 0;
   state.doneRuns = [];
@@ -127,7 +135,14 @@ describe("removing proof while the receipt list waits for Givezy", () => {
     logged.mockRestore();
   });
 
-  it("says it's gone when the document isn't this charity's (or was removed)", async () => {
+  it("says it's gone when the document isn't this charity's, and touches nothing", async () => {
+    const OTHER = "11111111-2222-4333-8444-000000000002";
+    expect(await removeProof({ charityId: OTHER, userId: "u1", proofId: PROOF })).toEqual({ ok: false, why: "gone" });
+    expect(state.deleted).toBe(false);
+    expect(state.filesRemoved).toEqual([]);
+  });
+
+  it("says it's gone when it was removed already", async () => {
     state.proof = null;
     expect(await removeProof({ charityId: CHARITY, userId: "u1", proofId: PROOF })).toEqual({ ok: false, why: "gone" });
   });

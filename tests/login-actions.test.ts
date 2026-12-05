@@ -127,7 +127,7 @@ describe("asking for a sign-in link", () => {
     expect(url.searchParams.has("email")).toBe(false);
     expect(url.toString()).not.toContain("dana");
     expect(await typedEmail()).toBe("dana@example.com");
-    expect(jar.get(TYPED_EMAIL_COOKIE)?.options).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 });
+    expect(jar.get(TYPED_EMAIL_COOKIE)?.options).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 600 });
     expect(sentProofMatches("dana@example.com", url.searchParams.get("s"))).toBe(true);
     expect(sentProofMatches("someone@example.com", url.searchParams.get("s"))).toBe(false);
   });
@@ -277,11 +277,11 @@ describe("the apply page's form", () => {
 });
 
 describe("the proof behind 'We sent a link to …'", () => {
-  it("runs out after an hour", () => {
+  it("runs out when the emailed code does, after 10 minutes (review 05/12/2026: it was an hour)", () => {
     const now = Date.now();
     const proof = sentProof("dana@example.com", now)!;
-    expect(sentProofMatches("Dana@Example.com", proof, now + 59 * 60_000)).toBe(true);
-    expect(sentProofMatches("dana@example.com", proof, now + 61 * 60_000)).toBe(false);
+    expect(sentProofMatches("Dana@Example.com", proof, now + 9 * 60_000)).toBe(true);
+    expect(sentProofMatches("dana@example.com", proof, now + 11 * 60_000)).toBe(false);
   });
 
   it("refuses a made-up or missing proof", () => {

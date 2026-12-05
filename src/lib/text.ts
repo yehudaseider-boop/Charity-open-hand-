@@ -18,10 +18,12 @@ export const normaliseLineBreaks = (s: string): string => s.replace(/\r\n?/g, "\
 /**
  * A message shown as a sentence ends with a full stop (review 04/12/2026: on the give form some had one and some
  * didn't, because they come from several shared rule files). Anything already ending in . ? or a closing quote stays.
+ * A trailing colon, semicolon or comma becomes the full stop, so "Check these:" reads "Check these." and never
+ * "Check these:." (review 05/12/2026).
  */
 export const asSentence = (s: string): string => {
-  const t = s.trimEnd();
-  return !t || /[.?!”"')]$/.test(t) ? t : `${t}.`;
+  const t = s.trimEnd().replace(/\s*[:;,]+$/, "");
+  return !t || /[.?!…”"')]$/.test(t) ? t : `${t}.`;
 };
 
 /** The words for an email box, the same on Sign in and the give form (review 04/12/2026). */

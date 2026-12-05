@@ -58,7 +58,7 @@ let notices: Map<string, Notice>;
 let email: string | null;
 let tableMissing: boolean;
 /** The withdrawn receipt itself, as s18a_receipts holds it. */
-let receipt: { status: string; voided_at: string | null; void_reason: string | null };
+let receipt: { status: string; voided_at: string | null; void_reason: string | null; emailed_at?: string | null; email_claimed_at?: string | null };
 const audits: string[] = [];
 const sent: { to: string; subject: string }[] = [];
 let sendAnswer: "sent" | "skipped" | Error;
@@ -95,7 +95,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         lt: (c: string, v: unknown) => ((f[`${c}:lt`] = v), q),
         maybeSingle: async () => {
           if (table === "s18a_receipts") {
-            return { data: { ...receipt, details, s18a_receipt_donations: [{ donations: { paid_at: "2026-10-01T10:00:00Z", donation_checkout_details: email === null ? null : { email } } }] }, error: null };
+            return { data: { emailed_at: "2027-03-02T08:00:00Z", email_claimed_at: null, ...receipt, details, s18a_receipt_donations: [{ donations: { paid_at: "2026-10-01T10:00:00Z", donation_checkout_details: email === null ? null : { email } } }] }, error: null };
           }
           if (tableMissing) return missing;
           return { data: notices.get(String(f.receipt_id)) ?? null, error: null };
@@ -113,6 +113,7 @@ vi.mock("@/lib/supabase/admin", () => ({
             (f.status === undefined || n.status === f.status) &&
             (f["status:in"] === undefined || (f["status:in"] as string[]).includes(n.status)) &&
             (f.claimed_at === undefined || n.claimed_at === f.claimed_at) &&
+            (f.last_error === undefined || n.last_error === f.last_error) &&
             (f["claimed_at:lt"] === undefined || (n.claimed_at !== null && n.claimed_at < String(f["claimed_at:lt"])));
           if (hit && patch) Object.assign(n, patch);
           return Promise.resolve({ data: hit ? [{ receipt_id: n.receipt_id }] : [], error: null }).then(ok);
@@ -123,7 +124,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-const { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, missingNotice, whyFromVoidReason } = await import("@/lib/receipts/withdrawal-notice");
+const { EMAIL_SWITCHED_OFF, RECEIPT_NEVER_EMAILED, noticeCanBeSentAgain, notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, missingNotice, whyFromVoidReason } = await import("@/lib/receipts/withdrawal-notice");
 
 beforeEach(() => {
   notices = new Map();
@@ -181,10 +182,43 @@ describe("telling the donor", () => {
     expect(notices.get("r1")?.status).toBe("skipped");
   });
 
-  it("with email switched off (nothing really sent) it is recorded as skipped, not sent", async () => {
+  it("with email switched off (nothing really sent) it is recorded as skipped, not sent, and can be sent once email is on (review 05/12/2026)", async () => {
     sendAnswer = "skipped";
     expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("skipped");
-    expect(notices.get("r1")?.status).toBe("skipped");
+    expect(notices.get("r1")).toMatchObject({ status: "skipped", last_error: EMAIL_SWITCHED_OFF });
+    expect(noticeCanBeSentAgain({ status: "skipped", lastError: EMAIL_SWITCHED_OFF, stuck: false })).toBe(true);
+    // Never by itself.
+    sendAnswer = "sent";
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("already");
+    expect(sent).toEqual([]);
+    // A person sends it from Admin: it goes, once.
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("sent");
+    expect(sent).toHaveLength(1);
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a skip with nothing to send (no address) is never sent again", async () => {
+    email = null;
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("skipped");
+    email = "thandi@example.co.za";
+    expect(noticeCanBeSentAgain({ status: "skipped", lastError: notices.get("r1")!.last_error, stuck: false })).toBe(false);
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
+    expect(sent).toEqual([]);
+  });
+
+  it("a receipt that was never emailed needs no withdrawal email: recorded as not needed, never sent (review 05/12/2026)", async () => {
+    receipt = { ...receipt, emailed_at: null, email_claimed_at: null };
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("skipped");
+    expect(notices.get("r1")).toMatchObject({ status: "skipped", last_error: RECEIPT_NEVER_EMAILED });
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
+    expect(sent).toEqual([]);
+  });
+
+  it("a receipt whose own email was started but not confirmed may have reached the donor, so they are told", async () => {
+    receipt = { ...receipt, emailed_at: null, email_claimed_at: "2027-03-02T08:00:00Z" };
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("sent");
+    expect(sent).toHaveLength(1);
   });
 
   it("before the table exists, nothing is sent (it couldn't be kept to once) and nothing throws", async () => {

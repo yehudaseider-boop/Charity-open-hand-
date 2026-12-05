@@ -77,7 +77,7 @@ export async function GivePage({ slug, sp }: { slug: string; sp: Record<string, 
           campaign={campaign ? { id: campaign.id, title: campaign.title } : undefined}
           account={account}
           source={sourceTag(sp.src)}
-          cardChargeAvailable={cardChargeRates() !== null}
+          cardRates={cardChargeRates()}
           singleAgreementTick={platformConfig.checkout.singleAgreementTick}
           botCheckKey={botCheckSiteKey()}
         />

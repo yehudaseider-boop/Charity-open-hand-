@@ -14,9 +14,12 @@ const required = (label: string, max = 200) =>
  * NPO and PBO numbers (02/12/2026, Yehuda: "make rules but not so harsh so hello wouldn't work but numbers would"; every
  * charity is checked against the public register by a person before approval). After taking out spaces, dashes,
  * slashes, dots and the word NPO or PBO, what is left must be digits, at least 3 of them. No official length is assumed.
+ * The word is taken off before and after the separators go ("NPO 123" and "123-456NPO" alike). Dashes include the
+ * long ones a certificate copied from a PDF or Word document carries ("123–456 NPO", review 05/12/2026).
  */
 function registrationDigits(v: string, word: "NPO" | "PBO"): boolean {
-  const rest = v.toUpperCase().replace(new RegExp(`^${word}|${word}$`, "g"), "").replace(/[\s\-/.]/g, "").replace(new RegExp(`^${word}|${word}$`, "g"), "");
+  const ends = new RegExp(`^${word}|${word}$`, "g");
+  const rest = v.toUpperCase().replace(ends, "").replace(/[\s\-\u2010-\u2015\u2212/.]/g, "").replace(ends, "");
   return /^\d{3,}$/.test(rest);
 }
 export const looksLikeNpoNumber = (v: string): boolean => registrationDigits(v, "NPO");
@@ -116,12 +119,8 @@ export const documentTypes = {
 } as const;
 export type DocumentType = keyof typeof documentTypes;
 
-// 4 MB: the hosting (Vercel) refuses any request over 4.5 MB before our code sees it, so the limit sits below that.
-// The one limit: the file picker (src/components/forms/fields.tsx) checks the same number before uploading.
-export const MAX_UPLOAD_MB = 4;
-export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
-export const DOCUMENT_MIME = ["application/pdf", "image/jpeg", "image/png"] as const;
-export const IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
+// The upload limits live in a module with no dependencies, so the browser's file picker can use them too.
+export { DOCUMENT_MIME, IMAGE_MIME, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/charity/upload-limits";
 
 /** Phone numbers as typed: "082 123 4567" -> "0821234567", "+27 (0)82 123 4567" -> "+27821234567" (src/lib/phone.ts). */
 export function normalisePhone(v: string | undefined) {

@@ -75,8 +75,18 @@ function secret(): Buffer | null {
   return process.env.NODE_ENV === "production" ? null : devSecret;
 }
 
-/** How long "We sent a link to …" may show the address after we sent it: as long as the emailed code works. */
-export const SENT_PROOF_MINUTES = 60;
+/**
+ * How long the emailed sign-in code works: Supabase's email OTP expiry, 600 seconds on the hosted projects (go-live
+ * list, "Login code lifetime") and in supabase/config.toml. Change all three together.
+ */
+export const SIGN_IN_CODE_MINUTES = 10;
+
+/**
+ * How long "We sent a code to …" may show the address after we sent it, and how long the typed address is kept in its
+ * cookie (lib/sign-in-email.ts): as long as the emailed code works, no longer (review 05/12/2026: it was an hour, so
+ * on a shared device the address could be seen for 50 minutes after the code had stopped working).
+ */
+export const SENT_PROOF_MINUTES = SIGN_IN_CODE_MINUTES;
 
 const sign = (email: string, until: number, key: Buffer) => createHmac("sha256", key).update(`login-sent|${email.trim().toLowerCase()}|${until}`).digest("base64url").slice(0, 32);
 

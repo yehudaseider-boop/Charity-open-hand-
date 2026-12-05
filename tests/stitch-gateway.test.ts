@@ -445,6 +445,19 @@ describe("webhooks", () => {
     expect(await send(completed)).toBeNull();
   });
 
+  it("with a signing secret set but obviously too short, or not Stitch's, every message is refused, even one signed with it (review 05/12/2026)", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const short of ["whsec_" + Buffer.from("short").toString("base64"), "whsec_", "whsec_!!!!", Buffer.from("a-long-random-signing-secret-for-tests").toString("base64")]) {
+      process.env.STITCH_WEBHOOK_SECRET = short;
+      expect(await send(completed, { secret: short })).toBeNull();
+    }
+    expect(logged).toHaveBeenCalledWith(expect.stringMatching(/STITCH_WEBHOOK_SECRET is too short/));
+    logged.mockRestore();
+    // The whole secret works again.
+    process.env.STITCH_WEBHOOK_SECRET = SECRET;
+    expect(await send(completed)).not.toBeNull();
+  });
+
   it("bug 2: a payment event shaped like Stitch's own example (no top-level type or id) is still read", async () => {
     const asDocumented = { data: completed.data };
     expect(await send(asDocumented, { id: "msg_doc" })).toMatchObject({ type: "payment_succeeded", reference: base.reference, eventId: "payment:msg_doc" });

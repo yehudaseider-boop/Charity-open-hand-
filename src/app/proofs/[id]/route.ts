@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { logAudit } from "@/lib/audit";
 import { signedInWithPassword } from "@/lib/auth";
 import { proofLink } from "@/lib/charity/gift-proof-store";
+import { isUuid } from "@/lib/ids";
 import { requestOrigin } from "@/lib/request-origin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,7 +23,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/proofs/[id]"
       status: 404,
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return gone();
+  // A real id only (review 05/12/2026: 36 of any hex digits and dashes passed).
+  if (!isUuid(id)) return gone();
 
   // Read as the person: only someone allowed to see it gets a row.
   const { data: proof } = await supabase.from("gift_proofs").select("id, charity_id").eq("id", id).maybeSingle();

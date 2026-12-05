@@ -30,7 +30,7 @@ export function YearRun({ charityId, taxYear, open, latest, plan, pending, canCh
               It&apos;s waiting for Givezy to check it. Nothing has gone to your donors yet.
             </p>
           )}
-          {open.status === "charity_approved" ? <WithdrawReceiptsForm action={withdrawReceipts.bind(null, charityId, open.id)} /> : null}
+          {open.status === "charity_approved" && canCheck ? <WithdrawReceiptsForm action={withdrawReceipts.bind(null, charityId, open.id)} /> : null}
         </div>
       </Card>
     );

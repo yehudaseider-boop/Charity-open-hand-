@@ -2,6 +2,7 @@ import Image from "next/image";
 import { Icon } from "@/components/marketing";
 import { DEMO_CHARITY } from "@/app/demo/dashboard/sample";
 import { formatRand } from "@/lib/money";
+import { ThisTaxYear } from "./this-tax-year";
 
 // One gift's story, drawn in the app's look (17/11/2026), shared by the home page and the pre-launch page so both
 // tell it the same way. Every name and amount is the dashboard demo's made-up sample data.
@@ -98,7 +99,7 @@ export function ThankYouEmail({ amountCents = 25_000 }: { amountCents?: number }
 export function Receipt({ amountCents = 25_000 }: { amountCents?: number }) {
   return (
     <div className={`${storyCard} p-4`}>
-      <p className="flex items-center justify-between text-[12px] font-bold text-muted">s18A receipt <span className="rounded-full bg-success-soft px-2 py-0.5 text-success">2026/27</span></p>
+      <p className="flex items-center justify-between text-[12px] font-bold text-muted">s18A receipt <span className="rounded-full bg-success-soft px-2 py-0.5 text-success"><ThisTaxYear /></span></p>
       <p className="mt-2 font-display text-[1.0625rem] font-extrabold leading-tight">Aisha S.</p>
       <p className="text-[12px] leading-snug text-muted">{charity}</p>
       <p className="mt-2 font-display text-[1.75rem] font-extrabold leading-none text-brand">{formatRand(amountCents)}</p>

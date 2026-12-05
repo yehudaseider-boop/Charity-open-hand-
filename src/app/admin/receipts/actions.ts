@@ -9,7 +9,7 @@ import { formatRand } from "@/lib/money";
 import { remainingText } from "@/lib/receipts/issue";
 import { allowReceiptEmailAgain, cancelRun, finishRun, getRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, type NoticeResult } from "@/lib/receipts/withdrawal-notice";
+import { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, withdrawalNotices, type NoticeResult } from "@/lib/receipts/withdrawal-notice";
 import { checkNotAcceptedNote } from "@/lib/charity/gift-proof";
 import { markProofNotAccepted, proofBeforeReview } from "@/lib/charity/gift-proof-store";
 
@@ -56,7 +56,7 @@ function withdrawalNoticeText(r: NoticeResult): string {
     case "sent":
       return "The donor was emailed to say so.";
     case "skipped":
-      return "The donor wasn't emailed: there is no address to send to, or email is switched off here.";
+      return "The donor wasn't emailed: the s18A receipt itself was never emailed to them, there is no address to send to, or email is switched off here. The Withdrawn tab says which.";
     case "already":
       return "The donor has already been emailed about it.";
     case "unknown":
@@ -74,7 +74,12 @@ export async function resendWithdrawalNotice(receiptId: string, _prev: FormState
   if (!isId(receiptId)) return { ok: false, message: "Receipt not found." };
   const r = await sendWithdrawalNoticeAgain(receiptId);
   revalidatePath("/admin/receipts");
-  if (r === "already") return { ok: false, message: "This email has already gone, or is being sent right now. Nothing more was sent." };
+  if (r === "already") {
+    // Say what is really there (review 05/12/2026): a skipped notice never went, so "already gone" would be untrue.
+    const notice = (await withdrawalNotices([receiptId]).catch(() => null))?.get(receiptId);
+    if (notice?.status === "skipped") return { ok: false, message: `Nothing was sent: ${notice.lastError ?? "there was no address to send to"}.` };
+    return { ok: false, message: "This email has already gone, or is being sent right now. Nothing more was sent." };
+  }
   return { ok: r === "sent" || r === "skipped", message: withdrawalNoticeText(r) };
 }
 
