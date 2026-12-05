@@ -4,6 +4,11 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **05/12/2026, night:** Yehuda: "Deploy plus A". Takes Friday's pushed work to the test site (the nightly rebuild
+  never ran: the deploy hook isn't set up yet): the app offers only the card-charge cover, store-rule fixes in the app,
+  and the review fixes (payment links reach only their own gift, donors recorded without an email are removed with
+  their gift and erasable by Admin, Finish carries on at once, Stop and Undo on charity messages, proof links on the
+  holding address, Update my card never reuses a page for a different amount). No database change.
 - **04/12/2026:** Yehuda: "push and deploy". Takes the polish pass and its review fixes to the test site: the give
   form shows every problem at once, the monthly box has one total, the full charity demo with sample data, charity
   sign-in worded for charities, the same "Undo" and menu labels everywhere, the For charities sample from the demo, and
