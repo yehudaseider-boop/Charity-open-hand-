@@ -83,7 +83,7 @@ export default function HomePage() {
       {origin() ? <JsonLd data={organisationData(origin())} /> : null}
 
       {/* 1. Hero: the promise on the left; on the right, one gift's story with a phone that is real to tap. */}
-      <section className="relative overflow-hidden bg-brand text-white">
+      <section className="relative overflow-hidden rounded-b-[2.25rem] bg-brand text-white">
         <span aria-hidden className="absolute -bottom-24 -left-24 h-64 w-64 rounded-full border-[40px] border-honey/20" />
         <div className="relative mx-auto grid max-w-[75rem] items-center gap-12 px-4 pb-14 pt-12 sm:px-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] xl:gap-8 lg:py-20">
           <div className="flex min-w-0 flex-col items-start gap-7">

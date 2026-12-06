@@ -705,3 +705,86 @@ body:has([data-chrome="holding"]) .chrome-full {
     animation: none;
   }
 }
+
+/*
+ * Fleece look (trial on the try/plush-look branch, 06/12/2026; Yehuda picked direction C, "Fleece", from three mock-ups).
+ * The surfaces share the characters' soft fur: a curly fibre texture on colour (blue blocks, orange and blue buttons,
+ * pale lilac and peach cards), fuzzy outlines on the splashes, and a soft halo round buttons and cards. Givezy colours
+ * only: the fibres are white, deep blue (--brand-deep), lavender or orange at low strength.
+ * Speed: every texture is a small SVG tile that the browser draws once and repeats, and the fuzzy outlines are masks
+ * drawn once, not live filters, so scrolling costs nothing extra. Reading: headlines and lines on the blue blocks
+ * carry a faint deep-blue shadow so the fibres never sit sharp behind words. Asking for more contrast turns it all off.
+ * To remove the look, delete this block.
+ */
+:root {
+  --fleece-on-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='turbulence' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.5 -.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='turbulence' baseFrequency='.42' numOctaves='4' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .043 0 0 0 0 .165 0 0 0 0 .451 0 0 0 1.8 -.5'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+  --fleece-lilac: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='turbulence' baseFrequency='.6' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .79 0 0 0 0 .71 0 0 0 0 .98 0 0 0 1.6 -.45'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  --fleece-peach: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='turbulence' baseFrequency='.6' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .54 0 0 0 0 .24 0 0 0 1.6 -.5'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E");
+  --fleece-on-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='turbulence' baseFrequency='.6' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.5 -.6'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E");
+  /* A disc with a furry edge, used as a mask so a splash keeps its colour and loses its hard outline. */
+  --fleece-disc: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Cfilter id='f' x='-5%25' y='-5%25' width='110%25' height='110%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.45' numOctaves='2'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='16' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3Ccircle cx='200' cy='200' r='190' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+:where(.bg-brand, .bg-navy) {
+  background-image: var(--fleece-on-dark);
+}
+.hero-glow {
+  background-image:
+    var(--fleece-on-dark),
+    radial-gradient(60rem 36rem at 85% 10%, rgba(201, 180, 250, 0.28), transparent 60%),
+    radial-gradient(44rem 30rem at 0% 100%, rgba(11, 42, 115, 0.85), transparent 65%);
+}
+:where(.bg-coral, .bg-honey) {
+  background-image: var(--fleece-on-light);
+}
+:where(.bg-honey-soft) {
+  background-image: var(--fleece-lilac);
+}
+:where(.bg-peach) {
+  background-image: var(--fleece-peach);
+}
+/* Splashes (decorative round shapes placed behind content) get a furry outline. */
+span[aria-hidden].absolute.rounded-full,
+span[aria-hidden] .absolute.rounded-full {
+  -webkit-mask: var(--fleece-disc) center / 100% 100% no-repeat;
+  mask: var(--fleece-disc) center / 100% 100% no-repeat;
+}
+/* A soft halo, like fur catching the light, round buttons and soft cards. The solid bottom edge stays. */
+.pressable {
+  box-shadow: 0 0 8px 2px rgba(23, 73, 181, 0.4), 0 4px 0 var(--edge);
+}
+.pressable.bg-coral {
+  box-shadow: 0 0 8px 2px rgba(255, 138, 61, 0.5), 0 4px 0 var(--edge);
+}
+.pressable:active {
+  box-shadow: 0 0 6px 1px rgba(23, 73, 181, 0.35), 0 1px 0 var(--edge);
+}
+.pressable.bg-coral:active {
+  box-shadow: 0 0 6px 1px rgba(255, 138, 61, 0.45), 0 1px 0 var(--edge);
+}
+.rounded-\[1\.5rem\].bg-honey-soft,
+.rounded-card.bg-honey-soft {
+  box-shadow: 0 0 0 1px rgba(201, 180, 250, 0.7), 0 0 10px 3px rgba(201, 180, 250, 0.5);
+}
+.rounded-\[1\.5rem\].bg-peach,
+.rounded-card.bg-peach {
+  box-shadow: 0 0 0 1px rgba(255, 138, 61, 0.22), 0 0 10px 3px rgba(255, 138, 61, 0.2);
+}
+/* Words on the big blue blocks keep a faint deep-blue shadow, so the fibres never sit sharp behind them. White cards
+   inside a blue block (the hero's phone, for example) are left alone. */
+section.bg-brand :is(h1, h2, h3, p):not(:where(.bg-white, .bg-surface, .bg-honey-soft, .bg-peach, .bg-coral) *) {
+  text-shadow: 0 1px 2px rgba(11, 42, 115, 0.55);
+}
+@media (prefers-contrast: more), print {
+  :where(.bg-brand, .bg-navy, .bg-coral, .bg-honey, .bg-honey-soft, .bg-peach),
+  .hero-glow {
+    background-image: none;
+  }
+  span[aria-hidden].absolute.rounded-full,
+  span[aria-hidden] .absolute.rounded-full {
+    -webkit-mask: none;
+    mask: none;
+  }
+  section.bg-brand :is(h1, h2, h3, p) {
+    text-shadow: none;
+  }
+}

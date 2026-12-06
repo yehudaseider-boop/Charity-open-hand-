@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { Animated, Easing, StyleSheet, View, type ViewStyle } from "react-native";
 import { reduceMotion } from "@/lib/motion";
+import { FuzzySplash } from "./fleece";
+
+/** From this size a bubble is a furry splash rather than a flat dot. */
+const FUZZY_FROM = 40;
 
 /** A slow up-and-down float, shared by the Givezy characters and the bubbles. Still when the phone asks for less motion. */
 export function useBob(on: boolean, distance: number, ms: number) {
@@ -39,9 +43,12 @@ function OneBubble({ b, slow }: { b: Bubble; slow: boolean }) {
     <Animated.View
       style={[
         { position: "absolute", width: b.size, height: b.size, borderRadius: b.size / 2, transform: [{ translateY: y }] },
-        b.ring ? { borderWidth: ring, borderColor: b.color } : { backgroundColor: b.color },
+        b.ring ? { borderWidth: ring, borderColor: b.color } : b.size < FUZZY_FROM ? { backgroundColor: b.color } : null,
         b.at,
       ]}
-    />
+    >
+      {/* The fleece look: a big dot gets a furry edge; small drifting dots stay crisp, where fur would only read as blur. */}
+      {!b.ring && b.size >= FUZZY_FROM ? <FuzzySplash color={b.color} style={{ width: b.size, height: b.size }} /> : null}
+    </Animated.View>
   );
 }

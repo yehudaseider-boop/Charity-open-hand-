@@ -1,6 +1,7 @@
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { colors } from "@/theme/tokens";
 import { Blob } from "./blob";
+import { Fleece } from "./fleece";
 import { Bubbles } from "./people";
 
 type Spot = { color: string; size: number; rotate: number; stretch?: number; at: ViewStyle };
@@ -65,6 +66,7 @@ export function BlueHeader({ children, paddingTop, style }: { children: React.Re
   return (
     <View style={[styles.header, { paddingTop }, style]}>
       <View style={styles.above} />
+      <Fleece tone="blue" />
       <Bubbles
         items={[
           { size: 128, color: colors.lilac, ring: true, at: { right: -52, bottom: -64 } },

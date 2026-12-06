@@ -126,7 +126,7 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
     <div className="full-bleed overflow-x-clip">
       {/* The blue opening (27/11/2026, Yehuda approved the preview), as the home and For charities pages: white
           headline with the second colour on one word, the search's orange button, and the causes on one row that scrolls sideways at every width. */}
-      <section className="relative isolate overflow-hidden bg-brand text-white">
+      <section className="relative isolate overflow-hidden rounded-b-[2.25rem] bg-brand text-white">
         <span aria-hidden className="pointer-events-none absolute -right-24 -top-24 -z-10 h-80 w-80 rounded-full border-[48px] border-honey/20" />
         <span aria-hidden className="pointer-events-none absolute -bottom-10 right-[18%] -z-10 h-20 w-20 rounded-full bg-coral max-md:hidden" />
         <div className="mx-auto flex max-w-[75rem] flex-col gap-6 px-4 pb-10 pt-10 sm:px-6 sm:pb-14 sm:pt-14">

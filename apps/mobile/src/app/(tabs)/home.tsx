@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Blob } from "@/components/blob";
 import { Bubbles } from "@/components/people";
 import { Character } from "@/components/character";
+import { Fleece } from "@/components/fleece";
 import { Button } from "@/components/button";
 import { CharityPhotoCard } from "@/components/charity-photo-card";
 import { NewsCard } from "@/components/charity-news";
@@ -180,6 +181,7 @@ export default function Home() {
           {/* One next step for this donor (22/11/2026): their first cause, or giving again to the charity they gave to last.
               The splashes stay clear of the words and the button. */}
           <View style={styles.hero}>
+            <Fleece tone="lilac" />
             <Bubbles
               items={[
                 { size: 150, color: colors.peach, at: { right: -50, top: -40 } },
@@ -220,6 +222,7 @@ export default function Home() {
         {/* The main goal, as a ring on blue. Without a goal it is a soft invitation that can be dismissed. */}
         {hideGoalCard ? null : <View style={styles.gutter}>
           <View style={styles.goalCard}>
+            <Fleece tone="blue" />
             <Blob size={100} color={colors.orange} rotate={20} style={{ right: -55, top: -60 }} />
             <Blob size={90} color={colors.lilac} rotate={-15} stretch={1.2} style={{ left: -50, bottom: -60 }} />
             {goals.status === "problem" && !preview ? (
@@ -400,6 +403,7 @@ export default function Home() {
         {/* The website's blue colour-block card, with a ring and a dot bleeding off its edges. */}
         <View style={styles.gutter}>
           <Pressable onPress={() => router.push("/receipts")} accessibilityRole="button" accessibilityLabel="s18A receipts, done for you. Ask for one when you give, and it arrives on its own at tax time. See your receipts" style={({ pressed }) => [styles.receiptsCard, pressed && { opacity: 0.92 }]}>
+            <Fleece tone="blue" />
             <Bubbles
               items={[
                 { size: 90, color: colors.lilac, ring: true, at: { right: -30, bottom: -34 } },
