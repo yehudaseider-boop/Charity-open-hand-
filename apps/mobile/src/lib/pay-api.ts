@@ -421,8 +421,11 @@ export async function paymentStatus(site: string, reference: string, token: stri
  * now. `signedIn`: the gift shows under Progress; signed out, the donor is told to sign in to see it there.
  */
 export function expiredCheckMessage(signedIn: boolean): string {
-  const where = signedIn ? ", and the gift is under Progress." : ". Sign in with the email you gave with to see your gifts under Progress.";
-  return `This gift's check link has expired, for your safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation is in your email${where}`;
+  // Signed out, no "your" (Yehuda, 06/12/2026): whoever holds the phone may not be the giver.
+  if (!signedIn) {
+    return "This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email you gave with to see the gifts under Progress.";
+  }
+  return "This gift's check link has expired, for your safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation is in your email, and the gift is under Progress.";
 }
 
 export function afterPaymentMessage(outcome: Exclude<PaymentOutcome, "paid"> | "unknown", savedCard = false, checkedAt?: Date, signedIn = false): string {
@@ -434,13 +437,16 @@ export function afterPaymentMessage(outcome: Exclude<PaymentOutcome, "paid"> | "
   // No answer from our server (offline, a timeout, busy): nothing is known, so no "last checked" time and no claim
   // that the provider is still confirming.
   if (outcome === "unknown") return "We couldn't reach Givezy to check. Nothing has changed. Check again when you're connected.";
-  if (outcome === "failed") return "This payment didn't go through, so nothing was charged. This usually means the card was declined or the payment page was closed. Your details are still here: hold to give to try again, or use another card.";
+  // Signed out, the same words without "your" (Yehuda, 06/12/2026); signed in, unchanged.
+  const details = signedIn ? "Your details" : "The details";
+  if (outcome === "failed") return `This payment didn't go through, so nothing was charged. This usually means the card was declined or the payment page was closed. ${details} are still here: hold to give to try again, or use another card.`;
   if (outcome === "expired") return expiredCheckMessage(signedIn);
-  if (outcome === "reversed") return "This donation was refunded, so nothing is owed on it. Your details are still here if you'd like to give again.";
-  if (outcome === "not_found") return "We couldn't find that payment, so nothing was charged. Your details are still here: hold to give to try again.";
+  if (outcome === "reversed") return `This donation was refunded, so nothing is owed on it. ${details} are still here if you'd like to give again.`;
+  if (outcome === "not_found") return `We couldn't find that payment, so nothing was charged. ${details} are still here: hold to give to try again.`;
   if (outcome === "review") return `Something about this payment needs a person to look at it. Please don't pay again. A person will look at it. ${helpLine()}${last}`;
-  if (savedCard) return `Your bank is still confirming this payment. Please don't give again: tap Check again in a minute. We'll also email you when it's through.${last}`;
-  return `We're still waiting to hear whether your payment went through. If you finished paying, please don't pay again: tap Check again in a minute, or wait for your confirmation email. If you closed the page without paying, nothing was charged.${last}`;
+  if (savedCard) return `${signedIn ? "Your" : "The"} bank is still confirming this payment. Please don't give again: tap Check again in a minute. We'll also email you when it's through.${last}`;
+  const your = signedIn ? "your" : "the";
+  return `We're still waiting to hear whether ${your} payment went through. If you finished paying, please don't pay again: tap Check again in a minute, or wait for ${your} confirmation email. If you closed the page without paying, nothing was charged.${last}`;
 }
 
 /** How a message looks: a red error, or a calm note while we wait for an answer. */

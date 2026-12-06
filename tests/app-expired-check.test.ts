@@ -34,7 +34,10 @@ describe("an expired check link in the app", () => {
   it("signed out, it says to sign in to see the gifts", () => {
     const m = afterPaymentMessage("expired");
     expect(m).toBe(expiredCheckMessage(false));
-    expect(m).toMatch(/Sign in with the email you gave with to see your gifts under Progress\.$/);
+    expect(m).toBe(
+      "This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email you gave with to see the gifts under Progress.",
+    );
+    expect(m).not.toMatch(/\byour\b/i);
   });
 
   it("is a calm note, never a red error, and uses the house style", () => {
@@ -47,8 +50,8 @@ describe("an expired check link in the app", () => {
 
   it("reads well after the waiting-gift line on the give screen", () => {
     const line = waitingGiftLine({ charityName: "Demo Charity", sentAt: "2026-10-20T14:39:00Z", summary: { cents: 3_000, contributionCents: 100 } });
-    expect(`Your gift of ${line} ${expiredCheckMessage(false)}`).toBe(
-      "Your gift of R31 to Demo Charity, started at 16:39 on 20/10/2026. This gift's check link has expired, for your safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation is in your email. Sign in with the email you gave with to see your gifts under Progress.",
+    expect(`${line} ${expiredCheckMessage(false)}`).toBe(
+      "R31 to Demo Charity, started at 16:39 on 20/10/2026. This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email you gave with to see the gifts under Progress.",
     );
   });
 });

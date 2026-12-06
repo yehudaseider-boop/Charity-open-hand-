@@ -95,6 +95,23 @@ describe("before and after the payment page", () => {
     expect(afterPaymentMessage("not_found")).toMatch(/nothing was charged/);
     for (const o of ["failed", "review", "pending", "not_found"] as const) expect(afterPaymentMessage(o)).not.toMatch(/!|—/);
   });
+
+  it("signed out, the follow-on sentences say 'the', never 'your'; signed in, unchanged (Yehuda, 06/12/2026)", () => {
+    expect(afterPaymentMessage("failed")).toBe("This payment didn't go through, so nothing was charged. This usually means the card was declined or the payment page was closed. The details are still here: hold to give to try again, or use another card.");
+    expect(afterPaymentMessage("reversed")).toBe("This donation was refunded, so nothing is owed on it. The details are still here if you'd like to give again.");
+    expect(afterPaymentMessage("not_found")).toBe("We couldn't find that payment, so nothing was charged. The details are still here: hold to give to try again.");
+    expect(afterPaymentMessage("pending")).toBe("We're still waiting to hear whether the payment went through. If you finished paying, please don't pay again: tap Check again in a minute, or wait for the confirmation email. If you closed the page without paying, nothing was charged.");
+    expect(afterPaymentMessage("pending", true)).toBe("The bank is still confirming this payment. Please don't give again: tap Check again in a minute. We'll also email you when it's through.");
+    for (const o of ["failed", "reversed", "not_found", "pending", "review", "unknown", "expired"] as const) {
+      expect(afterPaymentMessage(o)).not.toMatch(/\byour\b/i);
+      expect(afterPaymentMessage(o, true)).not.toMatch(/\byour\b/i);
+    }
+    expect(afterPaymentMessage("failed", false, undefined, true)).toBe("This payment didn't go through, so nothing was charged. This usually means the card was declined or the payment page was closed. Your details are still here: hold to give to try again, or use another card.");
+    expect(afterPaymentMessage("reversed", false, undefined, true)).toBe("This donation was refunded, so nothing is owed on it. Your details are still here if you'd like to give again.");
+    expect(afterPaymentMessage("not_found", false, undefined, true)).toBe("We couldn't find that payment, so nothing was charged. Your details are still here: hold to give to try again.");
+    expect(afterPaymentMessage("pending", false, undefined, true)).toBe("We're still waiting to hear whether your payment went through. If you finished paying, please don't pay again: tap Check again in a minute, or wait for your confirmation email. If you closed the page without paying, nothing was charged.");
+    expect(afterPaymentMessage("pending", true, undefined, true)).toBe("Your bank is still confirming this payment. Please don't give again: tap Check again in a minute. We'll also email you when it's through.");
+  });
   it("puts a past amount in the box as the donor would type it", () => {
     expect(centsToInput(18_000)).toBe("180");
     expect(centsToInput(18_050)).toBe("180.50");
