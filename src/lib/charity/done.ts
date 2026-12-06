@@ -357,6 +357,74 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
   }
 }
 
+/**
+ * The panel's short headline (Yehuda, 06/12/2026: "it needs to be a bit more obvious that your save was saved"), and
+ * whether only part of it went through, so a big green "Saved" never sits over a sentence saying something failed.
+ */
+export function headlineOf(kind: ActionKind, d: Details): { text: string; partly: boolean } {
+  const proofMissed = d.proof === "failed" || d.proof === "off";
+  switch (kind) {
+    case "profile_saved": return d.categoriesNotSaved ? { text: "Partly saved", partly: true } : ok("Saved");
+    case "gift_recorded": return { text: "Gift recorded", partly: proofMissed };
+    case "gifts_imported": return { text: "Gifts added", partly: proofMissed || Number(d.leftOut ?? 0) > 0 };
+    case "thank_you_sent":
+      return !Number(d.sent ?? 0) ? { text: "Nobody emailed", partly: true } : { text: "Thank-you sent", partly: Number(d.failed ?? 0) > 0 };
+    case "s18a_reminders_sent": {
+      const trouble = Number(d.failed ?? 0) > 0 || Number(d.unknown ?? 0) > 0 || Boolean(d.interrupted);
+      return !Number(d.sent ?? 0) ? { text: trouble ? "Reminders not confirmed" : "No reminders sent", partly: true } : { text: "Reminders sent", partly: trouble };
+    }
+    case "certificate_declined": return { text: "s18A receipt declined", partly: d.emailed !== "sent" && d.emailed !== "no_address" };
+    case "member_added": return d.already ? { text: "Nothing changed", partly: true } : ok("Team member added");
+    case "journey_existing_added":
+    case "journey_winback_added":
+      return Number(d.added ?? 0) ? ok("Donors added") : { text: "Nobody new added", partly: true };
+    case "appeal_sent": {
+      const nobody = !Number(d.sent ?? 0) && !Number(d.waiting ?? 0);
+      return nobody ? { text: "Saved, nobody emailed", partly: true } : { text: "Email sent", partly: Number(d.failed ?? 0) > 0 };
+    }
+    case "thank_you_wording_saved":
+    case "focus_saved":
+    case "organisation_saved":
+    case "address_saved":
+    case "sars_details_saved":
+    case "contact_saved":
+    case "bank_saved":
+    case "journey_saved":
+      return ok("Saved");
+    case "logo_changed": return ok("Logo changed");
+    case "cover_changed": return ok("Cover image changed");
+    case "video_saved": return ok("Video saved");
+    case "video_removed": return ok("Video removed");
+    case "focus_removed": return ok("Focus removed");
+    case "donation_emails_on": return ok("Donation emails on");
+    case "donation_emails_off": return ok("Donation emails off");
+    case "campaign_started": return ok("Campaign started");
+    case "campaign_ended": return ok("Campaign ended");
+    case "update_posted": return ok("Update posted");
+    case "update_removed": return ok("Update removed");
+    case "photo_added": return ok("Photo added");
+    case "photo_removed": return ok("Photo removed");
+    case "document_uploaded": return ok("Document added");
+    case "document_removed": return ok("Document removed");
+    case "application_submitted": return ok("Application sent");
+    case "donor_thanked": return ok("Thank-you sent");
+    case "receipts_approved": return ok("s18A receipts approved");
+    case "gifts_removed": return ok("Gifts removed");
+    case "proof_added": return ok("Proof added");
+    case "proof_removed": return ok("Proof removed");
+    case "member_removed": return ok("Team member removed");
+    case "role_changed": return ok("Role changed");
+    case "contacts_imported": return ok("Donors added");
+    case "contacts_removed": return ok("Donors removed");
+    case "certificate_approved": return ok("s18A receipt approved");
+    case "certificate_edited": return ok("s18A receipt corrected");
+    case "certificate_reopened": return ok("s18A receipt reopened");
+    case "journey_on": return ok("Switched on");
+    case "journey_off": return ok("Switched off");
+  }
+}
+const ok = (text: string) => ({ text, partly: false });
+
 /** After "Undo": what is back the way it was. */
 export function describeUndone(kind: ActionKind, d: Details): string {
   switch (kind) {

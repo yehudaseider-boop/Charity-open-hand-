@@ -68,7 +68,7 @@ export function WordingEditor({
       }),
     [charityName, note, sampleDate],
   );
-  const html = useMemo(() => textEmailHtml({ subject: email.subject, text: email.text, siteUrl, quoted: email.quoted }), [email, siteUrl]);
+  const html = useMemo(() => textEmailHtml({ subject: email.subject, text: email.text, siteUrl, quoted: email.quoted, inPage: true }), [email, siteUrl]);
 
   // The preview frame's height: the email's own height once it has loaded, and again when the frame's width changes.
   const frame = useRef<HTMLIFrameElement>(null);

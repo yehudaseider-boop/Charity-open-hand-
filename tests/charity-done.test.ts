@@ -1,6 +1,6 @@
 /** The dashboard's core flow: what just happened, taking it back, what to do next. */
 import { describe, expect, it } from "vitest";
-import { ASK_FIRST, canUndo, describeDone, describeUndone, minutesLeft, UNDO_MINUTES, type ActionKind } from "@/lib/charity/done";
+import { ASK_FIRST, canUndo, describeDone, describeUndone, headlineOf, minutesLeft, UNDO_MINUTES, type ActionKind } from "@/lib/charity/done";
 
 const ALL: ActionKind[] = [
   "profile_saved", "logo_changed", "cover_changed", "donation_emails_on", "donation_emails_off", "campaign_started", "campaign_ended",
@@ -76,5 +76,45 @@ describe("taking it back", () => {
     expect(minutesLeft(row.created_at, at(0))).toBe(30);
     expect(minutesLeft(row.created_at, at(29.5))).toBe(1);
     expect(minutesLeft(row.created_at, at(31))).toBe(0);
+  });
+});
+
+describe("the panel's headline (06/12/2026: a save must be hard to miss)", () => {
+  it("every action has a short headline with no exclamation mark", () => {
+    for (const kind of ALL) {
+      const h = headlineOf(kind, { sent: 3 });
+      expect(h.text.length, kind).toBeGreaterThan(2);
+      expect(h.text.length, kind).toBeLessThanOrEqual(26);
+      expect(h.text, kind).not.toMatch(/[!.]/);
+    }
+  });
+
+  it("says Saved and Gift recorded when it all went through", () => {
+    expect(headlineOf("profile_saved", {})).toEqual({ text: "Saved", partly: false });
+    expect(headlineOf("gift_recorded", { proof: "added" })).toEqual({ text: "Gift recorded", partly: false });
+    expect(headlineOf("gift_recorded", {})).toEqual({ text: "Gift recorded", partly: false });
+  });
+
+  it("never shows a plain green success when part of it failed", () => {
+    expect(headlineOf("profile_saved", { categoriesNotSaved: true })).toEqual({ text: "Partly saved", partly: true });
+    expect(headlineOf("gift_recorded", { proof: "failed" }).partly).toBe(true);
+    expect(headlineOf("gift_recorded", { proof: "off" }).partly).toBe(true);
+    expect(headlineOf("gifts_imported", { gifts: 3, leftOut: 1 }).partly).toBe(true);
+    expect(headlineOf("thank_you_sent", { sent: 18, failed: 1 }).partly).toBe(true);
+    expect(headlineOf("appeal_sent", { sent: 0, waiting: 0 })).toEqual({ text: "Saved, nobody emailed", partly: true });
+    expect(headlineOf("appeal_sent", { sent: 5, failed: 2 }).partly).toBe(true);
+    expect(headlineOf("appeal_sent", { sent: 5 }).partly).toBe(false);
+    expect(headlineOf("thank_you_sent", { sent: 0 })).toEqual({ text: "Nobody emailed", partly: true });
+    expect(headlineOf("s18a_reminders_sent", { sent: 0 })).toEqual({ text: "No reminders sent", partly: true });
+    expect(headlineOf("s18a_reminders_sent", { sent: 0, unknown: 2 })).toEqual({ text: "Reminders not confirmed", partly: true });
+    expect(headlineOf("s18a_reminders_sent", { sent: 4, interrupted: true }).partly).toBe(true);
+    expect(headlineOf("s18a_reminders_sent", { sent: 4 }).partly).toBe(false);
+    expect(headlineOf("certificate_declined", { emailed: "sent" }).partly).toBe(false);
+    expect(headlineOf("certificate_declined", { emailed: "no_address" }).partly).toBe(false);
+    expect(headlineOf("certificate_declined", { emailed: "unknown" }).partly).toBe(true);
+    expect(headlineOf("certificate_declined", {}).partly).toBe(true);
+    expect(headlineOf("member_added", { already: true })).toEqual({ text: "Nothing changed", partly: true });
+    expect(headlineOf("journey_existing_added", { added: 0 }).partly).toBe(true);
+    expect(headlineOf("journey_winback_added", { added: 3 }).partly).toBe(false);
   });
 });

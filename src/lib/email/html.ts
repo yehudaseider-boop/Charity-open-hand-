@@ -60,12 +60,22 @@ export function cardHtml(rows: { label?: string; value: string }[]): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;border-collapse:separate"><tr><td bgcolor="${c.lilacSoft}" style="background:${c.lilacSoft};border:1px solid ${c.hairline};border-radius:18px;padding:18px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${cells}</table></td></tr></table>`;
 }
 
-/** The page round every email: white, the logo top left, a headline, the body, at most 560px wide. */
-export function emailLayout(args: { title: string; siteUrl?: string; bodyHtml: string }): string {
+/**
+ * The page round every email: white, the logo top left, a headline, the body, at most 560px wide.
+ * `inPage`: a preview shown inside one of our own pages (the journey editor, the demo), where the logo can come from
+ * the page's own address when no site address is set, so the preview always shows the real logo (Yehuda, 06/12/2026:
+ * "our brand is everything"). A sent email always needs the full address.
+ */
+export function emailLayout(args: { title: string; siteUrl?: string; bodyHtml: string; inPage?: boolean }): string {
   const site = (args.siteUrl ?? "").replace(/\/+$/, "");
+  // If a mail app holds back pictures, the words "Givezy" show in the brand's blue and weight instead.
+  const logoImg = (src: string) =>
+    `<img src="${escHtml(src)}" alt="Givezy" width="132" style="display:block;width:132px;max-width:132px;height:auto;border:0;outline:none;text-decoration:none;font-family:${emailFonts.heading};font-size:24px;font-weight:800;color:${c.blue}">`;
   const logo = site
-    ? `<img src="${escHtml(site)}/logo.png" alt="Givezy" width="132" style="display:block;width:132px;max-width:132px;height:auto;border:0;outline:none;text-decoration:none">`
-    : `<span style="font-family:${emailFonts.heading};font-size:24px;font-weight:800;color:${c.blue}">Givezy</span>`;
+    ? logoImg(`${site}/logo.png`)
+    : args.inPage
+      ? logoImg("/logo.png")
+      : `<span style="font-family:${emailFonts.heading};font-size:24px;font-weight:800;color:${c.blue}">Givezy</span>`;
   return `<!doctype html>
 <html lang="en-ZA" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escHtml(args.title)}</title>
 <style>@media (max-width:600px){.gz-pad{padding:24px 16px !important}.gz-h1{font-size:24px !important}}</style></head>
@@ -115,6 +125,8 @@ export function textEmailHtml(args: {
   siteUrl?: string;
   quoted?: { heading: string; body: string; inText: string };
   picture?: { url: string; alt: string };
+  /** Shown inside one of our pages, not sent (see emailLayout). */
+  inPage?: boolean;
 }): string {
   const text = args.text.replace(/\r\n/g, "\n");
   const state = { buttonUsed: false };
@@ -128,7 +140,7 @@ export function textEmailHtml(args: {
         quotedHtml(args.quoted.heading, args.quoted.body),
         blocksHtml(text.slice(at + marker.length), state, args.siteUrl, true),
       ].filter(Boolean).join("\n");
-  return emailLayout({ title: args.subject, siteUrl: args.siteUrl, bodyHtml: args.picture ? `${pictureHtml(args.picture)}\n${bodyHtml}` : bodyHtml });
+  return emailLayout({ title: args.subject, siteUrl: args.siteUrl, inPage: args.inPage, bodyHtml: args.picture ? `${pictureHtml(args.picture)}\n${bodyHtml}` : bodyHtml });
 }
 
 /**

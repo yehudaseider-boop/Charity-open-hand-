@@ -160,7 +160,7 @@ export function JourneyEditor({
         : null,
     [current, charityName, site, slug],
   );
-  const html = useMemo(() => (email ? textEmailHtml({ subject: email.subject, text: email.text, siteUrl, quoted: email.quoted, picture: email.picture }) : ""), [email, siteUrl]);
+  const html = useMemo(() => (email ? textEmailHtml({ subject: email.subject, text: email.text, siteUrl, quoted: email.quoted, picture: email.picture, inPage: true }) : ""), [email, siteUrl]);
 
   const change = (i: number, patch: Partial<Draft>) => setDrafts((all) => all.map((d, j) => (j === i ? { ...d, ...patch } : d)));
   const add = () => {

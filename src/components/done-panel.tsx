@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { undoCharityAction } from "@/app/charity-admin/[id]/undo-action";
 import { loadAction, undoFailureText, type UndoFailure } from "@/lib/charity/charity-actions";
-import { canUndo, describeDone, describeUndone, minutesLeft, pageOf, PANEL_HOURS } from "@/lib/charity/done";
+import { canUndo, describeDone, describeUndone, headlineOf, minutesLeft, pageOf, PANEL_HOURS } from "@/lib/charity/done";
 import { formatDate } from "@/lib/dates";
 import { FocusOnArrive, UndoButton } from "./done-panel-parts";
 import { firstParam } from "@/lib/form";
@@ -55,14 +55,29 @@ export async function DonePanel({ charity, sp, here }: Props) {
   }
 
   const done = describeDone(row.kind, row.details, ctx);
+  const headline = headlineOf(row.kind, row.details);
   const failed = one(sp.undo_failed) as UndoFailure | undefined;
   const undoable = canUndo(row, now);
+  // Hard to miss (06/12/2026): a big tick and a short headline, a green tick when it all went through, and a blue "!"
+  // when only part of it did, so the sentence below is read.
   return (
-    <FocusOnArrive label="What just happened" className="space-y-3 rounded-card border border-border bg-brand-soft p-4 text-sm">
-      <p className="flex items-start gap-2 font-medium text-navy">
-        <span aria-hidden className="text-success">✓</span>
-        <span>{done.what}</span>
-      </p>
+    <FocusOnArrive
+      label="What just happened"
+      className={`done-panel-arrive space-y-3 rounded-card border-2 p-4 text-sm sm:p-5 ${headline.partly ? "border-brand bg-honey-soft" : "border-success bg-success-soft"}`}
+    >
+      <div className="flex items-center gap-3">
+        <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full text-white ${headline.partly ? "bg-brand" : "bg-success"}`}>
+          {headline.partly ? (
+            <span className="font-display text-xl font-extrabold leading-none">!</span>
+          ) : (
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          )}
+        </span>
+        <h2 className="font-display text-xl font-extrabold text-navy">{headline.text}</h2>
+      </div>
+      <p className="text-[0.9375rem] font-medium text-navy">{done.what}</p>
       <p className="text-xs text-muted">Done at {timeOf(row.created_at)} on {formatDate(row.created_at)}.</p>
       {failed ? <p className="text-danger">Couldn&apos;t take it back. {undoFailureText(failed)}</p> : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

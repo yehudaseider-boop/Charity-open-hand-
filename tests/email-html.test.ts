@@ -82,3 +82,22 @@ describe("the HTML version of an email", () => {
     }
   });
 });
+
+describe("the logo (06/12/2026: always the real logo)", () => {
+  it("a sent email uses the logo from the site's full address", () => {
+    const html = textEmailHtml({ subject: "Thank you", text: "Hello", siteUrl: "https://givezy.co.za/" });
+    expect(html).toContain('src="https://givezy.co.za/logo.png"');
+  });
+
+  it("a preview inside our own page shows the logo even with no site address", () => {
+    const html = textEmailHtml({ subject: "Thank you", text: "Hello", inPage: true });
+    expect(html).toContain('src="/logo.png"');
+    expect(html).not.toContain(">Givezy</span>");
+  });
+
+  it("a sent email with no site address never points at a picture that can't load", () => {
+    const html = textEmailHtml({ subject: "Thank you", text: "Hello" });
+    expect(html).not.toContain("<img");
+    expect(html).toContain(">Givezy</span>");
+  });
+});
