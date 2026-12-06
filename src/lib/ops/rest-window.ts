@@ -43,15 +43,27 @@ export function jobsResting(at: Date, env: Env = process.env): boolean {
 
 /** How long the window lasts: Friday 17:00 to Saturday 20:00, 27 hours. */
 export const REST_WINDOW_MS = 27 * 3_600_000;
+const WEEK_MS = 7 * DAY_MS;
+/** A known window start: Friday 04/12/2026 17:00 Johannesburg (15:00 UTC). Every window starts a whole number of weeks from it. */
+const A_WINDOW_START = Date.UTC(2026, 11, 4, 15, 0, 0);
 
 /**
- * How late a monthly collection may run and still collect the month it was due in (monthly-job.ts): the usual few
- * days, plus the window's length while the pause is on. A collection held back by something else (the charity not
- * taking donations, a new card being put in, giving paused, an outage) whose few days run out inside the window is then
- * still collected for its own month on the first run after it, never skipped (review 06/12/2026).
+ * How much of the time from `from` to `to` fell inside a weekly window (0 with the switch off, or when `to` is not after
+ * `from`). The monthly job counts how late a collection is without this time (monthly-job.ts, review 06/12/2026): a
+ * collection held back by something else (the charity not taking donations, a new card being put in, giving paused, an
+ * outage) whose few days run out inside the window is still collected for its own month on the first run after it,
+ * and a delay with no window in it is judged exactly as before.
  */
-export function lateRunGraceMs(baseMs: number, env: Env = process.env): number {
-  return baseMs + (restWindowOn(env) ? REST_WINDOW_MS : 0);
+export function pausedMsBetween(from: Date, to: Date, env: Env = process.env): number {
+  if (!restWindowOn(env)) return 0;
+  const a = from.getTime();
+  const b = to.getTime();
+  if (!(b > a)) return 0;
+  // The last window that started at or before `from`, then every week up to `to`.
+  let start = A_WINDOW_START + Math.floor((a - A_WINDOW_START) / WEEK_MS) * WEEK_MS;
+  let total = 0;
+  for (; start < b; start += WEEK_MS) total += Math.max(0, Math.min(start + REST_WINDOW_MS, b) - Math.max(start, a));
+  return total;
 }
 
 /** The one plain log line a job writes when it does nothing for the window. */

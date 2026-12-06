@@ -8,7 +8,7 @@
  */
 import type { ConfirmOutcome } from "./confirm";
 import { addMonths, attemptDonationId, chargeTime, MAX_ATTEMPTS, periodOf, retryTime, type Period } from "./schedule";
-import { lateRunGraceMs } from "@/lib/ops/rest-window";
+import { pausedMsBetween } from "@/lib/ops/rest-window";
 
 export type DueMonthly = {
   id: string;
@@ -86,10 +86,10 @@ export type MonthlyDeps = {
   now: Date;
   limit?: number;
   /**
-   * How late a collection may run and still collect its own month. Default: LATE_RUN_GRACE_MS, plus the weekly pause's
-   * length while the pause is on (lateRunGraceMs in ops/rest-window.ts).
+   * How late a run is for a collection due at `due`, compared with LATE_RUN_GRACE_MS. Default: the time since, less any
+   * of it inside the weekly pause while the pause is on (lateness below).
    */
-  graceMs?: number;
+  lateness?: Lateness;
 };
 
 /** A try's outcome: the payment check's, or closed here as unpaid (abandoned, or never received, after 48 hours). */
@@ -135,8 +135,13 @@ export const PENDING_TIMEOUT_MS = 48 * 3_600_000;
 /** How late a first try may run and still collect the month of its charge day (a job that ran a little late). */
 export const LATE_RUN_GRACE_MS = 3 * 24 * 3_600_000;
 
-/** The grace in use: the few days, plus the weekly pause's length while it is on (until launch). */
-export const currentGraceMs = () => lateRunGraceMs(LATE_RUN_GRACE_MS);
+/** How late a run at `now` is for a collection due at `due` (milliseconds). */
+export type Lateness = (due: Date, now: Date) => number;
+/**
+ * The time since it was due, not counting time inside the weekly pause (until launch, ops/rest-window.ts). A delay with
+ * no pause in it counts in full, as before. When the pause is switched off at launch this is plain `now - due` again.
+ */
+export const lateness: Lateness = (due, now) => now.getTime() - due.getTime() - pausedMsBetween(due, now);
 
 /** A retry of a turned-down try this month, rather than the month's first try. */
 export function isRetry(r: Pick<DueMonthly, "attemptPeriod" | "lastPaidPeriod" | "failedAttempts">): boolean {
@@ -150,9 +155,9 @@ export function isRetry(r: Pick<DueMonthly, "attemptPeriod" | "lastPaidPeriod" |
  * and the old month's failed tries are not carried over. (Code review 23/11/2026: a retry due 16/10 and held back to
  * 14/11 charged October on 14/11 and November the next day.)
  */
-export function isOnTimeRetry(r: Pick<DueMonthly, "attemptPeriod" | "lastPaidPeriod" | "failedAttempts" | "nextChargeAt" | "chargeDay">, now: Date, graceMs: number = currentGraceMs()): boolean {
+export function isOnTimeRetry(r: Pick<DueMonthly, "attemptPeriod" | "lastPaidPeriod" | "failedAttempts" | "nextChargeAt" | "chargeDay">, now: Date, late: Lateness = lateness): boolean {
   if (!isRetry(r)) return false;
-  if (now.getTime() - r.nextChargeAt.getTime() > graceMs) return false;
+  if (late(r.nextChargeAt, now) > LATE_RUN_GRACE_MS) return false;
   // Rescheduled to a later month's charge day (waiting after a hold): that month's first try, not the old retry.
   return r.nextChargeAt.getTime() < chargeTime(addMonths(r.attemptPeriod!, 1), r.chargeDay).getTime();
 }
@@ -165,16 +170,15 @@ export function isOnTimeRetry(r: Pick<DueMonthly, "attemptPeriod" | "lastPaidPer
  * skipped month is never charged late. (Code review 20/11/2026: after a pause from 10/10 to 20/11 the
  * job charged October on 20/11 and November the next day.)
  */
-export function collectingPeriod(r: Pick<DueMonthly, "attemptPeriod" | "lastPaidPeriod" | "failedAttempts" | "nextChargeAt" | "chargeDay">, now: Date, graceMs: number = currentGraceMs()): Period {
+export function collectingPeriod(r: Pick<DueMonthly, "attemptPeriod" | "lastPaidPeriod" | "failedAttempts" | "nextChargeAt" | "chargeDay">, now: Date, late: Lateness = lateness): Period {
   const current = periodOf(now);
-  if (isOnTimeRetry(r, now, graceMs)) {
+  if (isOnTimeRetry(r, now, late)) {
     const p = r.attemptPeriod!;
     return p >= addMonths(current, -1) && p <= current ? p : current;
   }
   const candidate = periodOf(r.nextChargeAt);
   if (candidate === current) return current;
-  const lateBy = now.getTime() - r.nextChargeAt.getTime();
-  return candidate === addMonths(current, -1) && lateBy <= graceMs ? candidate : current;
+  return candidate === addMonths(current, -1) && late(r.nextChargeAt, now) <= LATE_RUN_GRACE_MS ? candidate : current;
 }
 
 /**
@@ -221,7 +225,7 @@ export async function runMonthlyCharges(deps: MonthlyDeps): Promise<MonthlySumma
   const audit = (action: MonthlyAuditAction, id: string, details: Record<string, unknown>) =>
     deps.audit?.(action, id, details).catch((e) => console.error(`[monthly] could not write ${action} to the audit log`, e));
 
-  const graceMs = deps.graceMs ?? currentGraceMs();
+  const late = deps.lateness ?? lateness;
   const { rows, unreadable } = await store.due(now, deps.limit ?? 50);
   summary.errors.push(...unreadable);
   for (const r of rows) {
@@ -232,7 +236,7 @@ export async function runMonthlyCharges(deps: MonthlyDeps): Promise<MonthlySumma
     }
     summary.considered += 1;
     try {
-      const period = collectingPeriod(r, now, graceMs);
+      const period = collectingPeriod(r, now, late);
       const next = chargeTime(addMonths(period, 1), r.chargeDay);
       // Never twice in one month, and never a catch-up for months that were skipped (paused).
       if (r.lastPaidPeriod === period) {
@@ -242,7 +246,7 @@ export async function runMonthlyCharges(deps: MonthlyDeps): Promise<MonthlySumma
       }
       // Back after a pause before this month's charge day: wait for the day, never charge early.
       const due = chargeTime(period, r.chargeDay);
-      if (!isOnTimeRetry(r, now, graceMs) && due.getTime() > now.getTime()) {
+      if (!isOnTimeRetry(r, now, late) && due.getTime() > now.getTime()) {
         await store.reschedule(r.id, due);
         summary.waiting.push({ id: r.id, reason: "back after a pause: collected on this month's charge day" });
         continue;

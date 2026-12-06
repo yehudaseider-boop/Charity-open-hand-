@@ -5,11 +5,11 @@
  * (runMonthlyCharges) every hour and every day at 06:15 UTC, as vercel.json does, against a store that keeps its state
  * the way the database does (due when next_charge_at has come; claimed for ten minutes).
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { dailyLookBackMs, inWeeklyRestWindow, jobsResting, lateRunGraceMs, restWindowOn, REST_SKIP_LOG } = await import("@/lib/ops/rest-window");
-const { LATE_RUN_GRACE_MS, runMonthlyCharges } = await import("@/lib/donations/monthly-job");
+const { dailyLookBackMs, inWeeklyRestWindow, jobsResting, pausedMsBetween, restWindowOn, REST_SKIP_LOG } = await import("@/lib/ops/rest-window");
+const { collectingPeriod, runMonthlyCharges } = await import("@/lib/donations/monthly-job");
 const { attemptDonationId, chargeTime, retryTime } = await import("@/lib/donations/schedule");
 const { settingsCheck } = await import("@/lib/ops/settings-check");
 import type { DueMonthly, MonthlyStore } from "@/lib/donations/monthly-job";
@@ -60,6 +60,18 @@ describe("the weekly pause window", () => {
     expect(REST_SKIP_LOG).not.toMatch(/shab|sabbath|yom|tov|holy|relig|jewish/i);
   });
 
+  it("counts only the pause time inside a period", () => {
+    expect(pausedMsBetween(at("2026-12-04T15:00:00Z"), at("2026-12-05T18:00:00Z"), {})).toBe(27 * HOUR); // the whole window
+    expect(pausedMsBetween(at("2026-12-05T06:00:00Z"), at("2026-12-05T18:00:00Z"), {})).toBe(12 * HOUR); // from Saturday 08:00
+    expect(pausedMsBetween(at("2026-12-01T00:00:00Z"), at("2026-12-04T16:00:00Z"), {})).toBe(1 * HOUR); // to Friday 18:00
+    expect(pausedMsBetween(at("2026-11-30T00:00:00Z"), at("2026-12-03T00:00:00Z"), {})).toBe(0); // Monday to Thursday
+    expect(pausedMsBetween(at("2026-12-01T00:00:00Z"), at("2026-12-15T00:00:00Z"), {})).toBe(54 * HOUR); // two weeks
+    expect(pausedMsBetween(at("2026-12-01T00:00:00Z"), at("2026-12-15T00:00:00Z"), { JOBS_REST_WINDOW: "off" })).toBe(0);
+    expect(pausedMsBetween(at("2026-12-05T18:00:00Z"), at("2026-12-05T06:00:00Z"), {})).toBe(0); // backwards
+    // Before the known window (dates before 04/12/2026) too.
+    expect(pausedMsBetween(at("2026-11-27T15:00:00Z"), at("2026-11-28T18:00:00Z"), {})).toBe(27 * HOUR);
+  });
+
   it("Sunday's daily email looks back over the skipped Saturday too, other days one day", () => {
     expect(dailyLookBackMs(at("2026-12-06T06:15:00Z"), {})).toBe(48 * HOUR); // Sunday
     expect(dailyLookBackMs(at("2026-12-07T06:15:00Z"), {})).toBe(24 * HOUR); // Monday
@@ -92,6 +104,8 @@ async function simulate(
   declineFirstTry: Set<string> = new Set(),
   env: Record<string, string> = {},
   accepting: (now: Date) => boolean = () => true,
+  /** Leave the job to its own default lateness (the production path, reading JOBS_REST_WINDOW from the environment). */
+  productionDefault = false,
 ) {
   const attempts = new Map<string, { status: string; createdAt: Date; recurringId: string }>();
   const sent: { ref: string; id: string; at: string; declined: boolean }[] = [];
@@ -132,8 +146,8 @@ async function simulate(
     runMonthlyCharges({
       store,
       now,
-      // The grace the job uses with this setting (the tests themselves run with the pause off: vitest.config.mts).
-      graceMs: lateRunGraceMs(LATE_RUN_GRACE_MS, env),
+      // Lateness as the job counts it with this setting (the tests themselves run with the pause off: vitest.config.mts).
+      ...(productionDefault ? {} : { lateness: (due: Date, n: Date) => n.getTime() - due.getTime() - pausedMsBetween(due, n, env) }),
       charge: async ({ reference, r }) => {
         const declined = declineFirstTry.has(r.id) && !sent.some((s) => s.id === r.id);
         sent.push({ ref: reference, id: r.id, at: now.toISOString(), declined });
@@ -225,9 +239,50 @@ describe("monthly gifts due during the weekly pause", () => {
     const { sent, paid } = await run({});
     expect(sent.map((s) => s.at)).toEqual(["2027-07-03T18:00:00.000Z", "2027-07-30T06:00:00.000Z"]);
     expect(paid.map((p) => p.period)).toEqual(["2027-06", "2027-07"]);
-    // Without the longer grace June would be lost: the same run collects July instead.
-    expect(lateRunGraceMs(LATE_RUN_GRACE_MS, {}) - LATE_RUN_GRACE_MS).toBe(27 * HOUR);
-    expect(lateRunGraceMs(LATE_RUN_GRACE_MS, { JOBS_REST_WINDOW: "off" })).toBe(LATE_RUN_GRACE_MS);
+    // The whole window fell inside the late period: 27 hours of it are not counted.
+    expect(pausedMsBetween(chargeTime("2027-06", 30), at("2027-07-03T18:00:00Z"), {})).toBe(27 * HOUR);
+  });
+
+  it("a delay with no pause in it is judged as before: due Monday 31/05/2027, held until Thursday 09:00, May is not charged late", async () => {
+    // 3 days and 1 hour late with no window in between: past the 3 days, so May is skipped and June is collected on its
+    // own charge day, 30/06 (the 20/11/2026 rule), as without the pause.
+    expect(pausedMsBetween(chargeTime("2027-05", 31), at("2027-06-03T07:00:00Z"), {})).toBe(0);
+    const { sent, paid } = await simulate(
+      [rec({ id: "weekday", chargeDay: 31, lastPaidPeriod: "2027-04", nextChargeAt: chargeTime("2027-05", 31) })],
+      "2027-05-30T00:00:00Z",
+      "2027-07-02T00:00:00Z",
+      new Set(),
+      {},
+      (now) => now.getTime() >= at("2027-06-03T07:00:00Z").getTime(),
+    );
+    expect(sent.map((s) => s.at)).toEqual(["2027-06-30T06:00:00.000Z"]);
+    expect(paid.map((p) => p.period)).toEqual(["2027-06"]);
+  });
+
+  describe("the production default (JOBS_REST_WINDOW not set, no lateness given)", () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const due30June = { attemptPeriod: null, lastPaidPeriod: "2027-05", failedAttempts: 0, nextChargeAt: chargeTime("2027-06", 30), chargeDay: 30 };
+
+    it("collectingPeriod leaves the pause out of the lateness, and counts it in full once the switch is off", () => {
+      vi.stubEnv("JOBS_REST_WINDOW", "");
+      expect(collectingPeriod(due30June, at("2027-07-03T18:00:00Z"))).toBe("2027-06");
+      vi.stubEnv("JOBS_REST_WINDOW", "off");
+      expect(collectingPeriod(due30June, at("2027-07-03T18:00:00Z"))).toBe("2027-07");
+    });
+
+    it("runMonthlyCharges collects June for the 30/06/2027 gift held until Friday 16:00", async () => {
+      vi.stubEnv("JOBS_REST_WINDOW", "");
+      const { paid } = await simulate(
+        [rec({ id: "default", chargeDay: 30, lastPaidPeriod: "2027-05", nextChargeAt: chargeTime("2027-06", 30) })],
+        "2027-06-29T00:00:00Z",
+        "2027-07-05T00:00:00Z",
+        new Set(),
+        {},
+        (now) => now.getTime() >= at("2027-07-02T14:30:00Z").getTime(),
+        true,
+      );
+      expect(paid).toEqual([{ id: "default", period: "2027-06", at: "2027-07-03T18:00:00.000Z" }]);
+    });
   });
 
   it("with the pause off (after launch) Saturday's gift is charged at 08:00 Saturday", async () => {
