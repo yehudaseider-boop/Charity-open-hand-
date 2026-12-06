@@ -161,27 +161,26 @@ export function PendingGifts() {
                   <Button label="Open your gift" onPress={() => open(g)} />
                 </>
               ) : (
-                <>
-                  <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. ${SAVED_CARD_UNCHECKED}`}</Text>
-                  {/* A way out, asked first as on the other waiting card (nothing alerts us, so it would stay forever). */}
-                  {g.attemptId ? (
-                    <View style={styles.actions}>
-                      <TextLink
-                        label="Done"
-                        onPress={() =>
-                          confirmThen(
-                            "Remove this gift?",
-                            "Only once you've checked with us. If it did go through, the gift still arrives and you'll get an email.",
-                            "Remove",
-                            () => void (g.attemptId ? dropPendingAttempt(owner, g.slug, g.attemptId) : undefined),
-                            "Keep it",
-                          )
-                        }
-                      />
-                    </View>
-                  ) : null}
-                </>
+                <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. ${SAVED_CARD_UNCHECKED}`}</Text>
               )}
+              {/* Always a way out, asked first as on the other waiting card (reviews 05 and 06/12/2026): nothing alerts us,
+                  and with giving switched off on the server the give screen can't settle it either, so it would stay. */}
+              {g.attemptId ? (
+                <View style={styles.actions}>
+                  <TextLink
+                    label="Done"
+                    onPress={() =>
+                      confirmThen(
+                        "Remove this gift?",
+                        "Only once you've checked with us. If it did go through, the gift still arrives and you'll get an email.",
+                        "Remove",
+                        () => void (g.attemptId ? dropPendingAttempt(owner, g.slug, g.attemptId) : undefined),
+                        "Keep it",
+                      )
+                    }
+                  />
+                </View>
+              ) : null}
               <Text variant="label">{helpLine()}</Text>
             </View>
           );

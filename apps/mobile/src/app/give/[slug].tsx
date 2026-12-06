@@ -3,7 +3,7 @@ import { parseRandToCents } from "@shared/money";
 import { cardChargeToCover } from "@shared/fees";
 import { impactLine, impactSource } from "@shared/charity/impact";
 import { AMOUNT_BOX_MAX_LENGTH, groupedAmountInput, keepAmountLength } from "@/lib/amount-input";
-import { footerAmountLine, giftTotalWords, GIVE_OFFLINE, GIVE_STILL_CONNECTING_MS, giftAmountError, givableTotal, isolateQuoted, SAVED_CARD_UNCHECKED, waitingGiftLine } from "@/lib/give-checks";
+import { footerAmountLine, giftTotalWords, GIVE_OFFLINE, GIVE_STILL_CONNECTING_MS, giftAmountError, givableTotal, isolateQuoted, SAVED_CARD_REMOVE_LATER, SAVED_CARD_UNCHECKED, waitingGiftLine } from "@/lib/give-checks";
 import { useOffline } from "@/lib/network";
 import { saIdProblem } from "@shared/sa-id";
 import { InfoButton } from "@/components/info-button";
@@ -463,16 +463,17 @@ export default function Give() {
     );
   }
   if (closedHere && heldAttempt) {
-    // A saved-card gift whose answer was lost, and giving here is closed (switched off, or by the server): only this
-    // screen could ask about it, and the website knows nothing of it, so no website button here that could charge
-    // twice (review 06/12/2026). The same words as its card on Progress, where it can be removed once checked.
+    // A saved-card gift whose answer was lost, and giving here is closed (off in this build, or switched off on the
+    // server for everyone): only this screen could ask about it, and the website knows nothing of it, so no website
+    // button here that could charge twice (review 06/12/2026). The same words as its card on Progress, where "Done"
+    // removes it once checked.
     return (
       <View style={styles.screen}>
         <TopBar title="Give" />
         <View style={{ padding: space.gutter, gap: 20 }}>
           <View style={[styles.stateCard, { backgroundColor: colors.peach }]} accessibilityRole="alert">
             <Text style={styles.stateTitle} accessibilityRole="header">Your gift may still be going through</Text>
-            <Text variant="bodyMuted">{`${giftTotalWords(heldAttempt)} to ${charity?.nameEn ?? "this charity"} from your saved card. ${SAVED_CARD_UNCHECKED}`}</Text>
+            <Text variant="bodyMuted">{`${giftTotalWords(heldAttempt)} to ${charity?.nameEn ?? "this charity"} from your saved card. ${SAVED_CARD_UNCHECKED} ${SAVED_CARD_REMOVE_LATER}`}</Text>
             <Text variant="label">{helpLine()}</Text>
           </View>
           <Button label="Back" variant="secondary" onPress={leave} />

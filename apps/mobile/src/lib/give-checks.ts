@@ -70,11 +70,14 @@ export function footerAmountLine(giftCents: number, charityName: string, cardCha
 }
 
 /**
- * A saved-card gift whose answer was lost, where the app can't ask about it (giving in the app off, or closed by the
- * server for that charity): the website knows nothing of the attempt, and nothing alerts the team, so the donor is
- * asked not to give again until they've checked with us (reviews 05 and 06/12/2026). The help line follows it.
+ * A saved-card gift whose answer was lost, where the app can't ask about it (giving in the app off in this build, or
+ * switched off on the server for everyone): the website knows nothing of the attempt, and nothing alerts the team, so
+ * the donor is asked not to give again until they've checked with us (reviews 05 and 06/12/2026). The help line
+ * follows it.
  */
 export const SAVED_CARD_UNCHECKED = "We can't check it from this app, so please don't give again until you've checked with us.";
+/** On the give screen, after it: where it goes once checked (its card on Progress has "Done"). */
+export const SAVED_CARD_REMOVE_LATER = "Once you've checked with us, you can remove it on Progress.";
 
 /** After this long, a slow first load says so in words, not only grey blocks. */
 export const STILL_CONNECTING_MS = 4_000;
