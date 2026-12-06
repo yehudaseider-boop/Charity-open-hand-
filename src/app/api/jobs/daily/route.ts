@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runMonthlyGiving } from "@/lib/donations/monthly-store";
 import { syncPayouts } from "@/lib/donations/payouts";
 import { alertGivezy, cronAllowed } from "@/lib/ops/alert";
+import { dailyLookBackMs, jobsResting, REST_SKIP_LOG } from "@/lib/ops/rest-window";
 import { pingHeartbeat } from "@/lib/ops/heartbeat";
 import { collectMonthlyWithin, dailyDigest, fingerprintsAlertLines, payoutsAlertLines, runDailyChecks, runImportantEmailRetries, sendsAlertLines, type RetriesDone } from "@/lib/ops/daily";
 import { runJourneys } from "@/lib/charity/journey-store";
@@ -52,6 +53,12 @@ async function run(request: NextRequest) {
   const allowed = cronAllowed(request);
   if (allowed === null) return new NextResponse("Switched off", { status: 503 });
   if (!allowed) return new NextResponse("Not allowed", { status: 401 });
+  // The weekly pause until launch (ops/rest-window.ts, 06/12/2026): nothing is done, and the scheduler sees a normal
+  // run (200), so no failure is reported and Givezy is not alerted. What was due is done on the first run after it.
+  if (jobsResting(new Date())) {
+    console.log("[daily] " + REST_SKIP_LOG);
+    return NextResponse.json({ skipped: "weekly pause" }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   // The function is allowed 60 seconds. First the important emails that failed (owed confirmations, receipts,
   // declined-card notices), started only in the first 10 seconds so a collection day never starves them. Then up to
@@ -72,7 +79,8 @@ async function run(request: NextRequest) {
   });
   let checks;
   try {
-    checks = await runDailyChecks(new Date(), started + 45_000, retries ? { retries } : {});
+    // After a day the weekly pause skipped, the counts since the last run look back to it (dailyLookBackMs).
+    checks = await runDailyChecks(new Date(), started + 45_000, { ...(retries ? { retries } : {}), lookBackMs: dailyLookBackMs(new Date()) });
   } catch (e) {
     console.error("[daily] checks failed", e);
     await alertGivezy("the daily check could not run", ["The daily safety check stopped with an error (see the job log). The check itself never charges anyone. It runs again tomorrow."]);

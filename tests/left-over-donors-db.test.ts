@@ -13,7 +13,9 @@ import pg from "pg";
 vi.mock("server-only", () => ({}));
 // The audit log can't be deleted from: kept out of it here (the audit entries are checked in recorded-gift-left-over-donors.test.ts).
 vi.mock("@/lib/audit", () => ({ logAudit: async () => {} }));
-vi.mock("@/lib/charity/gift-proof-store", () => ({ dropEmptyProofs: async () => {} }));
+vi.mock("@/lib/charity/gift-proof-store", () => ({ dropEmptyProofs: async () => {}, removeProof: async () => ({ ok: true }), awaitingFinishMessage: () => "" }));
+// Undo refreshes the charity's public pages (Next.js cache): nothing to refresh in a test.
+vi.mock("@/lib/charity/public-cache", () => ({ revalidateCharityPages: async () => {} }));
 
 // The server's settings for the local database, as the site reads them.
 try {
@@ -91,6 +93,25 @@ describe("removing a gift recorded without an email, in the database", () => {
     expect(Object.fromEntries(names.map((r) => [r.id, r.name]))).toEqual({ [rows[0]]: "a donor", [rows[1]]: "a donor", [rows[2]]: "Sipho Dlamini" });
     // The other donor's record is untouched.
     expect((await run("select first_name from public.donors where id = $1", [other.donor])).rows[0].first_name).toBe("Thandi");
+  });
+
+  it("taking back the recording (Undo) deletes the donor record and the charity's notes about them too (decided 06/12/2026)", async () => {
+    const { undoAction } = await import("@/lib/charity/charity-actions");
+    const a = await record(6);
+    await run("insert into public.charity_donor_notes (charity_id, donor_id, body) values ($1, $2, 'Asked us to call before Friday')", [charity, a.donor]);
+    const action = (
+      await run(
+        `insert into public.charity_actions (charity_id, user_id, kind, details, undo) values
+           ($1, $2, 'gift_recorded', jsonb_build_object('name', 'Thandi Mokoena', 'donorId', $3::text, 'test', $4::text), jsonb_build_object('type', 'remove_recorded', 'donationIds', jsonb_build_array($5::text)))
+         returning id`,
+        [charity, admin, a.donor, REF, a.gift],
+      )
+    ).rows[0].id as string;
+    expect(await count("charity_donor_notes", a.donor)).toBe(1);
+    expect((await undoAction(charity, action, admin, "approved")).ok).toBe(true);
+    expect((await run("select count(*)::int as n from public.donations where id = $1", [a.gift])).rows[0].n).toBe(0);
+    expect((await run("select count(*)::int as n from public.donors where id = $1", [a.donor])).rows[0].n).toBe(0);
+    expect(await count("charity_donor_notes", a.donor)).toBe(0);
   });
 
   it("keeps a record with an email, and one that still has another gift", async () => {

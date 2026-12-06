@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { alertGivezy, cronAllowed } from "@/lib/ops/alert";
+import { jobsResting, REST_SKIP_LOG } from "@/lib/ops/rest-window";
 import { housekeepingProblems, runVercelHousekeeping } from "@/lib/ops/vercel-housekeeping";
 import { sweepLeftOverDonors, type SweepResult } from "@/lib/charity/left-over-donors";
 
@@ -16,6 +17,12 @@ async function handle(request: NextRequest) {
   const allowed = cronAllowed(request);
   if (allowed === null) return new NextResponse("Switched off", { status: 503 });
   if (!allowed) return new NextResponse("Not allowed", { status: 401 });
+  // The weekly pause until launch (ops/rest-window.ts, 06/12/2026): nothing is done, and the scheduler sees a normal
+  // run (200), so no failure is reported and Givezy is not alerted. What was due is done on the first run after it.
+  if (jobsResting(new Date())) {
+    console.log("[nightly] " + REST_SKIP_LOG);
+    return NextResponse.json({ skipped: "weekly pause" }, { headers: { "Cache-Control": "no-store" } });
+  }
   const started = Date.now();
   let leftOverDonors: SweepResult | { failed: true };
   try {

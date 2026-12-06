@@ -131,6 +131,11 @@ export function settingsCheck(env: Env): SettingCheck[] {
       ? "Set: every night old copies are deleted, keeping the newest 3."
       : `Not set (${cleanupMissing.join(", ")} missing): old copies of the site are kept and stored at a cost. Add what is missing to delete all but the newest 3 every night (VERCEL_PROJECT_ID is set by the hosting itself).`,
   );
+  // The scheduled jobs' weekly pause until launch (06/12/2026, lib/ops/rest-window.ts). Only exactly "off" ends it.
+  const restWindow = (env.JOBS_REST_WINDOW ?? "").trim().toLowerCase();
+  if (restWindow === "off") add("JOBS_REST_WINDOW", "ok", "Off: the scheduled jobs run every day of the week.");
+  else if (restWindow && restWindow !== "on") add("JOBS_REST_WINDOW", "fix", "Only off turns the weekly pause off. Anything else keeps it on. Use off at launch, or remove it.");
+  else add("JOBS_REST_WINDOW", "later", "On: the scheduled jobs (monthly donations, the daily check and email, the nightly build) pause each week from Friday 17:00 to Saturday 20:00, Johannesburg time, and catch up straight after. Set JOBS_REST_WINDOW=off at launch (docs/go-live-checklist.md).");
   // The pause switch: if it is on, nobody can give. It must never be left on by mistake.
   add("GIVING_PAUSED", env.GIVING_PAUSED === "yes" ? "fix" : "ok", env.GIVING_PAUSED === "yes" ? "ON: giving is paused everywhere and nobody can give. Remove it in Vercel (Settings, Environment Variables) and redeploy to open giving again." : "Off: giving is open.");
   add("APP_GIVING", env.APP_GIVING === "yes" ? "later" : "ok", env.APP_GIVING === "yes" ? "On: the app can take gifts. Keep it off until Apple and Google confirm in writing." : "Off: the app sends people to the website to give.");

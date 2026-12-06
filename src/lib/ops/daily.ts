@@ -113,8 +113,11 @@ export async function runImportantEmailRetries(now = new Date(), deadline = Infi
   return { incomplete: out.incomplete, confirmations: out.confirmations, emailRetries: out.emailRetries };
 }
 
-export async function runDailyChecks(now = new Date(), deadline = Infinity, opts: { retries?: RetriesDone } = {}): Promise<DailyChecks> {
+export async function runDailyChecks(now = new Date(), deadline = Infinity, opts: { retries?: RetriesDone; lookBackMs?: number } = {}): Promise<DailyChecks> {
   const db = createAdminClient();
+  // "The last day" for the counts since the last run: longer when the run before was skipped for the weekly pause
+  // (dailyLookBackMs in ops/rest-window.ts, 06/12/2026), so Sunday's email also covers what Saturday's would have.
+  const lookBack = opts.lookBackMs ?? 24 * HOUR;
   const out: DailyChecks = emptyChecks();
   if (opts.retries) {
     out.confirmations = opts.retries.confirmations;
@@ -257,7 +260,7 @@ export async function runDailyChecks(now = new Date(), deadline = Infinity, opts
     .from("audit_log")
     .select("action")
     .in("action", Object.keys(heldLabel))
-    .gte("created_at", new Date(now.getTime() - 24 * HOUR).toISOString())
+    .gte("created_at", new Date(now.getTime() - lookBack).toISOString())
     .limit(500);
   for (const h of held ?? []) out.held[h.action as string] = (out.held[h.action as string] ?? 0) + 1;
 
@@ -276,7 +279,7 @@ export async function runDailyChecks(now = new Date(), deadline = Infinity, opts
   // a month for a charity that hasn't joined.
   await Promise.all([clearStaleClaims(now), clearExpiredEmails(now)]);
   const [lastDay, waiting] = await Promise.all([
-    db.from("charity_requests").select("id", { count: "exact", head: true }).gte("created_at", new Date(now.getTime() - 24 * HOUR).toISOString()),
+    db.from("charity_requests").select("id", { count: "exact", head: true }).gte("created_at", new Date(now.getTime() - lookBack).toISOString()),
     db.from("charity_requests").select("id", { count: "exact", head: true }).eq("status", "new"),
   ]);
   const missing = (code: string | undefined) => code === "PGRST205" || code === "42P01";
@@ -288,7 +291,7 @@ export async function runDailyChecks(now = new Date(), deadline = Infinity, opts
   // 7. Public profile changes made outside the website (security review 23/11/2026): the database records each one
   // (charity.profile_changed); the website's own saves carry the same fingerprints, so only the others are listed.
   try {
-    out.profileChangesOutsideWebsite = await profileChangesOutsideWebsite(db, now);
+    out.profileChangesOutsideWebsite = await profileChangesOutsideWebsite(db, now, lookBack);
   } catch (e) {
     console.error("[daily] could not check profile changes made outside the website", e instanceof Error ? e.message : e);
   }
@@ -312,8 +315,8 @@ export async function tidyExpiredDrafts(db: ReturnType<typeof createAdminClient>
 }
 
 /** The last day's profile changes no website save accounts for, as lines for the daily email. */
-async function profileChangesOutsideWebsite(db: ReturnType<typeof createAdminClient>, now: Date): Promise<string[]> {
-  const since = new Date(now.getTime() - 24 * HOUR).toISOString();
+async function profileChangesOutsideWebsite(db: ReturnType<typeof createAdminClient>, now: Date, lookBack = 24 * HOUR): Promise<string[]> {
+  const since = new Date(now.getTime() - lookBack).toISOString();
   const cols = "actor_user_id, entity_id, created_at, details";
   const [changes, saves] = await Promise.all([
     db.from("audit_log").select(cols).eq("action", "charity.profile_changed").gte("created_at", since).order("created_at").limit(500),
