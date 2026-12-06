@@ -229,4 +229,26 @@ describe("the account on a shared phone", () => {
     expect(latest.status).toBe("signed-out");
     expect(latest.signedOutNotice).toBe(false);
   });
+
+  it("a renewal for the same person while deleting means the account is still there: a later ending is said again", async () => {
+    fake.session = session("ann");
+    await open();
+    await act(async () => latest.setLeaving(true));
+    await send("TOKEN_REFRESHED", session("ann"));
+    expect(latest.status).toBe("signed-in");
+    await send("SIGNED_OUT", null);
+    expect(latest.signedOutNotice).toBe(true);
+  });
+
+  it("after Sign out while offline (no SIGNED_OUT), a stray renewal never brings the last person back", async () => {
+    fake.session = session("ann");
+    await secureStorage.setItem(STORAGE_KEY, "stored");
+    await open();
+    fake.signOutFails = true;
+    await act(async () => latest.signOut());
+    await settle();
+    await send("TOKEN_REFRESHED", session("ann"));
+    expect(latest.status).toBe("signed-out");
+    expect(latest.userId).toBeNull();
+  });
 });

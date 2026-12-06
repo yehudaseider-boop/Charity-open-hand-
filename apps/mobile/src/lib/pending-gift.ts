@@ -203,3 +203,13 @@ export function settledLine(outcome: "paid" | "failed" | "not_found" | "reversed
         ? `Your gift of ${total} to ${charityName} was refunded, so nothing is owed on it.`
         : `We couldn't find a payment for your gift of ${total} to ${charityName}, so nothing was charged.`;
 }
+
+/**
+ * Whether a gift kept for a charity may be replaced by another (review 06/12/2026). Never when the stored one is a
+ * saved-card attempt still unanswered under a different attempt id: that id is what stops the card being charged
+ * twice, so it must never be lost. The same attempt (its answer arriving) and an ordinary payment record may be.
+ * The refused gift is not lost to the donor: our server has it, and their email still arrives.
+ */
+export function mayReplace(stored: { attemptId: string | null } | undefined, next: { attemptId: string | null }): boolean {
+  return !stored || stored.attemptId === null || stored.attemptId === next.attemptId;
+}

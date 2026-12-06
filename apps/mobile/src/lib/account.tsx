@@ -304,13 +304,14 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     supabase.auth
       .getSession()
       .then(async ({ data }) => {
-        await settle(data.session);
-        if (data.session) return;
+        if (data.session) return settle(data.session);
         // A sign-in that ended while the app was closed: its SIGNED_OUT event came before the app listened. Only when
-        // the stored sign-in is really gone (offline, it is still there and comes back once online).
+        // the stored sign-in is really gone (offline, it is still there and comes back once online). Read before
+        // showing signed out, so a renewal arriving meanwhile already finds the offline start (review 06/12/2026).
         const key = (supabase!.auth as unknown as { storageKey?: string }).storageKey;
         const stored = key ? await secureStorage.getItem(key).catch(() => "unknown") : "unknown";
         if (stored !== null) offlineStart.current = true;
+        await settle(null);
         // The note is read once, and handed on, so the same person is forgotten as was checked.
         const owner = await givingCacheOwner();
         const end = startupEnd({ storedSession: stored !== null, owner, leftOnPurpose: await leftOnPurpose() });
@@ -325,7 +326,16 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       // Otherwise (a stray renewal after Sign out, for example) it is ignored: never a session for nobody on screen.
       if (event === "TOKEN_REFRESHED") {
         if (!refreshSettles(statusNow.current, offlineStart.current)) {
-          if (s && s.user.id === lastUser.current) setSession(s);
+          const here = statusNow.current === "signed-in" || statusNow.current === "agreeing";
+          if (s && here && s.user.id === lastUser.current) {
+            setSession(s);
+            // The same person's sign-in renewed: the account is still there, so a delete in progress didn't happen
+            // (review 06/12/2026); a later ending is theirs to be told about.
+            if (deleting.current) {
+              deleting.current = false;
+              void clearLeftOnPurpose();
+            }
+          }
           return;
         }
         offlineStart.current = false;
@@ -466,6 +476,13 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     return data.session?.access_token ?? null;
   }, [status]);
 
+  // Stable, so the delete screen can turn it off when it closes (and only then).
+  const setLeaving = useCallback((on: boolean) => {
+    deleting.current = on;
+    if (on) void markLeftOnPurpose(lastUser.current);
+    else void clearLeftOnPurpose();
+  }, []);
+
   const value = useMemo<AccountValue>(
     () => ({
       status,
@@ -478,11 +495,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       dismissArrived: () => setArrived([]),
       signedOutNotice,
       dismissSignedOutNotice: () => setSignedOutNotice(false),
-      setLeaving: (on: boolean) => {
-        deleting.current = on;
-        if (on) void markLeftOnPurpose(session?.user.id ?? null);
-        else void clearLeftOnPurpose();
-      },
+      setLeaving,
       accessToken,
       deletionToken,
       async sendCode(email) {
@@ -561,6 +574,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
             if (error) {
               const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
               if (key) await secureStorage.removeItem(key).catch(() => undefined);
+              // No SIGNED_OUT comes on this path: nobody is the last person any more (review 06/12/2026).
+              lastUser.current = null;
               await settle(null);
             }
           }
@@ -600,7 +615,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       },
     }),
-    [status, session, live, loadError, refreshing, refresh, arrived, signedOutNotice, accessToken, deletionToken, demo, enterDemo, exitDemo, settle],
+    [status, session, live, loadError, refreshing, refresh, arrived, signedOutNotice, setLeaving, accessToken, deletionToken, demo, enterDemo, exitDemo, settle],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

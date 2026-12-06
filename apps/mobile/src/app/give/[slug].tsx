@@ -10,7 +10,7 @@ import { InfoButton } from "@/components/info-button";
 import { ADDRESS_MESSAGES, postalCodeProblem, sarsAddressProblems, sarsTextProblem, giveTaxNumberProblem } from "@shared/donations/s18a-rules";
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AmountSwipe } from "@/components/amount-swipe";
@@ -147,7 +147,9 @@ export default function Give() {
   const pastAmounts = slug ? quickAmounts(history, slug) : [];
   // "Same as last time": the donor's own most recent gift to this charity, one tap away.
   const lastGift = slug ? lastGiftTo(history, slug) : null;
-  const owner = account.status === "signed-in" ? account.userId : null;
+  // Whose records this screen keeps: the person (personOf), also while they are asked to agree to new Terms, so what
+  // the screen shows and where its gifts are kept always match (review 06/12/2026).
+  const owner = personOf(account.status, account.userId);
   const signedIn = account.status === "signed-in";
   const ownerKnown = !preview && account.status !== "loading" && account.status !== "agreeing";
   const goals = useStoredRecord<Goal[]>({ enabled: !preview && ownerKnown, waiting: !preview && !ownerKnown, owner, load: loadGoals, initial: preview ? sampleGoals : noGoals });
@@ -336,59 +338,79 @@ export default function Give() {
   // on this screen (shared phone, 06/12/2026). Their held saved-card attempt stays in their own record on the phone, so
   // the never-charge-twice guard is back when they sign in again.
   // The person, not the sign-in state: asked to agree to new Terms is still the same person (personOf).
-  const person = personOf(account.status, account.userId);
+  const person = owner;
   const [shownFor, setShownFor] = useState<string | null>(person);
   if (shownFor !== person) {
     setShownFor(person);
     if (personChanged(shownFor, person)) {
+      // person-change reset: start (tests/app-give-reset.test.ts checks every useState is here or listed as kept)
       setHeldAttempt(null);
       setUnsettled(null);
       setResumed(null);
       setDone(null);
+      setConfirmed(false);
+      setAskingStartAgain(false);
       setLabel(startLabel);
+      setMore(Boolean(startLabel));
       setFirst("");
       setLast("");
       setEmail(null);
+      setEditingDetails(false);
       setMessageState(null);
+      setErrors({});
       // Everything else they typed or chose, too (review 06/12/2026), and what the server said for them (a saved card,
       // a saved ID), asked again for whoever is here now.
       setAmount("");
+      setOwnAmountOpen(false);
+      setWant18a(false);
+      setS18aWhen(null);
       setIdNumber("");
       setTaxNumber("");
       setStreet("");
       setSuburb("");
       setTown("");
       setPostal("");
+      setUseSavedId(true);
       setNote("");
+      setNoNews(false);
+      setDedicating(false);
+      setDedicate(null);
       setDedicationName("");
       setAnonymous(false);
       setMonthly(false);
       setCoverCharge(false);
       setSaveCard(false);
       setUseSavedCard(true);
+      // Their agreement to the terms of this gift is theirs: the next person agrees for themselves.
+      setAgreed(false);
+      setAuthorisedTotal(null);
       setRememberState(false);
       setRemembered(null);
       setReady(undefined);
       setReadyAttempt((n) => n + 1);
-      setBusy(false);
+      // person-change reset: end
     }
   }
   // The person signed in now, for code still running from an earlier tap (the details kept after paying).
   const ownerNow = useRef(owner);
-  useEffect(() => {
-    ownerNow.current = owner;
-  }, [owner]);
-  // Counts person changes, so code still running from an earlier tap knows the screen is now someone else's.
+  // Counts person changes, so code still running from an earlier tap knows the screen is now someone else's. Moved on
+  // before anything is drawn for the new person (a layout effect, as in account.tsx), and the gift kept for them is
+  // looked for again (restoredFor).
   const personEpoch = useRef(0);
   const attemptOwner = useRef(person);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    ownerNow.current = owner;
     if (personChanged(attemptOwner.current, person)) {
       attemptRef.current = null;
       rememberTouched.current = false;
+      restoredFor.current = null;
       personEpoch.current += 1;
     }
     attemptOwner.current = person;
-  }, [person]);
+  }, [person, owner]);
+  // Asked to look again for a kept gift: after a tap that ran across a change of person, whose own restore was skipped
+  // while that tap held the screen (review 06/12/2026: a held attempt could be lost).
+  const [restoreTick, setRestoreTick] = useState(0);
   const { refresh: refreshGiving } = account;
   // A gift left waiting before signing in, given with this account's email, is this person's too (pending-gift-store).
   const accountEmail = account.status === "signed-in" ? account.email : null;
@@ -402,9 +424,10 @@ export default function Give() {
       // Signed out, a gift from the phone's signed-out record shows only its charity and amount, never the email it was
       // given with: on a shared phone the person holding it now may not be the giver (06/12/2026, restoreChoice).
       const back = restoreChoice(kept, owner);
+      // A tap still running holds the screen: looked for again once it ends (restoreTick), so not marked as done here.
+      if (back && busyRef.current) return;
       restoredFor.current = who;
-      // A gift started on this screen in the meantime is the one that counts.
-      if (!back || busyRef.current) return;
+      if (!back) return;
       const p = back.gift;
       // The form shows the gift that was sent (amount, email, once-off or monthly), never "Your gift R0" under a
       // message about a gift it doesn't name (try-to-break-it pass, 22/11/2026).
@@ -448,7 +471,7 @@ export default function Give() {
     return () => {
       live = false;
     };
-  }, [preview, ownerKnown, owner, slug, site, refreshGiving, accountEmail]);
+  }, [preview, ownerKnown, owner, slug, site, refreshGiving, accountEmail, restoreTick]);
 
   // The proud screen says thank you here, so the tabs' "a donation arrived" thank-you doesn't pop up again over it.
   const { arrived, dismissArrived } = account;
@@ -835,10 +858,13 @@ export default function Give() {
   async function give() {
     if (busy || busyRef.current) return;
     busyRef.current = true;
+    const epoch = personEpoch.current;
     try {
       await giveOnce();
     } finally {
       busyRef.current = false;
+      // The person changed while this tap ran: the screen is free now, so look for the gift kept for whoever is here.
+      if (personEpoch.current !== epoch) setRestoreTick((n) => n + 1);
     }
   }
 
@@ -960,6 +986,10 @@ export default function Give() {
       setBusy(false);
       if (r.ok && r.charged) {
         await keepPendingGift(owner, startedGift({ slug: charity!.slug, charityName: charity!.nameEn, reference: r.reference, token: r.token, charged: true, attempt, detailsLater, summary: sent, sentAt: new Date().toISOString() }));
+      } else if (r.ok && attempt && keptFirst) {
+        // A payment page instead of the saved card: nothing was charged to the card and the page is never opened
+        // now, so the attempt kept first is not left behind as "from your saved card".
+        void dropPendingAttempt(owner, charity!.slug, attempt);
       } else if (payWithSaved && attempt && !r.ok && nothingCharged) void dropPendingAttempt(owner, charity!.slug, attempt);
       else if (payWithSaved && attempt && !r.ok) await keepAttempt(heldAttempt ?? sent, attempt);
       return;
@@ -1086,7 +1116,8 @@ export default function Give() {
     // A saved-card charge has no payment page to come back from, so "pending" is not an answer:
     // ask a few more times before giving up.
     const asks = r.charged ? 4 : shown === "returned" ? 1 : 0;
-    for (let i = 0; i < asks && (outcome === "pending" || outcome === "unknown"); i++) {
+    // Ends early once the person has changed: the gift is kept for the person who gave it, and Progress asks for them.
+    for (let i = 0; i < asks && !gone() && (outcome === "pending" || outcome === "unknown"); i++) {
       await new Promise((ok) => setTimeout(ok, 3_000));
       outcome = await paymentStatus(site, r.reference, r.token);
     }
@@ -1164,6 +1195,7 @@ export default function Give() {
       setMessage(`Your gift of ${waitingGiftLine(unsettled)} ${afterPaymentMessage(o, unsettled.charged, o === "unknown" ? undefined : new Date(), signedIn)}`, afterPaymentTone(o), true, o === "expired" && !signedIn);
     } finally {
       busyRef.current = false;
+      if (personEpoch.current !== epoch) setRestoreTick((n) => n + 1);
     }
   }
 

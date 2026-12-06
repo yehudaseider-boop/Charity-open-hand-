@@ -1,5 +1,5 @@
 import { loadOwned, saveOwned } from "./owned-storage";
-import { adoptSignedOut, cleanPendingGifts, dropsRecord, type PendingGift } from "./pending-gift";
+import { adoptSignedOut, cleanPendingGifts, dropsRecord, mayReplace, type PendingGift } from "./pending-gift";
 
 /**
  * Gifts we haven't heard the end of (see pending-gift.ts), in the phone's secure storage, one record per person.
@@ -65,11 +65,15 @@ export async function loadPendingGift(userId: string | null, slug: string, accou
   return serial(async () => (await readMine(userId, accountEmail))[slug] ?? null);
 }
 
-/** Keep (or replace) the waiting gift for its charity. Resolves false if the phone couldn't save it. */
+/**
+ * Keep (or replace) the waiting gift for its charity. Resolves false if the phone couldn't save it, or if the gift kept
+ * there is a saved-card attempt still unanswered under another attempt id (mayReplace): that one is kept, never lost.
+ */
 export function keepPendingGift(userId: string | null, gift: PendingGift): Promise<boolean> {
   return serial(async () => {
     try {
       const all = await readAll(userId);
+      if (!mayReplace(all[gift.slug], gift)) return false;
       all[gift.slug] = gift;
       await saveOwned(KEY, userId, JSON.stringify(all));
       listeners.forEach((l) => l());

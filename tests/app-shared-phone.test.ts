@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, keychain } from "./stubs/expo-secure-store";
 
 // A shared phone (06/12/2026): nobody sees another person's gifts, name or details.
-const { withoutGiver, confirmationLine, cleanPendingGift, giftLead, settledLine } = await import("../apps/mobile/src/lib/pending-gift");
+const { withoutGiver, confirmationLine, cleanPendingGift, giftLead, settledLine, mayReplace } = await import("../apps/mobile/src/lib/pending-gift");
 const { personChanged, personKey, personOf, restoreChoice, sameGiver, startedGift } = await import("../apps/mobile/src/lib/shared-phone");
-const { keepPendingGift, loadPendingGift, loadPendingGifts } = await import("../apps/mobile/src/lib/pending-gift-store");
+const { keepPendingGift, loadPendingGift, loadPendingGifts, dropPendingAttempt } = await import("../apps/mobile/src/lib/pending-gift-store");
 const { loadDetails, saveDetails } = await import("../apps/mobile/src/lib/donor-details");
 const { cacheKey, writeGivingCache } = await import("../apps/mobile/src/lib/giving-cache");
 const { saveOwned, loadOwned } = await import("../apps/mobile/src/lib/owned-storage");
@@ -257,5 +257,33 @@ describe("Progress's words for a waiting gift", () => {
     expect(giftLead("R500", "Meals Fund", false)).toBe("R500 to Meals Fund");
     expect(settledLine("paid", "R500", "Meals Fund", false)).toBe("Your gift of R500 to Meals Fund went through. Thank you.");
     expect(settledLine("not_found", "R500", "Meals Fund", false)).toBe("We couldn't find a payment for your gift of R500 to Meals Fund, so nothing was charged.");
+  });
+});
+
+describe("an unanswered saved-card attempt is never lost (review 06/12/2026)", () => {
+  const attempt = (id: string) => cleanPendingGift({ ...annsGift, reference: null, token: null, charged: true, attemptId: id })!;
+
+  it("the rule: only the same attempt, or an ordinary payment record, may be replaced", () => {
+    expect(mayReplace(undefined, { attemptId: "a2" })).toBe(true);
+    expect(mayReplace({ attemptId: null }, { attemptId: "a2" })).toBe(true);
+    expect(mayReplace({ attemptId: "a1" }, { attemptId: "a1" })).toBe(true);
+    expect(mayReplace({ attemptId: "a1" }, { attemptId: "a2" })).toBe(false);
+    expect(mayReplace({ attemptId: "a1" }, { attemptId: null })).toBe(false);
+  });
+
+  it("the phone refuses to put another gift over it, and keeps it", async () => {
+    expect(await keepPendingGift("ann", attempt("a1"))).toBe(true);
+    expect(await keepPendingGift("ann", attempt("a2"))).toBe(false);
+    expect(await keepPendingGift("ann", annsGift)).toBe(false);
+    expect((await loadPendingGift("ann", "meals"))?.attemptId).toBe("a1");
+  });
+
+  it("its own answer may replace it, and once it is settled another gift may be kept", async () => {
+    await keepPendingGift("ann", attempt("a1"));
+    const answered = cleanPendingGift({ ...annsGift, charged: true, attemptId: "a1" })!;
+    expect(await keepPendingGift("ann", answered)).toBe(true);
+    expect((await loadPendingGift("ann", "meals"))?.reference).toBe("d1");
+    await dropPendingAttempt("ann", "meals", "a1");
+    expect(await keepPendingGift("ann", attempt("a2"))).toBe(true);
   });
 });
