@@ -9,7 +9,12 @@ import { CHECKED_AGAINST_FIELD, receiptDetailValues, SEEN_FIELD, seenDetails } f
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("@/lib/charity/public-cache", () => ({ revalidateCharityPages: async () => {} }));
+let refreshFails = false;
+vi.mock("@/lib/charity/public-cache", () => ({
+  revalidateCharityPages: async () => {
+    if (refreshFails) throw new Error("cache down");
+  },
+}));
 const redirects: string[] = [];
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
@@ -55,7 +60,8 @@ let updates: { patch: Row; filters: Row }[];
 let raced = false;
 let reads: string[];
 /** Receipt runs of this charity being issued right now. */
-let issuingRuns: { id: string }[] = [];
+let runs: { status: string; remaining?: unknown }[] = [];
+let runsUnreadable = false;
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -66,7 +72,11 @@ vi.mock("@/lib/supabase/admin", () => ({
         select: () => q,
         eq: (k: string, v: unknown) => ((filters[k] = v), q),
         maybeSingle: async () => ({ data: table === "charities" ? charity : { contact_email: contactEmail }, error: null }),
-        limit: async () => ({ data: table === "receipt_runs" && filters.status === "issuing" && filters.charity_id === CHARITY ? issuingRuns : [], error: null }),
+        // charityRunUnderway: this charity's runs being issued, or finished with receipts still to issue, any tax year.
+        in: async (k: string, vs: string[]) => {
+          if (runsUnreadable) return { data: null, error: { message: "connection lost" } };
+          return { data: table === "receipt_runs" && filters.charity_id === CHARITY && !("tax_year" in filters) ? runs.filter((r) => vs.includes(String(r[k as "status"]))) : [], error: null };
+        },
         update: (patch: Row) => {
           const u = { patch, filters: {} as Row };
           const w = {
@@ -134,7 +144,9 @@ beforeEach(() => {
   raced = false;
   same = [];
   auditFails = false;
-  issuingRuns = [];
+  refreshFails = false;
+  runs = [{ status: "done", remaining: 0 }, { status: "cancelled" }, { status: "charity_approved" }];
+  runsUnreadable = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -234,13 +246,41 @@ describe("saving a correction", () => {
   });
 
   it("refuses while a receipt run for this charity is being issued, and changes nothing", async () => {
-    issuingRuns = [{ id: "run1" }];
+    runs.push({ status: "issuing" });
     const r = await correct(form({ address_line1: "21 Main Road" }));
-    expect(r.ok).toBe(false);
-    expect(r.message).toBe("This charity's s18A receipts are being issued right now, so nothing was changed. Wait for the run to finish (or finish it on the Receipts page), then correct the details.");
+    expect(r).toEqual({ ok: false, message: "This charity's s18A receipts are being issued right now, so nothing was changed. Wait for the run to finish, or, if it has stopped, mark it stopped on the Receipts page, then correct the details." });
     expect(updates).toEqual([]);
     expect(audits).toEqual([]);
     expect(emails).toEqual([]);
+  });
+
+  it("refuses while a run of any tax year stopped for time with receipts still to issue (Finish carries on with it)", async () => {
+    runs.push({ status: "done", remaining: 3 });
+    const r = await correct(form({ address_line1: "21 Main Road" }));
+    expect(r).toEqual({ ok: false, message: "A receipt run for this charity stopped part-way with approved s18A receipts still to issue, so nothing was changed. Press Finish on the Receipts page until none are left, then correct the details." });
+    expect(updates).toEqual([]);
+    expect(audits).toEqual([]);
+    expect(emails).toEqual([]);
+  });
+
+  it("refuses when the runs can't be checked, and changes nothing", async () => {
+    runsUnreadable = true;
+    const r = await correct(form({ address_line1: "21 Main Road" }));
+    expect(r).toEqual({ ok: false, message: "We couldn't check whether this charity's s18A receipts are being issued. Nothing was changed. Please try again." });
+    expect(updates).toEqual([]);
+    expect(audits).toEqual([]);
+    expect(emails).toEqual([]);
+  });
+
+  it("a finished run with nothing left, a cancelled one or one waiting for sign-off doesn't stop a correction", async () => {
+    expect((await correct(form({ address_line1: "21 Main Road" }))).to).toBeTruthy();
+  });
+
+  it("a page refresh that fails after saving still ends on the saved notice", async () => {
+    refreshFails = true;
+    const r = await correct(form({ address_line1: "21 Main Road" }));
+    expect(r.to).toContain("corrected=emailed");
+    expect(audits).toHaveLength(1);
   });
 
   it("when the audit entry can't be written after saving, says the details were saved, to tell a developer, and still tells the charity", async () => {

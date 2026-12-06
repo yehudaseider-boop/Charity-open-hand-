@@ -16,6 +16,8 @@ import {
   changesForAudit,
   CHECKED_AGAINST_FIELD,
   RECEIPT_DETAIL_FIELDS,
+  RUN_ISSUING,
+  RUN_REMAINING,
   type CorrectedKey,
   type ReceiptDetailValues,
   receiptDetailChanges,
@@ -39,6 +41,7 @@ import { isUuid } from "@/lib/ids";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { isMissingFunction } from "@/lib/charity/keeping-donors-queries";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { charityRunUnderway } from "@/lib/receipts/runs";
 import { revalidateCharityPages } from "@/lib/charity/public-cache";
 
 /**
@@ -664,11 +667,16 @@ export async function correctReceiptDetails(id: string, _prev: FormState, formDa
   }
   // A receipt run being issued right now reads these details for each receipt: a correction part-way through would
   // leave one run printing two versions. Wait for it to finish (or be marked stopped) first.
-  const { data: issuing, error: runError } = await db.from("receipt_runs").select("id").eq("charity_id", id).eq("status", "issuing").limit(1);
-  if (runError) return failed(runError);
-  if (issuing?.length) {
-    return { ok: false, message: "This charity's s18A receipts are being issued right now, so nothing was changed. Wait for the run to finish (or finish it on the Receipts page), then correct the details." };
+  // The tiny gap between this check and the update below is accepted: each pass of a run reads the details once.
+  let underway: Awaited<ReturnType<typeof charityRunUnderway>>;
+  try {
+    underway = await charityRunUnderway(id);
+  } catch (e) {
+    console.error(e);
+    return { ok: false, message: "We couldn't check whether this charity's s18A receipts are being issued. Nothing was changed. Please try again." };
   }
+  if (underway === "issuing") return { ok: false, message: RUN_ISSUING };
+  if (underway === "remaining") return { ok: false, message: RUN_REMAINING };
   if (charity.is_s18a && !v.s18a_reference) return { ok: false, message: "Please fix the highlighted fields.", fieldErrors: { s18a_reference: S18A_REFERENCE_NEEDED } };
 
   const before = receiptDetailValues(charity);
@@ -714,7 +722,8 @@ export async function correctReceiptDetails(id: string, _prev: FormState, formDa
   const { data: priv } = await db.from("charity_private").select("contact_email").eq("charity_id", id).maybeSingle();
   const contactEmail = (priv?.contact_email as string | null | undefined) ?? null;
   const emailed = contactEmail ? await notifyCharity(receiptDetailsCorrectedEmail(contactEmail, charity.name_en, formatDate(new Date()), changes.map(changeLine))) : false;
-  await refresh(id, charity.slug);
+  // Saved by now: a failed page refresh must never read as "may not have gone through".
+  await refresh(id, charity.slug).catch((e: unknown) => console.error("[admin] receipt details saved, page refresh failed", e));
   const key: CorrectedKey = !contactEmail ? "no-contact" : emailed ? "emailed" : "not-emailed";
   if (!audited) return { ok: false, message: auditNotWrittenMessage(changes.map(changeLine), key) };
   redirect(`/admin/charities/${id}?corrected=${key}#receipt-details`);

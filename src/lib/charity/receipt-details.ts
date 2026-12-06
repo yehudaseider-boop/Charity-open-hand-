@@ -58,6 +58,12 @@ export const S18A_REFERENCE_NEEDED =
 export const PBO_NEEDED_FOR_S18A =
   "An s18A-approved organisation must have a PBO reference number. Enter the charity's own PBO reference number from its PBO approval letter from SARS, not the s18A reference number.";
 
+/** Refused while a receipt run is under way (charityRunUnderway): nothing was changed, and what to do. */
+export const RUN_ISSUING =
+  "This charity's s18A receipts are being issued right now, so nothing was changed. Wait for the run to finish, or, if it has stopped, mark it stopped on the Receipts page, then correct the details.";
+export const RUN_REMAINING =
+  "A receipt run for this charity stopped part-way with approved s18A receipts still to issue, so nothing was changed. Press Finish on the Receipts page until none are left, then correct the details.";
+
 const optional = (max: number) => z.string().max(max, `Please keep it to ${max} characters or fewer`).optional();
 
 /** The same rules as the charity's own application form (organisationSchema and addressSchema), in Givezy's words. */

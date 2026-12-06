@@ -4,10 +4,10 @@
  * 06/12/2026) sends only what the question listed: edited while the question was open, it asks again. A question with
  * fixed words is unchanged: Yes sends the form as it is now.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ActionForm, afterYes } from "@/components/forms/action-form";
+import { ActionForm, afterYes, ASK_AGAIN_HOLD_MS } from "@/components/forms/action-form";
 import type { FormState } from "@/lib/form";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,10 +62,13 @@ describe("on the page", () => {
       root!.render(createElement(ActionForm, { action, submitLabel: "Save", confirm }, createElement("input", { name: "city", defaultValue: "Durban", "aria-label": "City" }))),
     );
     const input = host.querySelector("input")!;
-    const button = (text: string) => [...host!.querySelectorAll("button")].find((b) => b.textContent === text)!;
+    const button = (text: string) => [...host!.querySelectorAll("button")].find((b) => b.textContent === text) as HTMLButtonElement;
     const dialog = () => host!.querySelector("[role=alertdialog]");
     return { sent, action, input, button, dialog };
   };
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => vi.useRealTimers());
 
   it("asks again with the new words when the form was edited while a worded question was open; Yes then sends what it listed", async () => {
     const { sent, input, button, dialog } = mount(worded);
@@ -76,6 +79,15 @@ describe("on the page", () => {
     expect(sent).toEqual([]);
     expect(dialog()?.textContent).toContain("You changed the form while this was open, so here is the question again.");
     expect(dialog()?.textContent).toContain("Change the city to Polokwane?");
+    // The new question is read out and focused, and Yes is off for a moment: a double click sends nothing unseen.
+    const again = dialog()!.querySelector("[role=alert]")!;
+    expect(again.textContent).toBe("You changed the form while this was open, so here is the question again.");
+    expect(document.activeElement).toBe(again);
+    expect(button("Yes, save").disabled).toBe(true);
+    await act(async () => button("Yes, save").click());
+    expect(sent).toEqual([]);
+    await act(async () => vi.advanceTimersByTime(ASK_AGAIN_HOLD_MS));
+    expect(button("Yes, save").disabled).toBe(false);
     await act(async () => button("Yes, save").click());
     expect(sent).toEqual(["Polokwane"]);
   });

@@ -62,6 +62,15 @@ export function ActionForm({
   const [stillToDo, setStillToDo] = useState<string | null>(null);
   // The question was worded from the form, and the form changed while it was open: it is asked again.
   const [askedAgain, setAskedAgain] = useState(false);
+  // Yes is off for a moment after asking again, so a double click can't send changes nobody read.
+  const [holdYes, setHoldYes] = useState(false);
+  const againRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!holdYes) return;
+    againRef.current?.focus();
+    const t = setTimeout(() => setHoldYes(false), ASK_AGAIN_HOLD_MS);
+    return () => clearTimeout(t);
+  }, [holdYes, asking]);
 
   useEffect(() => {
     if (resetOnSuccess && state.ok) formRef.current?.reset();
@@ -105,12 +114,17 @@ export function ActionForm({
         ) : null}
         {asking ? (
           <div role="alertdialog" aria-label="Please confirm" className="w-full min-w-0 space-y-3 rounded-card border-2 border-honey bg-honey-soft p-4 text-sm [overflow-wrap:anywhere]">
-            {askedAgain ? <p className="font-semibold text-warning">You changed the form while this was open, so here is the question again.</p> : null}
+            {askedAgain ? (
+              <p ref={againRef} role="alert" tabIndex={-1} className="font-semibold text-warning outline-none">
+                You changed the form while this was open, so here is the question again.
+              </p>
+            ) : null}
             <p className="whitespace-pre-line font-medium text-navy">{typeof confirm === "function" ? confirm(asking) : confirm}</p>
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 autoFocus
+                disabled={holdYes}
                 onClick={() => {
                   // What is in the form now, in case something was edited while the question was open.
                   const now = formRef.current ? new FormData(formRef.current) : asking;
@@ -123,16 +137,17 @@ export function ActionForm({
                   }
                   if (next.kind === "ask-again") {
                     setAsking(next.formData);
+                    setHoldYes(true);
                     return;
                   }
                   setAsking(null);
                   startTransition(() => dispatch(next.formData));
                 }}
-                className="pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast"
+                className="pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast disabled:opacity-60"
               >
                 {confirmLabel ?? `Yes, ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`}
               </button>
-              <button type="button" onClick={() => (setAsking(null), setAskedAgain(false))} className="inline-flex min-h-11 items-center px-2 font-medium text-brand underline">
+              <button type="button" onClick={() => (setAsking(null), setAskedAgain(false), setHoldYes(false))} className="inline-flex min-h-11 items-center px-2 font-medium text-brand underline">
                 Not yet
               </button>
             </div>
@@ -166,6 +181,9 @@ export function ActionForm({
  * was open and the question would now say something else, it is asked again with the new words, and nothing is sent.
  * Exported for tests.
  */
+/** How long Yes stays off after a question is asked again (afterYes). */
+export const ASK_AGAIN_HOLD_MS = 1000;
+
 export function afterYes(a: {
   confirm: string | ((formData: FormData) => string) | undefined;
   checkFirst?: (formData: FormData) => string | null;

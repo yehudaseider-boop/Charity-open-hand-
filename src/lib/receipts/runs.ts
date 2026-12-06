@@ -403,11 +403,28 @@ export async function openRun(charityId: string, taxYear: number): Promise<Recei
   return (data as ReceiptRun | null) ?? null;
 }
 
+/** A finished run that stopped for time with approved receipts still to issue: Finish carries on issuing it. */
+const stillToIssue = (r: { remaining?: unknown }) => Number(r.remaining ?? 0) > 0;
+
 /** Whether a signed-off run of this charity and year stopped with approved receipts still to issue (Finish carries on). */
 export async function runStillIssuing(charityId: string, taxYear: number): Promise<boolean> {
   const { data, error } = await createAdminClient().from("receipt_runs").select("remaining:summary->remaining").eq("charity_id", charityId).eq("tax_year", taxYear).eq("status", "done");
   if (error) throw error;
-  return (data ?? []).some((r) => Number((r as { remaining?: unknown }).remaining ?? 0) > 0);
+  return (data ?? []).some((r) => stillToIssue(r as { remaining?: unknown }));
+}
+
+/**
+ * Whether any of this charity's runs, of any tax year, is issuing receipts or will issue more (06/12/2026): one being
+ * issued now ("issuing"), or one that stopped for time with receipts still to issue (runStillIssuing). Correcting the
+ * charity's receipt details waits for both, so one run never prints two versions. Throws when it can't be read.
+ */
+export async function charityRunUnderway(charityId: string): Promise<"issuing" | "remaining" | null> {
+  const { data, error } = await createAdminClient().from("receipt_runs").select("status, remaining:summary->remaining").eq("charity_id", charityId).in("status", ["issuing", "done"]);
+  if (error) throw error;
+  const rows = (data ?? []) as { status: string; remaining?: unknown }[];
+  if (rows.some((r) => r.status === "issuing")) return "issuing";
+  if (rows.some((r) => r.status === "done" && stillToIssue(r))) return "remaining";
+  return null;
 }
 
 /** Take back an approval, or send a run back to the charity. Only while it still waits for sign-off. */
