@@ -4,6 +4,9 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **06/12/2026, evening:** Yehuda: "deploy". Takes the smooth petals and Givy (no fur, like the hearts) and Givy as the
+  blue petal on the dashboard's help button to the test site. The furry trial look was never on this branch. No
+  database change. A new Android test build carries the same pictures to the app.
 - **06/12/2026, afternoon:** Yehuda: "Deploy". Takes the dashboard save panel, the real logo in email previews and the
   Givezy characters (cause objects on Find a charity and cause chips, petals and hearts in place of the unDraw people,
   and the link-preview pictures) to the test site. No database change. The app's characters need a new app build.
