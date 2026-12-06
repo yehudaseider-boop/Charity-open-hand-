@@ -9,6 +9,8 @@ import { CHARACTER_NAMES, characterSrc } from "@/components/character";
 describe("Givezy characters", () => {
   it("has a picture in public/characters for every website character", () => {
     for (const name of CHARACTER_NAMES) expect(existsSync(`public${characterSrc(name)}`), name).toBe(true);
+    // Givy's round face, on the help button and panel.
+    expect(existsSync("public/characters/givy-face.webp")).toBe(true);
   });
 
   it("has a picture for every character and cause object the app loads", () => {

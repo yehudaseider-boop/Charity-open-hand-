@@ -251,13 +251,15 @@ export function HelpAssistant({
           aria-haspopup="dialog"
           aria-label="Ask Givy, your Givezy helper"
           title="Ask Givy"
-          className="group fixed bottom-4 right-4 z-40 grid h-16 w-16 place-items-center overflow-hidden rounded-full border-2 border-border bg-honey-soft shadow-[0_5px_0_var(--border),0_16px_34px_rgba(14,27,61,0.22)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_7px_0_var(--border),0_20px_40px_rgba(14,27,61,0.26)] active:translate-y-1 active:shadow-[0_1px_0_var(--border),0_8px_18px_rgba(14,27,61,0.2)] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-brand motion-reduce:transition-none sm:bottom-6 sm:right-6"
+          className="group fixed bottom-4 right-4 z-40 grid h-16 w-16 place-items-center rounded-full border-2 border-border bg-honey-soft shadow-[0_5px_0_var(--border),0_16px_34px_rgba(14,27,61,0.22)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_7px_0_var(--border),0_20px_40px_rgba(14,27,61,0.26)] active:translate-y-1 active:shadow-[0_1px_0_var(--border),0_8px_18px_rgba(14,27,61,0.2)] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-brand motion-reduce:transition-none sm:bottom-6 sm:right-6"
         >
           {/* Givy is the blue petal (Givezy characters, Yehuda 06/12/2026): its round face fills the button. A soft ring
               breathes once on arrival. */}
-          <span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-full ring-4 ring-honey/50 animate-[helper-hello_1.6s_ease-out_1] motion-reduce:animate-none" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/characters/givy-face.webp" alt="" aria-hidden width={60} height={60} className="h-full w-full select-none rounded-full transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3 motion-reduce:transition-none" />
+          <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full ring-4 ring-honey/50 animate-[helper-hello_1.6s_ease-out_1] motion-reduce:animate-none" />
+          <span aria-hidden className="block h-full w-full overflow-hidden rounded-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/characters/givy-face.webp" alt="" width={60} height={60} className="h-full w-full select-none transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3 motion-reduce:transition-none" />
+          </span>
         </button>
       ) : null}
 
@@ -289,7 +291,7 @@ export function HelpAssistant({
           <div ref={scroller} className="flex-1 space-y-4 overflow-y-auto overscroll-contain bg-honey-soft/50 px-4 py-4 text-[15px] leading-relaxed">
             {turns.length === 0 ? (
               <div className="space-y-4">
-                <div className="rounded-[1.25rem] bg-surface p-4 shadow-sm">
+                <div className="rounded-[1.25rem] flow-root bg-surface p-4 shadow-sm">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img aria-hidden src="/characters/petal-givy.webp" alt="" width={96} height={96} className="float-right -mt-1 ml-3 h-24 w-24 select-none" />
                   <p className="font-semibold">
