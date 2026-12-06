@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { SAVED_CARD_UNCHECKED } from "../apps/mobile/src/lib/give-checks";
 
 const pushed = vi.hoisted(() => [] as unknown[]);
 // The phone app's own copy of expo-router (the website has none), replaced so nothing native loads.
@@ -74,7 +75,8 @@ describe("a saved-card gift whose answer was lost, on Progress (review 05/12/202
   it("with it off (store builds), no button: says it can't be checked here and not to give again yet", () => {
     const off = card.slice(card.indexOf(") : ("), card.indexOf("{helpLine()}"));
     // Nothing alerts the team, so it never says we will look at it: the donor checks with us (contact line below).
-    expect(off).toContain("We can't check it from this app, so please don't give again until you've checked with us.");
+    expect(off).toContain("${SAVED_CARD_UNCHECKED}");
+    expect(SAVED_CARD_UNCHECKED).toBe("We can't check it from this app, so please don't give again until you've checked with us.");
     expect(off).not.toMatch(/we've looked at it|we'll look/);
     expect(off).not.toContain("<Button");
     expect(card).toContain("{helpLine()}");
@@ -85,5 +87,22 @@ describe("a saved-card gift whose answer was lost, on Progress (review 05/12/202
     expect(off).toMatch(/confirmThen\(\s*"Remove this gift\?",[\s\S]*"Remove",\s*\(\) => void \(g\.attemptId \? dropPendingAttempt\(owner, g\.slug, g\.attemptId\) : undefined\),\s*"Keep it",/);
     // The other waiting card asks the same question.
     expect(src.split('"Remove this gift?"').length - 1).toBe(2);
+  });
+});
+
+describe("the give screen's website-only view with a saved-card gift still unanswered (review 06/12/2026)", () => {
+  // Giving here switched off, or closed by the server for this charity: the website knows nothing of the attempt.
+  const src = app("src/app/give/[slug].tsx");
+  const held = src.slice(src.indexOf("if (closedHere && heldAttempt) {"), src.indexOf("  if (closedHere) {"));
+  it("comes before the plain website view, so it is the one shown", () => {
+    expect(src.indexOf("if (closedHere && heldAttempt) {")).toBeGreaterThan(0);
+    expect(src.indexOf("if (closedHere && heldAttempt) {")).toBeLessThan(src.indexOf("  if (closedHere) {"));
+  });
+  it("warns plainly, with a person to reach, and offers no way to give on the website", () => {
+    expect(held).toContain("${SAVED_CARD_UNCHECKED}");
+    expect(held).toContain("{helpLine()}");
+    expect(held).not.toContain("Give on our website");
+    expect(held).not.toContain("openUrl(");
+    expect(held).not.toMatch(/never charge twice/);
   });
 });

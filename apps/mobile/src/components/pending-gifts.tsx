@@ -5,7 +5,7 @@ import { Button, TextLink } from "@/components/button";
 import { Text } from "@/components/text";
 import { useAccount } from "@/lib/account";
 import { ddmmyyyy, hhmm, jhbDay } from "@/lib/format";
-import { giftTotalWords } from "@/lib/give-checks";
+import { giftTotalWords, SAVED_CARD_UNCHECKED } from "@/lib/give-checks";
 import { GIVE_IN_APP, openGiveScreen } from "@/lib/give-entry";
 import { refreshAfterGiving } from "@/lib/give-flow";
 import { haptic } from "@/lib/haptics";
@@ -162,7 +162,7 @@ export function PendingGifts() {
                 </>
               ) : (
                 <>
-                  <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. We can't check it from this app, so please don't give again until you've checked with us.`}</Text>
+                  <Text style={styles.body}>{`${total} to ${g.charityName} from your saved card, started at ${when}. ${SAVED_CARD_UNCHECKED}`}</Text>
                   {/* A way out, asked first as on the other waiting card (nothing alerts us, so it would stay forever). */}
                   {g.attemptId ? (
                     <View style={styles.actions}>

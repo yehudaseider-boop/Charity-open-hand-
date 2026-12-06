@@ -69,6 +69,13 @@ export function footerAmountLine(giftCents: number, charityName: string, cardCha
   return `${rand(giftCents)} to ${to}${cardChargeCents ? `, plus ${rand(cardChargeCents)} card charge` : ""}.`;
 }
 
+/**
+ * A saved-card gift whose answer was lost, where the app can't ask about it (giving in the app off, or closed by the
+ * server for that charity): the website knows nothing of the attempt, and nothing alerts the team, so the donor is
+ * asked not to give again until they've checked with us (reviews 05 and 06/12/2026). The help line follows it.
+ */
+export const SAVED_CARD_UNCHECKED = "We can't check it from this app, so please don't give again until you've checked with us.";
+
 /** After this long, a slow first load says so in words, not only grey blocks. */
 export const STILL_CONNECTING_MS = 4_000;
 /** The give screen's own wait (its readiness check) says so a little later: it usually answers in a second or two. */
