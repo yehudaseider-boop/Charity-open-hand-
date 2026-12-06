@@ -1,5 +1,6 @@
 import { forgetDetails } from "./donor-details";
 import { forgetGivingCache, givingCacheOwner } from "./giving-cache";
+import { secureStorage } from "./secure-storage";
 
 /**
  * When a sign-in ends (shared phone, 06/12/2026). Signing out on purpose and a sign-in that simply ends (it ran out, or
@@ -27,19 +28,22 @@ export function sessionEnd(event: string, o: { deliberate: boolean; whoWas: stri
  * At start-up with no session. Sign-in events sent while the app was still loading are not heard (they come before the
  * app listens), so a sign-in that ended while the app was closed is found here: the phone's note says someone's giving
  * is kept, and the stored sign-in is really gone. A stored sign-in that only couldn't be renewed (offline) is not an
- * ending: it comes back once the phone is online.
+ * ending: it comes back once the phone is online. `leftOnPurpose`: the phone's note that this person pressed Sign out
+ * (or deleted their account), whose forgetting didn't finish last time: it is finished now, with no notice.
  */
-export function startupEnd(o: { storedSession: boolean; owner: string | null }): SessionEnd {
+export function startupEnd(o: { storedSession: boolean; owner: string | null; leftOnPurpose?: string | null }): SessionEnd {
   if (o.storedSession || !o.owner) return { forget: false, notice: false };
-  return sessionEnd("SIGNED_OUT", { deliberate: false, whoWas: o.owner });
+  return sessionEnd("SIGNED_OUT", { deliberate: o.leftOnPurpose === o.owner, whoWas: o.owner });
 }
 
 /**
  * A renewed sign-in. Normally the same person carrying on; but after a start-up with no connection the app shows
  * signed out until the phone renews the sign-in, and that renewal is then the moment to show them as signed in again.
+ * Only then (`offlineStart`: start-up found a stored sign-in but no session, and nobody has signed out since): a renewal
+ * that arrives after the person pressed Sign out never signs them back in (review 06/12/2026).
  */
-export function refreshSettles(status: string): boolean {
-  return status === "signed-out" || status === "loading";
+export function refreshSettles(status: string, offlineStart: boolean): boolean {
+  return offlineStart && (status === "signed-out" || status === "loading");
 }
 
 /** The words, plain: what happened, what was and wasn't lost, what to do now. */
@@ -50,11 +54,28 @@ export const SIGNED_OUT_NOTICE = {
 
 /**
  * Take a person's giving copy and remembered details off the phone. `userId` may be unknown (null) after a restart:
- * then the phone's note of whose giving it holds names them.
+ * then the phone's note of whose giving it holds names them (`knownOwner`, when the caller has already read it).
+ * The details go first, then the giving copy, and the note last: if anything fails part way, the note is still there,
+ * so the rest is finished next time (review 06/12/2026).
  */
-export async function forgetOnSignOut(userId: string | null): Promise<void> {
-  // Read once: forgetGivingCache is told whose it was, rather than reading the note again.
-  const owner = await givingCacheOwner();
-  await forgetGivingCache(userId, owner);
+export async function forgetOnSignOut(userId: string | null, knownOwner?: string | null): Promise<void> {
+  const owner = knownOwner !== undefined ? knownOwner : await givingCacheOwner();
   for (const id of new Set([userId, owner])) if (id) await forgetDetails(id);
+  await forgetGivingCache(userId, owner);
+}
+
+/**
+ * The phone's note that this person chose to leave (Sign out, or deleting their account), kept until the next sign-in.
+ * If forgetting their things fails part way, the next start finishes it without saying "You've been signed out".
+ * The key name follows the app's others ("nediv-lev.*", unchanged on purpose).
+ */
+const LEFT_KEY = "nediv-lev.left-on-purpose";
+export async function markLeftOnPurpose(userId: string | null): Promise<void> {
+  if (userId) await secureStorage.setItem(LEFT_KEY, userId).catch(() => undefined);
+}
+export function leftOnPurpose(): Promise<string | null> {
+  return secureStorage.getItem(LEFT_KEY).catch(() => null);
+}
+export async function clearLeftOnPurpose(): Promise<void> {
+  await secureStorage.removeItem(LEFT_KEY).catch(() => undefined);
 }

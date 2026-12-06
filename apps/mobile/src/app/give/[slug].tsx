@@ -58,7 +58,7 @@ import { afterCheckAgain, afterReply, messageOutcome } from "@/lib/give-after";
 import { afterPaymentMessage, afterPaymentTone, cardLabel, centsToInput, checkReady, lastLabel, newAttemptId, newCardNoReplyMessage, paymentStatus, quickAmounts, startPayment, type MessageTone, type ReadyReply, type RememberedDetails } from "@/lib/pay-api";
 import { helpLine } from "@/lib/help";
 import { inHistory, settles, snapshotTotal, type GiftSnapshot, type PendingGift } from "@/lib/pending-gift";
-import { personChanged, restoreChoice, sameGiver } from "@/lib/shared-phone";
+import { personChanged, personOf, restoreChoice, sameGiver, startedGift } from "@/lib/shared-phone";
 import { afterPaymentMade, leavePrompt } from "@/lib/give-leave";
 import { dropPendingAttempt, dropPendingGift, keepPendingGift, loadPendingGift, markDetailsLater } from "@/lib/pending-gift-store";
 import { donateUrl, SITE_URL } from "@/lib/website";
@@ -335,10 +335,12 @@ export default function Give() {
   // Someone else now (signed out, a sign-in that ended, another person signed in): nothing of the last person's stays
   // on this screen (shared phone, 06/12/2026). Their held saved-card attempt stays in their own record on the phone, so
   // the never-charge-twice guard is back when they sign in again.
-  const [shownFor, setShownFor] = useState<string | null>(owner);
-  if (shownFor !== owner) {
-    setShownFor(owner);
-    if (personChanged(shownFor, owner)) {
+  // The person, not the sign-in state: asked to agree to new Terms is still the same person (personOf).
+  const person = personOf(account.status, account.userId);
+  const [shownFor, setShownFor] = useState<string | null>(person);
+  if (shownFor !== person) {
+    setShownFor(person);
+    if (personChanged(shownFor, person)) {
       setHeldAttempt(null);
       setUnsettled(null);
       setResumed(null);
@@ -348,6 +350,27 @@ export default function Give() {
       setLast("");
       setEmail(null);
       setMessageState(null);
+      // Everything else they typed or chose, too (review 06/12/2026), and what the server said for them (a saved card,
+      // a saved ID), asked again for whoever is here now.
+      setAmount("");
+      setIdNumber("");
+      setTaxNumber("");
+      setStreet("");
+      setSuburb("");
+      setTown("");
+      setPostal("");
+      setNote("");
+      setDedicationName("");
+      setAnonymous(false);
+      setMonthly(false);
+      setCoverCharge(false);
+      setSaveCard(false);
+      setUseSavedCard(true);
+      setRememberState(false);
+      setRemembered(null);
+      setReady(undefined);
+      setReadyAttempt((n) => n + 1);
+      setBusy(false);
     }
   }
   // The person signed in now, for code still running from an earlier tap (the details kept after paying).
@@ -355,11 +378,17 @@ export default function Give() {
   useEffect(() => {
     ownerNow.current = owner;
   }, [owner]);
-  const attemptOwner = useRef(owner);
+  // Counts person changes, so code still running from an earlier tap knows the screen is now someone else's.
+  const personEpoch = useRef(0);
+  const attemptOwner = useRef(person);
   useEffect(() => {
-    if (personChanged(attemptOwner.current, owner)) attemptRef.current = null;
-    attemptOwner.current = owner;
-  }, [owner]);
+    if (personChanged(attemptOwner.current, person)) {
+      attemptRef.current = null;
+      rememberTouched.current = false;
+      personEpoch.current += 1;
+    }
+    attemptOwner.current = person;
+  }, [person]);
   const { refresh: refreshGiving } = account;
   // A gift left waiting before signing in, given with this account's email, is this person's too (pending-gift-store).
   const accountEmail = account.status === "signed-in" ? account.email : null;
@@ -788,15 +817,15 @@ export default function Give() {
   }
 
   /** A saved-card charge with no answer yet: kept on the phone under its attempt id, so it is asked about again, never charged twice. */
-  async function keepAttempt(s: Snapshot): Promise<boolean> {
-    if (!attemptRef.current) return false;
+  async function keepAttempt(s: Snapshot, attempt: string | null = attemptRef.current): Promise<boolean> {
+    if (!attempt) return false;
     return keepPendingGift(owner, {
       slug: charity!.slug,
       charityName: charity!.nameEn,
       reference: null,
       token: null,
       charged: true,
-      attemptId: attemptRef.current,
+      attemptId: attempt,
       detailsLater,
       summary: s,
       sentAt: new Date().toISOString(),
@@ -864,10 +893,15 @@ export default function Give() {
     // A brand-new attempt id: if the server then answers plainly (not "no reply" or "still checking"), nothing can
     // have been charged under it, so a refusal frees it (review 18/11/2026: otherwise an ordinary refusal held it for ever).
     const freshAttempt = payWithSaved && attemptRef.current === null;
-    if (payWithSaved) {
-      attemptRef.current ??= newAttemptId();
-      keptFirst = await keepAttempt(sent);
-    }
+    if (payWithSaved) attemptRef.current ??= newAttemptId();
+    // The attempt id as it is now, used for every record of this tap: if the person changes while it is on its way, the
+    // screen lets go of attemptRef, but the gift is still kept under this id (review 06/12/2026).
+    const attempt = payWithSaved ? attemptRef.current : null;
+    // Whether the person using the app changed since Give was pressed: then the records are still kept for the person
+    // who pressed it (this render's `owner`), but nothing more is shown on this screen, now someone else's.
+    const epoch = personEpoch.current;
+    const gone = () => personEpoch.current !== epoch;
+    if (payWithSaved) keptFirst = await keepAttempt(sent, attempt);
     // Anything that goes wrong before our server answers (the sign-in token, a bad address) has charged nothing:
     // say so, and free the Give button, instead of leaving it stuck on "Opening the payment page…".
     let r: Awaited<ReturnType<typeof startPayment>>;
@@ -886,7 +920,7 @@ export default function Give() {
           useSavedId: usingSavedId || undefined,
           saveCard: (offerSave && saveCard) || undefined,
           useSavedCard: payWithSaved || undefined,
-          attemptId: payWithSaved ? (attemptRef.current ?? undefined) : undefined,
+          attemptId: attempt ?? undefined,
           details,
         },
         undefined,
@@ -897,9 +931,10 @@ export default function Give() {
     } catch {
       setBusy(false);
       if (payWithSaved) {
-        setHeldAttempt(sent);
-        await keepAttempt(sent);
+        if (!gone()) setHeldAttempt(sent);
+        await keepAttempt(sent, attempt);
       }
+      if (gone()) return;
       setMessage(
         payWithSaved
           ? "Something went wrong before we could check your card, and we don't know yet whether it was charged. Your gift is held as it was. Hold to give again: we check first, and never charge twice."
@@ -917,8 +952,18 @@ export default function Give() {
     // for another reason): any other refusal ("still sending", "couldn't check", sign in again) may come while an
     // earlier charge under this id is still on its way, so the id is kept and the next tap asks about it again
     // (review 18/11/2026: dropping it there could charge twice).
-    const sentAttempt = attemptRef.current;
+    const sentAttempt = attempt;
     const nothingCharged = !r.ok && (r.savedCardDeclined === true || r.offerPaymentPage === true || (freshAttempt && !("noReply" in r) && !r.stillChecking && !r.attemptMismatch));
+    if (gone()) {
+      // Someone else is using the app now: only this tap's records, kept for the person who pressed Give, and nothing
+      // shown. A saved-card charge is kept under its attempt id whatever the answer, unless plainly nothing was charged.
+      setBusy(false);
+      if (r.ok && r.charged) {
+        await keepPendingGift(owner, startedGift({ slug: charity!.slug, charityName: charity!.nameEn, reference: r.reference, token: r.token, charged: true, attempt, detailsLater, summary: sent, sentAt: new Date().toISOString() }));
+      } else if (payWithSaved && attempt && !r.ok && nothingCharged) void dropPendingAttempt(owner, charity!.slug, attempt);
+      else if (payWithSaved && attempt && !r.ok) await keepAttempt(heldAttempt ?? sent, attempt);
+      return;
+    }
     if (!r.ok && !("noReply" in r) && !r.attemptMismatch && (!payWithSaved || nothingCharged)) attemptRef.current = null;
     if (r.ok && !r.charged) attemptRef.current = null;
     if (attemptRef.current === null && (heldAttempt || keptFirst)) {
@@ -992,17 +1037,10 @@ export default function Give() {
     // Kept on the phone before the payment page opens, so a phone that closes the app meanwhile still asks about it
     // when the donor comes back (Progress, and this screen when it opens again).
     const sentAtNow = new Date().toISOString();
-    await keepPendingGift(owner, {
-      slug: charity!.slug,
-      charityName: charity!.nameEn,
-      reference: r.reference,
-      token: r.token,
-      charged: Boolean(r.charged),
-      attemptId: r.charged ? attemptRef.current : null,
-      detailsLater,
-      summary: sent,
-      sentAt: sentAtNow,
-    });
+    await keepPendingGift(
+      owner,
+      startedGift({ slug: charity!.slug, charityName: charity!.nameEn, reference: r.reference, token: r.token, charged: Boolean(r.charged), attempt, detailsLater, summary: sent, sentAt: sentAtNow }),
+    );
     // "Add my details after paying": Receipts doesn't count this gift towards an s18A receipt until they are added.
     if (detailsLater) void markDetailsLater(owner, r.reference);
     // The phone number is no longer asked on the give screen (04/11/2026); a number remembered earlier is dropped.
@@ -1011,6 +1049,11 @@ export default function Give() {
     if (sameGiver(startedAs, ownerNow.current)) {
       if (remember) await saveDetails(startedAs, mine);
       else if (remembered) await forgetDetails(startedAs);
+    }
+    // Someone else now: the gift is kept (above) for the person who gave it, and Progress asks about it for them.
+    if (gone()) {
+      setBusy(false);
+      return;
     }
 
     // Left while it was being started: kept on the phone (above), so Progress asks about it, but nothing opens now.
@@ -1027,9 +1070,14 @@ export default function Give() {
       } catch {
         setBusy(false);
         void dropPendingGift(owner, charity!.slug, r.reference);
+        if (gone()) return;
         setMessage("We couldn't open the payment page, so nothing was charged. Your details are still here. Hold to give when you're ready to try again.", "error", true);
         return;
       }
+    }
+    if (gone()) {
+      setBusy(false);
+      return;
     }
     // Closing the page doesn't say whether the donor paid: ask. Coming back from a finished
     // payment, the provider's confirmation can take a few seconds, so ask once more.
@@ -1043,6 +1091,8 @@ export default function Give() {
       outcome = await paymentStatus(site, r.reference, r.token);
     }
     setBusy(false);
+    // Someone else now: the gift stays kept for the person who gave it, and Progress settles it for them.
+    if (gone()) return;
     // What the answer means (give-after.ts): back from the page with the provider still catching up counts as given;
     // no answer at all ("unknown") never does; a saved-card charge counts only when paid.
     const after = afterReply(outcome, Boolean(r.charged), shown);
@@ -1078,6 +1128,7 @@ export default function Give() {
       await new Promise((ok) => setTimeout(ok, TICK_MS));
       setConfirmed(false);
     }
+    if (gone()) return;
     setDone(sentSummary(sent, outcome !== "paid", r.reference));
   }
 
@@ -1086,9 +1137,12 @@ export default function Give() {
     if (!unsettled || busy || busyRef.current) return;
     busyRef.current = true;
     setBusy("checking");
+    const epoch = personEpoch.current;
     try {
       const outcome = await paymentStatus(site, unsettled.reference, unsettled.token);
       setBusy(false);
+      // Someone else now: nothing of this check is shown; the gift is still kept for the person who gave it.
+      if (personEpoch.current !== epoch) return;
       const after = afterCheckAgain(outcome, unsettled.charged);
       if (after.settled) {
         setUnsettled(null);

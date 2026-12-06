@@ -9,7 +9,7 @@ import { POLICY_VERSION } from "@shared/policy";
 import type { Gift, Receipt, Recurring } from "@/data/giving";
 import { toElsewhere, type Elsewhere, type ElsewhereRow } from "./ledger";
 import { cacheKey, forgetGivingCache, givingCacheOwner, writeGivingCache } from "./giving-cache";
-import { forgetOnSignOut, refreshSettles, sessionEnd, startupEnd } from "./session-end";
+import { clearLeftOnPurpose, forgetOnSignOut, leftOnPurpose, markLeftOnPurpose, refreshSettles, sessionEnd, startupEnd } from "./session-end";
 import { syncGiverType } from "./giver-type";
 import { secureStorage } from "./secure-storage";
 import { fromCache, isMissingColumn, newArrivals, seenFrom, toCache, type Seen, toGifts, toReceipts, toRecurring, type DonationRow, type KindRow, type ReceiptRow, type RecurringRow } from "./live-giving";
@@ -51,6 +51,11 @@ type AccountValue = {
   /** The sign-in ended without the person pressing Sign out (it ran out or was revoked): the app says so once. */
   signedOutNotice: boolean;
   dismissSignedOutNotice(): void;
+  /**
+   * Deleting the account (review 06/12/2026): while on, the sign-in ending (the server revokes it) is taken as the
+   * person leaving on purpose, so a deleted account never shows "Your gifts and s18A receipts are safe".
+   */
+  setLeaving(on: boolean): void;
   /** The signed-in donor's current access token, so our own server knows who is giving (null when signed out). */
   accessToken(): Promise<string | null>;
   /**
@@ -243,6 +248,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const lastUser = useRef<string | null>(null);
   // Set while the person's own Sign out runs, so its SIGNED_OUT event isn't taken for a sign-in that ended by itself.
   const leaving = useRef(false);
+  // The whole delete-account flow (setLeaving): kept apart from Sign out's own flag, which Sign out clears when done.
+  const deleting = useRef(false);
+  // Start-up found a stored sign-in but no session (offline): the next renewal signs them in (refreshSettles).
+  const offlineStart = useRef(false);
   // The status as last settled, for the sign-in events, which arrive outside React's own updates.
   const statusNow = useRef<AccountStatus>(realStatus);
   useLayoutEffect(() => {
@@ -272,6 +281,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     }
     lastUser.current = s.user.id;
     setSignedOutNotice(false);
+    offlineStart.current = false;
+    deleting.current = false;
+    // Signed in again: any note that someone left on purpose has done its job.
+    void clearLeftOnPurpose();
     // Someone really signed in: the demo is over.
     setDemo(false);
     void secureStorage.removeItem(DEMO_KEY).catch(() => undefined);
@@ -297,8 +310,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         // the stored sign-in is really gone (offline, it is still there and comes back once online).
         const key = (supabase!.auth as unknown as { storageKey?: string }).storageKey;
         const stored = key ? await secureStorage.getItem(key).catch(() => "unknown") : "unknown";
-        const end = startupEnd({ storedSession: stored !== null, owner: await givingCacheOwner() });
-        if (end.forget) await forgetOnSignOut(null);
+        if (stored !== null) offlineStart.current = true;
+        // The note is read once, and handed on, so the same person is forgotten as was checked.
+        const owner = await givingCacheOwner();
+        const end = startupEnd({ storedSession: stored !== null, owner, leftOnPurpose: await leftOnPurpose() });
+        if (end.forget) await forgetOnSignOut(null, owner);
         if (end.notice) setSignedOutNotice(true);
       })
       // A session that cannot be read counts as signed out, never an endless loading screen.
@@ -306,13 +322,21 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       // A routine token refresh is the same person: no need to re-check anything. After a start-up with no connection
       // (shown as signed out), it is the sign-in coming back: then it is settled like a sign-in.
-      if (event === "TOKEN_REFRESHED" && !refreshSettles(statusNow.current)) return setSession(s);
+      // Otherwise (a stray renewal after Sign out, for example) it is ignored: never a session for nobody on screen.
+      if (event === "TOKEN_REFRESHED") {
+        if (!refreshSettles(statusNow.current, offlineStart.current)) {
+          if (s && s.user.id === lastUser.current) setSession(s);
+          return;
+        }
+        offlineStart.current = false;
+      }
       // The session ended (they signed out, or it ran out or was revoked): their giving and remembered details do not
       // stay on the phone, the same either way (session-end.ts, 06/12/2026), and an ending they didn't ask for is said
       // on screen. Only this event: a missing session at start-up can just mean the phone is offline.
       if (event === "SIGNED_OUT") {
         lastCached.current = null;
-        const deliberate = leaving.current;
+        offlineStart.current = false;
+        const deliberate = leaving.current || deleting.current;
         const was = lastUser.current;
         lastUser.current = null;
         void (async () => {
@@ -454,6 +478,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       dismissArrived: () => setArrived([]),
       signedOutNotice,
       dismissSignedOutNotice: () => setSignedOutNotice(false),
+      setLeaving: (on: boolean) => {
+        deleting.current = on;
+        if (on) void markLeftOnPurpose(session?.user.id ?? null);
+        else void clearLeftOnPurpose();
+      },
       accessToken,
       deletionToken,
       async sendCode(email) {
@@ -515,8 +544,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         // Marked as theirs from the start: the SIGNED_OUT event it sends is then not taken for a sign-in that ended by
         // itself, so no "You've been signed out" notice.
         leaving.current = true;
+        offlineStart.current = false;
         try {
           setSignedOutNotice(false);
+          // Noted on the phone first: if forgetting fails part way, the next start finishes it without a notice.
+          await markLeftOnPurpose(session?.user.id ?? null);
           await forgetOnSignOut(session?.user.id ?? null);
           lastCached.current = null;
           if (supabase) {

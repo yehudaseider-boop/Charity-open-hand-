@@ -13,6 +13,8 @@ const STORAGE_KEY = "sb-test-auth-token";
 const fake = vi.hoisted(() => ({
   session: null as unknown,
   listener: null as null | ((event: string, s: unknown) => void),
+  // The phone offline with an expired sign-in: Supabase's sign-out answers with an error and sends no SIGNED_OUT.
+  signOutFails: false,
 }));
 
 vi.mock("../apps/mobile/src/lib/supabase", () => {
@@ -37,6 +39,7 @@ vi.mock("../apps/mobile/src/lib/supabase", () => {
           return { data: { subscription: { unsubscribe() {} } } };
         },
         async signOut() {
+          if (fake.signOutFails) return { error: new Error("offline") };
           fake.session = null;
           fake.listener?.("SIGNED_OUT", null);
           return { error: null };
@@ -55,7 +58,7 @@ vi.mock("../apps/mobile/src/lib/card-rates", () => ({ fetchCardChargeRates: asyn
 
 // Loaded by a path the website's type check doesn't follow: account.tsx pulls in phone-only files (directory, test
 // build) that only the phone app's own type check can read. What the test uses is typed here.
-type Account = { status: string; userId: string | null; signedOutNotice: boolean; dismissSignedOutNotice(): void; signOut(): Promise<void> };
+type Account = { status: string; userId: string | null; signedOutNotice: boolean; dismissSignedOutNotice(): void; signOut(): Promise<void>; setLeaving(on: boolean): void };
 const accountPath = "../apps/mobile/src/lib/account";
 const { AccountProvider, useAccount } = (await import(/* @vite-ignore */ accountPath)) as {
   AccountProvider: (p: { children?: React.ReactNode }) => React.ReactElement;
@@ -94,6 +97,7 @@ beforeEach(() => {
   keychain.clear();
   fake.session = null;
   fake.listener = null;
+  fake.signOutFails = false;
   root = createRoot(document.createElement("div"));
 });
 afterEach(() => act(async () => root.unmount()));
@@ -164,5 +168,65 @@ describe("the account on a shared phone", () => {
     expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
     expect(await loadDetails("ann")).toBeNull();
     expect(await loadDetails("ben")).toMatchObject({ first_name: "Ben" });
+  });
+
+  it("a renewal that arrives after pressing Sign out never signs them back in", async () => {
+    fake.session = session("ann");
+    await open();
+    await act(async () => latest.signOut());
+    await settle();
+    expect(latest.status).toBe("signed-out");
+    await send("TOKEN_REFRESHED", session("ann"));
+    expect(latest.status).toBe("signed-out");
+    expect(latest.userId).toBeNull();
+  });
+
+  it("a SIGNED_OUT after a restart, before anyone settled, is found from the phone's note", async () => {
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", details("Ann"));
+    // Offline at start: the stored sign-in is still there, so nothing is decided yet.
+    await secureStorage.setItem(STORAGE_KEY, "stored");
+    await open();
+    expect(latest.signedOutNotice).toBe(false);
+    // Then the service gives up on it.
+    await secureStorage.removeItem(STORAGE_KEY);
+    await send("SIGNED_OUT", null);
+    expect(latest.signedOutNotice).toBe(true);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await loadDetails("ann")).toBeNull();
+  });
+
+  it("Sign out while offline (an error, no SIGNED_OUT) still forgets, signs out, and says nothing", async () => {
+    fake.session = session("ann");
+    await secureStorage.setItem(STORAGE_KEY, "stored");
+    await open();
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", details("Ann"));
+    fake.signOutFails = true;
+    await act(async () => latest.signOut());
+    await settle();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(false);
+    expect(await secureStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await loadDetails("ann")).toBeNull();
+  });
+
+  it("if a Sign out's forgetting didn't finish, the next start finishes it with no notice", async () => {
+    // What Sign out leaves when the app is closed part way: its own note, and Ann's giving still on the phone.
+    await writeGivingCache("ann", "x");
+    await secureStorage.setItem("nediv-lev.left-on-purpose", "ann");
+    await open();
+    expect(latest.signedOutNotice).toBe(false);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+  });
+
+  it("deleting the account: the sign-in ending is the person leaving, so no notice", async () => {
+    fake.session = session("ann");
+    await open();
+    await act(async () => latest.setLeaving(true));
+    await send("SIGNED_OUT", null);
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(false);
   });
 });

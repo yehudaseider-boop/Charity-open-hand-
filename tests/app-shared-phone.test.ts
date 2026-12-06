@@ -1,14 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, keychain } from "./stubs/expo-secure-store";
 
 // A shared phone (06/12/2026): nobody sees another person's gifts, name or details.
 const { withoutGiver, confirmationLine, cleanPendingGift, giftLead, settledLine } = await import("../apps/mobile/src/lib/pending-gift");
-const { personChanged, personKey, restoreChoice, sameGiver } = await import("../apps/mobile/src/lib/shared-phone");
+const { personChanged, personKey, personOf, restoreChoice, sameGiver, startedGift } = await import("../apps/mobile/src/lib/shared-phone");
 const { keepPendingGift, loadPendingGift, loadPendingGifts } = await import("../apps/mobile/src/lib/pending-gift-store");
 const { loadDetails, saveDetails } = await import("../apps/mobile/src/lib/donor-details");
 const { cacheKey, writeGivingCache } = await import("../apps/mobile/src/lib/giving-cache");
 const { saveOwned, loadOwned } = await import("../apps/mobile/src/lib/owned-storage");
-const { forgetOnSignOut, refreshSettles, sessionEnd, startupEnd, SIGNED_OUT_NOTICE } = await import("../apps/mobile/src/lib/session-end");
+const { forgetOnSignOut, refreshSettles, sessionEnd, startupEnd, SIGNED_OUT_NOTICE, markLeftOnPurpose, leftOnPurpose, clearLeftOnPurpose } = await import("../apps/mobile/src/lib/session-end");
 const { forgetGivingCache, givingCacheOwner } = await import("../apps/mobile/src/lib/giving-cache");
 const { secureStorage } = await import("../apps/mobile/src/lib/secure-storage");
 
@@ -17,6 +17,7 @@ beforeEach(() => {
   fail.writeAfter = Infinity;
   fail.writes = 0;
 });
+afterEach(() => vi.restoreAllMocks());
 
 const ann = { first_name: "Ann", last_name: "Smith", email: "ann@example.co.za", phone: "" };
 const annsGift = cleanPendingGift({
@@ -110,11 +111,43 @@ describe("when a sign-in ends", () => {
     expect(startupEnd({ storedSession: false, owner: null })).toEqual({ forget: false, notice: false });
   });
 
-  it("a renewed sign-in after an offline start shows the person as signed in again; otherwise it is routine", () => {
-    expect(refreshSettles("signed-out")).toBe(true);
-    expect(refreshSettles("loading")).toBe(true);
-    expect(refreshSettles("signed-in")).toBe(false);
-    expect(refreshSettles("agreeing")).toBe(false);
+  it("at start-up, finishes a Sign out whose forgetting didn't finish, without a notice", () => {
+    expect(startupEnd({ storedSession: false, owner: "ann", leftOnPurpose: "ann" })).toEqual({ forget: true, notice: false });
+    // A note for someone else (Ben left; Ann's sign-in ran out since) is not Ann leaving.
+    expect(startupEnd({ storedSession: false, owner: "ann", leftOnPurpose: "ben" })).toEqual({ forget: true, notice: true });
+  });
+
+  it("the phone's note that someone left on purpose is kept until cleared", async () => {
+    await markLeftOnPurpose("ann");
+    expect(await leftOnPurpose()).toBe("ann");
+    await clearLeftOnPurpose();
+    expect(await leftOnPurpose()).toBeNull();
+    await markLeftOnPurpose(null);
+    expect(await leftOnPurpose()).toBeNull();
+  });
+
+  it("a renewed sign-in signs them in only after an offline start, never after they signed out", () => {
+    expect(refreshSettles("signed-out", true)).toBe(true);
+    expect(refreshSettles("loading", true)).toBe(true);
+    expect(refreshSettles("signed-out", false)).toBe(false);
+    expect(refreshSettles("signed-in", true)).toBe(false);
+    expect(refreshSettles("agreeing", true)).toBe(false);
+  });
+
+  it("forgets the details first, then the giving copy, and the note of whose it is last", async () => {
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", ann);
+    const removed: string[] = [];
+    const real = secureStorage.removeItem.bind(secureStorage);
+    vi.spyOn(secureStorage, "removeItem").mockImplementation(async (k: string) => {
+      removed.push(k);
+      return real(k);
+    });
+    await forgetOnSignOut(null);
+    const at = (part: string) => removed.findIndex((k) => k.startsWith(part));
+    expect(at("nediv-lev.donor-details.u.ann")).toBeGreaterThanOrEqual(0);
+    expect(at("nediv-lev.donor-details.u.ann")).toBeLessThan(at(cacheKey("ann")));
+    expect(at(cacheKey("ann"))).toBeLessThan(at("nediv-lev.giving.owner"));
   });
 
   it("the note of whose giving the phone holds goes only if it still names that person", async () => {
@@ -153,6 +186,24 @@ describe("when a sign-in ends", () => {
 });
 
 describe("screens that stay open while the person changes", () => {
+  it("being asked to agree to new Terms is still the same person, not a change", () => {
+    expect(personOf("agreeing", "ann")).toBe("ann");
+    expect(personChanged(personOf("signed-in", "ann"), personOf("agreeing", "ann"))).toBe(false);
+    expect(personKey("agreeing", "ann")).toBe(personKey("signed-in", "ann"));
+    expect(personOf("signed-out", "ann")).toBeNull();
+    expect(personOf("loading", "ann")).toBeNull();
+  });
+
+  it("a charged gift is kept with the attempt id captured when Give was pressed, so it can't be charged twice", () => {
+    const base = { slug: "meals", charityName: "Meals Fund", reference: "d9", token: "t9", detailsLater: false, summary: annsGift.summary, sentAt: annsGift.sentAt };
+    // The screen let go of its attempt id meanwhile (the person changed): the captured one is what is kept.
+    expect(startedGift({ ...base, charged: true, attempt: "a1" })).toMatchObject({ charged: true, attemptId: "a1", reference: "d9", token: "t9" });
+    // A payment page (not charged to a saved card) has no attempt to keep.
+    expect(startedGift({ ...base, charged: false, attempt: "a1" }).attemptId).toBeNull();
+    // What is kept reads back whole, attempt id included.
+    expect(cleanPendingGift(startedGift({ ...base, charged: true, attempt: "a1" }))?.attemptId).toBe("a1");
+  });
+
   it("Progress's waiting gifts start afresh for each person (a different key each time)", () => {
     expect(personKey("signed-in", "ann")).not.toBe(personKey("signed-in", "ben"));
     expect(personKey("signed-in", "ann")).not.toBe(personKey("signed-out", null));

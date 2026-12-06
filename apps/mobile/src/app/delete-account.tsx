@@ -161,7 +161,12 @@ export default function DeleteAccount() {
       setStage("code");
       return;
     }
+    // From here the account may go at any moment, and with it the sign-in: that is this person leaving on purpose,
+    // never "You've been signed out ... your gifts are safe" (review 06/12/2026). Off again only when the server
+    // plainly kept the account.
+    account.setLeaving(true);
     const o = await requestDeletion(SITE_URL, token, typed, attempted.current);
+    if (o.kind === "refused" || o.kind === "sign_in_again") account.setLeaving(false);
     switch (o.kind) {
       case "done":
         return finish();
