@@ -51,9 +51,10 @@ new pictures match.
 > #FFEBDD) on white. Heart colour: [royal blue #1749B5 / warm orange #FF8A3D / soft lavender #C9B4FA]; navy details;
 > props in the same palette. The moment: [MOMENT]. No other colours, no text, no logos.
 
-**Petal prompt** (swap the scene):
+**Petal prompt** (swap the scene; since 06/12/2026 the petals are smooth like the hearts, not furry: pass the new welcome
+picture, job `7338dbc2-89b2-4988-8a08-abf75ba7f6e9`, and the hearts sheet as references, not the furry petals sheet):
 > One cute, cuddly 3D character whose body is exactly one petal shape from the reference logo (a soft rounded teardrop
-> petal), plush texture, small friendly face with rosy cheeks and a closed-eye smile, tiny white cartoon gloves, fully
+> petal), smooth soft matte clay / vinyl-toy finish like the hearts, no fur, no fabric, small friendly face with rosy cheeks and a closed-eye smile, tiny white cartoon gloves, fully
 > visible on a soft rounded-square card in pale lilac #F4F1FF (or peach #FFEBDD) on white. Petal colour: [lavender
 > #C9B4FA / orange #FF8A3D / blue #1749B5]; navy details. The scene: [SCENE]. No text, no logos, no green, no yellow,
 > no pink.
