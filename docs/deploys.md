@@ -4,6 +4,11 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **06/12/2026:** Yehuda: "deploy", after adding DEPLOY_HOOK_URL and VERCEL_API_TOKEN to the test site. Takes the
+  small review fixes to the test site (withdrawn s18A receipts always tell the donor, the sign-in address is kept 10
+  minutes, the payment provider's webhook key is trimmed and its format checked, the sample receipt shows last tax year,
+  and the give form's total uses the server's card-charge rates) and loads the two new keys, so the nightly rebuild and
+  the clean-up of old copies can run. No database change. The phone app fixes in the same push need a new app build.
 - **05/12/2026, night:** Yehuda: "Deploy plus A". Takes Friday's pushed work to the test site (the nightly rebuild
   never ran: the deploy hook isn't set up yet): the app offers only the card-charge cover, store-rule fixes in the app,
   and the review fixes (payment links reach only their own gift, donors recorded without an email are removed with
