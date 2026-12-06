@@ -8,8 +8,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { dailyLookBackMs, inWeeklyRestWindow, jobsResting, restWindowOn, REST_SKIP_LOG } = await import("@/lib/ops/rest-window");
-const { runMonthlyCharges } = await import("@/lib/donations/monthly-job");
+const { dailyLookBackMs, inWeeklyRestWindow, jobsResting, lateRunGraceMs, restWindowOn, REST_SKIP_LOG } = await import("@/lib/ops/rest-window");
+const { LATE_RUN_GRACE_MS, runMonthlyCharges } = await import("@/lib/donations/monthly-job");
 const { attemptDonationId, chargeTime, retryTime } = await import("@/lib/donations/schedule");
 const { settingsCheck } = await import("@/lib/ops/settings-check");
 import type { DueMonthly, MonthlyStore } from "@/lib/donations/monthly-job";
@@ -85,7 +85,14 @@ type Rec = { id: string; chargeDay: number; lastPaidPeriod: string | null; attem
  * 06:15 UTC (which also collects), each skipped while the pause is on. `declineFirstTry` turns down the first try of
  * these donation ids. Returns every charge sent and every month recorded as paid.
  */
-async function simulate(recs: Rec[], from: string, to: string, declineFirstTry: Set<string> = new Set(), env: Record<string, string> = {}) {
+async function simulate(
+  recs: Rec[],
+  from: string,
+  to: string,
+  declineFirstTry: Set<string> = new Set(),
+  env: Record<string, string> = {},
+  accepting: (now: Date) => boolean = () => true,
+) {
   const attempts = new Map<string, { status: string; createdAt: Date; recurringId: string }>();
   const sent: { ref: string; id: string; at: string; declined: boolean }[] = [];
   const paid: { id: string; period: string; at: string }[] = [];
@@ -125,6 +132,8 @@ async function simulate(recs: Rec[], from: string, to: string, declineFirstTry: 
     runMonthlyCharges({
       store,
       now,
+      // The grace the job uses with this setting (the tests themselves run with the pause off: vitest.config.mts).
+      graceMs: lateRunGraceMs(LATE_RUN_GRACE_MS, env),
       charge: async ({ reference, r }) => {
         const declined = declineFirstTry.has(r.id) && !sent.some((s) => s.id === r.id);
         sent.push({ ref: reference, id: r.id, at: now.toISOString(), declined });
@@ -138,7 +147,7 @@ async function simulate(recs: Rec[], from: string, to: string, declineFirstTry: 
       },
       isNotFound: () => false,
       isDeclined: (e) => e instanceof Error && e.message === "declined",
-      charityState: async () => ({ accepting: true }),
+      charityState: async () => ({ accepting: accepting(now) }),
       notifyFailed: async () => {},
     });
   for (let t = at(from).getTime(); t <= at(to).getTime(); t += 15 * 60_000) {
@@ -205,6 +214,20 @@ describe("monthly gifts due during the weekly pause", () => {
     );
     expect(sent.map((s) => s.at)).toEqual(["2027-05-01T18:00:00.000Z", "2027-06-01T06:00:00.000Z"]);
     expect(paid.map((p) => p.period)).toEqual(["2027-05", "2027-06"]);
+  });
+
+  it("a gift held by something else until Friday 16:00 across a month end is still collected for its own month at 20:00 Saturday", async () => {
+    // Due Wednesday 30/06/2027 08:00; the charity isn't taking donations until just after Friday 16:00, then the pause
+    // starts at 17:00. Saturday 20:00 is 3 days and 12 hours late: past the usual 3 days, inside them plus the pause.
+    const held = (now: Date) => now.getTime() >= at("2027-07-02T14:30:00Z").getTime();
+    const run = (env: Record<string, string>) =>
+      simulate([rec({ id: "held", chargeDay: 30, lastPaidPeriod: "2027-05", nextChargeAt: chargeTime("2027-06", 30) })], "2027-06-29T00:00:00Z", "2027-08-02T00:00:00Z", new Set(), env, held);
+    const { sent, paid } = await run({});
+    expect(sent.map((s) => s.at)).toEqual(["2027-07-03T18:00:00.000Z", "2027-07-30T06:00:00.000Z"]);
+    expect(paid.map((p) => p.period)).toEqual(["2027-06", "2027-07"]);
+    // Without the longer grace June would be lost: the same run collects July instead.
+    expect(lateRunGraceMs(LATE_RUN_GRACE_MS, {}) - LATE_RUN_GRACE_MS).toBe(27 * HOUR);
+    expect(lateRunGraceMs(LATE_RUN_GRACE_MS, { JOBS_REST_WINDOW: "off" })).toBe(LATE_RUN_GRACE_MS);
   });
 
   it("with the pause off (after launch) Saturday's gift is charged at 08:00 Saturday", async () => {

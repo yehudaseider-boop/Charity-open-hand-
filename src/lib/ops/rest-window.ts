@@ -41,6 +41,19 @@ export function jobsResting(at: Date, env: Env = process.env): boolean {
   return restWindowOn(env) && inWeeklyRestWindow(at);
 }
 
+/** How long the window lasts: Friday 17:00 to Saturday 20:00, 27 hours. */
+export const REST_WINDOW_MS = 27 * 3_600_000;
+
+/**
+ * How late a monthly collection may run and still collect the month it was due in (monthly-job.ts): the usual few
+ * days, plus the window's length while the pause is on. A collection held back by something else (the charity not
+ * taking donations, a new card being put in, giving paused, an outage) whose few days run out inside the window is then
+ * still collected for its own month on the first run after it, never skipped (review 06/12/2026).
+ */
+export function lateRunGraceMs(baseMs: number, env: Env = process.env): number {
+  return baseMs + (restWindowOn(env) ? REST_WINDOW_MS : 0);
+}
+
 /** The one plain log line a job writes when it does nothing for the window. */
 export const REST_SKIP_LOG = "skipped: weekly pause (Friday 17:00 to Saturday 20:00 Johannesburg). Anything due runs on the first run after it.";
 

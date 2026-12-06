@@ -34,7 +34,7 @@ async function handle(request: NextRequest) {
   const result = { ...(await runVercelHousekeeping(process.env, started + 50_000)), leftOverDonors };
   // A failure is told to Givezy, as the daily job does, and the run is marked failed in the scheduler's log (review 03/12/2026).
   const problems = housekeepingProblems(result);
-  if ("failed" in leftOverDonors) problems.push("Donor records left with nothing (recorded without an email, gifts removed) could not be checked tonight. They are tried again tomorrow night.");
+  if ("failed" in leftOverDonors) problems.push("Donor records left with nothing (recorded without an email, gifts removed) could not be checked tonight. They are tried again on the next nightly run.");
   if (problems.length) await alertGivezy("the nightly build or clean-up didn't work", problems);
   return NextResponse.json(result, { status: problems.length ? 500 : 200, headers: { "Cache-Control": "no-store" } });
 }

@@ -111,7 +111,7 @@ export function housekeepingProblems(r: HousekeepingResult): string[] {
     out.push("The old copies of the site on the hosting could not be listed, so none were deleted tonight. They stay (and are stored at a cost) until a night it works. Check VERCEL_API_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID.");
   } else if ("failedDeletes" in r.cleanup && r.cleanup.failedDeletes > 0) {
     const n = r.cleanup.failedDeletes;
-    out.push(`${n} old ${n === 1 ? "copy" : "copies"} of the site could not be deleted tonight. ${n === 1 ? "It is" : "They are"} tried again tomorrow night.`);
+    out.push(`${n} old ${n === 1 ? "copy" : "copies"} of the site could not be deleted tonight. ${n === 1 ? "It is" : "They are"} tried again on the next nightly run.`);
   }
   return out;
 }

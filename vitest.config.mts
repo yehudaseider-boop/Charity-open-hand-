@@ -22,6 +22,8 @@ export default defineConfig({
     fileParallelism: false,
     // Email fingerprints are keyed with a key derived from ENCRYPTION_KEY (24/11/2026), so every test that sends or
     // checks an email needs one. Any 32 bytes will do; a test about a missing key stubs it empty itself.
-    env: { ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64") },
+    // The scheduled jobs' weekly pause (06/12/2026, src/lib/ops/rest-window.ts) is off in tests, so the job routes' tests
+    // pass on any day of the week; the tests of the pause itself pass their own setting.
+    env: { ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"), JOBS_REST_WINDOW: "off" },
   },
 });

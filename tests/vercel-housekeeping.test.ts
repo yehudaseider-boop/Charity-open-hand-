@@ -79,7 +79,7 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
     expect(housekeepingProblems({ nightlyBuild: "off", cleanup: { off: true } })).toEqual([]);
     expect(housekeepingProblems({ nightlyBuild: "failed", cleanup: { off: true } })).toEqual([expect.stringMatching(/nightly build could not be started.*DEPLOY_HOOK_URL/)]);
     expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { failed: true } })).toEqual([expect.stringMatching(/could not be listed, so none were deleted/)]);
-    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 1, failedDeletes: 2, left: 0 } })).toEqual(["2 old copies of the site could not be deleted tonight. They are tried again tomorrow night."]);
+    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 1, failedDeletes: 2, left: 0 } })).toEqual(["2 old copies of the site could not be deleted tonight. They are tried again on the next nightly run."]);
   });
 
   it("the job alerts Givezy and answers 500 when something failed, and 200 with no alert when all went well", async () => {

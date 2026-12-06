@@ -83,7 +83,7 @@ async function run(request: NextRequest) {
     checks = await runDailyChecks(new Date(), started + 45_000, { ...(retries ? { retries } : {}), lookBackMs: dailyLookBackMs(new Date()) });
   } catch (e) {
     console.error("[daily] checks failed", e);
-    await alertGivezy("the daily check could not run", ["The daily safety check stopped with an error (see the job log). The check itself never charges anyone. It runs again tomorrow."]);
+    await alertGivezy("the daily check could not run", ["The daily safety check stopped with an error (see the job log). The check itself never charges anyone. It runs again at the next daily run."]);
     return new NextResponse("Run failed", { status: 500 });
   }
   const lines = dailyDigest(checks, {
@@ -158,7 +158,7 @@ async function run(request: NextRequest) {
       })
     : null;
   if (journeys === null && Date.now() < started + 58_000) {
-    await alertGivezy("donor journey emails didn't run today", ["The donor journey part of the daily job stopped or had no time left (see the job log). Nothing was sent twice; it tries again tomorrow."]).catch(() => undefined);
+    await alertGivezy("donor journey emails didn't run today", ["The donor journey part of the daily job stopped or had no time left (see the job log). Nothing was sent twice; it tries again at the next daily run."]).catch(() => undefined);
   }
   if (payoutLines.length && Date.now() < started + 58_000) {
     await alertGivezy("the deposit report wasn't fully updated today", payoutLines).catch(() => undefined);

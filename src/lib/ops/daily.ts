@@ -438,15 +438,15 @@ export type JobProblems = {
  */
 export function payoutsAlertLines(p: PayoutSyncSummary | null, opts: { started: boolean } = { started: true }): string[] {
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-  if (!opts.started) return ["The deposit report had no time left to run today. Nothing is lost: it carries on tomorrow."];
-  if (p === null) return ["The deposit report could not be updated today (see the job log). It tries again tomorrow."];
+  if (!opts.started) return ["The deposit report had no time left to run today. Nothing is lost: it carries on at the next daily run."];
+  if (p === null) return ["The deposit report could not be updated today (see the job log). It tries again at the next daily run."];
   const lines: string[] = [];
   if (p.outOfTime) {
     lines.push(
-      `The deposit report ran out of time today${p.notReached ? ` with ${n(p.notReached, "charity", "charities")} not reached` : ""}. What was read in full is kept; the rest is read tomorrow.`,
+      `The deposit report ran out of time today${p.notReached ? ` with ${n(p.notReached, "charity", "charities")} not reached` : ""}. What was read in full is kept; the rest is read at the next daily run.`,
     );
   }
-  if (p.failed.length) lines.push(`The deposit report could not be read for ${n(p.failed.length, "charity", "charities")} today (see the job log). It tries again tomorrow.`);
+  if (p.failed.length) lines.push(`The deposit report could not be read for ${n(p.failed.length, "charity", "charities")} today (see the job log). It tries again at the next daily run.`);
   return lines;
 }
 
@@ -456,7 +456,7 @@ export function payoutsAlertLines(p: PayoutSyncSummary | null, opts: { started: 
  */
 export function sendsAlertLines(jobs: Pick<JobProblems, "sendsFailed" | "sendsLeftForPerson">): string[] {
   const lines: string[] = [];
-  if (jobs.sendsFailed) lines.push("Charities' unfinished emails to donors could not carry on today (see the job log). Nobody was emailed twice. It tries again tomorrow.");
+  if (jobs.sendsFailed) lines.push("Charities' unfinished emails to donors could not carry on today (see the job log). Nobody was emailed twice. It tries again at the next daily run.");
   if (jobs.sendsLeftForPerson) {
     const k = jobs.sendsLeftForPerson;
     const n = (x: number, one: string, many: string) => `${x} ${x === 1 ? one : many}`;
@@ -475,8 +475,8 @@ export function sendsAlertLines(jobs: Pick<JobProblems, "sendsFailed" | "sendsLe
  */
 export function fingerprintsAlertLines(result: { converted: number; left: number | null; cutOff: boolean } | null | undefined): string[] {
   const safe = "Opt-outs are still honoured meanwhile: both kinds of fingerprint are looked up.";
-  if (result === null) return [`Keying email fingerprints failed today (see the job log). ${safe} It tries again tomorrow.`];
-  if (result === undefined) return [`Keying email fingerprints had no time to start today. ${safe} It tries again tomorrow.`];
+  if (result === null) return [`Keying email fingerprints failed today (see the job log). ${safe} It tries again at the next daily run.`];
+  if (result === undefined) return [`Keying email fingerprints had no time to start today. ${safe} It tries again at the next daily run.`];
   if (result.cutOff) return [`Keying email fingerprints ran out of time today (${result.converted} keyed). Some are still at the plain hash. ${safe} The rest are keyed on the next runs.`];
   if (result.left) return [`${result.left} email ${result.left === 1 ? "fingerprint is" : "fingerprints are"} still at the plain hash after today's run. ${safe} The next runs try again; if the number doesn't go down, see the job log.`];
   return [];
@@ -486,16 +486,16 @@ export function fingerprintsAlertLines(result: { converted: number; left: number
 export function dailyDigest(c: DailyChecks, jobs: JobProblems): string[] {
   const lines: string[] = [];
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-  if (jobs.monthlyFailed) lines.push("The monthly collection did not run today. Nothing was charged by it. It runs again tomorrow.");
-  if (jobs.monthlyCutOff) lines.push("The monthly collection ran out of time and stopped early. Nothing was charged twice. The rest is collected on tomorrow's run.");
-  if (c.incomplete) lines.push("The daily checks ran out of time and stopped early. The rest is checked tomorrow.");
+  if (jobs.monthlyFailed) lines.push("The monthly collection did not run today. Nothing was charged by it. It runs again within the hour, and at the next daily run.");
+  if (jobs.monthlyCutOff) lines.push("The monthly collection ran out of time and stopped early. Nothing was charged twice. The rest is collected on the next runs.");
+  if (c.incomplete) lines.push("The daily checks ran out of time and stopped early. The rest is checked at the next daily run.");
   if (jobs.monthlyErrors) lines.push(`Monthly collection: ${n(jobs.monthlyErrors, "monthly donation", "monthly donations")} could not be handled (see the job log).`);
   if (jobs.monthlyReview) lines.push(`Monthly collection: ${n(jobs.monthlyReview, "payment", "payments")} came back with a different amount and wait for a person.`);
   for (const w of jobs.monthlyWaitingOnProvider ?? []) {
     lines.push(`Monthly collection: still waiting for the payment provider about ${formatRand(w.totalCents)} for ${w.charityName}. Nothing more will be charged until it's settled.`);
   }
   if (jobs.monthlyStopped) lines.push(`${n(jobs.monthlyStopped, "monthly donation", "monthly donations")} stopped after three declined tries. The donors were emailed a link to put in a new card.`);
-  if (jobs.payoutsFailed) lines.push("The deposit report could not be updated today. It tries again tomorrow.");
+  if (jobs.payoutsFailed) lines.push("The deposit report could not be updated today. It tries again at the next daily run.");
   lines.push(...sendsAlertLines(jobs));
   if (c.stuckPending) lines.push(`${n(c.stuckPending, "payment has", "payments have")} been pending for more than 3 days.`);
   if (c.privacyRequests?.open) {

@@ -129,9 +129,9 @@ describe("the deposit report's own email", () => {
   it("says nothing when it ran in full", () => {
     expect(payoutsAlertLines({ charities: 3, payouts: 1, lines: 1, unmatched: 0, failed: [] })).toEqual([]);
   });
-  it("says it ran out of time, how many charities were not reached, and that it carries on tomorrow", () => {
+  it("says it ran out of time, how many charities were not reached, and that it carries on at the next daily run", () => {
     expect(payoutsAlertLines({ charities: 3, payouts: 1, lines: 1, unmatched: 0, failed: [], outOfTime: true, notReached: 2 })).toEqual([
-      "The deposit report ran out of time today with 2 charities not reached. What was read in full is kept; the rest is read tomorrow.",
+      "The deposit report ran out of time today with 2 charities not reached. What was read in full is kept; the rest is read at the next daily run.",
     ]);
   });
   it("names failures and a run with no time left at all", () => {
