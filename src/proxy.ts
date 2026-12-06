@@ -71,6 +71,8 @@ export async function proxy(request: NextRequest) {
   // other page rendered per request gets it too, reported but not yet enforced unless CSP_PUBLIC_PAGES=enforce
   // (06/12/2026). See lib/csp.ts for which. Next.js reads the nonce from the request's own policy header (either kind)
   // and puts it on its scripts. Pages built ahead of time keep only the policy from next.config.ts.
+  // A policy or nonce sent by the browser is never ours: Next.js would take its nonce from it (06/12/2026).
+  for (const h of ["Content-Security-Policy", "Content-Security-Policy-Report-Only", "x-nonce"]) request.headers.delete(h);
   let nonceCsp: { header: "Content-Security-Policy" | "Content-Security-Policy-Report-Only"; value: string } | null = null;
   const policy = cspPolicyFor(plainList ? "/browse-charities" : request.nextUrl.pathname);
   if (policy !== "static") {

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILT_AHEAD, buildCsp, cspPolicyFor, enforcePublicNonce, newNonce, NONCE_AREAS } from "@/lib/csp";
@@ -30,15 +30,6 @@ describe("which pages get the nonce policy (23/11/2026)", () => {
   it("the trial becomes enforced only with CSP_PUBLIC_PAGES=enforce, exactly", () => {
     expect(enforcePublicNonce("enforce")).toBe(true);
     for (const v of [undefined, "", "yes", "Enforce", "report"]) expect(enforcePublicNonce(v), String(v)).toBe(false);
-  });
-
-  it("the list of pages built ahead matches the last build, when there is one (run npm run build after adding a static page)", () => {
-    const manifest = ".next/prerender-manifest.json";
-    if (!existsSync(manifest)) return;
-    const routes = Object.keys((JSON.parse(readFileSync(manifest, "utf8")) as { routes: Record<string, unknown> }).routes)
-      .filter((r) => !r.startsWith("/_") && cspPolicyFor(r) !== "nonce")
-      .filter((r) => !/\.[a-z0-9]+$|opengraph-image|twitter-image/.test(r));
-    expect([...routes].sort()).toEqual([...BUILT_AHEAD].sort());
   });
 
   it("a strange spelling is never looser", () => {
@@ -163,6 +154,39 @@ describe("the proxy's policy headers, per page (06/12/2026)", () => {
     const h = await headersFor(path);
     expect(h.enforced).toBeNull();
     expect(h.report).toBeNull();
+  });
+
+  it("a policy or nonce sent by the browser is removed before Next.js looks for the nonce", async () => {
+    const seen: Headers[] = [];
+    const forged = "script-src 'nonce-chosen-by-the-visitor'";
+    for (const path of ["/", "/c/northcliff", "/login"]) {
+      const req = new NextRequest(`http://localhost:3000${path}`, {
+        headers: { "Content-Security-Policy": forged, "Content-Security-Policy-Report-Only": forged, "x-nonce": "chosen-by-the-visitor" },
+      });
+      const res = await proxy(req);
+      seen.push(req.headers);
+      for (const h of ["content-security-policy", "content-security-policy-report-only"]) {
+        expect(res.headers.get(h) ?? "", `${path} ${h}`).not.toContain("chosen-by-the-visitor");
+      }
+    }
+    // Built ahead (/): nothing of the visitor's left. The others: only the proxy's own.
+    expect(seen[0].get("content-security-policy")).toBeNull();
+    expect(seen[0].get("content-security-policy-report-only")).toBeNull();
+    expect(seen[0].get("x-nonce")).toBeNull();
+    expect(seen[1].get("content-security-policy")).toBeNull();
+    expect(seen[1].get("content-security-policy-report-only")).toContain("'strict-dynamic'");
+    expect(seen[2].get("content-security-policy")).toContain("'strict-dynamic'");
+    for (const h of seen) expect(h.get("x-nonce") ?? "").not.toContain("chosen");
+  });
+
+  it("on a holding address, Coming soon is shown before the policy code: the static policy only", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("COMING_SOON_HOSTS", "givezy.co.za");
+    vi.stubEnv("SITE_URL", "https://test.givezy.co.za");
+    const res = await proxy(new NextRequest("https://givezy.co.za/"));
+    expect(res.headers.get("x-middleware-rewrite")).toContain("/coming-soon");
+    expect(res.headers.get("content-security-policy")).toBeNull();
+    expect(res.headers.get("content-security-policy-report-only")).toBeNull();
   });
 
   it("each request gets its own nonce", async () => {

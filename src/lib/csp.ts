@@ -12,12 +12,17 @@
  * Which page gets which (cspPolicyFor):
  *  - "nonce": every page that handles sign-in, money or personal data (NONCE_AREAS and the give page). Enforced.
  *  - "trial": every other page rendered per request (a charity's page, a search of the charities list, the demo
- *    dashboard, a charity's preview, ...). Enforced: the static policy. Also sent: the nonce policy as
+ *    dashboard, a charity's preview, Coming soon opened at its own address, ...). Enforced: the static policy. Also sent: the nonce policy as
  *    Content-Security-Policy-Report-Only, so the browser reports what the nonce policy would block without blocking it.
  *    CSP_PUBLIC_PAGES=enforce (set nowhere yet) makes the nonce policy the enforced one on these pages too.
  *  - "static": the pages built ahead of time (BUILT_AHEAD) and files that are not pages. The static policy only: giving
  *    them the nonce policy would block every script on them, and making them per request costs a server render on each
  *    visit (home, the charities list, FAQ, ...): left as a decision (docs/go-live-checklist.md).
+ *
+ * On a holding ("coming soon") address the proxy shows the holding page, and the policies and deletion page in its
+ * frame, before it reaches the policy code: there every page has the static policy only, whatever is listed here. No
+ * policy header sent by the browser is ever used: the proxy removes them first. The report-only policy has no report
+ * address: the trial is checked by hand, in the browser's console.
  */
 // A relative path: next.config.ts reads this file too, outside the app's "@/" paths.
 import { botCheckConfig } from "../config/bot-check";
@@ -61,7 +66,8 @@ const GIVE_PAGE = /^\/c\/[^/]+\/donate(?:\/|$)/;
  * The pages built ahead of time (a "static" or "revalidated" page in the build's list): they have no nonce, so they
  * keep the static policy. The plain charities list (/charities with no search) is served from /browse-charities, so the
  * proxy asks about that one. A page added here that is in fact rendered per request only loses the report; a page built
- * ahead of time missing from here would only report every script (tests/csp.test.ts checks the list against a build).
+ * ahead of time missing from here would only report every script. tests/csp-built-ahead.test.ts checks the list against
+ * a build: in the End-to-end checks, which build the website first, it must have one (CSP_BUILD_CHECK=yes).
  */
 export const BUILT_AHEAD = [
   "/",

@@ -25,7 +25,7 @@ jobs:
     # (Vercel names it "Production – <project>", so match on the word; preview deploys are left out.)
     if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && startsWith(github.event.deployment.environment, 'Production'))
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       E2E_SITE: https://test.givezy.co.za
       # The TEST project's address and public key (public by design: the app and website ship them).
@@ -78,3 +78,20 @@ jobs:
         env:
           E2E_SUPABASE_SECRET_KEY: ${{ secrets.E2E_SUPABASE_SECRET_KEY }}
         run: npm run test:e2e
+
+      # The security policy's list of pages built ahead of time (src/lib/csp.ts) must match what the build builds
+      # ahead (06/12/2026). The push checks don't build, so the check runs here, after a build of this same commit with
+      # only the TEST project's public settings (no secret). CSP_BUILD_CHECK=yes makes a missing build a failure. Last,
+      # and run even when a check above failed, so a build problem never hides the end-to-end results.
+      - name: Build the website and check its pages built ahead of time
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.E2E_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ env.E2E_SUPABASE_PUBLISHABLE_KEY }}
+          SITE_URL: ${{ env.E2E_SITE }}
+          CSP_BUILD_CHECK: "yes"
+          # No database in this job; this check needs none.
+          SKIP_DB_TESTS: "yes"
+        run: |
+          npx next build
+          npx vitest run tests/csp-built-ahead.test.ts
