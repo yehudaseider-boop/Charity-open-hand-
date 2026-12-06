@@ -175,7 +175,14 @@ export default function DeleteAccount() {
     // never "You've been signed out ... your gifts are safe" (review 06/12/2026). Off again only when the server
     // plainly kept the account.
     account.setLeaving(true);
-    const o = await requestDeletion(SITE_URL, token, typed, attempted.current);
+    // While the request runs, a renewal of the sign-in says nothing about whether the account is going.
+    account.setDeleteRunning(true);
+    let o: Awaited<ReturnType<typeof requestDeletion>>;
+    try {
+      o = await requestDeletion(SITE_URL, token, typed, attempted.current);
+    } finally {
+      account.setDeleteRunning(false);
+    }
     if (o.kind === "refused" || o.kind === "sign_in_again") account.setLeaving(false);
     switch (o.kind) {
       case "done":

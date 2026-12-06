@@ -58,7 +58,7 @@ vi.mock("../apps/mobile/src/lib/card-rates", () => ({ fetchCardChargeRates: asyn
 
 // Loaded by a path the website's type check doesn't follow: account.tsx pulls in phone-only files (directory, test
 // build) that only the phone app's own type check can read. What the test uses is typed here.
-type Account = { status: string; userId: string | null; signedOutNotice: boolean; dismissSignedOutNotice(): void; signOut(): Promise<void>; setLeaving(on: boolean): void };
+type Account = { status: string; userId: string | null; signedOutNotice: boolean; dismissSignedOutNotice(): void; signOut(): Promise<void>; setLeaving(on: boolean): void; setDeleteRunning(on: boolean): void };
 const accountPath = "../apps/mobile/src/lib/account";
 const { AccountProvider, useAccount } = (await import(/* @vite-ignore */ accountPath)) as {
   AccountProvider: (p: { children?: React.ReactNode }) => React.ReactElement;
@@ -250,5 +250,19 @@ describe("the account on a shared phone", () => {
     await send("TOKEN_REFRESHED", session("ann"));
     expect(latest.status).toBe("signed-out");
     expect(latest.userId).toBeNull();
+  });
+
+  it("a renewal while the delete request is still on its way doesn't end the leaving state: no notice if the account goes", async () => {
+    fake.session = session("ann");
+    await open();
+    await act(async () => {
+      latest.setLeaving(true);
+      latest.setDeleteRunning(true);
+    });
+    await send("TOKEN_REFRESHED", session("ann"));
+    // The server deletes the account and ends the sign-in.
+    await send("SIGNED_OUT", null);
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(false);
   });
 });

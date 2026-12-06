@@ -56,6 +56,8 @@ type AccountValue = {
    * person leaving on purpose, so a deleted account never shows "Your gifts and s18A receipts are safe".
    */
   setLeaving(on: boolean): void;
+  /** The delete request itself is on its way: until it answers, a renewal never ends the leaving state (setLeaving). */
+  setDeleteRunning(on: boolean): void;
   /** The signed-in donor's current access token, so our own server knows who is giving (null when signed out). */
   accessToken(): Promise<string | null>;
   /**
@@ -250,6 +252,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const leaving = useRef(false);
   // The whole delete-account flow (setLeaving): kept apart from Sign out's own flag, which Sign out clears when done.
   const deleting = useRef(false);
+  const deleteRunning = useRef(false);
   // Start-up found a stored sign-in but no session (offline): the next renewal signs them in (refreshSettles).
   const offlineStart = useRef(false);
   // The status as last settled, for the sign-in events, which arrive outside React's own updates.
@@ -331,7 +334,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
             setSession(s);
             // The same person's sign-in renewed: the account is still there, so a delete in progress didn't happen
             // (review 06/12/2026); a later ending is theirs to be told about.
-            if (deleting.current) {
+            if (deleting.current && !deleteRunning.current) {
               deleting.current = false;
               void clearLeftOnPurpose();
             }
@@ -483,6 +486,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     else void clearLeftOnPurpose();
   }, []);
 
+  const setDeleteRunning = useCallback((on: boolean) => {
+    deleteRunning.current = on;
+  }, []);
+
   const value = useMemo<AccountValue>(
     () => ({
       status,
@@ -496,6 +503,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       signedOutNotice,
       dismissSignedOutNotice: () => setSignedOutNotice(false),
       setLeaving,
+      setDeleteRunning,
       accessToken,
       deletionToken,
       async sendCode(email) {
@@ -615,7 +623,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       },
     }),
-    [status, session, live, loadError, refreshing, refresh, arrived, signedOutNotice, setLeaving, accessToken, deletionToken, demo, enterDemo, exitDemo, settle],
+    [status, session, live, loadError, refreshing, refresh, arrived, signedOutNotice, setLeaving, setDeleteRunning, accessToken, deletionToken, demo, enterDemo, exitDemo, settle],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
