@@ -11,6 +11,7 @@ import { requirePlatformAdmin } from "@/lib/auth";
 import { applicationChecklist, isComplete } from "@/lib/charity/checklist";
 import { adminRemovedEmail, approvedEmail, ownerChangedEmail, bankChangedEmail, connectedEmail, notifyCharity, receiptDetailsCorrectedEmail, receiptsReadyEmail, reinstatedEmail, secondStepResetEmail, sentBackEmail, suspendedEmail } from "@/lib/charity/emails";
 import {
+  auditNotWrittenMessage,
   changeLine,
   changesForAudit,
   CHECKED_AGAINST_FIELD,
@@ -661,6 +662,13 @@ export async function correctReceiptDetails(id: string, _prev: FormState, formDa
   if (charity.status !== "approved" && charity.status !== "suspended") {
     return { ok: false, message: "Only an approved or suspended charity's details are corrected here. Nothing was changed. Before approval, send the application back for changes." };
   }
+  // A receipt run being issued right now reads these details for each receipt: a correction part-way through would
+  // leave one run printing two versions. Wait for it to finish (or be marked stopped) first.
+  const { data: issuing, error: runError } = await db.from("receipt_runs").select("id").eq("charity_id", id).eq("status", "issuing").limit(1);
+  if (runError) return failed(runError);
+  if (issuing?.length) {
+    return { ok: false, message: "This charity's s18A receipts are being issued right now, so nothing was changed. Wait for the run to finish (or finish it on the Receipts page), then correct the details." };
+  }
   if (charity.is_s18a && !v.s18a_reference) return { ok: false, message: "Please fix the highlighted fields.", fieldErrors: { s18a_reference: S18A_REFERENCE_NEEDED } };
 
   const before = receiptDetailValues(charity);
@@ -683,22 +691,31 @@ export async function correctReceiptDetails(id: string, _prev: FormState, formDa
 
   const numbersChanged = changes.some((c) => c.field === "npo_number" || c.field === "pbo_number");
   const sameNumber = numbersChanged ? await charitiesWithSameNumber({ id, npo_number: after.npo_number, pbo_number: after.pbo_number }).catch(() => []) : [];
-  await logAudit({
-    actorUserId: admin.userId,
-    action: "charity.receipt_details_corrected",
-    entityType: "charity",
-    entityId: id,
-    details: {
-      changes: changesForAudit(changes),
-      checked_against: v[CHECKED_AGAINST_FIELD],
-      ...(sameNumber.length ? { same_number_as: sameNumber.map((o) => o.id) } : {}),
-    },
-  });
+  // The details are saved by now: a failed audit write must not read as "not saved" (a retry would then be refused as
+  // someone else's change). It is said plainly, and the charity is still told.
+  let audited = true;
+  try {
+    await logAudit({
+      actorUserId: admin.userId,
+      action: "charity.receipt_details_corrected",
+      entityType: "charity",
+      entityId: id,
+      details: {
+        changes: changesForAudit(changes),
+        checked_against: v[CHECKED_AGAINST_FIELD],
+        ...(sameNumber.length ? { same_number_as: sameNumber.map((o) => o.id) } : {}),
+      },
+    });
+  } catch (e) {
+    console.error("[admin] receipt details corrected, audit entry not written", e);
+    audited = false;
+  }
 
   const { data: priv } = await db.from("charity_private").select("contact_email").eq("charity_id", id).maybeSingle();
   const contactEmail = (priv?.contact_email as string | null | undefined) ?? null;
   const emailed = contactEmail ? await notifyCharity(receiptDetailsCorrectedEmail(contactEmail, charity.name_en, formatDate(new Date()), changes.map(changeLine))) : false;
   await refresh(id, charity.slug);
   const key: CorrectedKey = !contactEmail ? "no-contact" : emailed ? "emailed" : "not-emailed";
+  if (!audited) return { ok: false, message: auditNotWrittenMessage(changes.map(changeLine), key) };
   redirect(`/admin/charities/${id}?corrected=${key}#receipt-details`);
 }

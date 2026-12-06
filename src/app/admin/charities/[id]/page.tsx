@@ -253,7 +253,7 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
                 <li>{priv?.contact_email ? "The charity's contact is emailed what changed." : "The charity has no contact email on record, so tell them yourself."}</li>
               </ul>
             </div>
-            {sameNumber.length && charity.status !== "pending_review" ? (
+            {sameNumber.length ? (
               <Notice tone="warning">
                 <p className="font-medium">Another charity here has the same NPO or PBO number:</p>
                 <ul className="mt-1 list-disc pl-5">

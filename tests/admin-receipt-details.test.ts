@@ -29,7 +29,14 @@ vi.mock("@/lib/auth", () => ({
   },
 }));
 const audits: { action: string; actorUserId: string; entityId: string; details: Record<string, unknown> }[] = [];
-vi.mock("@/lib/audit", () => ({ logAudit: async (a: (typeof audits)[number]) => void audits.push(a) }));
+/** The audit log can't be written (it is down, or refuses): the details are already saved by then. */
+let auditFails = false;
+vi.mock("@/lib/audit", () => ({
+  logAudit: async (a: (typeof audits)[number]) => {
+    if (auditFails) throw new Error("Audit log write failed: connection lost");
+    audits.push(a);
+  },
+}));
 const emails: { to: string; subject: string; text: string }[] = [];
 let mailFails = false;
 vi.mock("@/lib/email", () => ({
@@ -47,6 +54,8 @@ let updates: { patch: Row; filters: Row }[];
 /** Someone else saved in between reading and writing: the guarded update matches nothing. */
 let raced = false;
 let reads: string[];
+/** Receipt runs of this charity being issued right now. */
+let issuingRuns: { id: string }[] = [];
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -57,6 +66,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         select: () => q,
         eq: (k: string, v: unknown) => ((filters[k] = v), q),
         maybeSingle: async () => ({ data: table === "charities" ? charity : { contact_email: contactEmail }, error: null }),
+        limit: async () => ({ data: table === "receipt_runs" && filters.status === "issuing" && filters.charity_id === CHARITY ? issuingRuns : [], error: null }),
         update: (patch: Row) => {
           const u = { patch, filters: {} as Row };
           const w = {
@@ -123,6 +133,8 @@ beforeEach(() => {
   mailFails = false;
   raced = false;
   same = [];
+  auditFails = false;
+  issuingRuns = [];
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -213,6 +225,51 @@ describe("saving a correction", () => {
     expect(emails).toEqual([]);
   });
 
+  it("ignores anything posted beyond the receipt details: status, s18A, address on the site, gateway", async () => {
+    const r = await correct(form({ city: "Cape Town Central", status: "draft", is_s18a: "false", slug: "elsewhere", gateway_subaccount_ref: "ACCT_evil", name_en: "Someone else", approved_at: "" }));
+    expect(r.to).toBeTruthy();
+    expect(updates).toHaveLength(1);
+    expect(updates[0].patch).toEqual({ city: "Cape Town Central" });
+    expect(Object.keys(audits[0].details.changes as object)).toEqual(["city"]);
+  });
+
+  it("refuses while a receipt run for this charity is being issued, and changes nothing", async () => {
+    issuingRuns = [{ id: "run1" }];
+    const r = await correct(form({ address_line1: "21 Main Road" }));
+    expect(r.ok).toBe(false);
+    expect(r.message).toBe("This charity's s18A receipts are being issued right now, so nothing was changed. Wait for the run to finish (or finish it on the Receipts page), then correct the details.");
+    expect(updates).toEqual([]);
+    expect(audits).toEqual([]);
+    expect(emails).toEqual([]);
+  });
+
+  it("when the audit entry can't be written after saving, says the details were saved, to tell a developer, and still tells the charity", async () => {
+    auditFails = true;
+    const r = await correct(form({ address_line1: "21 Main Road" }));
+    expect(updates).toHaveLength(1);
+    expect(r.ok).toBe(false);
+    expect(r.to).toBeUndefined();
+    expect(r.message).toBe(
+      'The corrected details were saved, and new s18A receipts will print them (Street address: now "21 Main Road" (was "12 Main Road")). But Givezy\'s record of the change (the audit trail) wasn\'t saved, so please tell a developer. Don\'t save the correction again. The charity\'s contact was emailed what changed.',
+    );
+    expect(emails).toHaveLength(1);
+    expect(r.message).not.toMatch(/[!—]/);
+
+    mailFails = true;
+    charity!.address_line1 = "21 Main Road";
+    const seen = seenDetails(receiptDetailValues({ ...BEFORE, address_line1: "21 Main Road" }));
+    const r2 = await correct(form({ address_line1: "12 Main Road" }, seen));
+    expect(r2.message).toMatch(/tell a developer\. Don't save the correction again\. We couldn't email the charity, so please tell them what changed\.$/);
+  });
+
+  it("doesn't list a stored space at the end as a change", async () => {
+    charity!.city = "Cape Town ";
+    charity!.legal_name_en = " Meals Fund NPC";
+    const r = await correct(form());
+    expect(r).toEqual({ ok: false, message: "Nothing to save: these are the details already on record." });
+    expect(updates).toEqual([]);
+  });
+
   it("saves nothing when nothing changed", async () => {
     const r = await correct(form());
     expect(r).toEqual({ ok: false, message: "Nothing to save: these are the details already on record." });
@@ -234,7 +291,7 @@ describe("the same checks as the charity's own form", () => {
     await refusedFor({ npo_number: "hello" }, "npo_number", /doesn't look like an NPO number. Copy it from the charity's NPO certificate/);
     await refusedFor({ pbo_number: "PBO abc" }, "pbo_number", /doesn't look like a PBO reference number/);
     await refusedFor({ npo_number: "", pbo_number: "", s18a_reference: "" }, "npo_number", /Enter an NPO number or a PBO reference number/);
-    await refusedFor({ pbo_number: "" }, "pbo_number", /must have a PBO reference number/);
+    await refusedFor({ pbo_number: "" }, "pbo_number", /must have a PBO reference number\. Enter the charity's own PBO reference number from its PBO approval letter from SARS, not the s18A reference number\./);
     await refusedFor({ postal_code: "80051" }, "postal_code", /Postal codes have 4 digits/);
     await refusedFor({ address_line1: "" }, "address_line1", /Enter the street address/);
     await refusedFor({ city: "x".repeat(81) }, "city", /80 characters or fewer/);

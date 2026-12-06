@@ -55,6 +55,9 @@ export const ADMIN_PBO_FORMAT = "That doesn't look like a PBO reference number. 
 export const S18A_REFERENCE_NEEDED =
   "This charity gives s18A receipts, so it needs its s18A reference number. To stop its receipts, use Remove s18A status further down this page.";
 
+export const PBO_NEEDED_FOR_S18A =
+  "An s18A-approved organisation must have a PBO reference number. Enter the charity's own PBO reference number from its PBO approval letter from SARS, not the s18A reference number.";
+
 const optional = (max: number) => z.string().max(max, `Please keep it to ${max} characters or fewer`).optional();
 
 /** The same rules as the charity's own application form (organisationSchema and addressSchema), in Givezy's words. */
@@ -74,12 +77,13 @@ export const receiptDetailsSchema = z
       .max(CHECKED_AGAINST_MAX, `Please keep it to ${CHECKED_AGAINST_MAX} characters or fewer`),
   })
   .refine((v) => v.npo_number || v.pbo_number, { message: "Enter an NPO number or a PBO reference number", path: ["npo_number"] })
-  .refine((v) => !v.s18a_reference || v.pbo_number, { message: "An s18A-approved organisation must have a PBO reference number", path: ["pbo_number"] });
+  .refine((v) => !v.s18a_reference || v.pbo_number, { message: PBO_NEEDED_FOR_S18A, path: ["pbo_number"] });
 
 /** The receipt details of a charity row, blanks as null. */
 export function receiptDetailValues(row: Partial<Record<ReceiptDetailField, string | null | undefined>>): ReceiptDetailValues {
   const out = {} as ReceiptDetailValues;
-  for (const f of RECEIPT_DETAIL_FIELDS) out[f] = row[f]?.trim() ? row[f]! : null;
+  // Trimmed, so a stored "Cape Town " and a typed "Cape Town" are not listed as a change.
+  for (const f of RECEIPT_DETAIL_FIELDS) out[f] = row[f]?.trim() || null;
   return out;
 }
 
@@ -144,4 +148,16 @@ export function correctedTellLine(key: CorrectedKey): string {
     default:
       return "We couldn't email the charity, so please tell them what changed.";
   }
+}
+
+/**
+ * The details were saved but the audit entry wasn't (06/12/2026): say so plainly, so nobody saves it again (that would
+ * be refused as a change made in between), and say whether the charity was told.
+ */
+export function auditNotWrittenMessage(changeLines: string[], told: CorrectedKey): string {
+  return [
+    `The corrected details were saved, and new s18A receipts will print them (${changeLines.join("; ")}).`,
+    "But Givezy's record of the change (the audit trail) wasn't saved, so please tell a developer. Don't save the correction again.",
+    correctedTellLine(told),
+  ].join(" ");
 }

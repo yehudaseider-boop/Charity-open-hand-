@@ -60,6 +60,8 @@ export function ActionForm({
   const [asking, setAsking] = useState<FormData | null>(null);
   // What is still to do before the form can be asked about or sent (checkFirst).
   const [stillToDo, setStillToDo] = useState<string | null>(null);
+  // The question was worded from the form, and the form changed while it was open: it is asked again.
+  const [askedAgain, setAskedAgain] = useState(false);
 
   useEffect(() => {
     if (resetOnSuccess && state.ok) formRef.current?.reset();
@@ -90,6 +92,7 @@ export function ActionForm({
           setStillToDo(missing);
           if (missing) return;
           if (confirm) {
+            setAskedAgain(false);
             setAsking(formData);
             return;
           }
@@ -102,6 +105,7 @@ export function ActionForm({
         ) : null}
         {asking ? (
           <div role="alertdialog" aria-label="Please confirm" className="w-full min-w-0 space-y-3 rounded-card border-2 border-honey bg-honey-soft p-4 text-sm [overflow-wrap:anywhere]">
+            {askedAgain ? <p className="font-semibold text-warning">You changed the form while this was open, so here is the question again.</p> : null}
             <p className="whitespace-pre-line font-medium text-navy">{typeof confirm === "function" ? confirm(asking) : confirm}</p>
             <div className="flex flex-wrap items-center gap-3">
               <button
@@ -109,15 +113,26 @@ export function ActionForm({
                 autoFocus
                 onClick={() => {
                   // What is in the form now, in case something was edited while the question was open.
-                  const held = formRef.current ? new FormData(formRef.current) : asking;
+                  const now = formRef.current ? new FormData(formRef.current) : asking;
+                  const next = afterYes({ confirm, checkFirst, asked: asking, now });
+                  setAskedAgain(next.kind === "ask-again");
+                  if (next.kind === "still-to-do") {
+                    setAsking(null);
+                    setStillToDo(next.message);
+                    return;
+                  }
+                  if (next.kind === "ask-again") {
+                    setAsking(next.formData);
+                    return;
+                  }
                   setAsking(null);
-                  startTransition(() => dispatch(held));
+                  startTransition(() => dispatch(next.formData));
                 }}
                 className="pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast"
               >
                 {confirmLabel ?? `Yes, ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`}
               </button>
-              <button type="button" onClick={() => setAsking(null)} className="inline-flex min-h-11 items-center px-2 font-medium text-brand underline">
+              <button type="button" onClick={() => (setAsking(null), setAskedAgain(false))} className="inline-flex min-h-11 items-center px-2 font-medium text-brand underline">
                 Not yet
               </button>
             </div>
@@ -143,6 +158,25 @@ export function ActionForm({
       </form>
     </FormStateContext>
   );
+}
+
+/**
+ * What pressing Yes sends (06/12/2026). A question with fixed words sends the form as it is now, as before. A question
+ * worded from the form (a correction listing each change) sends only what it listed: if the form was edited while it
+ * was open and the question would now say something else, it is asked again with the new words, and nothing is sent.
+ * Exported for tests.
+ */
+export function afterYes(a: {
+  confirm: string | ((formData: FormData) => string) | undefined;
+  checkFirst?: (formData: FormData) => string | null;
+  asked: FormData;
+  now: FormData;
+}): { kind: "send"; formData: FormData } | { kind: "ask-again"; formData: FormData } | { kind: "still-to-do"; message: string } {
+  if (typeof a.confirm !== "function") return { kind: "send", formData: a.now };
+  if (a.confirm(a.now) === a.confirm(a.asked)) return { kind: "send", formData: a.now };
+  const missing = a.checkFirst ? a.checkFirst(a.now) : null;
+  if (missing) return { kind: "still-to-do", message: missing };
+  return { kind: "ask-again", formData: a.now };
 }
 
 /**
