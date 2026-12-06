@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+import { act, createElement, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keychain } from "./stubs/expo-secure-store";
+
+// A shared phone (06/12/2026): the account provider with a stand-in for the sign-in service, so the sign-in events
+// (a deliberate sign-out, a sign-in that ended, a restart, someone else signing in) can be sent by hand.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Session = { user: { id: string; email: string }; access_token: string };
+const STORAGE_KEY = "sb-test-auth-token";
+const fake = vi.hoisted(() => ({
+  session: null as unknown,
+  listener: null as null | ((event: string, s: unknown) => void),
+}));
+
+vi.mock("../apps/mobile/src/lib/supabase", () => {
+  // Every query reads as empty, except agreeing to the Terms, which reads as done.
+  const chain = (table: string): unknown =>
+    new Proxy(
+      {},
+      {
+        get(_t, prop) {
+          if (prop === "then") return (ok: (v: unknown) => void) => ok({ data: table === "consents" ? [{ id: "c" }] : [], error: null });
+          return () => chain(table);
+        },
+      },
+    );
+  return {
+    supabase: {
+      auth: {
+        storageKey: "sb-test-auth-token",
+        getSession: async () => ({ data: { session: fake.session } }),
+        onAuthStateChange(cb: (event: string, s: unknown) => void) {
+          fake.listener = cb;
+          return { data: { subscription: { unsubscribe() {} } } };
+        },
+        async signOut() {
+          fake.session = null;
+          fake.listener?.("SIGNED_OUT", null);
+          return { error: null };
+        },
+      },
+      from: (table: string) => chain(table),
+      rpc: async () => ({ data: null, error: null }),
+    },
+  };
+});
+vi.mock("../apps/mobile/node_modules/expo-linking/build/Linking.js", () => ({ createURL: () => "nedivlev://auth" }));
+vi.mock("../apps/mobile/node_modules/expo-web-browser/build/WebBrowser.js", () => ({ openAuthSessionAsync: async () => ({ type: "cancel" }) }));
+vi.mock("../apps/mobile/src/lib/test-build", () => ({ TEST_BUILD: false }));
+vi.mock("../apps/mobile/src/lib/directory", () => ({ setDirectoryDemo: () => undefined }));
+vi.mock("../apps/mobile/src/lib/card-rates", () => ({ fetchCardChargeRates: async () => ({ known: false }) }));
+
+// Loaded by a path the website's type check doesn't follow: account.tsx pulls in phone-only files (directory, test
+// build) that only the phone app's own type check can read. What the test uses is typed here.
+type Account = { status: string; userId: string | null; signedOutNotice: boolean; dismissSignedOutNotice(): void; signOut(): Promise<void> };
+const accountPath = "../apps/mobile/src/lib/account";
+const { AccountProvider, useAccount } = (await import(/* @vite-ignore */ accountPath)) as {
+  AccountProvider: (p: { children?: React.ReactNode }) => React.ReactElement;
+  useAccount: () => Account;
+};
+const { saveDetails, loadDetails } = await import("../apps/mobile/src/lib/donor-details");
+const { cacheKey, writeGivingCache } = await import("../apps/mobile/src/lib/giving-cache");
+const { secureStorage } = await import("../apps/mobile/src/lib/secure-storage");
+
+let latest: Account;
+let root: Root;
+function Probe() {
+  const a = useAccount();
+  useEffect(() => {
+    latest = a;
+  });
+  return null;
+}
+const session = (id: string): Session => ({ user: { id, email: `${id}@example.co.za` }, access_token: `t-${id}` });
+const details = (first: string) => ({ first_name: first, last_name: "Smith", email: `${first.toLowerCase()}@example.co.za`, phone: "" });
+
+const settle = () => act(async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); });
+async function open() {
+  await act(async () => {
+    root.render(createElement(AccountProvider, null, createElement(Probe)));
+  });
+  await settle();
+}
+async function send(event: string, s: Session | null) {
+  fake.session = s;
+  await act(async () => fake.listener?.(event, s));
+  await settle();
+}
+
+beforeEach(() => {
+  keychain.clear();
+  fake.session = null;
+  fake.listener = null;
+  root = createRoot(document.createElement("div"));
+});
+afterEach(() => act(async () => root.unmount()));
+
+describe("the account on a shared phone", () => {
+  it("a sign-in that ends by itself forgets the giving copy and the name and email, and says so", async () => {
+    fake.session = session("ann");
+    await secureStorage.setItem(STORAGE_KEY, "stored");
+    await open();
+    expect(latest.status).toBe("signed-in");
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", details("Ann"));
+    await secureStorage.removeItem(STORAGE_KEY);
+    await send("SIGNED_OUT", null);
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(true);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await loadDetails("ann")).toBeNull();
+    await act(async () => latest.dismissSignedOutNotice());
+    expect(latest.signedOutNotice).toBe(false);
+  });
+
+  it("pressing Sign out forgets the same, with no notice", async () => {
+    fake.session = session("ann");
+    await open();
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", details("Ann"));
+    await act(async () => latest.signOut());
+    await settle();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(false);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await loadDetails("ann")).toBeNull();
+  });
+
+  it("after a restart, a sign-in that ended while the app was closed is found from the phone's note", async () => {
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", details("Ann"));
+    // No session, and nothing stored: it really ended.
+    await open();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(true);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await loadDetails("ann")).toBeNull();
+  });
+
+  it("an offline start is not an ending: nothing is forgotten, and the renewed sign-in shows them as signed in", async () => {
+    await writeGivingCache("ann", "x");
+    await secureStorage.setItem(STORAGE_KEY, "stored");
+    await open();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(false);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBe("x");
+    await send("TOKEN_REFRESHED", session("ann"));
+    expect(latest.status).toBe("signed-in");
+    expect(latest.userId).toBe("ann");
+  });
+
+  it("someone else signing in takes the last person's giving copy and details off the phone, and keeps the new person's", async () => {
+    fake.session = session("ann");
+    await open();
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", details("Ann"));
+    await saveDetails("ben", details("Ben"));
+    await send("SIGNED_IN", session("ben"));
+    expect(latest.userId).toBe("ben");
+    expect(latest.signedOutNotice).toBe(false);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await loadDetails("ann")).toBeNull();
+    expect(await loadDetails("ben")).toMatchObject({ first_name: "Ben" });
+  });
+});

@@ -23,10 +23,29 @@ export function sessionEnd(event: string, o: { deliberate: boolean; whoWas: stri
   return { forget: true, notice: !o.deliberate && o.whoWas !== null };
 }
 
+/**
+ * At start-up with no session. Sign-in events sent while the app was still loading are not heard (they come before the
+ * app listens), so a sign-in that ended while the app was closed is found here: the phone's note says someone's giving
+ * is kept, and the stored sign-in is really gone. A stored sign-in that only couldn't be renewed (offline) is not an
+ * ending: it comes back once the phone is online.
+ */
+export function startupEnd(o: { storedSession: boolean; owner: string | null }): SessionEnd {
+  if (o.storedSession || !o.owner) return { forget: false, notice: false };
+  return sessionEnd("SIGNED_OUT", { deliberate: false, whoWas: o.owner });
+}
+
+/**
+ * A renewed sign-in. Normally the same person carrying on; but after a start-up with no connection the app shows
+ * signed out until the phone renews the sign-in, and that renewal is then the moment to show them as signed in again.
+ */
+export function refreshSettles(status: string): boolean {
+  return status === "signed-out" || status === "loading";
+}
+
 /** The words, plain: what happened, what was and wasn't lost, what to do now. */
 export const SIGNED_OUT_NOTICE = {
-  title: "You've been signed out",
-  body: "Your sign-in on this phone ended, so your name, email and giving are no longer shown on this phone. Your gifts and s18A receipts are safe. Sign in again to see them.",
+  title: "You've been signed out on this phone",
+  body: "Your gifts and s18A receipts are safe. Sign in again to see them.",
 } as const;
 
 /**
@@ -34,7 +53,8 @@ export const SIGNED_OUT_NOTICE = {
  * then the phone's note of whose giving it holds names them.
  */
 export async function forgetOnSignOut(userId: string | null): Promise<void> {
+  // Read once: forgetGivingCache is told whose it was, rather than reading the note again.
   const owner = await givingCacheOwner();
-  await forgetGivingCache(userId);
+  await forgetGivingCache(userId, owner);
   for (const id of new Set([userId, owner])) if (id) await forgetDetails(id);
 }

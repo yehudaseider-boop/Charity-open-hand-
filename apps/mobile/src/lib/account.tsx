@@ -9,7 +9,7 @@ import { POLICY_VERSION } from "@shared/policy";
 import type { Gift, Receipt, Recurring } from "@/data/giving";
 import { toElsewhere, type Elsewhere, type ElsewhereRow } from "./ledger";
 import { cacheKey, forgetGivingCache, givingCacheOwner, writeGivingCache } from "./giving-cache";
-import { forgetOnSignOut, sessionEnd } from "./session-end";
+import { forgetOnSignOut, refreshSettles, sessionEnd, startupEnd } from "./session-end";
 import { syncGiverType } from "./giver-type";
 import { secureStorage } from "./secure-storage";
 import { fromCache, isMissingColumn, newArrivals, seenFrom, toCache, type Seen, toGifts, toReceipts, toRecurring, type DonationRow, type KindRow, type ReceiptRow, type RecurringRow } from "./live-giving";
@@ -243,6 +243,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const lastUser = useRef<string | null>(null);
   // Set while the person's own Sign out runs, so its SIGNED_OUT event isn't taken for a sign-in that ended by itself.
   const leaving = useRef(false);
+  // The status as last settled, for the sign-in events, which arrive outside React's own updates.
+  const statusNow = useRef<AccountStatus>(realStatus);
+  useLayoutEffect(() => {
+    statusNow.current = realStatus;
+  }, [realStatus]);
   const [signedOutNotice, setSignedOutNotice] = useState(false);
 
   const settle = useCallback(async (s: Session | null) => {
@@ -285,12 +290,23 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     supabase.auth
       .getSession()
-      .then(({ data }) => settle(data.session))
+      .then(async ({ data }) => {
+        await settle(data.session);
+        if (data.session) return;
+        // A sign-in that ended while the app was closed: its SIGNED_OUT event came before the app listened. Only when
+        // the stored sign-in is really gone (offline, it is still there and comes back once online).
+        const key = (supabase!.auth as unknown as { storageKey?: string }).storageKey;
+        const stored = key ? await secureStorage.getItem(key).catch(() => "unknown") : "unknown";
+        const end = startupEnd({ storedSession: stored !== null, owner: await givingCacheOwner() });
+        if (end.forget) await forgetOnSignOut(null);
+        if (end.notice) setSignedOutNotice(true);
+      })
       // A session that cannot be read counts as signed out, never an endless loading screen.
       .catch(() => settle(null));
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      // A routine token refresh is the same person: no need to re-check anything.
-      if (event === "TOKEN_REFRESHED") return setSession(s);
+      // A routine token refresh is the same person: no need to re-check anything. After a start-up with no connection
+      // (shown as signed out), it is the sign-in coming back: then it is settled like a sign-in.
+      if (event === "TOKEN_REFRESHED" && !refreshSettles(statusNow.current)) return setSession(s);
       // The session ended (they signed out, or it ran out or was revoked): their giving and remembered details do not
       // stay on the phone, the same either way (session-end.ts, 06/12/2026), and an ending they didn't ask for is said
       // on screen. Only this event: a missing session at start-up can just mean the phone is offline.
@@ -496,25 +512,28 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         // Their giving and remembered details don't stay on the phone once they sign out (goals and
         // income are kept, by design: "stay on this phone", under their own user id). The same as when a sign-in
         // simply ends (session-end.ts).
-        setSignedOutNotice(false);
-        await forgetOnSignOut(session?.user.id ?? null);
-        lastCached.current = null;
-        if (supabase) {
-          // Offline with an expired sign-in, Supabase's sign-out answers with an error and keeps the session on the
-          // phone (fresh review, 25/11/2026): once back online the same person would be signed in again, and on a
-          // shared phone the next person would be in their account. So the session is removed from the phone here
-          // too, and the app shows signed out whatever the server said.
-          // This phone only (30/11/2026): the website and other devices stay signed in, as on the website.
-          // Marked as theirs while it runs: the SIGNED_OUT event it sends (before it returns) is then not taken for a
-          // sign-in that ended by itself, so no "You've been signed out" notice.
-          leaving.current = true;
-          const { error } = await supabase.auth.signOut({ scope: "local" }).catch((e: unknown) => ({ error: e }));
-          leaving.current = false;
-          if (error) {
-            const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
-            if (key) await secureStorage.removeItem(key).catch(() => undefined);
-            await settle(null);
+        // Marked as theirs from the start: the SIGNED_OUT event it sends is then not taken for a sign-in that ended by
+        // itself, so no "You've been signed out" notice.
+        leaving.current = true;
+        try {
+          setSignedOutNotice(false);
+          await forgetOnSignOut(session?.user.id ?? null);
+          lastCached.current = null;
+          if (supabase) {
+            // Offline with an expired sign-in, Supabase's sign-out answers with an error and keeps the session on the
+            // phone (fresh review, 25/11/2026): once back online the same person would be signed in again, and on a
+            // shared phone the next person would be in their account. So the session is removed from the phone here
+            // too, and the app shows signed out whatever the server said.
+            // This phone only (30/11/2026): the website and other devices stay signed in, as on the website.
+            const { error } = await supabase.auth.signOut({ scope: "local" }).catch((e: unknown) => ({ error: e }));
+            if (error) {
+              const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
+              if (key) await secureStorage.removeItem(key).catch(() => undefined);
+              await settle(null);
+            }
           }
+        } finally {
+          leaving.current = false;
         }
         setLive(null);
         setLoadError(false);

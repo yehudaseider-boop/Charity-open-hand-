@@ -57,7 +57,8 @@ import { confirmThen, openSite, openUrl } from "@/lib/open-site";
 import { afterCheckAgain, afterReply, messageOutcome } from "@/lib/give-after";
 import { afterPaymentMessage, afterPaymentTone, cardLabel, centsToInput, checkReady, lastLabel, newAttemptId, newCardNoReplyMessage, paymentStatus, quickAmounts, startPayment, type MessageTone, type ReadyReply, type RememberedDetails } from "@/lib/pay-api";
 import { helpLine } from "@/lib/help";
-import { inHistory, settles, snapshotTotal, withoutGiver, type GiftSnapshot, type PendingGift } from "@/lib/pending-gift";
+import { inHistory, settles, snapshotTotal, type GiftSnapshot, type PendingGift } from "@/lib/pending-gift";
+import { personChanged, restoreChoice, sameGiver } from "@/lib/shared-phone";
 import { afterPaymentMade, leavePrompt } from "@/lib/give-leave";
 import { dropPendingAttempt, dropPendingGift, keepPendingGift, loadPendingGift, markDetailsLater } from "@/lib/pending-gift-store";
 import { donateUrl, SITE_URL } from "@/lib/website";
@@ -331,6 +332,34 @@ export default function Give() {
   // below, once the thank-you can be drawn (`resumed`).
   const [resumed, setResumed] = useState<{ outcome: string; gift: PendingGift; at: Date } | null>(null);
   const restoredFor = useRef<string | null>(null);
+  // Someone else now (signed out, a sign-in that ended, another person signed in): nothing of the last person's stays
+  // on this screen (shared phone, 06/12/2026). Their held saved-card attempt stays in their own record on the phone, so
+  // the never-charge-twice guard is back when they sign in again.
+  const [shownFor, setShownFor] = useState<string | null>(owner);
+  if (shownFor !== owner) {
+    setShownFor(owner);
+    if (personChanged(shownFor, owner)) {
+      setHeldAttempt(null);
+      setUnsettled(null);
+      setResumed(null);
+      setDone(null);
+      setLabel(startLabel);
+      setFirst("");
+      setLast("");
+      setEmail(null);
+      setMessageState(null);
+    }
+  }
+  // The person signed in now, for code still running from an earlier tap (the details kept after paying).
+  const ownerNow = useRef(owner);
+  useEffect(() => {
+    ownerNow.current = owner;
+  }, [owner]);
+  const attemptOwner = useRef(owner);
+  useEffect(() => {
+    if (personChanged(attemptOwner.current, owner)) attemptRef.current = null;
+    attemptOwner.current = owner;
+  }, [owner]);
   const { refresh: refreshGiving } = account;
   // A gift left waiting before signing in, given with this account's email, is this person's too (pending-gift-store).
   const accountEmail = account.status === "signed-in" ? account.email : null;
@@ -342,20 +371,21 @@ export default function Give() {
     loadPendingGift(owner, slug, accountEmail).then(async (kept) => {
       if (!live || restoredFor.current === who) return;
       // Signed out, a gift from the phone's signed-out record shows only its charity and amount, never the email it was
-      // given with: on a shared phone the person holding it now may not be the giver (06/12/2026, withoutGiver).
-      const p = kept && !owner ? withoutGiver(kept) : kept;
+      // given with: on a shared phone the person holding it now may not be the giver (06/12/2026, restoreChoice).
+      const back = restoreChoice(kept, owner);
       restoredFor.current = who;
       // A gift started on this screen in the meantime is the one that counts.
-      if (!p || busyRef.current) return;
+      if (!back || busyRef.current) return;
+      const p = back.gift;
       // The form shows the gift that was sent (amount, email, once-off or monthly), never "Your gift R0" under a
       // message about a gift it doesn't name (try-to-break-it pass, 22/11/2026).
       setAmount(p.summary.amountText ?? centsToInput(p.summary.cents));
       // The card charge comes back too (fresh review, 25/11/2026): without it the resent total differed from the held
       // one, and a saved-card gift could never be resolved.
       setCoverCharge((p.summary.cardChargeCents ?? 0) > 0);
-      if (p.summary.email) setEmail(p.summary.email);
-      if (p.summary.label) setLabel(p.summary.label);
-      if (p.attemptId) {
+      if (back.email) setEmail(back.email);
+      if (back.label) setLabel(back.label);
+      if (back.heldAttempt) {
         // A saved-card charge: held exactly as it was sent, under the same attempt id, so it is never charged twice.
         attemptRef.current = p.attemptId;
         setHeldAttempt(p.summary);
@@ -784,6 +814,8 @@ export default function Give() {
   }
 
   async function giveOnce() {
+    // Who pressed Give: details are remembered only for them, and only if they are still signed in afterwards.
+    const startedAs = owner;
     const e = check();
     setErrors(e);
     setMessage(null);
@@ -975,8 +1007,11 @@ export default function Give() {
     if (detailsLater) void markDetailsLater(owner, r.reference);
     // The phone number is no longer asked on the give screen (04/11/2026); a number remembered earlier is dropped.
     const mine = { first_name: details.first_name, last_name: details.last_name, email: details.email, phone: "" };
-    if (remember) await saveDetails(account.userId, mine);
-    else if (remembered) await forgetDetails(account.userId);
+    // Only for the person who pressed Give, still signed in (sameGiver): not for whoever is signed in by now.
+    if (sameGiver(startedAs, ownerNow.current)) {
+      if (remember) await saveDetails(startedAs, mine);
+      else if (remembered) await forgetDetails(startedAs);
+    }
 
     // Left while it was being started: kept on the phone (above), so Progress asks about it, but nothing opens now.
     const next = afterPaymentMade(leftRef.current, Boolean(r.charged));

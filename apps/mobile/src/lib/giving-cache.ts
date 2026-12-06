@@ -20,11 +20,15 @@ export async function givingCacheOwner(): Promise<string | null> {
   return secureStorage.getItem(OWNER_KEY).catch(() => null);
 }
 
-/** Remove the copy (and the note) for this person, or for whoever last had one. */
-export async function forgetGivingCache(userId?: string | null): Promise<void> {
-  const owner = await secureStorage.getItem(OWNER_KEY).catch(() => null);
+/**
+ * Remove the copy for this person, or for whoever last had one. `knownOwner`: the note, if the caller already read it.
+ * The note itself goes only if it still names one of them: someone who signed in meanwhile keeps theirs.
+ */
+export async function forgetGivingCache(userId?: string | null, knownOwner?: string | null): Promise<void> {
+  const owner = knownOwner !== undefined ? knownOwner : await givingCacheOwner();
   for (const id of new Set([userId, owner])) {
     if (id) await secureStorage.removeItem(cacheKey(id)).catch(() => undefined);
   }
-  await secureStorage.removeItem(OWNER_KEY).catch(() => undefined);
+  const now = await givingCacheOwner();
+  if (now !== null && (now === userId || now === owner)) await secureStorage.removeItem(OWNER_KEY).catch(() => undefined);
 }

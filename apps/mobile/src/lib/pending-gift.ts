@@ -174,3 +174,32 @@ export function confirmationLine(email: string, confirming: boolean): string {
   const to = email ? email : "the email you gave";
   return confirming ? `Your confirmation goes to ${to} in a minute. Please don't pay again.` : `A confirmation is on its way to ${to}.`;
 }
+
+/**
+ * How a waiting gift is named on Progress. Signed out, the phone can't know whose it is (Yehuda, 06/12/2026): "A gift
+ * given on this phone: R500 to Meals Fund", never "Your gift". `total` is already in words (giftTotalWords).
+ */
+export function giftLead(total: string, charityName: string, signedOut: boolean): string {
+  return signedOut ? `A gift given on this phone: ${total} to ${charityName}` : `${total} to ${charityName}`;
+}
+
+/** The line once the answer is in, worded for who may be holding the phone (giftLead). */
+export function settledLine(outcome: "paid" | "failed" | "not_found" | "reversed" | "expired", total: string, charityName: string, signedOut: boolean): string {
+  if (signedOut) {
+    const lead = giftLead(total, charityName, true);
+    return outcome === "paid"
+      ? `${lead}. It went through. Thank you.`
+      : outcome === "failed"
+        ? `${lead}. It didn't go through, so nothing was charged.`
+        : outcome === "reversed"
+          ? `${lead}. It was refunded, so nothing is owed on it.`
+          : `${lead}. We couldn't find a payment for it, so nothing was charged.`;
+  }
+  return outcome === "paid"
+    ? `Your gift of ${total} to ${charityName} went through. Thank you.`
+    : outcome === "failed"
+      ? `Your gift of ${total} to ${charityName} didn't go through, so nothing was charged.`
+      : outcome === "reversed"
+        ? `Your gift of ${total} to ${charityName} was refunded, so nothing is owed on it.`
+        : `We couldn't find a payment for your gift of ${total} to ${charityName}, so nothing was charged.`;
+}

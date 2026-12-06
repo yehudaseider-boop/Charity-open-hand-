@@ -12,7 +12,8 @@ import { haptic } from "@/lib/haptics";
 import { helpLine } from "@/lib/help";
 import { confirmThen } from "@/lib/open-site";
 import { afterPaymentMessage, expiredCheckMessage, paymentStatus } from "@/lib/pay-api";
-import { settles, type PendingGift } from "@/lib/pending-gift";
+import { giftLead, settledLine, settles, type PendingGift } from "@/lib/pending-gift";
+import { personKey } from "@/lib/shared-phone";
 import { dropPendingAttempt, dropPendingGift, loadPendingGifts, onPendingGiftsChange } from "@/lib/pending-gift-store";
 import { SITE_URL } from "@/lib/website";
 import { colors, fonts, radius } from "@/theme/tokens";
@@ -30,6 +31,14 @@ type Shown =
  * Progress is already open is being handled by the give screen, so it isn't asked about twice: it waits for "Check again".
  */
 export function PendingGifts() {
+  const account = useAccount();
+  // One per person (shared phone, 06/12/2026): the Progress tab stays open across a sign-out, a sign-in that ended or
+  // someone else signing in, and what one person's cards showed (a gift that went through, a check already asked)
+  // must never show to, or hide a card from, the next.
+  return <PendingGiftsFor key={personKey(account.status, account.userId)} />;
+}
+
+function PendingGiftsFor() {
   const account = useAccount();
   const preview = account.status === "preview";
   const known = !preview && account.status !== "loading" && account.status !== "agreeing";
@@ -119,7 +128,7 @@ export function PendingGifts() {
           return (
             <View key={g.slug} style={[styles.card, styles.waiting]} accessibilityRole="alert" accessibilityLiveRegion="polite">
               <Text style={styles.title}>We can&apos;t check this gift any more</Text>
-              <Text style={styles.body}>{`${total} to ${g.charityName}, started at ${when}. ${expiredCheckMessage(owner !== null)}`}</Text>
+              <Text style={styles.body}>{`${giftLead(total, g.charityName, owner === null)}, started at ${when}. ${expiredCheckMessage(owner !== null)}`}</Text>
               <View style={styles.actions}>
                 {owner === null ? <Button label="Sign in to see your gifts" onPress={() => { dismiss(g.slug); router.navigate("/account"); }} /> : null}
                 <TextLink label="Done" onPress={() => dismiss(g.slug)} />
@@ -129,14 +138,8 @@ export function PendingGifts() {
           );
         }
         if (s.kind === "done") {
-          const line =
-            s.outcome === "paid"
-              ? `Your gift of ${total} to ${g.charityName} went through. Thank you.`
-              : s.outcome === "failed"
-                ? `Your gift of ${total} to ${g.charityName} didn't go through, so nothing was charged.`
-                : s.outcome === "reversed"
-                  ? `Your gift of ${total} to ${g.charityName} was refunded, so nothing is owed on it.`
-                  : `We couldn't find a payment for your gift of ${total} to ${g.charityName}, so nothing was charged.`;
+          // Signed out, worded for whoever holds the phone (settledLine): "A gift given on this phone: ...".
+          const line = settledLine(s.outcome, total, g.charityName, owner === null);
           return (
             <View key={g.slug} style={[styles.card, s.outcome === "paid" ? styles.paid : styles.problem]} accessibilityRole="alert" accessibilityLiveRegion="polite">
               <Text style={styles.title}>{s.outcome === "paid" ? "Your gift went through" : "Your gift didn't go through"}</Text>
@@ -190,7 +193,7 @@ export function PendingGifts() {
           <View key={g.slug} style={[styles.card, styles.waiting]} accessibilityRole="alert" accessibilityLiveRegion="polite">
             <Text style={styles.title}>Checking your gift</Text>
             <Text style={styles.body}>
-              {`${total} to ${g.charityName}, started at ${when}. `}
+              {`${giftLead(total, g.charityName, owner === null)}, started at ${when}. `}
               {checking
                 ? "Asking the payment provider whether it went through…"
                 : s.kind === "waiting" && s.outcome === "unknown"

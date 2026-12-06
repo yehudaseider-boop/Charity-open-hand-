@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fail, keychain } from "./stubs/expo-secure-store";
 
 // A shared phone (06/12/2026): nobody sees another person's gifts, name or details.
-const { withoutGiver, confirmationLine, cleanPendingGift } = await import("../apps/mobile/src/lib/pending-gift");
+const { withoutGiver, confirmationLine, cleanPendingGift, giftLead, settledLine } = await import("../apps/mobile/src/lib/pending-gift");
+const { personChanged, personKey, restoreChoice, sameGiver } = await import("../apps/mobile/src/lib/shared-phone");
 const { keepPendingGift, loadPendingGift, loadPendingGifts } = await import("../apps/mobile/src/lib/pending-gift-store");
 const { loadDetails, saveDetails } = await import("../apps/mobile/src/lib/donor-details");
 const { cacheKey, writeGivingCache } = await import("../apps/mobile/src/lib/giving-cache");
 const { saveOwned, loadOwned } = await import("../apps/mobile/src/lib/owned-storage");
-const { forgetOnSignOut, sessionEnd, SIGNED_OUT_NOTICE } = await import("../apps/mobile/src/lib/session-end");
+const { forgetOnSignOut, refreshSettles, sessionEnd, startupEnd, SIGNED_OUT_NOTICE } = await import("../apps/mobile/src/lib/session-end");
+const { forgetGivingCache, givingCacheOwner } = await import("../apps/mobile/src/lib/giving-cache");
 const { secureStorage } = await import("../apps/mobile/src/lib/secure-storage");
 
 beforeEach(() => {
@@ -96,12 +98,35 @@ describe("when a sign-in ends", () => {
     }
   });
 
-  it("says plainly what happened, what is safe and what to do, in the house style", () => {
-    const words = `${SIGNED_OUT_NOTICE.title} ${SIGNED_OUT_NOTICE.body}`;
-    expect(words).toMatch(/signed out/);
-    expect(words).toMatch(/safe/);
-    expect(words).toMatch(/Sign in again/);
-    expect(words).not.toMatch(/!/);
+  it("says it in Yehuda's words (06/12/2026)", () => {
+    expect(SIGNED_OUT_NOTICE).toEqual({ title: "You've been signed out on this phone", body: "Your gifts and s18A receipts are safe. Sign in again to see them." });
+  });
+
+  it("finds at start-up a sign-in that ended while the app was closed, but not one that is only offline", () => {
+    expect(startupEnd({ storedSession: false, owner: "ann" })).toEqual({ forget: true, notice: true });
+    // Offline: the stored sign-in is still there and comes back once online.
+    expect(startupEnd({ storedSession: true, owner: "ann" })).toEqual({ forget: false, notice: false });
+    // Nobody's giving on the phone: nobody was signed in.
+    expect(startupEnd({ storedSession: false, owner: null })).toEqual({ forget: false, notice: false });
+  });
+
+  it("a renewed sign-in after an offline start shows the person as signed in again; otherwise it is routine", () => {
+    expect(refreshSettles("signed-out")).toBe(true);
+    expect(refreshSettles("loading")).toBe(true);
+    expect(refreshSettles("signed-in")).toBe(false);
+    expect(refreshSettles("agreeing")).toBe(false);
+  });
+
+  it("the note of whose giving the phone holds goes only if it still names that person", async () => {
+    await writeGivingCache("ann", "a");
+    // Ben signed in meanwhile and his giving was saved: forgetting Ann leaves his.
+    await writeGivingCache("ben", "b");
+    await forgetGivingCache("ann", "ann");
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await secureStorage.getItem(cacheKey("ben"))).toBe("b");
+    expect(await givingCacheOwner()).toBe("ben");
+    await forgetGivingCache("ben");
+    expect(await givingCacheOwner()).toBeNull();
   });
 
   it("takes the person's giving copy and remembered name and email off the phone, even after a restart", async () => {
@@ -124,5 +149,62 @@ describe("when a sign-in ends", () => {
     expect(await loadDetails("ben")).toMatchObject({ first_name: "Ben" });
     expect(await loadOwned("nediv-lev.giving-goals", "ann")).toBe("[goal]");
     expect((await loadPendingGifts("ann")).map((g) => g.reference)).toEqual(["d1"]);
+  });
+});
+
+describe("screens that stay open while the person changes", () => {
+  it("Progress's waiting gifts start afresh for each person (a different key each time)", () => {
+    expect(personKey("signed-in", "ann")).not.toBe(personKey("signed-in", "ben"));
+    expect(personKey("signed-in", "ann")).not.toBe(personKey("signed-out", null));
+    // Still signed in but not yet known, or the session's id seen while signed out: one signed-out view.
+    expect(personKey("signed-out", "ann")).toBe(personKey("signed-out", null));
+  });
+
+  it("the give screen drops the last person's held gift, thank-you, name and email when someone else, or nobody, is signed in", () => {
+    expect(personChanged("ann", null)).toBe(true);
+    expect(personChanged("ann", "ben")).toBe(true);
+    // Signing in from signed out keeps what they typed: it was theirs.
+    expect(personChanged(null, "ann")).toBe(false);
+    expect(personChanged("ann", "ann")).toBe(false);
+  });
+
+  it("remembers details after paying only for the person who pressed Give, still signed in", () => {
+    expect(sameGiver("ann", "ann")).toBe(true);
+    expect(sameGiver("ann", null)).toBe(false);
+    expect(sameGiver("ann", "ben")).toBe(false);
+    expect(sameGiver(null, null)).toBe(false);
+  });
+});
+
+describe("what the give screen puts back from a kept gift", () => {
+  it("signed in, the person's own gift comes back whole, with a saved-card attempt held", () => {
+    const attempt = cleanPendingGift({ ...annsGift, reference: null, token: null, charged: true, attemptId: "a1" })!;
+    expect(restoreChoice(attempt, "ann")).toMatchObject({ email: "ann@example.co.za", label: "For my late father", heldAttempt: true, gift: { attemptId: "a1" } });
+  });
+
+  it("signed out, only the amount and kind of gift: no email, no label", () => {
+    const back = restoreChoice(annsGift, null)!;
+    expect(back.email).toBeNull();
+    expect(back.label).toBeNull();
+    expect(back.gift.summary).toMatchObject({ cents: 18_000, email: "" });
+    expect(back.heldAttempt).toBe(false);
+    expect(restoreChoice(null, null)).toBeNull();
+  });
+});
+
+describe("Progress's words for a waiting gift", () => {
+  it("signed out, it is 'a gift given on this phone', never 'your gift'", () => {
+    expect(giftLead("R500", "Meals Fund", true)).toBe("A gift given on this phone: R500 to Meals Fund");
+    for (const o of ["paid", "failed", "not_found", "reversed"] as const) {
+      const line = settledLine(o, "R500", "Meals Fund", true);
+      expect(line.startsWith("A gift given on this phone: R500 to Meals Fund.")).toBe(true);
+      expect(line).not.toMatch(/your gift/i);
+    }
+  });
+
+  it("signed in, the words are as before", () => {
+    expect(giftLead("R500", "Meals Fund", false)).toBe("R500 to Meals Fund");
+    expect(settledLine("paid", "R500", "Meals Fund", false)).toBe("Your gift of R500 to Meals Fund went through. Thank you.");
+    expect(settledLine("not_found", "R500", "Meals Fund", false)).toBe("We couldn't find a payment for your gift of R500 to Meals Fund, so nothing was charged.");
   });
 });
