@@ -5,7 +5,19 @@ import { SelectField, TextArea, TextField } from "@/components/forms/fields";
 import { VERSION_FIELD } from "@/lib/charity/submission-version-field";
 import { bankNames } from "@/lib/charity/validation";
 import { approvalStillToDo, SAME_NUMBER_FIELD, SAME_NUMBER_MAX, SAME_NUMBER_MIN, SPOKE_TO_FIELD, SPOKE_TO_MAX, vettingChecks, vettingField } from "@/lib/charity/vetting";
-import type { FormState } from "@/lib/form";
+import { formToObject, type FormState } from "@/lib/form";
+import {
+  changeLine,
+  CHECKED_AGAINST_FIELD,
+  CHECKED_AGAINST_MAX,
+  CHECKED_AGAINST_MIN,
+  issuedReceiptsLine,
+  receiptDetailChanges,
+  receiptDetailValues,
+  SEEN_FIELD,
+  seenDetails,
+  type ReceiptDetailValues,
+} from "@/lib/charity/receipt-details";
 
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
@@ -104,6 +116,61 @@ export function ReceiptsForm({ action, reference, s18aDone, mandateDone }: { act
       <TextField name="s18a_reference" label="s18A reference number" required maxLength={40} defaultValue={reference ?? ""} hint="From the SARS approval letter." />
       {s18aDone ? null : <Check name="confirm_s18a">I have confirmed the s18A approval with the SARS letter uploaded below.</Check>}
       {mandateDone ? null : <Check name="confirm_mandate">The receipting mandate uploaded below is properly signed.</Check>}
+    </ActionForm>
+  );
+}
+
+/**
+ * Correct the details printed on the charity's s18A receipts (06/12/2026). Asks first on the page, listing each change
+ * and what it does (issued receipts keep what they said; new ones print the corrected details).
+ */
+export function ReceiptDetailsForm({ action, current, issued, contactEmail }: { action: Action; current: ReceiptDetailValues; issued: number | null; contactEmail: boolean }) {
+  const changesIn = (f: FormData) => receiptDetailChanges(current, receiptDetailValues(formToObject(f)));
+  return (
+    <ActionForm
+      action={action}
+      submitLabel="Save the corrected details"
+      confirmLabel="Yes, save the corrections"
+      // Nothing is asked about until something has changed and the reason is written (the server checks again).
+      checkFirst={(f) => {
+        if (!changesIn(f).length) return "You haven't corrected anything yet: change a detail first.";
+        if (String(f.get(CHECKED_AGAINST_FIELD) ?? "").trim().length < CHECKED_AGAINST_MIN) return "Still to fill in: what you checked the corrected details against.";
+        return null;
+      }}
+      confirm={(f) => {
+        const changes = changesIn(f);
+        return [
+          `Save ${changes.length === 1 ? "this correction" : `these ${changes.length} corrections`} to the details on s18A receipts?`,
+          ...changes.map((c) => `- ${changeLine(c)}`),
+          "",
+          `${issuedReceiptsLine(issued)} s18A receipts issued from now on print the corrected details.${contactEmail ? " The charity's contact is emailed this list." : ""}`,
+          "",
+          "This can't be taken back automatically: to undo it, correct the details again.",
+        ].join("\n");
+      }}
+    >
+      <input type="hidden" name={SEEN_FIELD} value={seenDetails(current)} />
+      <TextField name="legal_name_en" label="Registered legal name" required autoDirection maxLength={200} defaultValue={current.legal_name_en} hint="Exactly as on the charity's registration documents." />
+      <TextField name="npo_number" label="NPO number" maxLength={40} defaultValue={current.npo_number} hint="For example 123-456 NPO." />
+      <TextField name="pbo_number" label="PBO reference number" maxLength={40} defaultValue={current.pbo_number} hint="From the charity's PBO approval letter from SARS." />
+      <TextField name="s18a_reference" label="s18A reference number" maxLength={40} defaultValue={current.s18a_reference} hint="From the SARS approval letter." />
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold">Registered address</legend>
+        <TextField name="address_line1" label="Street address" required maxLength={200} defaultValue={current.address_line1} />
+        <TextField name="address_line2" label="Unit or building" maxLength={200} defaultValue={current.address_line2} />
+        <TextField name="suburb" label="Suburb" maxLength={80} defaultValue={current.suburb} />
+        <TextField name="city" label="City" required maxLength={80} defaultValue={current.city} />
+        <TextField name="postal_code" label="Postal code" required inputMode="numeric" maxLength={4} defaultValue={current.postal_code} hint="4 digits." />
+      </fieldset>
+      <TextArea
+        name={CHECKED_AGAINST_FIELD}
+        label="What you checked the corrected details against"
+        required
+        rows={2}
+        minLength={CHECKED_AGAINST_MIN}
+        maxLength={CHECKED_AGAINST_MAX}
+        hint="For example: the PBO approval letter from SARS dated 12/03/2024, and a call with the treasurer on 06/12/2026. Kept in the audit trail."
+      />
     </ActionForm>
   );
 }

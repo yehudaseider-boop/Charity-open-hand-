@@ -11,7 +11,7 @@ import { applicationChecklist, isComplete } from "@/lib/charity/checklist";
 import { charityBadges } from "@/lib/charities";
 import { loadCharityForManager, publicImageUrl } from "@/lib/charity/queries";
 import { statusLabels, type CharityStatus } from "@/lib/charity/status";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { getGateway } from "@/lib/gateway";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -26,6 +26,7 @@ import {
   reinstateCharity,
   rejectCharity,
   changeBankDetails,
+  correctReceiptDetails,
   recheckBank,
   revealBankAccount,
   revokeS18a,
@@ -35,7 +36,9 @@ import { UploadForm } from "@/app/charity-admin/[id]/application/forms";
 import { canIssue18a } from "@/lib/charities";
 import { isUuid } from "@/lib/ids";
 import { readSubmissionVersion } from "@/lib/charity/submission-version";
-import { AddAdminForm, ApproveForm, ChangeBankForm, ReasonForm, ReceiptsForm, SimpleForm } from "./forms";
+import { AddAdminForm, ApproveForm, ChangeBankForm, ReasonForm, ReceiptDetailsForm, ReceiptsForm, SimpleForm } from "./forms";
+import { firstParam } from "@/lib/form";
+import { changeLine, changesFromAudit, correctedTellLine, issuedReceiptsLine, isCorrectedKey, receiptDetailValues, seenDetails } from "@/lib/charity/receipt-details";
 
 export const metadata: Metadata = { title: "Review charity" };
 
@@ -47,7 +50,10 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
   await requirePlatformAdmin();
   const { id } = await params;
   // What Approve or Send back for changes just did (02/12/2026): only words from our own list, keyed by the address.
-  const decided = charityDecisionNotice((await searchParams).done);
+  const query = await searchParams;
+  const decided = charityDecisionNotice(query.done);
+  // What a correction of the receipt details just did (06/12/2026): only our own words, keyed by the address.
+  const corrected = firstParam(query.corrected);
   // Read before the page's own data, so a change after it shows as a changed application when approving.
   const submission = isUuid(id) ? await readSubmissionVersion(id) : null;
   const { charity, priv, documents } = await loadCharityForManager(id);
@@ -76,6 +82,16 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
       .limit(1),
   ]);
   const contactChangedAt = (contactChanges?.[0]?.created_at as string | undefined) ?? null;
+
+  // The details that print on s18A receipts, and how many receipts already carry the old ones (they keep them).
+  const canCorrect = charity.status === "approved" || charity.status === "suspended";
+  const receiptDetails = receiptDetailValues(charity);
+  const { count: issuedCount, error: issuedError } = canCorrect
+    ? await supabase.from("s18a_receipts").select("id", { count: "exact", head: true }).eq("charity_id", id).eq("status", "issued")
+    : { count: null, error: null };
+  const issued = issuedError ? null : (issuedCount ?? 0);
+  // The correction just saved: the newest entry of its kind in the history read above.
+  const lastCorrection = isCorrectedKey(corrected) ? (history ?? []).find((h) => h.action === "charity.receipt_details_corrected") : undefined;
 
   // Another charity already listed under the same registration number: a person looks before approving, and
   // approving then needs a written reason.
@@ -208,6 +224,55 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
       ) : null}
 
       <Card title="Organisation"><OrganisationSummary c={charity} /></Card>
+      {canCorrect ? (
+        <section id="receipt-details" className="scroll-mt-4">
+          <Card title="Details on s18A receipts">
+            {lastCorrection && isCorrectedKey(corrected) ? (
+              <div role="status" className="mb-4 space-y-2 rounded-control bg-success-soft p-3 text-sm text-success">
+                <p className="font-semibold">Saved on {formatDateTime(lastCorrection.created_at)}. The details on s18A receipts were corrected:</p>
+                <ul className="list-disc space-y-0.5 pl-5 [overflow-wrap:anywhere]">
+                  {changesFromAudit(lastCorrection.details).map((c) => <li key={c.field}><bdi>{changeLine(c)}</bdi></li>)}
+                </ul>
+                <p>{issuedReceiptsLine(issued)} s18A receipts issued from now on print the corrected details.</p>
+                <p className={corrected === "emailed" ? "" : "font-semibold text-warning"}>{correctedTellLine(corrected)}</p>
+                <p>
+                  What next: to undo a correction, correct the details again below. If a receipt already issued must show the
+                  corrected details, withdraw it on the <Link href="/admin/receipts" className="underline">Receipts</Link> page: the
+                  charity&apos;s receipts page then lists that donor again, and the replacement prints the corrected details.
+                </p>
+              </div>
+            ) : null}
+            <div className="mb-4 space-y-2 text-sm text-muted">
+              <p>
+                These print on every s18A receipt this charity issues. The charity can&apos;t change them itself once it is approved,
+                so correct a mistake here, after checking it against the charity&apos;s documents.
+              </p>
+              <ul className="list-disc space-y-0.5 pl-5">
+                <li>{issuedReceiptsLine(issued)}</li>
+                <li>Receipts issued after you save, including any on a list still waiting to be issued, print the corrected details. So does the charity&apos;s next IT3(d) file for SARS.</li>
+                <li>{priv?.contact_email ? "The charity's contact is emailed what changed." : "The charity has no contact email on record, so tell them yourself."}</li>
+              </ul>
+            </div>
+            {sameNumber.length && charity.status !== "pending_review" ? (
+              <Notice tone="warning">
+                <p className="font-medium">Another charity here has the same NPO or PBO number:</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {sameNumber.map((o) => (
+                    <li key={o.id}><Link href={`/admin/charities/${o.id}`} className="underline"><bdi>{o.name}</bdi></Link> ({o.status.replace("_", " ")})</li>
+                  ))}
+                </ul>
+              </Notice>
+            ) : null}
+            <ReceiptDetailsForm
+              key={seenDetails(receiptDetails)}
+              action={correctReceiptDetails.bind(null, id)}
+              current={receiptDetails}
+              issued={issued}
+              contactEmail={Boolean(priv?.contact_email)}
+            />
+          </Card>
+        </section>
+      ) : null}
       <Card title="Contact and bank">
         <PrivateSummary p={priv} />
         {priv?.bank_account_last4 ? (

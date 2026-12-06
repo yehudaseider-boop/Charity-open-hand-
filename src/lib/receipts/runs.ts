@@ -496,7 +496,7 @@ export async function signOffRun(args: { runId: string; userId: string; now?: Da
     return { ok: false, why: "changed" };
   }
   // Every receipt would fail on the charity's own missing details: nothing is claimed, so it can be signed off once
-  // they are added (adminCharityMissingWords says where, or that there's no form for it yet).
+  // they are added (adminCharityMissingWords says where).
   if (plan.charityMissing.length) return { ok: false, why: "charity_details", message: `Nothing was issued. ${adminCharityMissingWords(plan.charityMissing)} Once that's done, send again.` };
   // Claim it, so two people signing off at once can't run it twice.
   const { data: claimed, error: claimError } = await db

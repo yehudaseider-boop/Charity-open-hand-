@@ -296,6 +296,27 @@ export function memberAddedEmail(to: string, charityName: string, charityId: str
   };
 }
 
+/**
+ * Givezy corrected the details that print on the charity's s18A receipts (06/12/2026). Each change is listed with what
+ * it was, so the charity can spot a mistake (or a change nobody asked for). Issued receipts are not changed.
+ */
+export function receiptDetailsCorrectedEmail(to: string, charityName: string, dateText: string, changeLines: string[]): EmailMessage {
+  return {
+    to,
+    subject: `The details on ${charityName}'s s18A receipts were corrected`,
+    text: [
+      `On ${dateText} Givezy corrected the details that print on ${charityName}'s s18A receipts:`,
+      "",
+      ...changeLines.map((l) => `- ${l}`),
+      "",
+      "s18A receipts already issued are not changed: each keeps the details it was issued with. s18A receipts issued from now on show the corrected details.",
+      "",
+      "If any of this is wrong, or you did not ask for it, please reply to this email straight away.",
+      ...sign,
+    ].join("\n"),
+  };
+}
+
 /** The charity's bank details were changed by Givezy. If the old account was connected, giving is paused until the new one is. */
 export function bankChangedEmail(to: string, charityName: string, dateText: string, last4: string, wasConnected: boolean): EmailMessage {
   return {

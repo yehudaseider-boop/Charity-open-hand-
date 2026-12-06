@@ -9,7 +9,21 @@ import { logAudit } from "@/lib/audit";
 import { checkCharityBank } from "@/lib/charity/bank-check";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { applicationChecklist, isComplete } from "@/lib/charity/checklist";
-import { adminRemovedEmail, approvedEmail, ownerChangedEmail, bankChangedEmail, connectedEmail, notifyCharity, receiptsReadyEmail, reinstatedEmail, secondStepResetEmail, sentBackEmail, suspendedEmail } from "@/lib/charity/emails";
+import { adminRemovedEmail, approvedEmail, ownerChangedEmail, bankChangedEmail, connectedEmail, notifyCharity, receiptDetailsCorrectedEmail, receiptsReadyEmail, reinstatedEmail, secondStepResetEmail, sentBackEmail, suspendedEmail } from "@/lib/charity/emails";
+import {
+  changeLine,
+  changesForAudit,
+  CHECKED_AGAINST_FIELD,
+  RECEIPT_DETAIL_FIELDS,
+  type CorrectedKey,
+  type ReceiptDetailValues,
+  receiptDetailChanges,
+  receiptDetailsSchema,
+  receiptDetailValues,
+  S18A_REFERENCE_NEEDED,
+  SEEN_FIELD,
+  seenDetails,
+} from "@/lib/charity/receipt-details";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { CHANGED_SINCE_OPENED, readSubmissionVersion, VERSION_FIELD } from "@/lib/charity/submission-version";
 import { decrypt, encrypt, last4 } from "@/lib/crypto";
@@ -619,4 +633,72 @@ async function saveRefChecked(a: { p_charity_id: string; p_gateway: string; p_ac
   if (now.bank_account_number_encrypted !== a.p_account_number_encrypted || now.bank_verified_at !== a.p_bank_verified_at) return { data: false, error: null };
   const { error } = await db.from("charities").update({ gateway: a.p_gateway, gateway_subaccount_ref: a.p_account_ref }).eq("id", a.p_charity_id);
   return error ? { data: null, error } : { data: true, error: null };
+}
+
+/**
+ * Correct the details that print on the charity's s18A receipts (06/12/2026): legal name, NPO, PBO and s18A reference
+ * numbers, registered address. Only for an approved or suspended charity, which can no longer change them itself.
+ * The page asks first. Receipts already issued keep their own snapshot (the database refuses to change one); new
+ * receipts print the corrected details. Every change is in the audit trail with what it was and what it is now, and the
+ * charity's contact is emailed the list.
+ */
+export async function correctReceiptDetails(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requirePlatformAdmin();
+  if (!isUuid(id)) return { ok: false, message: "Unknown charity." };
+  const parsed = receiptDetailsSchema.safeParse(formToObject(formData));
+  if (!parsed.success) return zodErrors(parsed.error);
+  const v = parsed.data;
+
+  const db = createAdminClient();
+  const { data: row, error: readError } = await db
+    .from("charities")
+    .select(`id, slug, name_en, status, is_s18a, updated_at, ${RECEIPT_DETAIL_FIELDS.join(", ")}`)
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return failed(readError);
+  if (!row) return { ok: false, message: "Unknown charity." };
+  const charity = row as unknown as { id: string; slug: string; name_en: string; status: string; is_s18a: boolean; updated_at: string } & ReceiptDetailValues;
+  if (charity.status !== "approved" && charity.status !== "suspended") {
+    return { ok: false, message: "Only an approved or suspended charity's details are corrected here. Nothing was changed. Before approval, send the application back for changes." };
+  }
+  if (charity.is_s18a && !v.s18a_reference) return { ok: false, message: "Please fix the highlighted fields.", fieldErrors: { s18a_reference: S18A_REFERENCE_NEEDED } };
+
+  const before = receiptDetailValues(charity);
+  // What the form showed must still be what is saved: someone else's correction is never overwritten unseen.
+  if (String(formData.get(SEEN_FIELD) ?? "") !== seenDetails(before)) {
+    return { ok: false, message: "Someone changed these details while you had the page open, so nothing was saved. Refresh the page to see them, then correct them again." };
+  }
+  const after = receiptDetailValues(v);
+  const changes = receiptDetailChanges(before, after);
+  if (!changes.length) return { ok: false, message: "Nothing to save: these are the details already on record." };
+
+  const patch = Object.fromEntries(changes.map((c) => [c.field, c.to]));
+  // Only if nothing changed the charity between reading it and now.
+  const { data: saved, error } = await db.from("charities").update(patch).eq("id", id).eq("updated_at", charity.updated_at).select("id");
+  if (error) {
+    console.error(error);
+    return { ok: false, message: "That didn't save, so nothing was changed: the receipts still print the old details. Please try again." };
+  }
+  if (!saved?.length) return { ok: false, message: "Someone changed this charity just now, so nothing was saved. Refresh the page to see where it stands, then correct the details again." };
+
+  const numbersChanged = changes.some((c) => c.field === "npo_number" || c.field === "pbo_number");
+  const sameNumber = numbersChanged ? await charitiesWithSameNumber({ id, npo_number: after.npo_number, pbo_number: after.pbo_number }).catch(() => []) : [];
+  await logAudit({
+    actorUserId: admin.userId,
+    action: "charity.receipt_details_corrected",
+    entityType: "charity",
+    entityId: id,
+    details: {
+      changes: changesForAudit(changes),
+      checked_against: v[CHECKED_AGAINST_FIELD],
+      ...(sameNumber.length ? { same_number_as: sameNumber.map((o) => o.id) } : {}),
+    },
+  });
+
+  const { data: priv } = await db.from("charity_private").select("contact_email").eq("charity_id", id).maybeSingle();
+  const contactEmail = (priv?.contact_email as string | null | undefined) ?? null;
+  const emailed = contactEmail ? await notifyCharity(receiptDetailsCorrectedEmail(contactEmail, charity.name_en, formatDate(new Date()), changes.map(changeLine))) : false;
+  await refresh(id, charity.slug);
+  const key: CorrectedKey = !contactEmail ? "no-contact" : emailed ? "emailed" : "not-emailed";
+  redirect(`/admin/charities/${id}?corrected=${key}#receipt-details`);
 }

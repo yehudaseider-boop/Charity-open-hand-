@@ -30,8 +30,11 @@ export function ActionForm({
   pendingLabel?: string;
   children?: React.ReactNode;
   className?: string;
-  /** Ask the person to confirm before sending, on the page (for actions that can't be taken back). */
-  confirm?: string;
+  /**
+   * Ask the person to confirm before sending, on the page (for actions that can't be taken back). A function words the
+   * question from what was filled in (06/12/2026: a correction lists each change it will make).
+   */
+  confirm?: string | ((formData: FormData) => string);
   /** The confirming button's words; default "Yes, " and the submit label. */
   confirmLabel?: string;
   /** Clear the form after a successful submit (e.g. uploads). */
@@ -99,7 +102,7 @@ export function ActionForm({
         ) : null}
         {asking ? (
           <div role="alertdialog" aria-label="Please confirm" className="w-full min-w-0 space-y-3 rounded-card border-2 border-honey bg-honey-soft p-4 text-sm [overflow-wrap:anywhere]">
-            <p className="font-medium text-navy">{confirm}</p>
+            <p className="whitespace-pre-line font-medium text-navy">{typeof confirm === "function" ? confirm(asking) : confirm}</p>
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"

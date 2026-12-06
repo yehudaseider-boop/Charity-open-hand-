@@ -151,9 +151,9 @@ describe("a charity record without what SARS needs on every receipt", () => {
   it("tells Givezy's admin only what is true about putting it right (review 21/11/2026)", () => {
     const ref = "the charity's SARS reference number", address = "the charity's address";
     expect(adminCharityMissingWords([ref])).toBe("The charity's SARS reference number is missing from its record, and SARS needs it on every s18A receipt. Add the s18A reference number from the SARS letter in the s18A receipts box on the charity's page (Charities), then press Save.");
-    expect(adminCharityMissingWords([address])).toBe("The charity's address is missing from its record, and SARS needs it on every s18A receipt. There's no form for this yet: ask the developer to correct it in the database.");
+    expect(adminCharityMissingWords([address])).toBe("The charity's address is missing from its record, and SARS needs it on every s18A receipt. Add the address from the charity's registration documents in the Details on s18A receipts box on the charity's page (Charities), then press Save the corrected details.");
     expect(adminCharityMissingWords([ref, address])).toBe(
-      "The charity's SARS reference number and address are missing from its record, and SARS needs both on every s18A receipt. Add the s18A reference number from the SARS letter in the s18A receipts box on the charity's page (Charities), then press Save. There's no form for the address yet: ask the developer to correct it in the database.",
+      "The charity's SARS reference number and address are missing from its record, and SARS needs both on every s18A receipt. Add the s18A reference number from the SARS letter in the s18A receipts box on the charity's page (Charities), then press Save. Add the address in the Details on s18A receipts box on the same page, then press Save the corrected details.",
     );
     expect(adminCharityMissingWords([])).toBe("");
     for (const m of [[ref], [address], [ref, address]]) expect(adminCharityMissingWords(m)).not.toMatch(/[!—]/);

@@ -172,8 +172,8 @@ export function charityMissingRefusal(missing: string[]): string {
 
 /**
  * Givezy's own words (admin pages only) for what missingForCharity found, and how to put it right (review
- * 21/11/2026): the SARS reference number is saved in the s18A receipts box on the charity's admin page; the address
- * has no admin form yet (docs/go-live-checklist.md, section B).
+ * 21/11/2026): the SARS reference number is saved in the s18A receipts box on the charity's admin page; the address in
+ * its Details on s18A receipts box (06/12/2026).
  * "The charity's SARS reference number and address are missing from its record, and SARS needs both ..."
  */
 export function adminCharityMissingWords(missing: string[]): string {
@@ -184,10 +184,12 @@ export function adminCharityMissingWords(missing: string[]): string {
   if (missing.includes(CHARITY_REFERENCE)) fixes.push(`Add the s18A reference number from the SARS letter in the s18A receipts box on the charity's page (Charities), then press Save.`);
   const rest = missing.filter((m) => m !== CHARITY_REFERENCE);
   if (rest.length) {
+    // The Details on s18A receipts box (06/12/2026) takes the address and every other detail a receipt prints.
+    const what = andList(rest.map((m) => m.replace(/^the charity's /, "")));
     fixes.push(
       fixes.length
-        ? `There's no form for the ${andList(rest.map((m) => m.replace(/^the charity's /, "")))} yet: ask the developer to correct it in the database.`
-        : "There's no form for this yet: ask the developer to correct it in the database.",
+        ? `Add the ${what} in the Details on s18A receipts box on the same page, then press Save the corrected details.`
+        : `Add the ${what} from the charity's registration documents in the Details on s18A receipts box on the charity's page (Charities), then press Save the corrected details.`,
     );
   }
   return [said, ...fixes].join(" ");
