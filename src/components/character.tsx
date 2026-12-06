@@ -13,6 +13,7 @@ export type CharacterName =
   | "heart-thank-you"
   | "petal-empty"
   | "petal-error"
+  | "petal-givy"
   | "petal-help"
   | "petal-loading"
   | "petal-offline"
@@ -29,6 +30,7 @@ export const CHARACTER_NAMES: CharacterName[] = [
   "heart-thank-you",
   "petal-empty",
   "petal-error",
+  "petal-givy",
   "petal-help",
   "petal-loading",
   "petal-offline",

@@ -14,7 +14,7 @@ https://claude.ai/artifact/NVSNwHoTGnyNBrUwLhvTUt (private to Yehuda). The appro
 | **Petals** | Plush 3D characters whose bodies are the three petal shapes of the Givezy logo (lavender, orange, blue) | Givezy talking to you: the app welcome and first-open screens, empty pages, nothing found, errors, help and Givy, offline, loading | Cause labels, the logo itself |
 
 The logo is unchanged: the petals are characters made from its shapes, never a replacement for the mark (the logo's
-splash stays the three images cut from the logo, all three together). Givy stays the logo in a white ball.
+splash stays the three images cut from the logo, all three together). Givy is the blue petal (06/12/2026): `givy-face.webp` on the help button and panel, `petal-givy.webp` in its welcome.
 
 ## Style rules (all three)
 
