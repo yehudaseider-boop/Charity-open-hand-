@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Illustration } from "@/components/illustration";
+import { Character } from "@/components/character";
 import { JsonLd } from "@/components/json-ld";
 import { Bubbles, Key } from "@/components/marketing";
 import { platformConfig } from "@/config/platform";
@@ -53,7 +53,7 @@ export default function FaqPage() {
             { c: "right-[30%] bottom-10 h-9 w-9 border-[4px] border-brand", anim: "bob-slow" },
           ]}
         />
-        <Illustration name="checklist" sparkle="stars" className="absolute bottom-0 right-[max(1.5rem,calc(50%-36rem))] hidden w-52 lg:block" />
+        <Character name="petal-help" className="absolute bottom-0 right-[max(1.5rem,calc(50%-36rem))] hidden w-52 lg:block" />
         <div className="relative mx-auto max-w-[75rem] space-y-4 px-4 pb-10 pt-10 sm:px-6 sm:pt-14">
           <h1 className="text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.02] text-balance">Questions about <Key>{platformConfig.appName}</Key></h1>
           <p className="max-w-[36rem] text-lg text-muted">What it costs, how charities are checked, s18A receipts and your privacy, in plain words.</p>

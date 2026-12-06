@@ -63,17 +63,14 @@ new pictures match.
 Approved and saved (`docs/characters/`): cause objects for Food and welfare, Children and youth, Education and Health;
 hearts and petals holding the same four props; the three approved sheets.
 
-Still to make (about 30 pictures, about 60 credits):
+Made on 06/12/2026 (all in `docs/characters/`, and in use):
 
-- **Cause objects (8):** Animals (a puppy plush or paw with a heart), Faith communities (linked hands around a heart,
-  nothing religious), Elderly care (a walking stick and reading glasses), Disability (a wheelchair), Housing and
-  shelter (a little house), Environment (a seedling in soil), Disaster relief (an aid box with a heart), Arts and
-  culture (a paint palette and brush).
-- **Hearts (about 6):** gift confirmed (cheering), monthly donation set up (holding a calendar), goal reached
-  (holding a ring or trophy), thank-you from a charity (holding a letter), s18A receipt ready (holding a receipt),
-  first gift (a little wave).
-- **Petals (about 7):** welcome (the three petals together, waving), first-open questions, empty page, nothing found
-  (with a magnifying glass), error (a sorry face with a plug), offline (a cloud), help and Givy (pointing), loading.
+- **Cause objects (12):** `object-*.webp`: the four approved ones plus Animals (a paw), Faith communities (linked
+  hands round a heart), Elderly care (a walking stick and glasses), Disability (a wheelchair), Housing and shelter (a
+  little house), Environment (a seedling), Disaster relief (an aid box) and Arts and culture (a palette and brush).
+- **Hearts (6):** gift confirmed, monthly, goal, thank-you, s18A receipt, first gift (`heart-*.webp`).
+- **Petals (8):** welcome (the three together, waving), questions, empty, nothing found, error, offline, help and
+  loading (`petal-*.webp`). The welcome picture was generated on white and put on the lilac card afterwards.
 
 ## Where they replace what
 
@@ -86,5 +83,8 @@ Still to make (about 30 pictures, about 60 credits):
   pictures go in as images at three times their size; update CLAUDE.md's phone app line that names unDraw.
 - Cause chips on charity cards and the app's Discover filter: a small cause object beside the name.
 
-Do it screen by screen, show Yehuda before and after pictures, and put nothing on the test site until he says
-"deploy".
+Done on 06/12/2026, screen by screen; before and after pictures were sent to Yehuda the same day. Which character goes where: the `name` in each
+use of `Character` (website `src/components/character.tsx`, app `apps/mobile/src/components/character.tsx`). Petals
+for welcome, questions, help, empty, nothing found, errors, offline and loading; hearts after a gift (the monthly heart after a
+monthly donation), for a goal, a thank-you and receipts. The link previews (`src/lib/seo/share-image.tsx`) use small PNG copies in
+`src/lib/seo/characters/`, a format the share-picture renderer is known to read.

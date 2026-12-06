@@ -1,34 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Easing, StyleSheet, View, type ViewStyle } from "react-native";
-import { SvgXml } from "react-native-svg";
 import { reduceMotion } from "@/lib/motion";
-import { colors } from "@/theme/tokens";
-import { peopleArt, type PeopleName } from "./people-art";
 
-/**
- * A people illustration in the Givezy colours, the same pictures as the website's For charities page
- * (30/10/2026). Decoration only: hidden from screen readers. It floats gently, unless the phone asks for less motion.
- */
-export function People({ name, width, style, float = true }: { name: PeopleName; width: number; style?: ViewStyle; float?: boolean }) {
-  const xml = useMemo(() => peopleArt[name].replace(/\{\{(\w+)\}\}/g, (_, k: string) => (colors as Record<string, string>)[k] ?? colors.blue), [name]);
-  const ratio = useMemo(() => {
-    const m = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/.exec(xml);
-    return m ? Number(m[2]) / Number(m[1]) : 1;
-  }, [xml]);
-  const y = useBob(float, 6, 3200);
-  return (
-    <Animated.View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[{ width, height: width * ratio, transform: [{ translateY: y }] }, style]}
-    >
-      <SvgXml xml={xml} width={width} height={width * ratio} />
-    </Animated.View>
-  );
-}
-
-/** A slow up-and-down float, shared by the people and the bubbles. Still when the phone asks for less motion. */
+/** A slow up-and-down float, shared by the Givezy characters and the bubbles. Still when the phone asks for less motion. */
 export function useBob(on: boolean, distance: number, ms: number) {
   const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {

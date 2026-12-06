@@ -51,7 +51,7 @@ export default function Messages() {
         </BlueHeader>
         <View style={{ paddingHorizontal: space.gutter, gap: 14 }}>
           {signedOut ? (
-            <EmptyState art="mailSent" title="Sign in to see your messages" body="When a charity you gave to sends you a thank-you, it shows here and in your email." action={{ label: "Sign in", onPress: () => router.push("/account") }} />
+            <EmptyState art="petal-welcome" title="Sign in to see your messages" body="When a charity you gave to sends you a thank-you, it shows here and in your email." action={{ label: "Sign in", onPress: () => router.push("/account") }} />
           ) : failed ? (
             <ErrorState body="We couldn't load your messages. Check your connection and try again. Your messages are safe." onRetry={retry} />
           ) : messages === null || account.status === "loading" ? (
@@ -61,7 +61,7 @@ export default function Messages() {
               <SkeletonBlock height={150} />
             </View>
           ) : messages.length === 0 ? (
-            <EmptyState art="mailSent" title="No messages yet" body="When a charity you gave to sends you a thank-you, it shows here as well as in your email." away={{ label: "Back to Home", onPress: () => router.navigate("/home") }} />
+            <EmptyState art="petal-empty" title="No messages yet" body="When a charity you gave to sends you a thank-you, it shows here as well as in your email." away={{ label: "Back to Home", onPress: () => router.navigate("/home") }} />
           ) : (
             messages.map((m) => (
               <MessageCard

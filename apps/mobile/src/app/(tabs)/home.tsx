@@ -7,7 +7,8 @@ import { yourCampaigns } from "@/lib/campaign-feed";
 import { bigAmountSize, NARROW_SCREEN } from "@/lib/amount-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Blob } from "@/components/blob";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { Button } from "@/components/button";
 import { CharityPhotoCard } from "@/components/charity-photo-card";
 import { NewsCard } from "@/components/charity-news";
@@ -200,7 +201,7 @@ export default function Home() {
               </View>
               {/* A long charity name gets the card's full width rather than a narrow column beside the picture. */}
               {heroLineFitsBesideArt(heroLine) ? (
-                <People name="workingTogether" width={Math.min(120, Math.round(width * 0.3))} float={false} style={styles.heroArt} />
+                <Character name="petal-welcome" width={Math.min(120, Math.round(width * 0.3))} float={false} style={styles.heroArt} />
               ) : null}
             </View>
             {next.kind !== "again" ? (

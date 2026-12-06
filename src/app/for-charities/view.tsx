@@ -5,7 +5,7 @@ import { platformConfig } from "@/config/platform";
 import { LiveWindow } from "@/components/live-window";
 import { Reveal } from "@/components/reveal";
 import { AudienceSwitch } from "@/components/audience-switch";
-import { Illustration } from "@/components/illustration";
+import { Character } from "@/components/character";
 import { ChecklistPicture, DashboardPicture, UpdatePicture } from "@/components/landing/pictures";
 import { ArrowRight, BlueBlock, Chapter, StepCards, chapterTitle, orangeButton } from "@/components/landing/sections";
 import { reviewWithin } from "@/lib/charity/review-time";
@@ -317,7 +317,7 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
       <Chapter
         title={<>Everyone with the right access.</>}
         body="Owner, Admin, Finance, Fundraiser and Viewer. Each person sees and does only what their role allows, so your treasurer, your fundraiser and your volunteers can all work in the same place."
-        picture={<Illustration name="workingTogether" sparkle="stars" className="mx-auto w-full max-w-[22rem]" />}
+        picture={<Character name="petal-welcome" className="mx-auto w-full max-w-[22rem]" />}
       />
 
       {/* What you'll need, and the two ways to join. The cost line: a monthly fee, no amount (25/11/2026, Yehuda: leave the pricing alone for now; and say nothing about

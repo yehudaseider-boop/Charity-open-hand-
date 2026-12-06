@@ -8,7 +8,8 @@ import { Button, TextLink } from "@/components/button";
 import { Field } from "@/components/field";
 import { BackIcon } from "@/components/icons";
 import { isIphonePreview } from "@/components/preview-chrome";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { LoadingNote, SkeletonBlock } from "@/components/states";
 import { useStatusCover } from "@/components/status-cover";
 import { Text } from "@/components/text";
@@ -427,7 +428,7 @@ function Done({ onContinue }: { onContinue: () => void }) {
   return (
     <View style={{ gap: 16 }}>
       <View style={[styles.card, styles.soft, { alignItems: "center" }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-        <People name="mailSent" width={190} />
+        <Character name="petal-welcome" width={170} />
         <Text variant="h2" style={{ textAlign: "center" }}>All done</Text>
         <Text variant="bodyMuted" style={{ textAlign: "center" }}>
           Your account is deleted, your monthly donations are cancelled, and you are signed out. We&apos;ve emailed you a confirmation of what was deleted and what we kept.

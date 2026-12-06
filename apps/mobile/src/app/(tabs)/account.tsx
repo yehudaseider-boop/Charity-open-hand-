@@ -8,7 +8,8 @@ import { unreadCount } from "@/lib/charity-messages";
 import { useStatusCover } from "@/components/status-cover";
 import { Button } from "@/components/button";
 import { ChevronIcon, GivingIcon, ReceiptsIcon } from "@/components/icons";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { SettingsGroup } from "@/components/settings-group";
 import { useReminder } from "@/lib/reminder";
 import { dayName } from "@/lib/reminders";
@@ -139,7 +140,7 @@ export default function Account() {
                   </Text>
                   <Text style={styles.headLine}>All your giving and s18A receipts, kept in one place. No password needed.</Text>
                 </View>
-                <People name="loveIt" width={Math.min(150, width - space.gutter * 2 - 60)} style={styles.heroArt} />
+                <Character name="heart-first-gift" width={Math.min(150, width - space.gutter * 2 - 60)} style={styles.heroArt} />
               </>
             )}
           </View>

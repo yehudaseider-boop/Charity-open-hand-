@@ -22,7 +22,8 @@ import { HoldToGive } from "@/components/hold-to-give";
 import { GiftSent, type GoalInvite, type SentGift } from "@/components/gift-sent";
 import { CheckIcon, ChevronIcon } from "@/components/icons";
 import { Segmented } from "@/components/segmented";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { EmptyState, ErrorState, LoadingNote, SkeletonBlock } from "@/components/states";
 import { CheckRow, SwitchRow } from "@/components/switch-row";
 import { Text } from "@/components/text";
@@ -592,7 +593,7 @@ export default function Give() {
         <View style={{ padding: space.gutter, gap: 20 }}>
           <View style={styles.stateCard}>
             <Bubbles items={[{ size: 120, color: colors.peach, at: { right: -40, top: -40 } }, { size: 22, color: colors.blue, ring: true, float: true, at: { left: 18, top: 18 } }, { size: 10, color: colors.orange, float: true, at: { right: 40, bottom: 30 } }]} />
-            <People name="mobilePay" width={Math.min(200, width - space.gutter * 2 - 80)} style={{ alignSelf: "center" }} />
+            <Character name="heart-first-gift" width={Math.min(180, width - space.gutter * 2 - 80)} style={{ alignSelf: "center" }} />
             <Text style={styles.stateTitle} accessibilityRole="header">Give on our <Text style={[styles.stateTitle, styles.key]}>website</Text></Text>
             <Text variant="bodyMuted">You give on our secure website. It takes about a minute, and the gift shows here once it&apos;s paid.</Text>
           </View>

@@ -17,7 +17,7 @@ export function SetupMissing() {
     <ScrollView style={{ flex: 1, backgroundColor: colors.cream }} contentContainerStyle={{ paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40, paddingHorizontal: space.gutter }}>
       <View accessibilityRole="alert">
         <EmptyState
-          art="mailSent"
+          art="petal-offline"
           title="Givezy can't connect right now"
           body="This copy of the app can't reach Givezy, so it can't show charities or your giving. Nothing on your account was changed. Please update the app from the App Store or Google Play, then open it again."
           action={mail ? { label: "Email us", onPress: () => void Linking.openURL(mail).catch(() => undefined) } : undefined}

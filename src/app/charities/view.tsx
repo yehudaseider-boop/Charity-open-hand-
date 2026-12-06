@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { CauseHearts } from "@/components/cause-hearts";
+import { CauseHearts, causeHeartSrc } from "@/components/cause-hearts";
+import { causeSlug } from "@/lib/charity/causes";
 import { BilingualName } from "@/components/bilingual-name";
 import { CharityBadges } from "@/components/charity-badges";
 import { CharitySearch } from "@/components/charity-search";
@@ -149,7 +150,7 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
         </div>
       </section>
 
-      {/* The cause hearts (06/12/2026): before a search or a cause is chosen, a heart for each cause leads in. */}
+      {/* Pick a cause (06/12/2026): before a search or a cause is chosen, a cause object for each cause leads in. */}
       {!q && !category ? (
         <CauseHearts
           hrefFor={(slug) => causeHref(slug, q)}
@@ -213,10 +214,13 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
   );
 }
 
-/** A soft chip for a cause on a card. */
+/** A soft chip for a cause on a card, with its cause object (Givezy characters, 06/12/2026) when it has one. */
 function CauseChip({ name, onBlue = false }: { name: string; onBlue?: boolean }) {
+  const src = causeHeartSrc(causeSlug(name));
   return (
-    <span className={`inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${onBlue ? "bg-white/15 text-white" : "bg-honey-soft text-navy"}`}>
+    <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full py-0.5 pr-2.5 text-xs font-semibold ${src ? "pl-1" : "pl-2.5"} ${onBlue ? "bg-white/15 text-white" : "bg-honey-soft text-navy"}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src ? <img src={src} alt="" width={20} height={20} loading="lazy" className="size-5 shrink-0" /> : null}
       {name}
     </span>
   );

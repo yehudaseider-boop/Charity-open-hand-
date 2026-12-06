@@ -10,7 +10,8 @@ import { CharityImage } from "@/components/charity-image";
 import { RemotePhoto } from "@/components/remote-photo";
 import { Sheet } from "@/components/sheet";
 import { CheckedBadge } from "@/components/charity-photo-card";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { CampaignCard } from "@/components/campaign-card";
 import { FocusCard } from "@/components/focus-card";
 import { focusGive } from "@/lib/charity-extras";
@@ -84,7 +85,7 @@ export default function CharityDetail() {
   if (!charity) {
     return (
       <View style={[styles.screen, { paddingTop: insets.top + 40, paddingHorizontal: space.gutter }]}>
-        <EmptyState art="checklist" title="Charity not found" body="It may have been removed from the directory." action={{ label: "Back to Discover", onPress: leave }} />
+        <EmptyState art="petal-search" title="Charity not found" body="It may have been removed from the directory." action={{ label: "Back to Discover", onPress: leave }} />
       </View>
     );
   }
@@ -224,7 +225,7 @@ export default function CharityDetail() {
           ) : null}
 
           <View style={styles.noteCard}>
-            <People name="checklist" width={120} float={false} style={styles.noteArt} />
+            <Character name="petal-help" width={110} float={false} style={styles.noteArt} />
             <Text style={styles.noteCardText}>
               {charity.issues18a
                 ? `Ask for an s18A receipt when you give, and your donations count towards one receipt a year, issued on ${charity.nameEn}'s behalf after the tax year closes.`

@@ -8,6 +8,6 @@ export default function Image() {
   return shareImage({
     headline: ["Give in a few taps.", { blue: "Keep every receipt." }],
     subline: "Checked South African charities, once or every month, with your s18A receipts in one place.",
-    art: { person: "loveIt" },
+    art: { character: "heart-gift-confirmed" },
   });
 }

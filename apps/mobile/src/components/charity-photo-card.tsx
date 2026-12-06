@@ -10,6 +10,7 @@ import { CheckIcon } from "./icons";
 import { PressableScale } from "./pressable-scale";
 import { LiveBar } from "./live-bar";
 import { Text } from "./text";
+import { CauseObject } from "./character";
 
 /** "Checked · s18A receipts" on the photo, or "Checked by Givezy" when the charity doesn't issue s18A receipts. */
 export function CheckedBadge({ issues18a, style }: { issues18a: boolean; style?: object }) {
@@ -59,7 +60,12 @@ export function CharityPhotoCard({ charity, live, width, onGive }: { charity: Ch
         <CheckedBadge issues18a={charity.issues18a} style={styles.badgeOnPhoto} />
       </View>
       <View style={styles.body}>
-        {kicker ? <Text style={styles.kicker} numberOfLines={1}>{kicker}</Text> : null}
+        {kicker ? (
+          <View style={styles.kickerRow}>
+            {causeName ? <CauseObject label={causeName} size={24} /> : null}
+            <Text style={[styles.kicker, styles.kickerText]} numberOfLines={1}>{kicker}</Text>
+          </View>
+        ) : null}
         <Text style={styles.name} numberOfLines={2}>{charity.nameEn}</Text>
         <Text variant="bodyMuted" numberOfLines={2} style={styles.line}>{charity.cause}</Text>
         {pct !== null ? (
@@ -95,6 +101,9 @@ function SmallGive({ charity, onGive }: { charity: Charity; onGive: () => void }
 }
 
 const styles = StyleSheet.create({
+  // The cause object (Givezy characters, 06/12/2026) beside the cause name, when the cause has one.
+  kickerRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24 },
+  kickerText: { flexShrink: 1 },
   card: { backgroundColor: colors.lilacSoft, borderRadius: radius.card, padding: 8, overflow: "hidden" },
   photoWrap: { borderRadius: radius.card - 6, overflow: "hidden" },
   photo: { height: 150, width: "100%", borderRadius: 0 },

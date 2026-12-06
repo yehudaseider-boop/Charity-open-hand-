@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ReactNode } from "react";
-import { art as drawings } from "@/components/illustration-art";
+import type { CharacterName } from "@/components/character";
 import { brandColors } from "@/lib/brand-colors";
 
 /**
@@ -39,22 +39,20 @@ async function assets() {
   };
 }
 
-export type ShareArt = { photo: string } | { initials: string } | { person: keyof typeof drawings };
+export type ShareArt = { photo: string } | { initials: string } | { character: ShareCharacter };
 
-/**
- * One of the website's unDraw people as an image the renderer can read: the CSS colour variables it uses on the
- * website swapped for the same brand colours, and its own size kept so it isn't stretched.
- */
-export function personImage(name: keyof typeof drawings): { src: string; ratio: number } {
-  const c = brandColors;
-  const colours: Record<string, string> = { "--brand": c.blue, "--brand-soft": c.blueSoft, "--coral": c.orange, "--honey": c.lilac, "--honey-soft": c.lilacSoft, "--navy": c.ink };
-  const svg = drawings[name]
-    .replace(/var\((--[a-z-]+)\)/g, (m, v: string) => colours[v] ?? m)
-    .replace(/ width="100%"/, "");
-  const box = svg.match(/viewBox="[\d.\s-]*?([\d.]+) ([\d.]+)"/);
-  const ratio = box ? Number(box[1]) / Number(box[2]) : 1;
-  return { src: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, ratio };
-}
+/** The Givezy characters a share picture can show (small PNG copies in src/lib/seo/characters, which the renderer reads). */
+export type ShareCharacter = Extract<CharacterName, "petal-search" | "petal-help" | "petal-welcome" | "heart-gift-confirmed" | "heart-first-gift">;
+
+// Each path written out in full, so the build packs every file with the server code.
+const characterFiles: Record<ShareCharacter, string> = {
+  "petal-search": "src/lib/seo/characters/petal-search.png",
+  "petal-help": "src/lib/seo/characters/petal-help.png",
+  "petal-welcome": "src/lib/seo/characters/petal-welcome.png",
+  "heart-gift-confirmed": "src/lib/seo/characters/heart-gift-confirmed.png",
+  "heart-first-gift": "src/lib/seo/characters/heart-first-gift.png",
+};
+const characterImage = async (name: ShareCharacter) => dataUrl(await file(characterFiles[name]));
 
 /** Headline font size that keeps a long charity name to three lines. */
 export function headlineSize(text: string): number {
@@ -96,6 +94,7 @@ export async function shareImage({ headline, subline, art, tick }: {
   tick?: string;
 }): Promise<ImageResponse> {
   const a = await assets();
+  const characterSrc = "character" in art ? await characterImage(art.character) : null;
   const c = brandColors;
   const size = headlineSize(headlineText(headline));
   return new ImageResponse(
@@ -114,13 +113,13 @@ export async function shareImage({ headline, subline, art, tick }: {
 
         {"photo" in art ? (
           // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
-          <img src={art.photo} width={400} height={400} style={{ position: "absolute", right: 70, top: 130, borderRadius: 48, objectFit: "cover", border: "8px solid #FFFFFF" }} />
+          <img src={art.photo} width={400} height={400} style={{ position: "absolute", right: 70, top: 130, borderRadius: 48, objectFit: "cover", border: `8px solid ${brandColors.surface}` }} />
         ) : "initials" in art ? (
           <div style={{ position: "absolute", right: 110, top: 170, width: 320, height: 320, borderRadius: 56, background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 10px 0 ${c.blueEdge}` }}>
             <span style={{ fontFamily: "Display", fontSize: 128, color: c.blue }}>{art.initials}</span>
           </div>
         ) : (
-          <PersonCard name={art.person} />
+          characterSrc ? <CharacterCard src={characterSrc} /> : null
         )}
 
         {/* The words. */}
@@ -153,18 +152,10 @@ function Tick({ size }: { size: number }) {
   );
 }
 
-/** A white card on the blue block with one of the website's people standing in it. */
-function PersonCard({ name }: { name: keyof typeof drawings }) {
-  const p = personImage(name);
-  const h = 340;
-  const w = Math.min(330, Math.round(h * p.ratio));
+/** A Givezy character on its own pale lilac or peach card, standing on the blue block with a white edge. */
+function CharacterCard({ src }: { src: string }) {
   return (
-    <div style={{ position: "absolute", right: 90, top: 150, width: 360, height: 400, borderRadius: 56, background: "#FFFFFF", display: "flex", alignItems: "flex-end", justifyContent: "center", boxShadow: `0 10px 0 ${brandColors.blueEdge}`, overflow: "hidden" }}>
-      <div style={{ position: "absolute", left: -40, bottom: -60, width: 200, height: 200, borderRadius: 999, background: brandColors.peach, display: "flex" }} />
-      <div style={{ position: "absolute", right: 30, top: 34, width: 22, height: 22, borderRadius: 999, background: brandColors.orange, display: "flex" }} />
-      <div style={{ position: "absolute", right: 64, top: 70, width: 14, height: 14, borderRadius: 999, border: `4px solid ${brandColors.blue}`, display: "flex" }} />
-      {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
-      <img src={p.src} width={w} height={Math.round(w / p.ratio)} style={{ position: "relative", marginBottom: 10 }} />
-    </div>
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+    <img src={src} width={380} height={380} style={{ position: "absolute", right: 80, top: 150, borderRadius: 76, border: `8px solid ${brandColors.surface}`, boxShadow: `0 10px 0 ${brandColors.blueEdge}` }} />
   );
 }

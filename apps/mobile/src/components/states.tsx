@@ -6,8 +6,7 @@ import { reduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/theme/tokens";
 import { Button, TextLink } from "./button";
 import { ddmmyyyy, hhmm, jhbDay } from "@/lib/format";
-import { People } from "./people";
-import type { PeopleName } from "./people-art";
+import { Character, type CharacterName } from "./character";
 import { Text } from "./text";
 
 /** Loading: soft lilac blocks that breathe gently, no spinners. Still for anyone who asks for less motion. */
@@ -66,11 +65,11 @@ export function LoadingList({ count = 3, imageHeight = 120 }: { count?: number; 
 }
 
 /**
- * Nothing here yet. `art` adds one of the people illustrations above the words (for a page's main empty
+ * Nothing here yet. `art` adds a Givezy character above the words (for a page's main empty
  * state, not for small ones inside a card). Without it, a soft lilac ring and dot keep it from looking bare.
  */
 /** `away`: a second, quieter way on, as a text link under the button. */
-export function EmptyState({ title, body, action, away, art }: { title: string; body: string; action?: { label: string; onPress: () => void }; away?: { label: string; onPress: () => void }; art?: PeopleName }) {
+export function EmptyState({ title, body, action, away, art }: { title: string; body: string; action?: { label: string; onPress: () => void }; away?: { label: string; onPress: () => void }; art?: CharacterName }) {
   return (
     <View style={styles.box}>
       <Mark art={art} />
@@ -89,7 +88,7 @@ export function errorLead(body: string): { title: string; rest: string } {
 }
 
 /** `away`: a second way on, for screens with no tab bar (so an error is never a dead end). */
-export function ErrorState({ body, onRetry, away, art }: { body: string; onRetry: () => void; away?: { label: string; onPress: () => void }; art?: PeopleName }) {
+export function ErrorState({ body, onRetry, away, art = "petal-error" }: { body: string; onRetry: () => void; away?: { label: string; onPress: () => void }; art?: CharacterName }) {
   return (
     <View style={styles.box} accessibilityRole="alert">
       <Mark art={art} />
@@ -103,9 +102,9 @@ export function ErrorState({ body, onRetry, away, art }: { body: string; onRetry
   );
 }
 
-/** The picture above an empty or error state: a people illustration, or a quiet ring and dot. Decoration only. */
-function Mark({ art }: { art?: PeopleName }) {
-  if (art) return <People name={art} width={200} style={{ marginBottom: 6 }} float={false} />;
+/** The picture above an empty or error state: a Givezy character, or a quiet ring and dot. Decoration only. */
+function Mark({ art }: { art?: CharacterName }) {
+  if (art) return <Character name={art} width={160} style={{ marginBottom: 6 }} float={false} />;
   return (
     <View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={styles.markRing} />

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AudienceSwitch } from "@/components/audience-switch";
 import { CheckedPicture, GoalPicture, MonthlyPicture, PhonePicture, ReceiptPicture, SecurePagePicture, TributePicture, UpdatePicture } from "@/components/landing/pictures";
 import { ArrowRight, BlueBlock, Chapter, Closing, PageHero, Questions, StepCards, arrowLink, orangeButton } from "@/components/landing/sections";
-import { Illustration } from "@/components/illustration";
+import { Character } from "@/components/character";
 import { Key } from "@/components/marketing";
 import { appLinks } from "@/config/app-links";
 import { platformConfig } from "@/config/platform";
@@ -134,7 +134,7 @@ export default function ForDonorsPage() {
             <Link href="/for-charities" className={arrowLink}>Run a charity?<ArrowRight /></Link>
           </>
         }
-        side={<Illustration name="loveIt" sparkle="hearts" className="mx-auto w-full max-w-[16rem]" />}
+        side={<Character name="heart-gift-confirmed" className="mx-auto w-full max-w-[16rem]" />}
       />
     </div>
   );

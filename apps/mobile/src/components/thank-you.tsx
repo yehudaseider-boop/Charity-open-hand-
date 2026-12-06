@@ -9,7 +9,8 @@ import { reduceMotion } from "@/lib/motion";
 import { colors, fonts, radius, space } from "@/theme/tokens";
 import { Button } from "./button";
 import { CheckIcon } from "./icons";
-import { Bubbles, People } from "./people";
+import { Character } from "./character";
+import { Bubbles } from "./people";
 import { Text } from "./text";
 
 /**
@@ -62,7 +63,7 @@ export function ThankYou() {
             ]}
           />
           <View style={styles.art}>
-            <People name="dreamGift" width={220} />
+            <Character name="heart-thank-you" width={200} />
             <Animated.View style={[styles.badge, { transform: [{ scale }] }]}>
               <CheckIcon size={26} color={colors.onInk} />
             </Animated.View>

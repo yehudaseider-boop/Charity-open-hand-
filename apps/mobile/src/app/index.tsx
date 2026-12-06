@@ -7,7 +7,8 @@ import { FadeUp } from "@/components/fade-up";
 import { CheckIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { isIphonePreview } from "@/components/preview-chrome";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { CauseObject, Character, hasCauseObject } from "@/components/character";
 import { SkeletonBlock } from "@/components/states";
 import { Text } from "@/components/text";
 import { saveCausePrefs } from "@/lib/cause-prefs";
@@ -95,7 +96,7 @@ export default function Welcome() {
         </View>
         <View style={styles.welcomeArt}>
           {/* Smaller on short phones (iPhone SE), so it never runs into the logo or the headline (12/11/2026). */}
-          <People name="mobilePay" width={Math.min(280, width - 80, height < 760 ? Math.round(height * 0.27) : 280)} />
+          <Character name="petal-welcome" width={Math.min(280, width - 80, height < 760 ? Math.round(height * 0.27) : 280)} />
         </View>
         <FadeUp style={[styles.gutter, { gap: 14 }]}>
           <Text style={styles.welcomeTitle} accessibilityRole="header">
@@ -147,7 +148,7 @@ export default function Welcome() {
 
         {step === 1 ? (
           <FadeUp key="giver" style={{ flex: 1, gap: 20 }}>
-            <People name="dreamGift" width={Math.min(200, width - 140)} style={styles.questionArt} />
+            <Character name="petal-questions" width={Math.min(170, width - 140)} style={styles.questionArt} />
             <View style={{ gap: 10 }}>
               <Text style={styles.questionTitle} accessibilityRole="header">
                 What kind of <Text style={[styles.questionTitle, styles.questionKey]}>giver</Text> are you?
@@ -191,7 +192,7 @@ export default function Welcome() {
           </FadeUp>
         ) : (
           <FadeUp key="causes" style={{ flex: 1, gap: 20 }}>
-            <People name="checklist" width={Math.min(170, width - 160)} style={styles.questionArt} />
+            <Character name="petal-help" width={Math.min(150, width - 160)} style={styles.questionArt} />
             <View style={{ gap: 10 }}>
               <Text style={styles.questionTitle} accessibilityRole="header">
                 Which <Text style={[styles.questionTitle, styles.questionKey]}>causes</Text> matter to you?
@@ -222,8 +223,9 @@ export default function Welcome() {
                         haptic.tap();
                         setPicked((ps) => (on ? ps.filter((x) => x !== c.id) : [...ps, c.id]));
                       }}
-                      style={[styles.chip, styles.causeChip, on && styles.chipOn]}
+                      style={[styles.chip, styles.causeChip, hasCauseObject(c.label) && styles.chipWithObject, on && styles.chipOn]}
                     >
+                      <CauseObject label={c.label} size={30} />
                       {on ? <CheckIcon size={16} color={colors.onInk} /> : null}
                       <Text style={[styles.chipText, on && { color: colors.onInk }]}>{c.label}</Text>
                     </Pressable>
@@ -286,5 +288,7 @@ const styles = StyleSheet.create({
   answerMark: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
   answerMarkOn: { borderColor: colors.surface },
   causeChip: { minHeight: 48, backgroundColor: colors.lilacSoft, borderColor: colors.outline },
+  // A cause with a cause object (Givezy characters, 06/12/2026) shows it at the start of its chip.
+  chipWithObject: { paddingLeft: 8 },
   questionProblem: { gap: 8, padding: 18, borderRadius: radius.card, backgroundColor: colors.peach },
 });

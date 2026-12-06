@@ -9,7 +9,7 @@ import { PendingButton } from "@/components/forms/pending-button";
 import { SafeForm } from "@/components/forms/safe-form";
 import { safeNextPath } from "@/lib/safe-path";
 import { Splash } from "@/components/splash";
-import { Illustration } from "@/components/illustration";
+import { Character } from "@/components/character";
 import { Bubbles } from "@/components/marketing";
 import { sentProofMatches, signInMessage } from "@/lib/sign-in";
 import { SignInEmailField } from "@/components/forms/sign-in-email-field";
@@ -49,7 +49,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       ]}
     />
     <div className="relative mx-auto flex max-w-md flex-col items-center px-4 pt-6 sm:pt-12">
-    <Illustration name={sent ? "mailSent" : "login"} sparkle={sent ? "hearts" : "stars"} className="absolute -left-72 top-24 hidden w-60 xl:block" />
+    <Character name={sent ? "petal-help" : "petal-welcome"} className="absolute -left-72 top-24 hidden w-60 xl:block" />
     <Splash className="pop-in relative z-10 -mb-6 h-auto w-28 sm:w-32" />
     <div className="w-full rounded-[1.75rem] border-2 border-border bg-surface p-6 shadow-[0_24px_48px_rgba(9,37,119,0.08)] sm:p-8">
       <h1 className="text-[2rem] leading-tight">{sent ? "Check your email" : "Sign in"}</h1>

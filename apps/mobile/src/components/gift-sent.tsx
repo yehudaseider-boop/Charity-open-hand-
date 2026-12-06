@@ -12,7 +12,8 @@ import { Button, TextLink } from "./button";
 import { DropBurst } from "./drop-burst";
 import { GoalEditor } from "./goal-editor";
 import { GoalRing } from "./goal-ring";
-import { Bubbles, People } from "./people";
+import { Character } from "./character";
+import { Bubbles } from "./people";
 import { CheckIcon } from "./icons";
 import { ScreenStatusBar } from "./screen-status-bar";
 import { ShareButton } from "./share-button";
@@ -150,7 +151,7 @@ export function GiftSent({
           ]}
         />
         <View style={styles.art}>
-          <People name={gift.confirming ? "mailSent" : "loveIt"} width={gift.confirming ? Math.min(190, width - 140) : Math.min(120, width - 200)} />
+          <Character name={gift.confirming ? "petal-loading" : gift.monthly ? "heart-monthly" : "heart-gift-confirmed"} width={gift.confirming ? Math.min(170, width - 140) : Math.min(120, width - 200)} />
           {gift.confirming ? null : <View style={styles.tick}><CheckIcon size={24} color={colors.onInk} /></View>}
         </View>
         <Text style={styles.kicker} accessibilityRole="header">{kickerLine}</Text>

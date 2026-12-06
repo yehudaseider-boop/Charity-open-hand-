@@ -23,7 +23,8 @@ import { loadCausePrefs } from "@/lib/cause-prefs";
 import { causesFirst, inCause, nearSearchLine, raisingCausesFirst, searchCharitiesForgiving, weekPickFirst } from "@/lib/live-charities";
 import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { CauseObject, Character, hasCauseObject } from "@/components/character";
 import { colors, fonts, radius, space, touch } from "@/theme/tokens";
 
 /**
@@ -156,7 +157,7 @@ export default function Discover() {
               <Text style={styles.title} accessibilityRole="header">
                 Find a <Text style={[styles.title, { color: colors.blue }]}>cause</Text>
               </Text>
-              <People name="loveIt" width={64} style={styles.heroArt} />
+              <Character name="petal-search" width={64} style={styles.heroArt} />
             </View>
             <View style={styles.search}>
               <SearchIcon />
@@ -180,7 +181,8 @@ export default function Discover() {
           {causes.map((c) => {
             const on = cause === c.id;
             return (
-              <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { haptic.tap(); setCause(c.id); }} style={[styles.chip, on && styles.chipOn]}>
+              <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { haptic.tap(); setCause(c.id); }} style={[styles.chip, hasCauseObject(c.label) && styles.chipWithObject, on && styles.chipOn]}>
+                <CauseObject label={c.label} size={30} />
                 <Text style={[styles.chipText, on && { color: colors.onInk }]}>{c.label}</Text>
               </Pressable>
             );
@@ -197,10 +199,10 @@ export default function Discover() {
           ) : state === "error" ? (
             <ErrorState body="We couldn't load the charities. Check your connection and try again." onRetry={() => (live ? directory.retry() : router.replace("/discover"))} />
           ) : noneYet ? (
-            <EmptyState art="dreamGift" title="Charities are on their way" body="The first charities are joining Givezy. Check back soon." away={requestsOpen ? { label: "Ask us to add a charity", onPress: askToAdd } : undefined} />
+            <EmptyState art="petal-empty" title="Charities are on their way" body="The first charities are joining Givezy. Check back soon." away={requestsOpen ? { label: "Ask us to add a charity", onPress: askToAdd } : undefined} />
           ) : results.length === 0 ? (
             <EmptyState
-              art="checklist"
+              art="petal-search"
               title="No charities found"
               body={query.trim() ? `Nothing matches “${query.trim()}”. Try another name or a different cause.` : "No charities in this cause yet. Try another one."}
               action={requestsOpen && query.trim() ? { label: "Ask us to add it", onPress: askToAdd } : { label: "Clear search", onPress: () => { setQuery(""); setCause("all"); } }}
@@ -289,7 +291,9 @@ const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: touch + 6, paddingHorizontal: 16, borderRadius: radius.control, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.outline },
   searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 17, color: colors.ink, paddingVertical: 12, outlineStyle: "none" } as object,
   chips: { gap: 8, paddingHorizontal: space.gutter, paddingTop: 20, paddingBottom: space.block },
-  chip: { minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.outline, backgroundColor: colors.surface, justifyContent: "center" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.outline, backgroundColor: colors.surface, justifyContent: "center" },
+  // A cause with a cause object (Givezy characters, 06/12/2026) shows it at the start of its chip.
+  chipWithObject: { paddingLeft: 7 },
   chipOn: { backgroundColor: colors.blue, borderColor: colors.blue },
   chipText: { fontFamily: fonts.bodySemibold, fontSize: 16, color: colors.navy },
   near: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.muted },

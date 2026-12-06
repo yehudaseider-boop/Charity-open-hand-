@@ -3,7 +3,7 @@ import { ChromeMark } from "@/components/chrome-mark";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SupportContact } from "@/components/legal";
-import { Illustration } from "@/components/illustration";
+import { Character } from "@/components/character";
 import { Bubbles, Icon, Key, Steps, type IconName } from "@/components/marketing";
 import { platformConfig } from "@/config/platform";
 import { getViewer } from "@/lib/auth";
@@ -77,7 +77,7 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
               Apply in one sitting or save and come back any time. We check every application by hand and review it within {reviewWithin()}.
             </p>
             <p className="max-w-[34rem] text-[15px] text-muted">Questions before you start, or stuck on a step? <SupportContact />.</p>
-            <Illustration name="checklist" sparkle="stars" className="hidden w-full max-w-[22rem] lg:block" />
+            <Character name="petal-help" className="hidden w-full max-w-[22rem] lg:block" />
           </div>
 
           {/* The one place to start: signed out, name and email together; signed in, straight in. */}

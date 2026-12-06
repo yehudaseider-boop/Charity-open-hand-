@@ -6,7 +6,8 @@ import { CheckIcon } from "@/components/icons";
 import { Text } from "@/components/text";
 import { TopBar } from "@/components/top-bar";
 import { Backdrop } from "@/components/backdrop";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { GIVE_IN_APP } from "@/lib/give-entry";
 import { PROMISE_LINE } from "@/lib/give-flow";
 import { colors, fonts, radius, space } from "@/theme/tokens";
@@ -41,7 +42,7 @@ export default function HowItWorks() {
           <Text style={styles.heroTitle} accessibilityRole="header">
             Generosity made <Text style={styles.key}>simple</Text>.
           </Text>
-          <People name="checklist" width={Math.min(250, width - space.gutter * 2 - 60)} style={styles.heroArt} />
+          <Character name="petal-help" width={Math.min(200, width - space.gutter * 2 - 60)} style={styles.heroArt} />
         </View>
 
         <View style={{ gap: 12 }}>

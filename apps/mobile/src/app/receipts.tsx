@@ -4,7 +4,8 @@ import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from "
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Backdrop, BlueHeader } from "@/components/backdrop";
 import { FadeUp } from "@/components/fade-up";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { BackIcon, InfoIcon } from "@/components/icons";
 import { ReceiptSlip } from "@/components/receipt-slip";
 import { ErrorState, OfflineNote, SkeletonBlock } from "@/components/states";
@@ -194,20 +195,20 @@ export default function Receipts() {
   
             {account.status === "agreeing" ? (
               <View style={styles.emptyBox}>
-                <People name="checklist" width={170} float={false} />
+                <Character name="petal-help" width={150} float={false} />
                 <Text variant="h2" style={styles.emptyTitle}>One more step</Text>
                 <Text variant="bodyMuted" style={{ textAlign: "center" }}>Agree to the Terms and Privacy policy on the Account tab, and your receipts appear here.</Text>
                 <Button label="Go to Account" onPress={() => router.push("/account")} />
               </View>
             ) : !preview && !signedIn ? (
               <View style={styles.emptyBox}>
-                <People name="mailSent" width={150} float={false} />
+                <Character name="petal-welcome" width={150} float={false} />
                 <Text variant="h2" style={styles.emptyTitle}>Sign in to see your receipts</Text>
                 <Button label="Sign in" onPress={() => router.push("/account")} />
               </View>
             ) : years.length === 0 ? (
               <View style={styles.emptyBox}>
-                <People name="mailSent" width={150} float={false} />
+                <Character name="heart-receipt" width={150} float={false} />
                 <Text variant="h2" style={styles.emptyTitle}>No receipts yet</Text>
                 <Text variant="bodyMuted" style={{ textAlign: "center" }}>
                   When you give with an s18A receipt, your first one appears here after the tax year closes.

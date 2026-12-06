@@ -9,6 +9,6 @@ export default function Image() {
   return shareImage({
     headline: ["Get found, get given to,", { blue: "keep your donors" }],
     subline: "Donations go straight to your own bank account. s18A receipts are made for you.",
-    art: { person: "workingTogether" },
+    art: { character: "petal-welcome" },
   });
 }

@@ -11,7 +11,8 @@ import { GoalRing } from "@/components/goal-ring";
 import { InsightsLink } from "@/components/insights-link";
 import { PendingGifts } from "@/components/pending-gifts";
 import { FadeUp } from "@/components/fade-up";
-import { Bubbles, People } from "@/components/people";
+import { Bubbles } from "@/components/people";
+import { Character } from "@/components/character";
 import { ChevronIcon } from "@/components/icons";
 import { GoalProgressLine } from "@/components/goal-progress-line";
 import { Sheet, type SheetGuard } from "@/components/sheet";
@@ -492,7 +493,7 @@ export default function Giving() {
                     { size: 24, color: colors.blue, ring: true, float: true, at: { left: 20, top: 22 } },
                   ]}
                 />
-                <People name="dreamGift" width={Math.min(220, width - space.gutter * 2 - 80)} style={{ alignSelf: "center", marginBottom: 6 }} />
+                <Character name="heart-goal" width={Math.min(180, width - space.gutter * 2 - 80)} style={{ alignSelf: "center", marginBottom: 6 }} />
                 <Text variant="h2" style={styles.cardTitle}>Set a <Text variant="h2" style={[styles.cardTitle, { color: colors.blue }]}>giving goal</Text></Text>
                 <Text variant="bodyMuted">A set amount, like R12 000 a year, or a share of your income, like 10%. See how you&apos;re doing as you give. Only you see it.</Text>
                 <Button label="Set a goal" onPress={() => { setSaved(null); setEditing("new"); }} style={{ marginTop: 8 }} />
