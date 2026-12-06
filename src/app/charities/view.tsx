@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CauseHearts } from "@/components/cause-hearts";
 import { BilingualName } from "@/components/bilingual-name";
 import { CharityBadges } from "@/components/charity-badges";
 import { CharitySearch } from "@/components/charity-search";
@@ -147,6 +148,14 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
           ) : null}
         </div>
       </section>
+
+      {/* The cause hearts (06/12/2026): before a search or a cause is chosen, a heart for each cause leads in. */}
+      {!q && !category ? (
+        <CauseHearts
+          hrefFor={(slug) => causeHref(slug, q)}
+          {...(categories.length ? { causes: categories.map((c) => ({ name: c.name_en, slug: c.slug })) } : {})}
+        />
+      ) : null}
 
       {featured ? <CauseOfTheWeek charity={featured} causes={causesOf(featured)} /> : null}
 
