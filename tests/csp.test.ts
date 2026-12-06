@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { buildCsp, cspPolicyFor, newNonce, NONCE_AREAS } from "@/lib/csp";
+import { existsSync, readFileSync } from "node:fs";
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BUILT_AHEAD, buildCsp, cspPolicyFor, enforcePublicNonce, newNonce, NONCE_AREAS } from "@/lib/csp";
+import { proxy } from "@/proxy";
 import { authCookieOptions, cookiesAreSecure, isAuthCookie, markerFix, markerForWrite } from "@/lib/supabase/auth-cookies";
 import { SIGNED_IN_MARKER, signedInMarker } from "@/lib/header-viewer";
 
@@ -13,10 +15,30 @@ describe("which pages get the nonce policy (23/11/2026)", () => {
     }
   });
 
-  it("public pages keep the static policy", () => {
-    for (const p of ["/", "/charities", "/browse-charities", "/c/northcliff", "/faq", "/for-donors", "/for-charities", "/privacy", "/terms", "/coming-soon", "/sitemap.xml", "/accounting", "/administration", "/c/donate", "/c/a/b/donate", "/charities/opengraph-image"]) {
+  it("pages built ahead of time, and files that are not pages, keep the static policy", () => {
+    for (const p of [...BUILT_AHEAD, "/faq/", "/FAQ", "/sitemap.xml", "/robots.txt", "/llms.txt", "/icon.png", "/charities/opengraph-image", "/c/northcliff/opengraph-image", "/api/health", "/api/app/ready"]) {
       expect(cspPolicyFor(p), p).toBe("static");
     }
+  });
+
+  it("every other page is rendered per request, so it is on trial: the nonce policy, reported (06/12/2026)", () => {
+    for (const p of ["/c/northcliff", "/c/northcliff/", "/charities", "/coming-soon", "/demo/dashboard", "/demo/dashboard/donations", "/preview/charity/northcliff", "/accounting", "/administration", "/c/donate", "/c/a/b/donate", "/no-such-page", "/faq/more"]) {
+      expect(cspPolicyFor(p), p).toBe("trial");
+    }
+  });
+
+  it("the trial becomes enforced only with CSP_PUBLIC_PAGES=enforce, exactly", () => {
+    expect(enforcePublicNonce("enforce")).toBe(true);
+    for (const v of [undefined, "", "yes", "Enforce", "report"]) expect(enforcePublicNonce(v), String(v)).toBe(false);
+  });
+
+  it("the list of pages built ahead matches the last build, when there is one (run npm run build after adding a static page)", () => {
+    const manifest = ".next/prerender-manifest.json";
+    if (!existsSync(manifest)) return;
+    const routes = Object.keys((JSON.parse(readFileSync(manifest, "utf8")) as { routes: Record<string, unknown> }).routes)
+      .filter((r) => !r.startsWith("/_") && cspPolicyFor(r) !== "nonce")
+      .filter((r) => !/\.[a-z0-9]+$|opengraph-image|twitter-image/.test(r));
+    expect([...routes].sort()).toEqual([...BUILT_AHEAD].sort());
   });
 
   it("a strange spelling is never looser", () => {
@@ -85,8 +107,67 @@ describe("the policies", () => {
   });
 
   it("the proxy builds the nonce policy and next.config the static one from the same module", () => {
-    expect(readFileSync("src/proxy.ts", "utf8")).toMatch(/cspPolicyFor\(request\.nextUrl\.pathname\) === "nonce"/);
+    expect(readFileSync("src/proxy.ts", "utf8")).toMatch(/cspPolicyFor\(plainList \? "\/browse-charities" : request\.nextUrl\.pathname\)/);
     expect(readFileSync("next.config.ts", "utf8")).toMatch(/buildCsp\(/);
+  });
+});
+
+describe("the report-only policy for pages on trial (06/12/2026)", () => {
+  const directive = (csp: string, name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
+  const nonce = newNonce();
+  const report = buildCsp({ ...input, nonce, reportOnly: true });
+
+  it("is the nonce policy without upgrade-insecure-requests, which browsers ignore in a report-only policy", () => {
+    expect(directive(report, "script-src")).toBe(`script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com`);
+    expect(report).not.toContain("upgrade-insecure-requests");
+    expect(report).not.toContain("'unsafe-inline' https://challenges");
+    expect(report.replace("; upgrade-insecure-requests", "")).toBe(buildCsp({ ...input, nonce }).replace("; upgrade-insecure-requests", ""));
+  });
+});
+
+describe("the proxy's policy headers, per page (06/12/2026)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const scriptSrc = (csp: string | null) => (csp ?? "").split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src ")) ?? "";
+  async function headersFor(path: string) {
+    const res = await proxy(new NextRequest(`http://localhost:3000${path}`));
+    return { enforced: res.headers.get("content-security-policy"), report: res.headers.get("content-security-policy-report-only") };
+  }
+
+  it.each(["/login", "/account", "/admin", "/charity-admin/abc", "/c/northcliff/donate", "/donate/return"])("%s: an enforced nonce policy, no inline scripts, nothing merely reported", async (path) => {
+    const h = await headersFor(path);
+    expect(scriptSrc(h.enforced)).toMatch(/^script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic' /);
+    expect(scriptSrc(h.enforced)).not.toContain("'unsafe-inline'");
+    expect(scriptSrc(h.enforced)).not.toContain("'unsafe-eval'");
+    expect(h.report).toBeNull();
+  });
+
+  it.each(["/c/northcliff", "/charities?q=meals", "/demo/dashboard"])("%s: the nonce policy reported, no inline scripts in it", async (path) => {
+    const h = await headersFor(path);
+    // The enforced (static) policy comes from next.config.ts, after the proxy.
+    expect(h.enforced).toBeNull();
+    expect(scriptSrc(h.report)).toMatch(/^script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic' /);
+    expect(scriptSrc(h.report)).not.toContain("'unsafe-inline'");
+    expect(scriptSrc(h.report)).not.toContain("'unsafe-eval'");
+  });
+
+  it("with CSP_PUBLIC_PAGES=enforce those pages get it enforced instead", async () => {
+    vi.stubEnv("CSP_PUBLIC_PAGES", "enforce");
+    const h = await headersFor("/c/northcliff");
+    expect(scriptSrc(h.enforced)).toContain("'strict-dynamic'");
+    expect(scriptSrc(h.enforced)).not.toContain("'unsafe-inline'");
+    expect(h.enforced).toContain("upgrade-insecure-requests");
+    expect(h.report).toBeNull();
+  });
+
+  it.each(["/", "/faq", "/charities", "/sitemap.xml"])("%s (built ahead of time): nothing from the proxy, so only next.config.ts's static policy", async (path) => {
+    const h = await headersFor(path);
+    expect(h.enforced).toBeNull();
+    expect(h.report).toBeNull();
+  });
+
+  it("each request gets its own nonce", async () => {
+    const [a, b] = [await headersFor("/c/northcliff"), await headersFor("/c/northcliff")];
+    expect(scriptSrc(a.report)).not.toBe(scriptSrc(b.report));
   });
 });
 

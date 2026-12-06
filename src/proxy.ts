@@ -8,7 +8,7 @@ import { COMING_SOON_ROUTE, comingSoonAction, holdingChromeRoute, holdingSetting
 import { charitySignUpOpen, launchListOpen } from "@/config/app-links";
 import { audienceRedirect } from "@/lib/audience";
 import { hasSignInCookie } from "@/lib/header-viewer";
-import { buildCsp, cspPolicyFor, newNonce } from "@/lib/csp";
+import { buildCsp, cspPolicyFor, enforcePublicNonce, newNonce } from "@/lib/csp";
 import { checkoutOrigins } from "@/lib/gateway/checkout-origins";
 import { VIDEO_FRAME_ORIGINS } from "@/lib/charity/video";
 import { authCookieOptions, markerFix, markerForWrite } from "@/lib/supabase/auth-cookies";
@@ -62,27 +62,34 @@ export async function proxy(request: NextRequest) {
   // Tell the page which path (with its query) was asked for, so a detour via sign-in or the second
   // step can come back to it. Set here, never trusted from the browser.
   request.headers.set(CURRENT_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
-  // Pages that handle sign-in, money or personal data get a script policy with a one-time nonce (23/11/2026, see
-  // lib/csp.ts for which). Next.js reads the nonce from the request's own policy header and puts it on its scripts.
-  // Every other page keeps the policy from next.config.ts, which scripts built ahead of time can run under.
-  let nonceCsp: string | null = null;
-  if (cspPolicyFor(request.nextUrl.pathname) === "nonce") {
-    const nonce = newNonce();
-    nonceCsp = buildCsp({
-      nonce,
-      dev: process.env.NODE_ENV === "development",
-      supabaseOrigin: originOf(process.env.NEXT_PUBLIC_SUPABASE_URL),
-      formActionOrigins: checkoutOrigins(process.env.PAYMENT_GATEWAY),
-      videoFrameOrigins: VIDEO_FRAME_ORIGINS,
-    });
-    request.headers.set("Content-Security-Policy", nonceCsp);
-    request.headers.set("x-nonce", nonce);
-  }
   // The plain charities list (no search, no cause) is built ahead and served from cache: the page is the same for
   // everyone, so it is sent to its cached twin. The address in the browser stays /charities. Other parameters
   // (utm_source, fbclid, a share code) change nothing on the page, so they don't stop it.
   const query = request.nextUrl.searchParams;
   const plainList = (request.method === "GET" || request.method === "HEAD") && request.nextUrl.pathname === "/charities" && !query.has("q") && !query.has("category");
+  // Pages that handle sign-in, money or personal data get a script policy with a one-time nonce (23/11/2026); every
+  // other page rendered per request gets it too, reported but not yet enforced unless CSP_PUBLIC_PAGES=enforce
+  // (06/12/2026). See lib/csp.ts for which. Next.js reads the nonce from the request's own policy header (either kind)
+  // and puts it on its scripts. Pages built ahead of time keep only the policy from next.config.ts.
+  let nonceCsp: { header: "Content-Security-Policy" | "Content-Security-Policy-Report-Only"; value: string } | null = null;
+  const policy = cspPolicyFor(plainList ? "/browse-charities" : request.nextUrl.pathname);
+  if (policy !== "static") {
+    const nonce = newNonce();
+    const enforced = policy === "nonce" || enforcePublicNonce(process.env.CSP_PUBLIC_PAGES);
+    nonceCsp = {
+      header: enforced ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only",
+      value: buildCsp({
+        nonce,
+        dev: process.env.NODE_ENV === "development",
+        supabaseOrigin: originOf(process.env.NEXT_PUBLIC_SUPABASE_URL),
+        formActionOrigins: checkoutOrigins(process.env.PAYMENT_GATEWAY),
+        videoFrameOrigins: VIDEO_FRAME_ORIGINS,
+        reportOnly: !enforced,
+      }),
+    };
+    request.headers.set(nonceCsp.header, nonceCsp.value);
+    request.headers.set("x-nonce", nonce);
+  }
   const start = () => {
     if (!plainList) return NextResponse.next({ request });
     const to = request.nextUrl.clone();
@@ -132,7 +139,7 @@ export async function proxy(request: NextRequest) {
   } else if (focus) {
     response.cookies.set(FOCUS_COOKIE, focus.set, { httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:", maxAge: FOCUS_SECONDS, path: "/" });
   }
-  if (nonceCsp) response.headers.set("Content-Security-Policy", nonceCsp);
+  if (nonceCsp) response.headers.set(nonceCsp.header, nonceCsp.value);
   return response;
 }
 

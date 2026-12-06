@@ -15,9 +15,10 @@ const supabaseOrigin = (() => {
 })();
 
 /**
- * Content security policy for statically built (public) pages: scripts allow 'unsafe-inline', as a page built ahead of
- * time has no request to take a nonce from. Pages that handle sign-in, money or personal data get the nonce policy
- * from src/proxy.ts instead (security hardening 23/11/2026; both are built in src/lib/csp.ts, with the route list).
+ * Content security policy for pages built ahead of time (home, FAQ, the charities list, ...): scripts allow
+ * 'unsafe-inline', as such a page has no request to take a nonce from. Pages that handle sign-in, money or personal data
+ * get the nonce policy from src/proxy.ts instead (security hardening 23/11/2026), and every other page rendered per
+ * request gets it as a report-only policy beside this one (06/12/2026). Both are built in src/lib/csp.ts, with the lists.
  */
 const csp = buildCsp({
   dev: isDev,
