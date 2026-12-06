@@ -8,15 +8,15 @@ import type { ReceiptDetails } from "./details";
 import { buildWithdrawalEmail, type WithdrawnWhy } from "./withdrawal-email";
 
 /**
- * Telling a donor that an s18A receipt they were sent has been withdrawn (code review 02/12/2026). One row per
+ * Telling a donor that an s18A receipt of theirs has been withdrawn (code review 02/12/2026): whether or not the receipt
+ * itself was emailed, since an issued receipt can be downloaded from their account or the app. One row per
  * withdrawn receipt in the server-only table s18a_receipt_withdrawal_notices (migration
  * 20261202000001_receipt_withdrawal_notices.sql) keeps it to one email: the row is claimed before the send, so two
  * calls at once, or a repeat of the refund message, never send twice.
  *
- * - sent: it went. skipped: nothing to send (no address, or the donor's details were erased), or email is switched
- *   off here. Only the last can be sent again later, from Admin, once email is on (review 05/12/2026: it said "This
- *   email has already gone", which wasn't true). A receipt whose own email never went is still told about: the donor
- *   can download an issued receipt from their account or the app, so they may have it all the same (review 05/12/2026).
+ * - sent: it went. skipped: nothing to send (no address, or the donor's details were erased), or email is off here,
+ *   for everyone or for this address (not on EMAIL_ALLOWLIST). Only the last can be sent again later, from Admin, once
+ *   email is on for it (review 05/12/2026: it said "This email has already gone", which wasn't true).
  * - failed: the email service said no, so it surely didn't go. Admin, s18A receipts shows it with "Send the email
  *   again" (and it is a held item on Admin, Payments and in the daily email).
  * - unknown: the send was cut off part-way, so it may have gone. Never sent again by itself; a person asks the donor,
@@ -29,14 +29,20 @@ const TABLE = "s18a_receipt_withdrawal_notices";
 const CLAIM_MINUTES = 15;
 const SEND_LIMIT_MS = 8_000;
 
-/** Why a notice was skipped while email is switched off here: the one skip that can be sent again later. */
-export const EMAIL_SWITCHED_OFF = "email is switched off here, so nothing was sent";
+/**
+ * Why a notice was skipped while email is off here, for everyone or for this address (the transport also skips an
+ * address not on EMAIL_ALLOWLIST): the one skip that can be sent again later.
+ */
+export const EMAIL_SWITCHED_OFF = "email is off here for this address, so nothing was sent";
+/** The same reason as recorded before 06/12/2026 (rows on the test site carry it): still one that can be sent again. */
+const EMAIL_SWITCHED_OFF_BEFORE = "email is switched off here, so nothing was sent";
+const EMAIL_OFF_REASONS = [EMAIL_SWITCHED_OFF, EMAIL_SWITCHED_OFF_BEFORE];
 
 /** May "Send the email again" be used on this notice? A failed one, one that may have gone, or one skipped while email was off. */
 export function noticeCanBeSentAgain(n: Pick<WithdrawalNotice, "status" | "lastError" | "stuck">): boolean {
   if (n.status === "failed" || n.status === "unknown") return true;
   if (n.status === "sending") return n.stuck;
-  return n.status === "skipped" && n.lastError === EMAIL_SWITCHED_OFF;
+  return n.status === "skipped" && n.lastError !== null && EMAIL_OFF_REASONS.includes(n.lastError);
 }
 
 export type NoticeStatus = "sending" | "sent" | "skipped" | "failed" | "unknown";
@@ -59,7 +65,8 @@ export async function notifyReceiptWithdrawn(receiptId: string, why: WithdrawnWh
 
 /**
  * A person on Admin, s18A receipts sends it again: only one that failed, one that may have gone (after asking the
- * donor), or one whose send stopped part-way. A notice already sent, or being sent right now, is never sent again.
+ * donor), one whose send stopped part-way, or one skipped while email was off here for its address. A notice already
+ * sent, being sent right now, or skipped for having no address is never sent again.
  */
 export async function sendWithdrawalNoticeAgain(receiptId: string): Promise<NoticeResult> {
   return attempt(receiptId, async (db, token) => {
@@ -68,8 +75,8 @@ export async function sendWithdrawalNoticeAgain(receiptId: string): Promise<Noti
     if (first.error) return first.error;
     let got = Boolean(first.data?.length);
     if (!got) {
-      // Skipped only because email was switched off then: it never went, so it may go now.
-      const off = await db.from(TABLE).update(retake).eq("receipt_id", receiptId).eq("status", "skipped").eq("last_error", EMAIL_SWITCHED_OFF).select("receipt_id");
+      // Skipped only because email was off then (for everyone or this address): it never went, so it may go now.
+      const off = await db.from(TABLE).update(retake).eq("receipt_id", receiptId).eq("status", "skipped").in("last_error", EMAIL_OFF_REASONS).select("receipt_id");
       if (off.error) return off.error;
       got = Boolean(off.data?.length);
     }

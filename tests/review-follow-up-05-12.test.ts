@@ -42,11 +42,42 @@ describe("the For donors sample of receipts ready to approve", () => {
     root.unmount();
     expect(readFileSync("src/components/landing/pictures.tsx", "utf8")).toMatch(/s18A receipts for <ThisTaxYear[^>]*ago=\{1\}/);
   });
+  it("the sample s18A receipt a donor downloads is for the last closed tax year too, with its dates", async () => {
+    const { ThisTaxYear } = await import("@/components/landing/this-tax-year");
+    const { taxYearRange } = await import("@/lib/dates");
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const last = taxYearFor(new Date()) - 1;
+    await act(async () => root.render(createElement(ThisTaxYear, { built: last, ago: 1, as: "span" })));
+    const { start, end } = taxYearRange(last);
+    const dmy = (iso: string) => iso.split("-").reverse().join("/");
+    expect(host.textContent).toBe(`${dmy(start)} to ${dmy(end)}`);
+    root.unmount();
+    const pictures = readFileSync("src/components/landing/pictures.tsx", "utf8");
+    expect(pictures).toMatch(/Tax year <ThisTaxYear[^>]*ago=\{1\}/);
+    // Every sample in the pictures is a closed year: none shows the year still running.
+    for (const use of pictures.match(/<ThisTaxYear[^>]*>/g) ?? []) expect(use).toMatch(/ago=\{1\}/);
+  });
 });
 
 describe("the donation sum the browser runs", () => {
   it("pulls in no gateway code: the card charge rates are always passed in", () => {
     const imports = [...readFileSync("src/lib/donations/quote.ts", "utf8").matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
     for (const i of imports) expect(i).not.toMatch(/card-charge|gateway/);
+  });
+
+  it("with real sample rates and the cover box ticked, the browser's total adds the card charge", async () => {
+    const { quoteFromTyped } = await import("@/lib/donations/quote");
+    const { cardChargeRates } = await import("@/lib/donations/card-charge");
+    // A sample rate card run through the real function (not any provider's real rate).
+    const rates = cardChargeRates({ gatewayChargePaidBy: "charity", gatewayPercent: "2.9", gatewayFixedCents: 100, gatewayRatesIncludeVat: false, gatewayRatesFor: "test" }, "15", "test");
+    expect(rates).not.toBeNull();
+    const covered = quoteFromTyped("250", "none", "", true, rates);
+    const plain = quoteFromTyped("250", "none", "", false, rates);
+    if (!covered.ok || !plain.ok) throw new Error("sample quote failed");
+    expect(covered.quote.cardChargeCents).toBeGreaterThan(0);
+    expect(covered.quote.totalCents).toBe(25_000 + covered.quote.cardChargeCents);
+    expect(plain.quote.cardChargeCents).toBe(0);
+    expect(plain.quote.totalCents).toBe(25_000);
   });
 });

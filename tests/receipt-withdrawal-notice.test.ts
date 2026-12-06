@@ -114,6 +114,7 @@ vi.mock("@/lib/supabase/admin", () => ({
             (f["status:in"] === undefined || (f["status:in"] as string[]).includes(n.status)) &&
             (f.claimed_at === undefined || n.claimed_at === f.claimed_at) &&
             (f.last_error === undefined || n.last_error === f.last_error) &&
+            (f["last_error:in"] === undefined || (f["last_error:in"] as (string | null)[]).includes(n.last_error)) &&
             (f["claimed_at:lt"] === undefined || (n.claimed_at !== null && n.claimed_at < String(f["claimed_at:lt"])));
           if (hit && patch) Object.assign(n, patch);
           return Promise.resolve({ data: hit ? [{ receipt_id: n.receipt_id }] : [], error: null }).then(ok);
@@ -196,6 +197,18 @@ describe("telling the donor", () => {
     expect(sent).toHaveLength(1);
     expect(await sendWithdrawalNoticeAgain("r1")).toBe("already");
     expect(sent).toHaveLength(1);
+  });
+
+  it("a skip recorded before 06/12/2026 with the old email-off words can still be sent again", async () => {
+    const old = "email is switched off here, so nothing was sent";
+    notices.set("r1", { receipt_id: "r1", why: "refunded", status: "skipped", claimed_at: null, sent_at: null, last_error: old });
+    expect(noticeCanBeSentAgain({ status: "skipped", lastError: old, stuck: false })).toBe(true);
+    expect(await sendWithdrawalNoticeAgain("r1")).toBe("sent");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("the email-off reason is true for an address not on the allow list as well as email switched off", () => {
+    expect(EMAIL_SWITCHED_OFF).toMatch(/for this address/);
   });
 
   it("a skip with nothing to send (no address) is never sent again", async () => {

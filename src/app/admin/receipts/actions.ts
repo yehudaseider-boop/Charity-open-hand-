@@ -56,7 +56,7 @@ function withdrawalNoticeText(r: NoticeResult): string {
     case "sent":
       return "The donor was emailed to say so.";
     case "skipped":
-      return "The donor wasn't emailed: there is no address to send to, or email is switched off here. The Withdrawn tab says which.";
+      return "The donor wasn't emailed: there is no address to send to, or email is off here for this address. The Withdrawn tab says which.";
     case "already":
       return "The donor has already been emailed about it.";
     case "unknown":

@@ -167,7 +167,7 @@ export function ReceiptPicture() {
           <p className="font-display text-[1.25rem] font-bold">s18A receipt</p>
           <SampleTag />
         </div>
-        <p className="mt-1 text-[13px] text-muted">Tax year <ThisTaxYear built={taxYearFor(new Date())} as="span" /></p>
+        <p className="mt-1 text-[13px] text-muted">Tax year <ThisTaxYear built={taxYearFor(new Date()) - 1} ago={1} as="span" /></p>
         <ul className="mt-4 flex flex-col text-[14px]">
           <li className="flex justify-between border-b border-border py-2"><span>A school charity</span><span className="font-bold">R1 250</span></li>
           <li className="flex justify-between border-b border-border py-2"><span>A food parcel charity</span><span className="font-bold">R2 160</span></li>
