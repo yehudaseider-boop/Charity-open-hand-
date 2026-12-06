@@ -52,15 +52,13 @@ export default function DeleteAccount() {
   const email = preview ? sampleDonor.email : account.email;
 
   const [stage, setStage] = useState<Stage>(shot === "confirm" || shot === "error" ? "confirm" : shot === "code" ? "code" : shot === "done" ? "done" : preview ? "intro" : "check");
-  // Leaving this screen without the account deleted: the person is not leaving after all (review 06/12/2026), so a
-  // later sign-in that ends by itself is said on screen again.
-  const stageNow = useRef(stage);
-  useEffect(() => {
-    stageNow.current = stage;
-  }, [stage]);
+  // Leaving this screen with the account plainly kept, or with nothing sent: the person is not leaving after all
+  // (review 06/12/2026), so a later sign-in that ends by itself is said on screen again. Once a delete was sent and no
+  // answer said the account was kept (no answer, maybe done, done), it stays on: the account may be gone.
+  const deleteSent = useRef<"nothing" | "sent" | "kept">("nothing");
   const { setLeaving } = account;
   useEffect(() => () => {
-    if (stageNow.current !== "done") setLeaving(false);
+    if (deleteSent.current !== "sent") setLeaving(false);
   }, [setLeaving]);
   const [typed, setTyped] = useState(shot === "confirm" || shot === "error" ? "DELETE" : "");
   const [refusal, setRefusal] = useState<string | null>(shot === "refused" ? REFUSED_AT_CHECK.manager : null);
@@ -177,13 +175,18 @@ export default function DeleteAccount() {
     account.setLeaving(true);
     // While the request runs, a renewal of the sign-in says nothing about whether the account is going.
     account.setDeleteRunning(true);
+    deleteSent.current = "sent";
     let o: Awaited<ReturnType<typeof requestDeletion>>;
     try {
       o = await requestDeletion(SITE_URL, token, typed, attempted.current);
     } finally {
       account.setDeleteRunning(false);
     }
-    if (o.kind === "refused" || o.kind === "sign_in_again") account.setLeaving(false);
+    if (o.kind === "refused" || o.kind === "sign_in_again") {
+      account.setLeaving(false);
+      // The server answered about the account, so it is still there.
+      deleteSent.current = "kept";
+    }
     switch (o.kind) {
       case "done":
         return finish();

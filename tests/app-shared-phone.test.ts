@@ -3,8 +3,8 @@ import { fail, keychain } from "./stubs/expo-secure-store";
 
 // A shared phone (06/12/2026): nobody sees another person's gifts, name or details.
 const { withoutGiver, confirmationLine, cleanPendingGift, giftLead, settledLine, mayReplace } = await import("../apps/mobile/src/lib/pending-gift");
-const { personChanged, personKey, personOf, restoreChoice, sameGiver, startedGift } = await import("../apps/mobile/src/lib/shared-phone");
-const { keepPendingGift, loadPendingGift, loadPendingGifts, dropPendingAttempt } = await import("../apps/mobile/src/lib/pending-gift-store");
+const { personChanged, personKey, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } = await import("../apps/mobile/src/lib/shared-phone");
+const { keepPendingGift, keepPendingGiftResult, loadPendingGift, loadPendingGifts, dropPendingAttempt } = await import("../apps/mobile/src/lib/pending-gift-store");
 const { loadDetails, saveDetails } = await import("../apps/mobile/src/lib/donor-details");
 const { cacheKey, writeGivingCache } = await import("../apps/mobile/src/lib/giving-cache");
 const { saveOwned, loadOwned } = await import("../apps/mobile/src/lib/owned-storage");
@@ -260,10 +260,10 @@ describe("Progress's words for a waiting gift", () => {
   });
 });
 
-describe("an unanswered saved-card attempt is never lost (review 06/12/2026)", () => {
+describe("a kept saved-card attempt id is never lost (review 06/12/2026)", () => {
   const attempt = (id: string) => cleanPendingGift({ ...annsGift, reference: null, token: null, charged: true, attemptId: id })!;
 
-  it("the rule: only the same attempt, or an ordinary payment record, may be replaced", () => {
+  it("the rule: a stored attempt id (answered or not) is replaced only by the same attempt; a record with none may be", () => {
     expect(mayReplace(undefined, { attemptId: "a2" })).toBe(true);
     expect(mayReplace({ attemptId: null }, { attemptId: "a2" })).toBe(true);
     expect(mayReplace({ attemptId: "a1" }, { attemptId: "a1" })).toBe(true);
@@ -285,5 +285,44 @@ describe("an unanswered saved-card attempt is never lost (review 06/12/2026)", (
     expect((await loadPendingGift("ann", "meals"))?.reference).toBe("d1");
     await dropPendingAttempt("ann", "meals", "a1");
     expect(await keepPendingGift("ann", attempt("a2"))).toBe(true);
+  });
+});
+
+describe("a saved-card tap held by an earlier attempt never charges (review 06/12/2026)", () => {
+  const attempt = (id: string) => cleanPendingGift({ ...annsGift, reference: null, token: null, charged: true, attemptId: id })!;
+
+  it("the phone says 'held' and hands back the earlier attempt, apart from a keep that only failed", async () => {
+    await keepPendingGiftResult("ann", attempt("a1"));
+    const r = await keepPendingGiftResult("ann", attempt("a2"));
+    expect(r.kind).toBe("held");
+    expect(r.kind === "held" && r.stored.attemptId).toBe("a1");
+    expect((await keepPendingGiftResult("ann", attempt("a1"))).kind).toBe("kept");
+    fail.writeAfter = 0;
+    expect((await keepPendingGiftResult("ben", attempt("b1"))).kind).toBe("failed");
+  });
+
+  it("held: the payment is never started, and the earlier attempt comes back to be held on screen", async () => {
+    await keepPendingGiftResult("ann", attempt("a1"));
+    const keep = await keepPendingGiftResult("ann", attempt("a2"));
+    const start = vi.fn(async () => "charged");
+    const out = await startUnlessHeld(keep, start);
+    expect(start).not.toHaveBeenCalled();
+    expect(out).toEqual({ held: expect.objectContaining({ attemptId: "a1" }) });
+  });
+
+  it("kept, failed to save, or no saved card: the payment is started as before", async () => {
+    for (const keep of [{ kind: "kept" as const }, { kind: "failed" as const }, null]) {
+      const start = vi.fn(async () => "page");
+      expect(await startUnlessHeld(keep, start)).toEqual({ started: "page" });
+      expect(start).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("a pick-up skipped while a tap holds the screen is retried as soon as it is free", () => {
+    expect(restoreNow(true, true)).toBe("skip");
+    expect(restoreNow(true, false)).toBe("restore");
+    expect(restoreNow(false, true)).toBe("none");
+    expect(retryOnRelease(true)).toBe(true);
+    expect(retryOnRelease(false)).toBe(false);
   });
 });

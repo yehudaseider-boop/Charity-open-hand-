@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 // A shared phone (review 06/12/2026): when the person using the app changes, the give screen drops everything of the
 // last person's. Rendering the screen isn't practical in these tests (its native packages), so this reads its source:
 // every piece of state on the screen is either reset in the person-change block, or listed here as kept, with why.
-const src = readFileSync(new URL("../apps/mobile/src/app/give/[slug].tsx", import.meta.url), "utf8");
+// Comments are taken out first, so a setter named in a comment never counts as a reset.
+const src = readFileSync(new URL("../apps/mobile/src/app/give/[slug].tsx", import.meta.url), "utf8")
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/^\s*\/\/.*$/gm, "")
+  .replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+const raw = readFileSync(new URL("../apps/mobile/src/app/give/[slug].tsx", import.meta.url), "utf8");
 
 const KEPT: Record<string, string> = {
   keyboardUp: "the phone's keyboard, not a person's",
@@ -23,9 +28,27 @@ const KEPT: Record<string, string> = {
 };
 
 const states = [...src.matchAll(/const \[(\w+), (\w+)\] = useState/g)].map((m) => ({ name: m[1], setter: m[2] }));
-const start = src.indexOf("// person-change reset: start");
-const end = src.indexOf("// person-change reset: end");
-const block = src.slice(start, end);
+// The block is found by its marker comments (in the source as written), then read without comments.
+const start = raw.indexOf("// person-change reset: start");
+const end = raw.indexOf("// person-change reset: end");
+const block = raw
+  .slice(start, end)
+  .split("\n")
+  .filter((l) => !l.trim().startsWith("//"))
+  .join("\n");
+// Only a line that is the call itself counts: `setX(` at the start of the line.
+const resets = (setter: string) => new RegExp(`^\\s*${setter}\\(`, "m").test(block);
+
+// Refs that hold something of a person's: each is let go of when the person changes (the layout effect that moves the
+// person counter on), or kept with a reason.
+const REFS_RESET = ["attemptRef", "rememberTouched", "restoredFor"];
+const REFS_KEPT: Record<string, string> = {
+  filledFrom: "which remembered details filled the form: the details effect takes them off again for the next person",
+};
+const personEffect = (() => {
+  const i = src.indexOf("if (personChanged(attemptOwner.current, person))");
+  return src.slice(i, src.indexOf("}", i));
+})();
 
 describe("the give screen when the person changes", () => {
   it("has the reset block", () => {
@@ -35,18 +58,24 @@ describe("the give screen when the person changes", () => {
   });
 
   it("resets every piece of state, or keeps it on purpose", () => {
-    const missed = states.filter((s) => !(s.name in KEPT) && !block.includes(`${s.setter}(`)).map((s) => s.name);
+    const missed = states.filter((s) => !(s.name in KEPT) && !resets(s.setter)).map((s) => s.name);
     expect(missed).toEqual([]);
   });
 
   it("resets the last person's consent, choices and details (the ones a review found missing)", () => {
     for (const setter of ["setAgreed", "setAuthorisedTotal", "setErrors", "setWant18a", "setS18aWhen", "setUseSavedId", "setNoNews", "setDedicating", "setDedicate", "setEditingDetails", "setMore", "setOwnAmountOpen"]) {
-      expect(block).toContain(`${setter}(`);
+      expect(resets(setter)).toBe(true);
     }
   });
 
   it("lists as kept only state the screen still has", () => {
     const names = new Set(states.map((s) => s.name));
     expect(Object.keys(KEPT).filter((k) => !names.has(k))).toEqual([]);
+  });
+
+  it("lets go of the last person's refs, or keeps them on purpose", () => {
+    expect(personEffect.length).toBeGreaterThan(0);
+    for (const ref of REFS_RESET) expect(personEffect).toMatch(new RegExp(`${ref}\\.current = `));
+    for (const ref of Object.keys(REFS_KEPT)) expect(src).toContain(`const ${ref} = useRef`);
   });
 });

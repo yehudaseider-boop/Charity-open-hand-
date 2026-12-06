@@ -1,4 +1,4 @@
-import { withoutGiver, type PendingGift } from "./pending-gift";
+import { withoutGiver, type KeepResult, type PendingGift } from "./pending-gift";
 
 /**
  * A shared phone (06/12/2026): what a screen does when the person using the app changes (signed out, a sign-in that
@@ -72,4 +72,30 @@ export function startedGift(o: {
     summary: o.summary,
     sentAt: o.sentAt,
   };
+}
+
+/**
+ * A saved-card tap, started only if keeping its attempt first wasn't held by an earlier unanswered one (review
+ * 06/12/2026: a refused keep went on to charge under a new id while the earlier, maybe charged, one sat on the phone).
+ * Held: `start` is never called, and the stored gift comes back so the screen can hold it. A keep that only failed to
+ * save still starts, as before (the server still records the gift).
+ */
+export async function startUnlessHeld<R>(keep: KeepResult | null, start: () => Promise<R>): Promise<{ held: PendingGift } | { started: R }> {
+  if (keep?.kind === "held") return { held: keep.stored };
+  return { started: await start() };
+}
+
+/**
+ * Picking up a kept gift while a tap holds the screen (review 06/12/2026): skipped for now and noted, and looked for
+ * again as soon as the screen is free, whichever tap or check frees it. "restore": go ahead; "skip": note it; "none":
+ * nothing kept.
+ */
+export function restoreNow(hasGift: boolean, busy: boolean): "restore" | "skip" | "none" {
+  if (!hasGift) return "none";
+  return busy ? "skip" : "restore";
+}
+
+/** When the screen is freed: look again only if a pick-up was skipped meanwhile. */
+export function retryOnRelease(skipped: boolean): boolean {
+  return skipped;
 }

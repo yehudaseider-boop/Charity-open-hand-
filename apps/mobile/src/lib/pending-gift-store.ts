@@ -1,5 +1,5 @@
 import { loadOwned, saveOwned } from "./owned-storage";
-import { adoptSignedOut, cleanPendingGifts, dropsRecord, mayReplace, type PendingGift } from "./pending-gift";
+import { adoptSignedOut, cleanPendingGifts, dropsRecord, mayReplace, type KeepResult, type PendingGift } from "./pending-gift";
 
 /**
  * Gifts we haven't heard the end of (see pending-gift.ts), in the phone's secure storage, one record per person.
@@ -66,22 +66,28 @@ export async function loadPendingGift(userId: string | null, slug: string, accou
 }
 
 /**
- * Keep (or replace) the waiting gift for its charity. Resolves false if the phone couldn't save it, or if the gift kept
- * there is a saved-card attempt still unanswered under another attempt id (mayReplace): that one is kept, never lost.
+ * Keep (or replace) the waiting gift for its charity. "held" when the gift kept there carries another saved-card attempt
+ * id (mayReplace): that one is kept, never lost, and handed back. "failed" when the phone couldn't save it.
  */
-export function keepPendingGift(userId: string | null, gift: PendingGift): Promise<boolean> {
-  return serial(async () => {
+export function keepPendingGiftResult(userId: string | null, gift: PendingGift): Promise<KeepResult> {
+  return serial(async (): Promise<KeepResult> => {
     try {
       const all = await readAll(userId);
-      if (!mayReplace(all[gift.slug], gift)) return false;
+      const stored = all[gift.slug];
+      if (stored && !mayReplace(stored, gift)) return { kind: "held", stored };
       all[gift.slug] = gift;
       await saveOwned(KEY, userId, JSON.stringify(all));
       listeners.forEach((l) => l());
-      return true;
+      return { kind: "kept" };
     } catch {
-      return false;
+      return { kind: "failed" };
     }
   });
+}
+
+/** keepPendingGiftResult, as yes (kept) or no (held or not saved). */
+export async function keepPendingGift(userId: string | null, gift: PendingGift): Promise<boolean> {
+  return (await keepPendingGiftResult(userId, gift)).kind === "kept";
 }
 
 /**

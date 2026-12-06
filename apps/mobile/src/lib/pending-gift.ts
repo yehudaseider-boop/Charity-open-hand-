@@ -205,11 +205,17 @@ export function settledLine(outcome: "paid" | "failed" | "not_found" | "reversed
 }
 
 /**
- * Whether a gift kept for a charity may be replaced by another (review 06/12/2026). Never when the stored one is a
- * saved-card attempt still unanswered under a different attempt id: that id is what stops the card being charged
- * twice, so it must never be lost. The same attempt (its answer arriving) and an ordinary payment record may be.
- * The refused gift is not lost to the donor: our server has it, and their email still arrives.
+ * Whether a gift kept for a charity may be replaced by another (review 06/12/2026). Never when the stored one carries
+ * a saved-card attempt id different from the new one's (answered or not: the phone can't tell from the record alone),
+ * because that id is what stops the card being charged twice, so it must never be lost. The same attempt (its answer
+ * arriving) and a record with no attempt id may be replaced. The way to clear one is dropPendingAttempt.
  */
 export function mayReplace(stored: { attemptId: string | null } | undefined, next: { attemptId: string | null }): boolean {
   return !stored || stored.attemptId === null || stored.attemptId === next.attemptId;
 }
+
+/**
+ * What keeping a waiting gift came to: kept; held, because an earlier saved-card attempt for that charity is kept and
+ * may not be replaced (with that stored gift, so the screen can put it back); or the phone couldn't save it.
+ */
+export type KeepResult = { kind: "kept" } | { kind: "held"; stored: PendingGift } | { kind: "failed" };

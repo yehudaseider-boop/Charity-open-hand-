@@ -57,10 +57,10 @@ import { confirmThen, openSite, openUrl } from "@/lib/open-site";
 import { afterCheckAgain, afterReply, messageOutcome } from "@/lib/give-after";
 import { afterPaymentMessage, afterPaymentTone, cardLabel, centsToInput, checkReady, lastLabel, newAttemptId, newCardNoReplyMessage, paymentStatus, quickAmounts, startPayment, type MessageTone, type ReadyReply, type RememberedDetails } from "@/lib/pay-api";
 import { helpLine } from "@/lib/help";
-import { inHistory, settles, snapshotTotal, type GiftSnapshot, type PendingGift } from "@/lib/pending-gift";
-import { personChanged, personOf, restoreChoice, sameGiver, startedGift } from "@/lib/shared-phone";
+import { inHistory, settles, snapshotTotal, type GiftSnapshot, type KeepResult, type PendingGift } from "@/lib/pending-gift";
+import { personChanged, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } from "@/lib/shared-phone";
 import { afterPaymentMade, leavePrompt } from "@/lib/give-leave";
-import { dropPendingAttempt, dropPendingGift, keepPendingGift, loadPendingGift, markDetailsLater } from "@/lib/pending-gift-store";
+import { dropPendingAttempt, dropPendingGift, keepPendingGift, keepPendingGiftResult, loadPendingGift, markDetailsLater } from "@/lib/pending-gift-store";
 import { donateUrl, SITE_URL } from "@/lib/website";
 import { colors, fonts, radius, space } from "@/theme/tokens";
 
@@ -411,6 +411,16 @@ export default function Give() {
   // Asked to look again for a kept gift: after a tap that ran across a change of person, whose own restore was skipped
   // while that tap held the screen (review 06/12/2026: a held attempt could be lost).
   const [restoreTick, setRestoreTick] = useState(0);
+  // A pick-up skipped because a tap or check held the screen: retried the moment the screen is freed (restoreNow,
+  // retryOnRelease), whoever is signed in by then.
+  const restoreSkipped = useRef(false);
+  const releaseBusy = () => {
+    busyRef.current = false;
+    if (retryOnRelease(restoreSkipped.current)) {
+      restoreSkipped.current = false;
+      setRestoreTick((n) => n + 1);
+    }
+  };
   const { refresh: refreshGiving } = account;
   // A gift left waiting before signing in, given with this account's email, is this person's too (pending-gift-store).
   const accountEmail = account.status === "signed-in" ? account.email : null;
@@ -424,8 +434,12 @@ export default function Give() {
       // Signed out, a gift from the phone's signed-out record shows only its charity and amount, never the email it was
       // given with: on a shared phone the person holding it now may not be the giver (06/12/2026, restoreChoice).
       const back = restoreChoice(kept, owner);
-      // A tap still running holds the screen: looked for again once it ends (restoreTick), so not marked as done here.
-      if (back && busyRef.current) return;
+      // A tap still running holds the screen: looked for again once it ends (restoreSkipped), so not marked as done here.
+      const now = restoreNow(back !== null, busyRef.current);
+      if (now === "skip") {
+        restoreSkipped.current = true;
+        return;
+      }
       restoredFor.current = who;
       if (!back) return;
       const p = back.gift;
@@ -453,6 +467,11 @@ export default function Give() {
       setBusy("checking");
       const outcome = await paymentStatus(site, p.reference, p.token);
       busyRef.current = false;
+      // Freed: a pick-up skipped meanwhile (the person changed during this check) is looked for again.
+      if (retryOnRelease(restoreSkipped.current)) {
+        restoreSkipped.current = false;
+        setRestoreTick((n) => n + 1);
+      }
       // Cleared even when this effect has run again meanwhile (the person or the site changed): the new run returns
       // early, so otherwise the button would stay on "Checking your payment…" for good (review 23/11/2026).
       setBusy(false);
@@ -840,9 +859,9 @@ export default function Give() {
   }
 
   /** A saved-card charge with no answer yet: kept on the phone under its attempt id, so it is asked about again, never charged twice. */
-  async function keepAttempt(s: Snapshot, attempt: string | null = attemptRef.current): Promise<boolean> {
-    if (!attempt) return false;
-    return keepPendingGift(owner, {
+  async function keepAttempt(s: Snapshot, attempt: string | null = attemptRef.current): Promise<KeepResult> {
+    if (!attempt) return { kind: "failed" };
+    return keepPendingGiftResult(owner, {
       slug: charity!.slug,
       charityName: charity!.nameEn,
       reference: null,
@@ -858,13 +877,10 @@ export default function Give() {
   async function give() {
     if (busy || busyRef.current) return;
     busyRef.current = true;
-    const epoch = personEpoch.current;
     try {
       await giveOnce();
     } finally {
-      busyRef.current = false;
-      // The person changed while this tap ran: the screen is free now, so look for the gift kept for whoever is here.
-      if (personEpoch.current !== epoch) setRestoreTick((n) => n + 1);
+      releaseBusy();
     }
   }
 
@@ -927,12 +943,15 @@ export default function Give() {
     // who pressed it (this render's `owner`), but nothing more is shown on this screen, now someone else's.
     const epoch = personEpoch.current;
     const gone = () => personEpoch.current !== epoch;
-    if (payWithSaved) keptFirst = await keepAttempt(sent, attempt);
+    const keep = payWithSaved ? await keepAttempt(sent, attempt) : null;
+    keptFirst = keep?.kind === "kept";
     // Anything that goes wrong before our server answers (the sign-in token, a bad address) has charged nothing:
     // say so, and free the Give button, instead of leaving it stuck on "Opening the payment page…".
     let r: Awaited<ReturnType<typeof startPayment>>;
+    let started: Awaited<ReturnType<typeof startUnlessHeld<Awaited<ReturnType<typeof startPayment>>>>>;
     try {
-      r = await startPayment(
+      // Held by an earlier saved-card attempt still kept on the phone (maybe charged): nothing is sent (startUnlessHeld).
+      started = await startUnlessHeld(keep, async () => startPayment(
         site,
         {
           slug: charity!.slug,
@@ -953,7 +972,7 @@ export default function Give() {
         // Always sent while signed in: a gift given with the donor's own email counts as theirs, so next time we can offer
         // "Use my ID ending 1234" (sweep of 18/11/2026). A guest has no token.
         await account.accessToken(),
-      );
+      ));
     } catch {
       setBusy(false);
       if (payWithSaved) {
@@ -970,6 +989,26 @@ export default function Give() {
       );
       return;
     }
+    if ("held" in started) {
+      // The earlier attempt is put back exactly as it was sent, under its own id, so the next tap asks about it and
+      // the card is never charged twice (review 06/12/2026).
+      setBusy(false);
+      if (gone()) return;
+      const held = started.held;
+      attemptRef.current = held.attemptId;
+      setHeldAttempt(held.summary);
+      setAmount(held.summary.amountText ?? centsToInput(held.summary.cents));
+      setCoverCharge((held.summary.cardChargeCents ?? 0) > 0);
+      if (held.summary.email) setEmail(held.summary.email);
+      setMonthly(false);
+      setMessage(
+        `We're still checking your earlier gift of ${rand(snapshotTotal(held.summary))} from your saved card, so it has been put back as it was. Hold to give again: we check first, and never charge twice.`,
+        "wait",
+        true,
+      );
+      return;
+    }
+    r = started.started;
     // A refusal ends this attempt. No answer keeps its id for the next tap, and so does "already
     // used with other details": the first tap may have charged, so a changed amount keeps hitting
     // the same id (and the server's refusal) until this screen is closed. A saved-card charge keeps
@@ -1067,6 +1106,9 @@ export default function Give() {
     // Kept on the phone before the payment page opens, so a phone that closes the app meanwhile still asks about it
     // when the donor comes back (Progress, and this screen when it opens again).
     const sentAtNow = new Date().toISOString();
+    // A saved-card tap answered with a payment page: nothing was charged to the card, so its attempt kept first is
+    // dropped before the page's own record is kept (which may not replace it: mayReplace), as when the person changed.
+    if (!r.charged && sentAttempt) await dropPendingAttempt(owner, charity!.slug, sentAttempt);
     await keepPendingGift(
       owner,
       startedGift({ slug: charity!.slug, charityName: charity!.nameEn, reference: r.reference, token: r.token, charged: Boolean(r.charged), attempt, detailsLater, summary: sent, sentAt: sentAtNow }),
@@ -1194,8 +1236,7 @@ export default function Give() {
       const o = after.say;
       setMessage(`Your gift of ${waitingGiftLine(unsettled)} ${afterPaymentMessage(o, unsettled.charged, o === "unknown" ? undefined : new Date(), signedIn)}`, afterPaymentTone(o), true, o === "expired" && !signedIn);
     } finally {
-      busyRef.current = false;
-      if (personEpoch.current !== epoch) setRestoreTick((n) => n + 1);
+      releaseBusy();
     }
   }
 
