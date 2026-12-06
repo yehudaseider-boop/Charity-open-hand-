@@ -18,7 +18,7 @@ Build the live systems next to the test ones, and **keep the public seeing only 
 | Code | GitHub `yehudaseider-boop/Charity-open-hand-`, branch `milestone-1-foundation` (work and push only here; push only when Yehuda says "push") |
 | Vercel | Team `givezy` (team_JrK31XpFyI53fQZzqGYs3Exr), on Pro. One project, `charity-open-hand` (prj_7Z5RIEBpNNDeCX9iaeEPxx7hRHra), serves **both** test.givezy.co.za and givezy.co.za from the same deployment. givezy.co.za shows the coming-soon page because `COMING_SOON_HOSTS=givezy.co.za` is set there. Region fra1. Deploys wait for GitHub's Checks (the go-live gate) |
 | Supabase | Organisation "givezy", on Pro (the plan includes USD 10 of compute credit, which covers one project). One project: **TEST**, `bodfyjskiwrwxhagtkxt`, eu-central-1. There is no live project yet |
-| Phone app | Expo project `charity-app` (owner yehudaleib). EAS environments `preview` and `production` both point at the TEST project and test.givezy.co.za today |
+| Phone app | Expo project `charity-app` (owner: the Expo organisation `givezy`, since 06/12/2026). EAS environments `preview` and `production` both point at the TEST project and test.givezy.co.za today |
 | Migrations | 124 files in `supabase/migrations` on 25/11/2026, all applied on TEST (130 on 02/12/2026: check which are on TEST before starting) |
 
 If anything here doesn't match what you see, stop and tell Yehuda before going on.
