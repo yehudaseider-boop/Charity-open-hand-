@@ -423,7 +423,7 @@ export async function paymentStatus(site: string, reference: string, token: stri
 export function expiredCheckMessage(signedIn: boolean): string {
   // Signed out, no "your" (Yehuda, 06/12/2026): whoever holds the phone may not be the giver.
   if (!signedIn) {
-    return "This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email you gave with to see the gifts under Progress.";
+    return "This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email given with it to see the gifts under Progress.";
   }
   return "This gift's check link has expired, for your safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation is in your email, and the gift is under Progress.";
 }

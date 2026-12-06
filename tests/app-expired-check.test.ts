@@ -35,7 +35,7 @@ describe("an expired check link in the app", () => {
     const m = afterPaymentMessage("expired");
     expect(m).toBe(expiredCheckMessage(false));
     expect(m).toBe(
-      "This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email you gave with to see the gifts under Progress.",
+      "This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email given with it to see the gifts under Progress.",
     );
     expect(m).not.toMatch(/\byour\b/i);
   });
@@ -51,7 +51,7 @@ describe("an expired check link in the app", () => {
   it("reads well after the waiting-gift line on the give screen", () => {
     const line = waitingGiftLine({ charityName: "Demo Charity", sentAt: "2026-10-20T14:39:00Z", summary: { cents: 3_000, contributionCents: 100 } });
     expect(`${line} ${expiredCheckMessage(false)}`).toBe(
-      "R31 to Demo Charity, started at 16:39 on 20/10/2026. This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email you gave with to see the gifts under Progress.",
+      "R31 to Demo Charity, started at 16:39 on 20/10/2026. This gift's check link has expired, for safety, so the app can't check it any more. Nothing was changed. If the gift was paid, its confirmation was sent to the email given with it. Sign in with the email given with it to see the gifts under Progress.",
     );
   });
 });
