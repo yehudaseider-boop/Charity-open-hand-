@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, keychain } from "./stubs/expo-secure-store";
 
 // A shared phone (06/12/2026): nobody sees another person's gifts, name or details.
-const { withoutGiver, confirmationLine, cleanPendingGift, giftLead, settledLine, mayReplace } = await import("../apps/mobile/src/lib/pending-gift");
+const { withoutGiver, confirmationLine, cleanPendingGift, checkingGift, checkingTitle, giftLead, giftOf, savedCardStillGoing, settledLine, settledTitle, mayReplace } = await import("../apps/mobile/src/lib/pending-gift");
 const { heldBy, personChanged, personKey, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } = await import("../apps/mobile/src/lib/shared-phone");
 const { keepPendingGift, keepPendingGiftResult, loadPendingGift, loadPendingGifts, dropPendingAttempt } = await import("../apps/mobile/src/lib/pending-gift-store");
 const { loadDetails, saveDetails } = await import("../apps/mobile/src/lib/donor-details");
@@ -244,19 +244,41 @@ describe("what the give screen puts back from a kept gift", () => {
 });
 
 describe("Progress's words for a waiting gift", () => {
-  it("signed out, it is 'a gift given on this phone', never 'your gift'", () => {
-    expect(giftLead("R500", "Meals Fund", true)).toBe("A gift given on this phone: R500 to Meals Fund");
-    for (const o of ["paid", "failed", "not_found", "reversed"] as const) {
-      const line = settledLine(o, "R500", "Meals Fund", true);
-      expect(line.startsWith("A gift given on this phone: R500 to Meals Fund.")).toBe(true);
-      expect(line).not.toMatch(/your gift/i);
-    }
+  it("signed out (Yehuda, 06/12/2026): no 'your', no 'on this phone', no 'Thank you'", () => {
+    expect(giftLead("R500", "Meals Fund", true)).toBe("R500 to Meals Fund");
+    expect(checkingTitle(true)).toBe("Checking a gift");
+    expect(settledTitle("paid", true)).toBe("Gift went through");
+    expect(settledTitle("failed", true)).toBe("Gift didn't go through");
+    expect(settledTitle("reversed", true)).toBe("Gift was refunded");
+    expect(settledTitle("not_found", true)).toBe("Gift not found");
+    expect(settledLine("paid", "R500", "Meals Fund", true)).toBe("R500 to Meals Fund");
+    expect(settledLine("failed", "R500", "Meals Fund", true)).toBe("R500 to Meals Fund. Nothing was charged.");
+    expect(settledLine("reversed", "R500", "Meals Fund", true)).toBe("R500 to Meals Fund. Nothing is owed on it.");
+    expect(settledLine("not_found", "R500", "Meals Fund", true)).toBe("R500 to Meals Fund. Nothing was charged.");
+    const line = "R500 to Meals Fund, started at 10:15 on 06/12/2026.";
+    expect(checkingGift(line, true)).toBe("Checking a gift: R500 to Meals Fund, started at 10:15 on 06/12/2026.");
+    expect(giftOf(line, true)).toBe(line);
+    expect(savedCardStillGoing(line, true)).toBe(
+      "R500 to Meals Fund, started at 10:15 on 06/12/2026. It was from a saved card and may still be going through. Hold to give again: we check first, and never charge twice.",
+    );
+    const all = [
+      ...(["paid", "failed", "not_found", "reversed", "expired"] as const).flatMap((o) => [settledTitle(o, true), settledLine(o, "R500", "Meals Fund", true)]),
+      checkingTitle(true), checkingGift(line, true), giftOf(line, true), savedCardStillGoing(line, true),
+    ];
+    for (const t of all) expect(t).not.toMatch(/\byour\b|on this phone|thank you/i);
   });
 
   it("signed in, the words are as before", () => {
     expect(giftLead("R500", "Meals Fund", false)).toBe("R500 to Meals Fund");
+    expect(checkingTitle(false)).toBe("Checking your gift");
+    expect(settledTitle("paid", false)).toBe("Your gift went through");
+    for (const o of ["failed", "not_found", "reversed"] as const) expect(settledTitle(o, false)).toBe("Your gift didn't go through");
     expect(settledLine("paid", "R500", "Meals Fund", false)).toBe("Your gift of R500 to Meals Fund went through. Thank you.");
     expect(settledLine("not_found", "R500", "Meals Fund", false)).toBe("We couldn't find a payment for your gift of R500 to Meals Fund, so nothing was charged.");
+    const line = "R500 to Meals Fund, started at 10:15 on 06/12/2026.";
+    expect(checkingGift(line, false)).toBe(`Checking your gift of ${line}`);
+    expect(giftOf(line, false)).toBe(`Your gift of ${line}`);
+    expect(savedCardStillGoing(line, false)).toBe(`Your gift of ${line} It was from your saved card and may still be going through. Hold to give again: we check first, and never charge twice.`);
   });
 });
 

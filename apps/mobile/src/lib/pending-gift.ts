@@ -176,24 +176,51 @@ export function confirmationLine(email: string, confirming: boolean): string {
 }
 
 /**
- * How a waiting gift is named on Progress. Signed out, the phone can't know whose it is (Yehuda, 06/12/2026): "A gift
- * given on this phone: R500 to Meals Fund", never "Your gift". `total` is already in words (giftTotalWords).
+ * How a gift is named on Progress: the amount and the charity, "R500 to Meals Fund". Signed out (Yehuda, 06/12/2026)
+ * the phone can't know whose it is, so the signed-out lines never say "your", "on this phone" or "Thank you".
+ * `total` is already in words (giftTotalWords). Signed in or out, the lead is the same.
  */
 export function giftLead(total: string, charityName: string, signedOut: boolean): string {
-  return signedOut ? `A gift given on this phone: ${total} to ${charityName}` : `${total} to ${charityName}`;
+  void signedOut;
+  return `${total} to ${charityName}`;
 }
 
-/** The line once the answer is in, worded for who may be holding the phone (giftLead). */
-export function settledLine(outcome: "paid" | "failed" | "not_found" | "reversed" | "expired", total: string, charityName: string, signedOut: boolean): string {
+export type SettledOutcome = "paid" | "failed" | "not_found" | "reversed" | "expired";
+
+/** The title of a gift card once the answer is in (signed in, unchanged; signed out, no "Your"). */
+export function settledTitle(outcome: SettledOutcome, signedOut: boolean): string {
+  if (!signedOut) return outcome === "paid" ? "Your gift went through" : "Your gift didn't go through";
+  return outcome === "paid"
+    ? "Gift went through"
+    : outcome === "reversed"
+      ? "Gift was refunded"
+      : outcome === "not_found"
+        ? "Gift not found"
+        : outcome === "expired"
+          ? "We can't check this gift any more"
+          : "Gift didn't go through";
+}
+
+/** The title of a gift card still waiting for its answer. */
+export function checkingTitle(signedOut: boolean): string {
+  return signedOut ? "Checking a gift" : "Checking your gift";
+}
+
+/**
+ * The line once the answer is in, worded for who may be holding the phone (giftLead). Signed out, only the facts the
+ * signed-in line already gives and that hold for that answer: nothing was charged (didn't go through, not found),
+ * nothing is owed (refunded).
+ */
+export function settledLine(outcome: SettledOutcome, total: string, charityName: string, signedOut: boolean): string {
   if (signedOut) {
     const lead = giftLead(total, charityName, true);
     return outcome === "paid"
-      ? `${lead}. It went through. Thank you.`
-      : outcome === "failed"
-        ? `${lead}. It didn't go through, so nothing was charged.`
-        : outcome === "reversed"
-          ? `${lead}. It was refunded, so nothing is owed on it.`
-          : `${lead}. We couldn't find a payment for it, so nothing was charged.`;
+      ? lead
+      : outcome === "reversed"
+        ? `${lead}. Nothing is owed on it.`
+        : outcome === "expired"
+          ? lead
+          : `${lead}. Nothing was charged.`;
   }
   return outcome === "paid"
     ? `Your gift of ${total} to ${charityName} went through. Thank you.`
@@ -202,6 +229,20 @@ export function settledLine(outcome: "paid" | "failed" | "not_found" | "reversed
       : outcome === "reversed"
         ? `Your gift of ${total} to ${charityName} was refunded, so nothing is owed on it.`
         : `We couldn't find a payment for your gift of ${total} to ${charityName}, so nothing was charged.`;
+}
+
+/**
+ * The give screen's lines for a gift picked up again. `line` is waitingGiftLine's "R500 to Meals Fund, started at
+ * 10:15 on 06/12/2026." Signed out, no "your" (Yehuda, 06/12/2026).
+ */
+export function giftOf(line: string, signedOut: boolean): string {
+  return signedOut ? line : `Your gift of ${line}`;
+}
+export function checkingGift(line: string, signedOut: boolean): string {
+  return signedOut ? `Checking a gift: ${line}` : `Checking your gift of ${line}`;
+}
+export function savedCardStillGoing(line: string, signedOut: boolean): string {
+  return `${giftOf(line, signedOut)} It was from ${signedOut ? "a" : "your"} saved card and may still be going through. Hold to give again: we check first, and never charge twice.`;
 }
 
 /**

@@ -57,7 +57,7 @@ import { confirmThen, openSite, openUrl } from "@/lib/open-site";
 import { afterCheckAgain, afterReply, messageOutcome } from "@/lib/give-after";
 import { afterPaymentMessage, afterPaymentTone, cardLabel, centsToInput, checkReady, lastLabel, newAttemptId, newCardNoReplyMessage, paymentStatus, quickAmounts, startPayment, type MessageTone, type ReadyReply, type RememberedDetails } from "@/lib/pay-api";
 import { helpLine } from "@/lib/help";
-import { inHistory, settles, snapshotTotal, type GiftSnapshot, type KeepResult, type PendingGift } from "@/lib/pending-gift";
+import { checkingGift, giftOf, inHistory, savedCardStillGoing, settles, snapshotTotal, type GiftSnapshot, type KeepResult, type PendingGift } from "@/lib/pending-gift";
 import { heldBy, personChanged, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } from "@/lib/shared-phone";
 import { afterPaymentMade, leavePrompt } from "@/lib/give-leave";
 import { dropPendingAttempt, dropPendingGift, keepPendingGift, keepPendingGiftResult, loadPendingGift, markDetailsLater } from "@/lib/pending-gift-store";
@@ -458,11 +458,11 @@ export default function Give() {
         setMonthly(false);
       } else setMonthly(p.summary.monthly);
       if (!p.reference || !p.token) {
-        setMessage(`Your gift of ${waitingGiftLine(p)} It was from your saved card and may still be going through. Hold to give again: we check first, and never charge twice.`, "wait", true);
+        setMessage(savedCardStillGoing(waitingGiftLine(p), owner === null), "wait", true);
         return;
       }
       setUnsettled({ reference: p.reference, token: p.token, charged: p.charged, summary: p.summary, charityName: p.charityName, sentAt: p.sentAt });
-      setMessage(`Checking your gift of ${waitingGiftLine(p)}`, "info");
+      setMessage(checkingGift(waitingGiftLine(p), owner === null), "info");
       busyRef.current = true;
       setBusy("checking");
       const outcome = await paymentStatus(site, p.reference, p.token);
@@ -802,7 +802,7 @@ export default function Give() {
       setDone(sentSummary(g.summary, false, g.reference));
     } else {
       const o = messageOutcome(outcome);
-      setMessage(`Your gift of ${waitingGiftLine(g)} ${afterPaymentMessage(o, g.charged, o === "unknown" ? undefined : checkedAt, signedIn)}`, afterPaymentTone(o), true, o === "expired" && !signedIn);
+      setMessage(`${giftOf(waitingGiftLine(g), !signedIn)} ${afterPaymentMessage(o, g.charged, o === "unknown" ? undefined : checkedAt, signedIn)}`, afterPaymentTone(o), true, o === "expired" && !signedIn);
     }
   }
 
@@ -1237,7 +1237,7 @@ export default function Give() {
         return;
       }
       const o = after.say;
-      setMessage(`Your gift of ${waitingGiftLine(unsettled)} ${afterPaymentMessage(o, unsettled.charged, o === "unknown" ? undefined : new Date(), signedIn)}`, afterPaymentTone(o), true, o === "expired" && !signedIn);
+      setMessage(`${giftOf(waitingGiftLine(unsettled), !signedIn)} ${afterPaymentMessage(o, unsettled.charged, o === "unknown" ? undefined : new Date(), signedIn)}`, afterPaymentTone(o), true, o === "expired" && !signedIn);
     } finally {
       releaseBusy();
     }

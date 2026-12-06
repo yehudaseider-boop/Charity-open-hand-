@@ -12,7 +12,7 @@ import { haptic } from "@/lib/haptics";
 import { helpLine } from "@/lib/help";
 import { confirmThen } from "@/lib/open-site";
 import { afterPaymentMessage, expiredCheckMessage, paymentStatus } from "@/lib/pay-api";
-import { giftLead, settledLine, settles, type PendingGift } from "@/lib/pending-gift";
+import { checkingTitle, giftLead, settledLine, settledTitle, settles, type PendingGift } from "@/lib/pending-gift";
 import { personKey } from "@/lib/shared-phone";
 import { dropPendingAttempt, dropPendingGift, loadPendingGifts, onPendingGiftsChange } from "@/lib/pending-gift-store";
 import { SITE_URL } from "@/lib/website";
@@ -138,11 +138,11 @@ function PendingGiftsFor() {
           );
         }
         if (s.kind === "done") {
-          // Signed out, worded for whoever holds the phone (settledLine): "A gift given on this phone: ...".
+          // Signed out, worded for whoever holds the phone (settledTitle, settledLine): no "your", no "Thank you".
           const line = settledLine(s.outcome, total, g.charityName, owner === null);
           return (
             <View key={g.slug} style={[styles.card, s.outcome === "paid" ? styles.paid : styles.problem]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-              <Text style={styles.title}>{s.outcome === "paid" ? "Your gift went through" : "Your gift didn't go through"}</Text>
+              <Text style={styles.title}>{settledTitle(s.outcome, owner === null)}</Text>
               <Text style={styles.body}>{line}</Text>
               <View style={styles.actions}>
                 {s.outcome === "failed" || s.outcome === "not_found" ? <Button label="Try again" onPress={() => { dismiss(g.slug); open(g); }} /> : null}
@@ -191,7 +191,7 @@ function PendingGiftsFor() {
         const checking = s.kind === "checking";
         return (
           <View key={g.slug} style={[styles.card, styles.waiting]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-            <Text style={styles.title}>Checking your gift</Text>
+            <Text style={styles.title}>{checkingTitle(owner === null)}</Text>
             <Text style={styles.body}>
               {`${giftLead(total, g.charityName, owner === null)}, started at ${when}. `}
               {checking
