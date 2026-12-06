@@ -17,6 +17,7 @@ export default function CharitiesError({ error, retry }: { error: Error & { dige
     <div className="full-bleed overflow-x-clip">
       <section className="mx-auto max-w-[75rem] px-4 pb-12 pt-8 sm:px-6 sm:pt-12">
         <ErrorPanel
+          character="petal-error"
           title="The charities didn't load"
           reference={error.digest}
           actions={

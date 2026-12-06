@@ -281,7 +281,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
         ) : q || group || tag || s18a ? (
           <Card><p className="text-sm text-muted"><NoMatch what="donors" clearHref={base} /></p></Card>
         ) : (
-          <EmptyState title="No donors yet" action={<ActionLink href={`${base}/import`}>Import donors (CSV)</ActionLink>}>
+          <EmptyState title="No donors yet" art="petal-empty" action={<ActionLink href={`${base}/import`}>Import donors (CSV)</ActionLink>}>
             People appear here once their first donation is paid. You can also import the donor list you already keep.
           </EmptyState>
         )

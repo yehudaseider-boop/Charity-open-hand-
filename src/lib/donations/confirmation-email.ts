@@ -67,6 +67,8 @@ export function confirmationEmail(d: {
   return {
     subject: `Your donation to ${d.charityName} (${ref})`,
     text: lines.join("\n"),
+    // The thank-you heart above the headline in the HTML version (character map, 06/12/2026).
+    character: "heart-thank-you" as const,
     // The HTML email sets the note apart in its own box, and never turns anything in it into a link or a button.
     ...(note ? { quoted: { heading, body: note, inText } } : {}),
   };

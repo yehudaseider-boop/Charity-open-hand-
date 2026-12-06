@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Character } from "@/components/character";
 import { Card, glow } from "@/components/card";
 import { ShareLinks } from "./share-links";
 import { MonthlyTrend } from "./monthly-trend";
@@ -105,6 +106,19 @@ export function OverviewView(p: OverviewProps) {
           <Link href={`${base}/donations/record`} className="pressable inline-flex min-h-11 items-center rounded-control bg-coral px-5 text-sm font-bold text-navy">Record a gift</Link>
         </div>
       </div>
+
+      {/* The first paid donation, marked once with the thank-you heart (character map, 06/12/2026): it goes when the second arrives.
+          Only a gift a donor made online: not one the charity recorded or imported itself, and not after a refund brought the count back to one. */}
+      {isFirstOnlineGift(all.paid_count, recent) ? (
+        <section className="flex items-center gap-4 rounded-card bg-honey-soft p-4 sm:p-5">
+          <Character name="heart-thank-you" className="w-20 shrink-0 sm:w-24" />
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-bold text-indigo">Your first donation has arrived</h2>
+            <p className="mt-1 text-sm text-navy">A quick thank-you now means a lot to a first-time donor.</p>
+            <Link href={`${base}/thank-donors`} className="hit mt-2 inline-block text-sm font-semibold text-brand underline">Thank your donor</Link>
+          </div>
+        </section>
+      ) : null}
 
       {/* What needs a person this week, first, above Getting started (CRM step 17; moved up 02/12/2026, unslop review). Shown once the first donation is in. */}
       {all.paid_count > 0 ? <ThisWeekCard items={todo} unavailable={todoUnavailable} base={base} /> : null}
@@ -326,4 +340,12 @@ export function OverviewView(p: OverviewProps) {
       </div>
     </div>
   );
+}
+
+/** True when the charity's only paid donation is one a donor made online, with no refunded or charged-back gift before it. */
+export function isFirstOnlineGift(paidCount: number, recent: Pick<DonationRow, "status" | "recorded_method">[]): boolean {
+  if (paidCount !== 1) return false;
+  if (recent.some((d) => d.status === "refunded" || d.status === "charged_back")) return false;
+  const paid = recent.filter((d) => d.status === "paid");
+  return paid.length === 1 && !paid[0].recorded_method;
 }

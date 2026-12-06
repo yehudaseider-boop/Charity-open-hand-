@@ -7,6 +7,7 @@ import { Backdrop } from "@/components/backdrop";
 import { Button } from "@/components/button";
 import { Field } from "@/components/field";
 import { CheckIcon } from "@/components/icons";
+import { Character } from "@/components/character";
 import { Bubbles } from "@/components/people";
 import { SwitchRow } from "@/components/switch-row";
 import { Text } from "@/components/text";
@@ -100,6 +101,7 @@ export default function RequestCharity() {
               Can&apos;t find your <Text style={styles.key}>charity</Text>?
             </Text>
             <Text variant="bodyMuted" style={{ paddingRight: 40 }}>Tell us who they are and we&apos;ll ask them to join. Only the name is needed.</Text>
+            <Character name="petal-help" width={150} style={styles.heroArt} />
           </View>
 
           {done ? (
@@ -147,6 +149,7 @@ export default function RequestCharity() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   hero: { backgroundColor: colors.lilacSoft, borderRadius: radius.card, padding: 22, paddingTop: 24, overflow: "hidden", gap: 10 },
+  heroArt: { alignSelf: "center", marginBottom: -22 },
   heroTitle: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 35, letterSpacing: -0.4, color: colors.navy, paddingRight: 40 },
   key: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 35, letterSpacing: -0.4, color: colors.blue },
   optIn: { gap: 12, padding: 16, borderRadius: radius.card, backgroundColor: colors.lilacSoft },

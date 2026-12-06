@@ -154,6 +154,7 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
       <Result
         tone="paid"
         title="Thank you"
+        monthly={Boolean(d.recurring_id)}
         lead={<>{formatRand(d.amount_cents)} to <bdi>{charity.name_en}</bdi>{d.recurring_id ? ", every month" : ""}</>}
       >
         {/* The gift is confirmed: forget the kept form details, so the next person at this computer starts blank. */}

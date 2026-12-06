@@ -66,7 +66,20 @@ export function cardHtml(rows: { label?: string; value: string }[]): string {
  * the page's own address when no site address is set, so the preview always shows the real logo (Yehuda, 06/12/2026:
  * "our brand is everything"). A sent email always needs the full address.
  */
-export function emailLayout(args: { title: string; siteUrl?: string; bodyHtml: string; inPage?: boolean }): string {
+/**
+ * The Givezy heart that sits small above an email's headline (character map, approved 06/12/2026): the thank-you heart
+ * on a donor's donation confirmation, the receipt heart on the s18A receipt email. PNG copies in public/email (many
+ * mail apps can't show WebP), drawn at 80px from a 240px file. Decoration: alt="" so a mail app that holds back
+ * pictures shows nothing in its place, and the email reads the same without it.
+ */
+export type EmailCharacter = "heart-thank-you" | "heart-receipt";
+export const EMAIL_CHARACTERS: EmailCharacter[] = ["heart-thank-you", "heart-receipt"];
+
+function characterHtml(src: string): string {
+  return `<div style="margin:0 0 16px"><img src="${escHtml(src)}" alt="" width="80" height="80" style="display:block;width:80px;height:80px;border:0;outline:none;text-decoration:none;border-radius:16px"></div>`;
+}
+
+export function emailLayout(args: { title: string; siteUrl?: string; bodyHtml: string; inPage?: boolean; character?: EmailCharacter }): string {
   const site = (args.siteUrl ?? "").replace(/\/+$/, "");
   // If a mail app holds back pictures, the words "Givezy" show in the brand's blue and weight instead.
   const logoImg = (src: string) =>
@@ -76,6 +89,8 @@ export function emailLayout(args: { title: string; siteUrl?: string; bodyHtml: s
     : args.inPage
       ? logoImg("/logo.png")
       : `<span style="font-family:${emailFonts.heading};font-size:24px;font-weight:800;color:${c.blue}">Givezy</span>`;
+  // Only from a full address (or this page, for a preview): a picture with no address would show broken.
+  const heart = !args.character ? "" : site ? characterHtml(`${site}/email/${args.character}.png`) : args.inPage ? characterHtml(`/email/${args.character}.png`) : "";
   return `<!doctype html>
 <html lang="en-ZA" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escHtml(args.title)}</title>
 <style>@media (max-width:600px){.gz-pad{padding:24px 16px !important}.gz-h1{font-size:24px !important}}</style></head>
@@ -83,7 +98,7 @@ export function emailLayout(args: { title: string; siteUrl?: string; bodyHtml: s
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${c.surface}" style="background:${c.surface}"><tr><td align="center" style="padding:0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%"><tr><td class="gz-pad" style="padding:32px 24px;font-family:${emailFonts.body};color:${c.ink};font-size:16px;line-height:1.55;text-align:left">
 <div style="margin:0 0 28px">${logo}</div>
-<h1 class="gz-h1" style="margin:0 0 20px;font-family:${emailFonts.heading};font-size:28px;line-height:1.2;font-weight:800;color:${c.ink}">${escHtml(keepRand(args.title))}</h1>
+${heart}<h1 class="gz-h1" style="margin:0 0 20px;font-family:${emailFonts.heading};font-size:28px;line-height:1.2;font-weight:800;color:${c.ink}">${escHtml(keepRand(args.title))}</h1>
 ${args.bodyHtml}
 </td></tr></table>
 </td></tr></table>
@@ -125,6 +140,8 @@ export function textEmailHtml(args: {
   siteUrl?: string;
   quoted?: { heading: string; body: string; inText: string };
   picture?: { url: string; alt: string };
+  /** A small Givezy heart above the headline (see EmailCharacter). */
+  character?: EmailCharacter;
   /** Shown inside one of our pages, not sent (see emailLayout). */
   inPage?: boolean;
 }): string {
@@ -140,7 +157,7 @@ export function textEmailHtml(args: {
         quotedHtml(args.quoted.heading, args.quoted.body),
         blocksHtml(text.slice(at + marker.length), state, args.siteUrl, true),
       ].filter(Boolean).join("\n");
-  return emailLayout({ title: args.subject, siteUrl: args.siteUrl, inPage: args.inPage, bodyHtml: args.picture ? `${pictureHtml(args.picture)}\n${bodyHtml}` : bodyHtml });
+  return emailLayout({ title: args.subject, siteUrl: args.siteUrl, inPage: args.inPage, character: args.character, bodyHtml: args.picture ? `${pictureHtml(args.picture)}\n${bodyHtml}` : bodyHtml });
 }
 
 /**

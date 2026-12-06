@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Backdrop } from "@/components/backdrop";
 import { Button } from "@/components/button";
+import { Character } from "@/components/character";
 import { CheckIcon } from "@/components/icons";
 import { Text } from "@/components/text";
 import { TopBar } from "@/components/top-bar";
@@ -66,6 +67,13 @@ export default function GiveThisMonth() {
             <Text style={styles.doneText}>You&apos;ve already given this month. Thank you. Anything more is extra.</Text>
           </View>
         ) : null}
+        <View style={styles.hero}>
+          <Text style={styles.heroTitle} accessibilityRole="header">
+            Who would you like to <Text style={styles.key}>give</Text> to?
+          </Text>
+          <Text variant="bodyMuted">{charities.length ? "Your charities are below. Choose one, or find another." : "Find a charity to give to this month."}</Text>
+          <Character name="heart-gift-confirmed" width={150} style={styles.heroArt} />
+        </View>
 
         {charities.length ? (
           <View style={{ gap: 10 }}>
@@ -109,6 +117,10 @@ export default function GiveThisMonth() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
+  hero: { backgroundColor: colors.lilacSoft, borderRadius: radius.card, padding: 22, paddingTop: 24, paddingBottom: 0, overflow: "hidden", gap: 10 },
+  heroTitle: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 35, letterSpacing: -0.4, color: colors.navy },
+  key: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 35, letterSpacing: -0.4, color: colors.blue },
+  heroArt: { alignSelf: "center", marginBottom: -2 },
   sectionTitle: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 22, color: colors.navy },
   row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.card, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.surface },
   name: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 21, color: colors.navy },

@@ -428,6 +428,8 @@ describe("emailing receipts", () => {
     expect(m.html).toContain('src="https://example.co.za/logo.png"');
     expect(m.html).toContain('href="https://example.co.za/account"');
     expect(m.html).toContain("Download it from your account");
+    // The small receipt heart above the headline (06/12/2026), alt="" so a blocked picture leaves nothing behind.
+    expect(m.html).toContain('<img src="https://example.co.za/email/heart-receipt.png" alt=""');
     expect(m.html).not.toContain("${");
   });
 });

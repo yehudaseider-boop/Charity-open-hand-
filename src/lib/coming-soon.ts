@@ -157,6 +157,10 @@ function isAllowedFile(pathname: string): boolean {
     pathname.startsWith("/coming-soon/opengraph-image-") ||
     pathname.startsWith("/brand/") ||
     pathname.startsWith("/home/") ||
+    // The Givezy characters and cause objects the pre-launch For charities page shows (06/12/2026), and the email hearts.
+    pathname.startsWith("/characters/") ||
+    pathname.startsWith("/causes/") ||
+    pathname.startsWith("/email/") ||
     STATIC_FILE.test(pathname)
   );
 }

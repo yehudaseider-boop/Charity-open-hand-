@@ -13,6 +13,7 @@ export const metadata: Metadata = { title: "Page not found" };
 export default function NotFound() {
   return (
     <ErrorPanel
+      character="petal-search"
       alert={false}
       title="Page not found"
       help="If a link from us brought you here:"

@@ -194,7 +194,7 @@ export default async function DonationsPage({ params, searchParams }: PageProps<
             <NoMatch what="donations" clearHref={base} />
           </EmptyState>
         ) : (
-          <EmptyState title="No donations yet">They appear here once a payment goes through.</EmptyState>
+          <EmptyState title="No donations yet" art="petal-empty">They appear here once a payment goes through.</EmptyState>
         )
       ) : (
         <Card lights>

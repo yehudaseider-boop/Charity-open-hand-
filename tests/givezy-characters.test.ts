@@ -26,4 +26,23 @@ describe("Givezy characters", () => {
     expect(names.length).toBeGreaterThan(0);
     for (const n of names) expect(existsSync(`src/lib/seo/characters/${n}.png`), n).toBe(true);
   });
+
+  // The placement map (Yehuda, 06/12/2026): the after-donating card, the home page, the error and not-found pages,
+  // Find a charity's empty state and the donor account each show their character. A name the website doesn't know
+  // would fail the type check; this catches one being dropped by a later edit.
+  it("puts the agreed character on each donor page", () => {
+    const uses: [string, string[]][] = [
+      ["src/app/page.tsx", ["petal-welcome"]],
+      ["src/app/charities/view.tsx", ["petal-search"]],
+      ["src/app/donate/return/result.tsx", ["heart-monthly", "heart-gift-confirmed", "petal-loading", "petal-error", "petal-help"]],
+      ["src/app/account/page.tsx", ["heart-first-gift", "heart-receipt"]],
+      ["src/app/not-found.tsx", ["petal-search"]],
+      ["src/app/error.tsx", ["petal-error"]],
+      ["src/app/charities/error.tsx", ["petal-error"]],
+    ];
+    for (const [file, names] of uses) {
+      const text = readFileSync(file, "utf8");
+      for (const n of names) expect(text.includes(`"${n}"`), `${file}: ${n}`).toBe(true);
+    }
+  });
 });

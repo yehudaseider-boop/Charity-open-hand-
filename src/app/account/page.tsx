@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/badge";
 import { Splash } from "@/components/splash";
+import { Character } from "@/components/character";
 import { BilingualName } from "@/components/bilingual-name";
 import { requireViewer } from "@/lib/auth";
 import { formatDate, taxYearFor, taxYearLabel, taxYearName } from "@/lib/dates";
@@ -162,6 +163,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           </>
         ) : (
           <div className="space-y-2">
+            {/* A first-time donor's empty page: the first-gift heart (placement map, 06/12/2026). Left out when they
+                have s18A receipts from earlier years, which carry the receipt heart instead: one character a page. */}
+            {receipts && receipts.length > 0 ? null : <Character name="heart-first-gift" className="w-24 sm:w-28" />}
             <p className="text-muted">No gifts yet this tax year. Gifts made with this email address show here.</p>
             <Link href="/charities" className="inline-flex min-h-11 items-center font-bold text-brand underline underline-offset-4">Find a charity</Link>
           </div>
@@ -246,7 +250,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       ) : null}
 
       <section className="rounded-card border-2 border-border bg-surface p-5 sm:p-6 space-y-3">
-        <h2 className="font-display text-xl font-bold text-indigo">Your s18A receipts</h2>
+        {/* The receipt heart beside the list (placement map, 06/12/2026): only when there are receipts, never on the receipt itself. */}
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="font-display text-xl font-bold text-indigo">Your s18A receipts</h2>
+          {!receiptsFailed && receipts && receipts.length > 0 ? <Character name="heart-receipt" className="w-16 shrink-0 sm:w-20" float={false} /> : null}
+        </div>
         {receiptsFailed ? (
           <p className="text-sm text-muted" role="status">We couldn&apos;t load your s18A receipts just now. Nothing was changed. Refresh the page to try again.</p>
         ) : receipts && receipts.length > 0 ? (

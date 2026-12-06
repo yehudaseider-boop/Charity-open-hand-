@@ -89,3 +89,29 @@ use of `Character` (website `src/components/character.tsx`, app `apps/mobile/src
 for welcome, questions, help, empty, nothing found, errors, offline and loading; hearts after a gift (the monthly heart after a
 monthly donation), for a goal, a thank-you and receipts. The link previews (`src/lib/seo/share-image.tsx`) use small PNG copies in
 `src/lib/seo/characters/`, a format the share-picture renderer is known to read.
+
+## Placement map (Yehuda, 06/12/2026: "Go for all your suggestions 1234")
+
+The master page is the artifact **Givezy character map** (https://claude.ai/artifact/DzGJjJkJwabUdxkg6XVPva).
+
+Rules:
+- At most one character per screen.
+- Never near where money is typed: the amount, the total, the give form and the payment page stay clear.
+- Never on official papers: the s18A receipt PDF and the tax pack stay plain.
+- Admin pages get no characters. The charity dashboard gets them only on empty, error and help screens, plus one
+  "Your first donation has arrived" card (thank-you heart) while the charity's only paid gift is a donor's online gift
+  (not one it recorded or imported, and not after a refund).
+- Emails: a small heart (80 px) between the logo and the headline, PNG copies in `public/email/` (email apps handle
+  WebP badly), only when the email has the full site address. Thank-you heart on the donor's donation confirmation,
+  receipt heart on the s18A receipt email. The email must read fine with pictures hidden.
+
+Where each goes:
+- Website, donors: home page hero (the three petals waving); Find a charity: cause objects, nothing found (searching
+  petal), didn't load (error petal); charity page and donate form: none; after donating: confirming (loading petal),
+  paid (gift-confirmed heart, monthly heart for a monthly donation), didn't go through (error petal), link expired,
+  refunded or not found (help petal); sign in (welcome petal, help petal once the code is sent); account: no gifts yet
+  (first-gift heart) or beside "Your s18A receipts" (receipt heart), never both; page not found (searching petal);
+  something went wrong (error petal); Givy (blue petal); For donors, For charities, FAQ, Apply and link previews as
+  before.
+- App: as before, plus sign in on Account (welcome petal), payday reminder (monthly heart), Give this month
+  (gift-confirmed heart), Ask us to add a charity (help petal), page not found (searching petal).

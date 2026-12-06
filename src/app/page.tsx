@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Character } from "@/components/character";
 import { JsonLd } from "@/components/json-ld";
 import { ArrowRight, Questions, arrowLink } from "@/components/landing/sections";
 import { PhonePicture } from "@/components/landing/pictures";
@@ -86,7 +87,10 @@ export default function HomePage() {
       <section className="relative overflow-hidden bg-brand text-white">
         <span aria-hidden className="absolute -bottom-24 -left-24 h-64 w-64 rounded-full border-[40px] border-honey/20" />
         <div className="relative mx-auto grid max-w-[75rem] items-center gap-12 px-4 pb-14 pt-12 sm:px-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] xl:gap-8 lg:py-20">
-          <div className="flex min-w-0 flex-col items-start gap-7">
+          <div className="relative flex min-w-0 flex-col items-start gap-7">
+            {/* The three petals waving hello (placement map, Yehuda 06/12/2026): beside the headline, small on a phone so
+                the headline and Find a charity stay in the first screen. */}
+            <Character name="petal-welcome" className="absolute right-0 top-0 w-[5.5rem] sm:w-[8rem] lg:w-[9.5rem]" />
             {appLinks.launchMonth ? (
               <p className="inline-flex items-center gap-2.5 rounded-full bg-white/12 px-4 py-2 text-[14px] font-semibold text-white ring-1 ring-white/20">
                 <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-coral" />

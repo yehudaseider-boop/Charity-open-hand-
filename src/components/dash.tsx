@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { glow } from "@/components/card";
+import { Character, type CharacterName } from "@/components/character";
 import { SupportContact } from "@/components/legal";
 
 /**
@@ -100,9 +101,10 @@ export function MiniStat({ label, value, note, href, strong = false }: { label: 
 }
 
 /** What an empty list says: what will appear here, and the one thing to do about it. */
-export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+export function EmptyState({ title, children, action, art }: { title: string; children?: React.ReactNode; action?: React.ReactNode; art?: CharacterName }) {
   return (
     <div className="rounded-card border-2 border-dashed border-honey bg-honey-soft/60 p-6 text-center">
+      {art ? <Character name={art} className="mx-auto mb-3 w-24" /> : null}
       <p className="font-display text-lg font-bold text-indigo">{title}</p>
       {children ? <div className="mx-auto mt-1 max-w-md text-sm text-muted">{children}</div> : null}
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
@@ -115,8 +117,10 @@ export function EmptyState({ title, children, action }: { title: string; childre
  * happened, that nothing was changed, Try again, the way back, and a person to reach. `retry` is for the error page,
  * which retries in place; `retryHref` reopens the page.
  */
-export function LoadError({ title, children, retry, retryHref, back, heading = "h2" }: {
+export function LoadError({ title, children, retry, retryHref, back, heading = "h2", art }: {
   title: string;
+  /** A Givezy petal beside the words (the dashboard's error page, 06/12/2026). */
+  art?: CharacterName;
   children?: React.ReactNode;
   retry?: () => void;
   retryHref?: string;
@@ -126,6 +130,7 @@ export function LoadError({ title, children, retry, retryHref, back, heading = "
   const H = heading;
   return (
     <section role="alert" className="space-y-3 rounded-card border-2 border-border bg-surface p-5 sm:p-6">
+      {art ? <Character name={art} className="w-24" /> : null}
       <H className="font-display text-xl font-bold text-indigo sm:text-2xl">{title}</H>
       <p className="text-sm text-navy">{children ?? <>Nothing was changed. It&apos;s usually a dropped connection: try again in a moment.</>}</p>
       <div className="flex flex-wrap items-center gap-2">

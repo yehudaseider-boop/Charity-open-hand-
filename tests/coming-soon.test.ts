@@ -170,6 +170,9 @@ describe("review fixes of 19/11/2026", () => {
     expect(closed("https://givezy.co.za/apple-icon.png")).toBe("pass-through");
     expect(closed("https://givezy.co.za/brand/logo-400.png")).toBe("pass-through");
     expect(closed("https://givezy.co.za/home/email-v5.webp")).toBe("pass-through");
+    expect(closed("https://givezy.co.za/characters/petal-welcome.webp")).toBe("pass-through");
+    expect(closed("https://givezy.co.za/causes/health.webp")).toBe("pass-through");
+    expect(closed("https://givezy.co.za/email/heart-receipt.png")).toBe("pass-through");
   });
 
   it("keeps visitors on the coming-soon address, never moving them on to SITE_URL", () => {

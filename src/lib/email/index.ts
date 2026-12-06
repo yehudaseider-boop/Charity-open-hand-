@@ -4,7 +4,7 @@
  * have been sent, with no personal details) or "resend".
  */
 
-import { textEmailHtml } from "./html";
+import { textEmailHtml, type EmailCharacter } from "./html";
 
 export type EmailMessage = {
   to: string;
@@ -22,6 +22,8 @@ export type EmailMessage = {
    * description as the alt text. Never sent to the provider as a field.
    */
   picture?: { url: string; alt: string };
+  /** A small Givezy heart the HTML version shows above the headline (./html EmailCharacter). Never sent to the provider as a field. */
+  character?: EmailCharacter;
   /** Where a reply goes (for example the charity, on a thank-you sent in its name). */
   replyTo?: string;
   attachments?: { filename: string; content: Buffer; contentType: string }[];
@@ -134,7 +136,7 @@ function withHtml(inner: EmailTransport, siteUrl: string | undefined): EmailTran
   return {
     name: inner.name,
     async send(m) {
-      return inner.send(m.html ? m : { ...m, html: textEmailHtml({ subject: m.subject, text: m.text, siteUrl, quoted: m.quoted, picture: m.picture }) });
+      return inner.send(m.html ? m : { ...m, html: textEmailHtml({ subject: m.subject, text: m.text, siteUrl, quoted: m.quoted, picture: m.picture, character: m.character }) });
     },
   };
 }

@@ -2481,3 +2481,5 @@ Every donor screen of the app was opened in the design preview at phone size and
 
 - The `/playground` page and the drop character's code were removed. The home page and the pre-launch page are exactly as they were. The standalone drop picture page made earlier (a private preview page, not part of the website) is not affected.
 - Lesson: Yehuda liked the earlier calm look. Do not move the home page toward heavy scroll effects without a mock-up he has approved first.
+
+- **Character placement map** (Yehuda, 06/12/2026): one character per screen; none where money is typed, on the s18A receipt PDF, the tax pack or admin pages; small hearts in the donor confirmation and s18A receipt emails; a first-donation card on the charity dashboard. Full map in `docs/givezy-characters.md`.

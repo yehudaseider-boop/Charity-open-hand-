@@ -27,6 +27,8 @@ export function buildReceiptEmail(args: { details: ReceiptDetails; reference: st
   const html = emailLayout({
     title: subject,
     siteUrl: args.siteUrl,
+    // The receipt heart above the headline (character map, 06/12/2026). The attached PDF stays plain.
+    character: "heart-receipt",
     bodyHtml: [
       paragraphHtml(`Dear ${escHtml(greeting)},`),
       paragraphHtml(`Thank you for your donations to <strong>${escHtml(charity)}</strong>. Your s18A receipt for ${escHtml(d.period)} is attached.`),
