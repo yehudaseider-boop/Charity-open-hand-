@@ -58,7 +58,7 @@ import { afterCheckAgain, afterReply, messageOutcome } from "@/lib/give-after";
 import { afterPaymentMessage, afterPaymentTone, cardLabel, centsToInput, checkReady, lastLabel, newAttemptId, newCardNoReplyMessage, paymentStatus, quickAmounts, startPayment, type MessageTone, type ReadyReply, type RememberedDetails } from "@/lib/pay-api";
 import { helpLine } from "@/lib/help";
 import { inHistory, settles, snapshotTotal, type GiftSnapshot, type KeepResult, type PendingGift } from "@/lib/pending-gift";
-import { personChanged, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } from "@/lib/shared-phone";
+import { heldBy, personChanged, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } from "@/lib/shared-phone";
 import { afterPaymentMade, leavePrompt } from "@/lib/give-leave";
 import { dropPendingAttempt, dropPendingGift, keepPendingGift, keepPendingGiftResult, loadPendingGift, markDetailsLater } from "@/lib/pending-gift-store";
 import { donateUrl, SITE_URL } from "@/lib/website";
@@ -943,7 +943,8 @@ export default function Give() {
     // who pressed it (this render's `owner`), but nothing more is shown on this screen, now someone else's.
     const epoch = personEpoch.current;
     const gone = () => personEpoch.current !== epoch;
-    const keep = payWithSaved ? await keepAttempt(sent, attempt) : null;
+    // A payment-page tap looks first too: an earlier saved-card attempt kept for this charity holds it (heldBy).
+    const keep = payWithSaved ? await keepAttempt(sent, attempt) : heldBy(await loadPendingGift(owner, charity!.slug));
     keptFirst = keep?.kind === "kept";
     // Anything that goes wrong before our server answers (the sign-in token, a bad address) has charged nothing:
     // say so, and free the Give button, instead of leaving it stuck on "Opening the payment page…".
@@ -989,12 +990,11 @@ export default function Give() {
       );
       return;
     }
-    if ("held" in started) {
-      // The earlier attempt is put back exactly as it was sent, under its own id, so the next tap asks about it and
-      // the card is never charged twice (review 06/12/2026).
+    // The earlier attempt is put back exactly as it was sent, under its own id, so the next tap asks about it and the
+    // card is never charged twice (review 06/12/2026).
+    const holdEarlier = (held: PendingGift) => {
       setBusy(false);
       if (gone()) return;
-      const held = started.held;
       attemptRef.current = held.attemptId;
       setHeldAttempt(held.summary);
       setAmount(held.summary.amountText ?? centsToInput(held.summary.cents));
@@ -1006,8 +1006,8 @@ export default function Give() {
         "wait",
         true,
       );
-      return;
-    }
+    };
+    if ("held" in started) return holdEarlier(started.held);
     r = started.started;
     // A refusal ends this attempt. No answer keeps its id for the next tap, and so does "already
     // used with other details": the first tap may have charged, so a changed amount keeps hitting
@@ -1109,10 +1109,13 @@ export default function Give() {
     // A saved-card tap answered with a payment page: nothing was charged to the card, so its attempt kept first is
     // dropped before the page's own record is kept (which may not replace it: mayReplace), as when the person changed.
     if (!r.charged && sentAttempt) await dropPendingAttempt(owner, charity!.slug, sentAttempt);
-    await keepPendingGift(
+    const keptNow = await keepPendingGiftResult(
       owner,
       startedGift({ slug: charity!.slug, charityName: charity!.nameEn, reference: r.reference, token: r.token, charged: Boolean(r.charged), attempt, detailsLater, summary: sent, sentAt: sentAtNow }),
     );
+    // Refused because an earlier saved-card attempt for this charity is kept (it arrived since the check above): the
+    // payment page is not opened, so nothing is paid on it, and the earlier attempt is held as above.
+    if (keptNow.kind === "held") return holdEarlier(keptNow.stored);
     // "Add my details after paying": Receipts doesn't count this gift towards an s18A receipt until they are added.
     if (detailsLater) void markDetailsLater(owner, r.reference);
     // The phone number is no longer asked on the give screen (04/11/2026); a number remembered earlier is dropped.

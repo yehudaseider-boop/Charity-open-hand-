@@ -45,6 +45,18 @@ const REFS_RESET = ["attemptRef", "rememberTouched", "restoredFor"];
 const REFS_KEPT: Record<string, string> = {
   filledFrom: "which remembered details filled the form: the details effect takes them off again for the next person",
 };
+// Refs that never hold anything of a person's.
+const REFS_NO_PERSON: Record<string, string> = {
+  scrollRef: "the scroll view",
+  amountRef: "the amount box",
+  busyRef: "whether a tap holds the screen",
+  leftRef: "whether the screen was left",
+  personEpoch: "counts person changes",
+  attemptOwner: "whose screen the attempt id belonged to: the reset's own bookkeeping",
+  ownerNow: "who is signed in now, for code still running",
+  restoreSkipped: "whether a pick-up waits for the screen to be free",
+};
+const refs = [...src.matchAll(/const (\w+) = useRef\b/g)].map((m) => m[1]);
 const personEffect = (() => {
   const i = src.indexOf("if (personChanged(attemptOwner.current, person))");
   return src.slice(i, src.indexOf("}", i));
@@ -77,5 +89,12 @@ describe("the give screen when the person changes", () => {
     expect(personEffect.length).toBeGreaterThan(0);
     for (const ref of REFS_RESET) expect(personEffect).toMatch(new RegExp(`${ref}\\.current = `));
     for (const ref of Object.keys(REFS_KEPT)) expect(src).toContain(`const ${ref} = useRef`);
+  });
+
+  it("every ref on the screen is let go of, kept with a reason, or holds nothing of a person's", () => {
+    expect(refs.length).toBeGreaterThan(8);
+    const listed = new Set([...REFS_RESET, ...Object.keys(REFS_KEPT), ...Object.keys(REFS_NO_PERSON)]);
+    expect(refs.filter((r) => !listed.has(r))).toEqual([]);
+    expect([...listed].filter((r) => !refs.includes(r))).toEqual([]);
   });
 });

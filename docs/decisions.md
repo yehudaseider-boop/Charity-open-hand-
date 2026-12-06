@@ -964,6 +964,7 @@ Still open (need a decision or the payment provider):
 
 - Yehuda: "everyone must have their own". The income log and maaser/chomesh targets are now kept per signed-in person on the phone; nobody sees anyone else's. Saved charities already live on each person's account.
 - Anything set up before signing in goes to the first person who signs in on that phone (and only them), so a new user doesn't lose it.
+- After a request to delete the account that got no clear answer (06/12/2026), the phone treats the next sign-in ending as deliberate (no "signed out" notice) until a renewal for the same person shows the account still exists.
 
 ## Pooled-fund model (10/10/2026), not built yet
 

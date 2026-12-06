@@ -3,7 +3,7 @@ import { fail, keychain } from "./stubs/expo-secure-store";
 
 // A shared phone (06/12/2026): nobody sees another person's gifts, name or details.
 const { withoutGiver, confirmationLine, cleanPendingGift, giftLead, settledLine, mayReplace } = await import("../apps/mobile/src/lib/pending-gift");
-const { personChanged, personKey, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } = await import("../apps/mobile/src/lib/shared-phone");
+const { heldBy, personChanged, personKey, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } = await import("../apps/mobile/src/lib/shared-phone");
 const { keepPendingGift, keepPendingGiftResult, loadPendingGift, loadPendingGifts, dropPendingAttempt } = await import("../apps/mobile/src/lib/pending-gift-store");
 const { loadDetails, saveDetails } = await import("../apps/mobile/src/lib/donor-details");
 const { cacheKey, writeGivingCache } = await import("../apps/mobile/src/lib/giving-cache");
@@ -324,5 +324,31 @@ describe("a saved-card tap held by an earlier attempt never charges (review 06/1
     expect(restoreNow(false, true)).toBe("none");
     expect(retryOnRelease(true)).toBe(true);
     expect(retryOnRelease(false)).toBe(false);
+  });
+});
+
+describe("a payment-page tap is held too by an earlier saved-card attempt (review 06/12/2026)", () => {
+  const attempt = (id: string) => cleanPendingGift({ ...annsGift, reference: null, token: null, charged: true, attemptId: id })!;
+
+  it("the kept attempt for the charity holds the tap, and the payment is never started", async () => {
+    await keepPendingGiftResult("ann", attempt("a1"));
+    const keep = heldBy(await loadPendingGift("ann", "meals"));
+    const start = vi.fn(async () => "page");
+    expect(await startUnlessHeld(keep, start)).toEqual({ held: expect.objectContaining({ attemptId: "a1" }) });
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("a kept payment-page gift, or nothing kept, doesn't hold it", async () => {
+    expect(heldBy(null)).toBeNull();
+    expect(heldBy(annsGift)).toBeNull();
+    const start = vi.fn(async () => "page");
+    expect(await startUnlessHeld(heldBy(annsGift), start)).toEqual({ started: "page" });
+  });
+
+  it("the page's own record is refused over a kept attempt, and says so", async () => {
+    await keepPendingGiftResult("ann", attempt("a1"));
+    const r = await keepPendingGiftResult("ann", annsGift);
+    expect(r.kind).toBe("held");
+    expect((await loadPendingGift("ann", "meals"))?.attemptId).toBe("a1");
   });
 });

@@ -99,3 +99,12 @@ export function restoreNow(hasGift: boolean, busy: boolean): "restore" | "skip" 
 export function retryOnRelease(skipped: boolean): boolean {
   return skipped;
 }
+
+/**
+ * For a payment-page tap: the gift kept for this charity, if it carries a saved-card attempt id, holds the tap just as
+ * a refused keep does (review 06/12/2026): that attempt may have charged, so nothing new is started until it is asked
+ * about. A kept payment-page gift (no attempt id) doesn't hold anything.
+ */
+export function heldBy(kept: PendingGift | null): KeepResult | null {
+  return kept && kept.attemptId ? { kind: "held", stored: kept } : null;
+}
