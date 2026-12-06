@@ -8,8 +8,8 @@ import * as WebBrowser from "expo-web-browser";
 import { POLICY_VERSION } from "@shared/policy";
 import type { Gift, Receipt, Recurring } from "@/data/giving";
 import { toElsewhere, type Elsewhere, type ElsewhereRow } from "./ledger";
-import { forgetDetails } from "./donor-details";
-import { cacheKey, forgetGivingCache, writeGivingCache } from "./giving-cache";
+import { cacheKey, forgetGivingCache, givingCacheOwner, writeGivingCache } from "./giving-cache";
+import { forgetOnSignOut, sessionEnd } from "./session-end";
 import { syncGiverType } from "./giver-type";
 import { secureStorage } from "./secure-storage";
 import { fromCache, isMissingColumn, newArrivals, seenFrom, toCache, type Seen, toGifts, toReceipts, toRecurring, type DonationRow, type KindRow, type ReceiptRow, type RecurringRow } from "./live-giving";
@@ -48,6 +48,9 @@ type AccountValue = {
   /** Donations that arrived since the donor last looked: the app thanks them. */
   arrived: Gift[];
   dismissArrived(): void;
+  /** The sign-in ended without the person pressing Sign out (it ran out or was revoked): the app says so once. */
+  signedOutNotice: boolean;
+  dismissSignedOutNotice(): void;
   /** The signed-in donor's current access token, so our own server knows who is giving (null when signed out). */
   accessToken(): Promise<string | null>;
   /**
@@ -238,6 +241,9 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const settleRun = useRef(0);
   const agreedFor = useRef<string | null>(null);
   const lastUser = useRef<string | null>(null);
+  // Set while the person's own Sign out runs, so its SIGNED_OUT event isn't taken for a sign-in that ended by itself.
+  const leaving = useRef(false);
+  const [signedOutNotice, setSignedOutNotice] = useState(false);
 
   const settle = useCallback(async (s: Session | null) => {
     const run = ++settleRun.current;
@@ -253,13 +259,14 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     // Someone else signed in: nothing of the last person's stays on screen.
     if (lastUser.current && lastUser.current !== s.user.id) {
       // Their offline copy goes too: without a SIGNED_OUT event nothing else would sweep it.
-      void forgetGivingCache(lastUser.current);
+      void forgetOnSignOut(lastUser.current);
       lastCached.current = null;
       setLive(null);
       setLoadError(false);
       setArrived([]);
     }
     lastUser.current = s.user.id;
+    setSignedOutNotice(false);
     // Someone really signed in: the demo is over.
     setDemo(false);
     void secureStorage.removeItem(DEMO_KEY).catch(() => undefined);
@@ -284,11 +291,21 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       // A routine token refresh is the same person: no need to re-check anything.
       if (event === "TOKEN_REFRESHED") return setSession(s);
-      // The session ended (they signed out, or it was revoked): their giving does not stay on the phone.
-      // Only this event: a missing session at start-up can just mean the phone is offline.
+      // The session ended (they signed out, or it ran out or was revoked): their giving and remembered details do not
+      // stay on the phone, the same either way (session-end.ts, 06/12/2026), and an ending they didn't ask for is said
+      // on screen. Only this event: a missing session at start-up can just mean the phone is offline.
       if (event === "SIGNED_OUT") {
         lastCached.current = null;
-        void forgetGivingCache(lastUser.current);
+        const deliberate = leaving.current;
+        const was = lastUser.current;
+        lastUser.current = null;
+        void (async () => {
+          // After a restart the app doesn't know who it was; the phone's note of whose giving it holds does.
+          const whoWas = was ?? (await givingCacheOwner());
+          const end = sessionEnd(event, { deliberate, whoWas });
+          if (end.forget) await forgetOnSignOut(was);
+          if (end.notice) setSignedOutNotice(true);
+        })();
       }
       settle(s);
     });
@@ -419,6 +436,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       refreshing,
       arrived,
       dismissArrived: () => setArrived([]),
+      signedOutNotice,
+      dismissSignedOutNotice: () => setSignedOutNotice(false),
       accessToken,
       deletionToken,
       async sendCode(email) {
@@ -475,9 +494,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       exitDemo,
       async signOut() {
         // Their giving and remembered details don't stay on the phone once they sign out (goals and
-        // income are kept, by design: "stay on this phone", under their own user id).
-        await forgetGivingCache(session?.user.id);
-        await forgetDetails(session?.user.id ?? null).catch(() => undefined);
+        // income are kept, by design: "stay on this phone", under their own user id). The same as when a sign-in
+        // simply ends (session-end.ts).
+        setSignedOutNotice(false);
+        await forgetOnSignOut(session?.user.id ?? null);
         lastCached.current = null;
         if (supabase) {
           // Offline with an expired sign-in, Supabase's sign-out answers with an error and keeps the session on the
@@ -485,7 +505,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
           // shared phone the next person would be in their account. So the session is removed from the phone here
           // too, and the app shows signed out whatever the server said.
           // This phone only (30/11/2026): the website and other devices stay signed in, as on the website.
+          // Marked as theirs while it runs: the SIGNED_OUT event it sends (before it returns) is then not taken for a
+          // sign-in that ended by itself, so no "You've been signed out" notice.
+          leaving.current = true;
           const { error } = await supabase.auth.signOut({ scope: "local" }).catch((e: unknown) => ({ error: e }));
+          leaving.current = false;
           if (error) {
             const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
             if (key) await secureStorage.removeItem(key).catch(() => undefined);
@@ -525,7 +549,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       },
     }),
-    [status, session, live, loadError, refreshing, refresh, arrived, accessToken, deletionToken, demo, enterDemo, exitDemo, settle],
+    [status, session, live, loadError, refreshing, refresh, arrived, signedOutNotice, accessToken, deletionToken, demo, enterDemo, exitDemo, settle],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

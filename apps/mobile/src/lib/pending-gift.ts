@@ -155,3 +155,22 @@ export function inHistory(history: readonly { id: string }[], reference: string 
   const counted = Boolean(reference) && history.some((g) => g.id === reference);
   return { counted, firstOnly: counted && history.every((g) => g.id === reference) };
 }
+
+/**
+ * A shared phone (06/12/2026). A gift given while signed out is kept in the phone's signed-out record so the person who
+ * gave it can still check it (Progress, and the give screen for that charity). It is shown only while nobody is signed
+ * in (a different signed-in person never sees it; see adoptSignedOut for the one who gave it), and then only as the
+ * charity, the amount and when it was started: never the email it was given with or the giver's own label, since
+ * whoever picks up the phone next may not be the giver. The record itself keeps the email, only so the gift can move to
+ * the giver's own record when they sign in with it. A saved-card attempt (the one that must never be charged twice) is
+ * always a signed-in person's, so it is never in this record and is untouched by this.
+ */
+export function withoutGiver<T extends { summary: GiftSnapshot }>(g: T): T {
+  return { ...g, summary: { ...g.summary, email: "", label: null } };
+}
+
+/** The confirmation line on the thank-you, naming the email only when the screen may show it (withoutGiver). */
+export function confirmationLine(email: string, confirming: boolean): string {
+  const to = email ? email : "the email you gave";
+  return confirming ? `Your confirmation goes to ${to} in a minute. Please don't pay again.` : `A confirmation is on its way to ${to}.`;
+}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, type NativeScrollEvent, type NativeSyntheticEvent, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { rand } from "@/lib/format";
+import { confirmationLine } from "@/lib/pending-gift";
 import { colors, fonts, radius, space } from "@/theme/tokens";
 import type { Goal } from "@/lib/goals";
 import { photoLightUntil, statusBarStyle, type BarStyle } from "@/lib/status-bar";
@@ -107,7 +108,8 @@ export function GiftSent({
     : gift.confirming
       ? `Confirming your gift · ${rand(gift.cents)} to ${charityName}`
       : `${rand(gift.cents)} to ${charityName}, done`;
-  const emailLine = gift.confirming ? `Your confirmation goes to ${gift.email} in a minute. Please don't pay again.` : `A confirmation is on its way to ${gift.email}.`;
+  // No email when it may not be shown (a gift picked up again while signed out: withoutGiver).
+  const emailLine = confirmationLine(gift.email, gift.confirming);
   const contributionLine = gift.contributionCents > 0 ? `And ${rand(gift.contributionCents)} to Givezy${gift.monthly ? " a month" : ""}. Thank you.` : null;
   // The one question after a gift: the goal invitation (first gift) comes before the monthly one, and sharing steps aside for it.
   const offer = !invite && !gift.confirming ? monthlyOffer : null;
@@ -262,7 +264,7 @@ export function GiftSent({
             {invite.signedIn ? null : (
               <View style={styles.streak}>
                 <Text style={{ flex: 1, color: colors.navy, fontSize: 16, lineHeight: 22 }}>
-                  Sign in with {gift.email} and your gifts are counted towards your goal.
+                  Sign in with {gift.email || "the email you gave"} and your gifts are counted towards your goal.
                 </Text>
                 <TextLink label="Sign in" onPress={() => router.dismissTo("/account")} />
               </View>

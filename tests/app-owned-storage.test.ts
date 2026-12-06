@@ -41,9 +41,9 @@ describe("personal records on a shared phone", () => {
     await saveDetails(null, { first_name: "Ann", last_name: "Smith", email: "ann@example.com", phone: "" });
     expect(await loadDetails("ben")).toBeNull();
     expect(await loadOwned("x", "ben", { adoptShared: false })).toBeNull();
-    // Still there for signed-out use on this phone, and the key names are unchanged.
-    expect(await loadDetails(null)).toMatchObject({ first_name: "Ann" });
-    expect(store.has("nediv-lev.donor-details")).toBe(true);
+    // Not kept for the next signed-out person either (shared phone, 06/12/2026; tests/app-shared-phone.test.ts).
+    expect(await loadDetails(null)).toBeNull();
+    expect(store.has("nediv-lev.donor-details")).toBe(false);
     expect(store.has("nediv-lev.donor-details.u.ben")).toBe(false);
   });
 });

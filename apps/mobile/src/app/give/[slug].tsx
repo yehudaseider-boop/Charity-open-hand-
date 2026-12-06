@@ -57,7 +57,7 @@ import { confirmThen, openSite, openUrl } from "@/lib/open-site";
 import { afterCheckAgain, afterReply, messageOutcome } from "@/lib/give-after";
 import { afterPaymentMessage, afterPaymentTone, cardLabel, centsToInput, checkReady, lastLabel, newAttemptId, newCardNoReplyMessage, paymentStatus, quickAmounts, startPayment, type MessageTone, type ReadyReply, type RememberedDetails } from "@/lib/pay-api";
 import { helpLine } from "@/lib/help";
-import { inHistory, settles, snapshotTotal, type GiftSnapshot, type PendingGift } from "@/lib/pending-gift";
+import { inHistory, settles, snapshotTotal, withoutGiver, type GiftSnapshot, type PendingGift } from "@/lib/pending-gift";
 import { afterPaymentMade, leavePrompt } from "@/lib/give-leave";
 import { dropPendingAttempt, dropPendingGift, keepPendingGift, loadPendingGift, markDetailsLater } from "@/lib/pending-gift-store";
 import { donateUrl, SITE_URL } from "@/lib/website";
@@ -339,8 +339,11 @@ export default function Give() {
     const who = `${owner ?? "-"}:${slug}`;
     if (restoredFor.current === who) return;
     let live = true;
-    loadPendingGift(owner, slug, accountEmail).then(async (p) => {
+    loadPendingGift(owner, slug, accountEmail).then(async (kept) => {
       if (!live || restoredFor.current === who) return;
+      // Signed out, a gift from the phone's signed-out record shows only its charity and amount, never the email it was
+      // given with: on a shared phone the person holding it now may not be the giver (06/12/2026, withoutGiver).
+      const p = kept && !owner ? withoutGiver(kept) : kept;
       restoredFor.current = who;
       // A gift started on this screen in the meantime is the one that counts.
       if (!p || busyRef.current) return;
@@ -350,7 +353,7 @@ export default function Give() {
       // The card charge comes back too (fresh review, 25/11/2026): without it the resent total differed from the held
       // one, and a saved-card gift could never be resolved.
       setCoverCharge((p.summary.cardChargeCents ?? 0) > 0);
-      setEmail(p.summary.email);
+      if (p.summary.email) setEmail(p.summary.email);
       if (p.summary.label) setLabel(p.summary.label);
       if (p.attemptId) {
         // A saved-card charge: held exactly as it was sent, under the same attempt id, so it is never charged twice.

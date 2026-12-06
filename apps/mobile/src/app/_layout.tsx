@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PreviewChrome } from "@/components/preview-chrome";
 import { SetupMissing } from "@/components/setup-missing";
+import { SignedOutNotice } from "@/components/signed-out-notice";
 import { AccountProvider } from "@/lib/account";
 import { SETUP_MISSING } from "@/lib/give-entry";
 import { ReminderProvider } from "@/lib/reminder";
@@ -69,6 +70,8 @@ export default function RootLayout() {
             <Stack.Screen name="index" options={{ animation: "fade" }} />
             <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
           </Stack>
+          {/* A sign-in that ended by itself is said over whatever screen is open (shared phone, 06/12/2026). */}
+          <SignedOutNotice />
         </PreviewChrome>
       </ReminderProvider>
       </SavedProvider>

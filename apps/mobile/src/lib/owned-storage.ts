@@ -26,3 +26,8 @@ export async function loadOwned(base: string, userId: string | null, opts: { ado
 export function saveOwned(base: string, userId: string | null, value: string): Promise<void> {
   return secureStorage.setItem(keyFor(base, userId), value);
 }
+
+/** Take one person's copy off the phone (or the signed-out copy, for null). */
+export function removeOwned(base: string, userId: string | null): Promise<void> {
+  return secureStorage.removeItem(keyFor(base, userId));
+}

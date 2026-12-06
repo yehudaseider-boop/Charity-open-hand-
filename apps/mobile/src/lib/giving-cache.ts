@@ -15,6 +15,11 @@ export async function writeGivingCache(userId: string, value: string): Promise<v
   await secureStorage.setItem(OWNER_KEY, userId);
 }
 
+/** Whose copy the phone holds, if anyone's: after a restart, the only record of who was signed in last. */
+export async function givingCacheOwner(): Promise<string | null> {
+  return secureStorage.getItem(OWNER_KEY).catch(() => null);
+}
+
 /** Remove the copy (and the note) for this person, or for whoever last had one. */
 export async function forgetGivingCache(userId?: string | null): Promise<void> {
   const owner = await secureStorage.getItem(OWNER_KEY).catch(() => null);
