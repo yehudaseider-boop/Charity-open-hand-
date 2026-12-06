@@ -180,8 +180,7 @@ export function confirmationLine(email: string, confirming: boolean): string {
  * the phone can't know whose it is, so the signed-out lines never say "your", "on this phone" or "Thank you".
  * `total` is already in words (giftTotalWords). Signed in or out, the lead is the same.
  */
-export function giftLead(total: string, charityName: string, signedOut: boolean): string {
-  void signedOut;
+export function giftLead(total: string, charityName: string): string {
   return `${total} to ${charityName}`;
 }
 
@@ -213,7 +212,7 @@ export function checkingTitle(signedOut: boolean): string {
  */
 export function settledLine(outcome: SettledOutcome, total: string, charityName: string, signedOut: boolean): string {
   if (signedOut) {
-    const lead = giftLead(total, charityName, true);
+    const lead = giftLead(total, charityName);
     return outcome === "paid"
       ? lead
       : outcome === "reversed"

@@ -245,7 +245,7 @@ describe("what the give screen puts back from a kept gift", () => {
 
 describe("Progress's words for a waiting gift", () => {
   it("signed out (Yehuda, 06/12/2026): no 'your', no 'on this phone', no 'Thank you'", () => {
-    expect(giftLead("R500", "Meals Fund", true)).toBe("R500 to Meals Fund");
+    expect(giftLead("R500", "Meals Fund")).toBe("R500 to Meals Fund");
     expect(checkingTitle(true)).toBe("Checking a gift");
     expect(settledTitle("paid", true)).toBe("Gift went through");
     expect(settledTitle("failed", true)).toBe("Gift didn't go through");
@@ -269,7 +269,6 @@ describe("Progress's words for a waiting gift", () => {
   });
 
   it("signed in, the words are as before", () => {
-    expect(giftLead("R500", "Meals Fund", false)).toBe("R500 to Meals Fund");
     expect(checkingTitle(false)).toBe("Checking your gift");
     expect(settledTitle("paid", false)).toBe("Your gift went through");
     for (const o of ["failed", "not_found", "reversed"] as const) expect(settledTitle(o, false)).toBe("Your gift didn't go through");

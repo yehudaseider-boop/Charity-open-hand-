@@ -128,7 +128,7 @@ function PendingGiftsFor() {
           return (
             <View key={g.slug} style={[styles.card, styles.waiting]} accessibilityRole="alert" accessibilityLiveRegion="polite">
               <Text style={styles.title}>We can&apos;t check this gift any more</Text>
-              <Text style={styles.body}>{`${giftLead(total, g.charityName, owner === null)}, started at ${when}. ${expiredCheckMessage(owner !== null)}`}</Text>
+              <Text style={styles.body}>{`${giftLead(total, g.charityName)}, started at ${when}. ${expiredCheckMessage(owner !== null)}`}</Text>
               <View style={styles.actions}>
                 {owner === null ? <Button label="Sign in to see your gifts" onPress={() => { dismiss(g.slug); router.navigate("/account"); }} /> : null}
                 <TextLink label="Done" onPress={() => dismiss(g.slug)} />
@@ -193,7 +193,7 @@ function PendingGiftsFor() {
           <View key={g.slug} style={[styles.card, styles.waiting]} accessibilityRole="alert" accessibilityLiveRegion="polite">
             <Text style={styles.title}>{checkingTitle(owner === null)}</Text>
             <Text style={styles.body}>
-              {`${giftLead(total, g.charityName, owner === null)}, started at ${when}. `}
+              {`${giftLead(total, g.charityName)}, started at ${when}. `}
               {checking
                 ? "Asking the payment provider whether it went through…"
                 : s.kind === "waiting" && s.outcome === "unknown"
@@ -202,7 +202,7 @@ function PendingGiftsFor() {
                   ? `Something about this payment needs a person to look at it. Please don't pay again. A person will look at it. To ask about it, contact us.${s.at ? ` Last checked at ${hhmm(s.at)}.` : ""}`
                   : `We haven't heard yet whether it went through. If you finished paying, please don't pay again.${s.kind === "waiting" && s.at ? ` Last checked at ${hhmm(s.at)}.` : ""}`}
             </Text>
-            <Button label={checking ? "Checking your payment…" : "Check again"} disabled={checking} onPress={() => void ask(g)} />
+            <Button label={checking ? (owner === null ? "Checking the payment…" : "Checking your payment…") : "Check again"} disabled={checking} onPress={() => void ask(g)} />
             <View style={styles.actions}>
               {g.charged ? null : (
                 <TextLink
