@@ -12,14 +12,15 @@ import { Text } from "./text";
  */
 export function OneTapSetting() {
   const { chosen, fromPhone } = useOneTap();
-  // A choice the phone couldn't keep still applies now; it says so, rather than seeming saved.
-  const [notKept, setNotKept] = useState(false);
+  // A choice the phone couldn't keep still applies now; it says so, by which way it was switched, rather than seeming
+  // saved. Off not kept matters most: one tap would quietly come back next time the app opens.
+  const [notKept, setNotKept] = useState<"on" | "off" | null>(null);
   if (!GIVE_IN_APP) return null;
   const choose = (on: boolean) => {
-    setNotKept(false);
+    setNotKept(null);
     // An answer about an older change (a quick off and on) is null and changes nothing on screen.
     void chooseOneTap(on).then((kept) => {
-      if (kept !== null) setNotKept(!kept);
+      if (kept !== null) setNotKept(kept ? null : on ? "on" : "off");
     });
   };
   return (
@@ -38,7 +39,9 @@ export function OneTapSetting() {
         ) : null}
         {notKept ? (
           <Text variant="label" style={{ color: colors.danger }} accessibilityLiveRegion="polite">
-            We couldn&apos;t save this on your phone, so it only lasts until you close the app. Switch it off and on to try again.
+            {notKept === "on"
+              ? "We couldn't save this on your phone, so it only lasts until you close the app. Switch it off and on to try again."
+              : "We couldn't save this on your phone, so Give may be one tap again when you next open the app. Switch it on and off to try again."}
           </Text>
         ) : null}
       </View>

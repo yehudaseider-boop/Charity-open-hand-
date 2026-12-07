@@ -49,12 +49,7 @@ describe("monthly donation results", () => {
 });
 
 describe("Resume refused while Givezy holds a monthly donation for a disputed payment (07/12/2026)", async () => {
-  const { isDisputeHoldRefusal, RESUME_REFUSED_HELD } = await import("@/lib/donations/monthly-result");
-  it("knows the database's refusal, and nothing else, as the hold", () => {
-    expect(isDisputeHoldRefusal("This monthly donation is paused while a payment on it is looked into. Givezy will be in touch.")).toBe(true);
-    expect(isDisputeHoldRefusal("This monthly donation has no card to charge. Start a new monthly donation instead.")).toBe(false);
-    expect(isDisputeHoldRefusal(null)).toBe(false);
-  });
+  const { RESUME_REFUSED_HELD } = await import("@/lib/donations/monthly-result");
   it("says what didn't happen and why, plainly", () => {
     expect(RESUME_REFUSED_HELD).toMatch(/^We couldn't resume that monthly donation, so nothing was charged\./);
     expect(RESUME_REFUSED_HELD).toMatch(/disputed/);

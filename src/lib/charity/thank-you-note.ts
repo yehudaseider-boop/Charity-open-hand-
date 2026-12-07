@@ -38,6 +38,25 @@ export function hasWebAddress(text: string): boolean {
  */
 const ENDINGS = "com|org|net|za|co|io|ly|me|info|biz|ngo|africa|xyz|app|online|site|link|click|top|shop|store|live|church|charity|foundation|fund|gives|donate";
 const WRITTEN_OUT = new RegExp(`\\b[a-z0-9-]+(?:\\s*(?:\\(dot\\)|\\[dot\\])\\s*|\\s+dot\\s+|\\s+\\.\\s+)(?:${ENDINGS})\\b(?:\\s*\\.\\s*za\\b)?`, "gi");
+/** A whole address with its dots written out or real ("www dot givezy dot co dot za"), to check whether it is ours. */
+const SPELLED_HOST = /[a-z0-9-]+(?:(?:\s*(?:\(dot\)|\[dot\])\s*|\s+dot\s+|\s+\.\s+|\.)[a-z0-9-]+)+/gi;
+
+/**
+ * The written-out addresses in the text that aren't one of `ownHosts` ("givezy dot co dot za" is ours; "evil dot
+ * givezy dot co dot za" and "givezy dot co dot za dot evil dot com" aren't).
+ */
+function writtenOutOutside(text: string, ownHosts: readonly string[]): string[] {
+  const hosts = ownHosts.map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const spans = hosts.length ? [...text.matchAll(SPELLED_HOST)].map((m) => ({ from: m.index, to: m.index + m[0].length, text: m[0] })) : [];
+  const own = (from: number) => {
+    const span = spans.find((x) => x.from <= from && from < x.to);
+    if (!span) return false;
+    const dotted = span.text.toLowerCase().replace(/\s*(?:\(dot\)|\[dot\])\s*|\s+dot\s+|\s+\.\s+/g, ".");
+    return hosts.some((h) => dotted === h || dotted === `www.${h}`);
+  };
+  return [...text.matchAll(new RegExp(WRITTEN_OUT.source, "gi"))].filter((m) => !own(m.index)).map((m) => m[0]);
+}
+
 // No lookbehind: this file also runs in the phone app.
 const NUMBER_ADDRESS = /(?:^|[^\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/g;
 
@@ -46,13 +65,13 @@ const NUMBER_ADDRESS = /(?:^|[^\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/g;
  * thank-you or journey email, flagged for a look)? An address outside Givezy (hasOutsideWebAddress), plus written-out and
  * number addresses. Outside addresses are refused anyway where they are typed (review 02/12/2026, kept on 07/12/2026), so
  * in practice the flag is for what slips past those checks. A link to one of `ownHosts` (Givezy's own addresses, the
- * same rule that lets them through) isn't flagged: it is safe, and would only fill Givezy's list. A plain email address
+ * same rule that lets them through) isn't flagged, typed or written out ("givezy dot co dot za"): it is safe, and would
+ * only fill Givezy's list. Number addresses are always flagged. A plain email address
  * alone is fine. With no hosts, any web address counts.
  */
 export function mentionsWebAddress(text: string, ownHosts: readonly string[] = []): boolean {
-  WRITTEN_OUT.lastIndex = 0;
   NUMBER_ADDRESS.lastIndex = 0;
-  return hasOutsideWebAddress(text, ownHosts) || WRITTEN_OUT.test(text) || NUMBER_ADDRESS.test(text);
+  return hasOutsideWebAddress(text, ownHosts) || writtenOutOutside(text, ownHosts).length > 0 || NUMBER_ADDRESS.test(text);
 }
 
 /** What the charity sees before sending words that mentionsWebAddress flags. */
@@ -72,7 +91,7 @@ export function webAddressesIn(text: string, max = 5, ownHosts: readonly string[
     const token = raw.replace(/^[("'<[]+/, "").replace(/[)"'>\],;:!?.]+$/, "");
     if (token && (hasOutsideWebAddress(token, ownHosts) || new RegExp(NUMBER_ADDRESS.source).test(token))) add(token);
   }
-  for (const m of text.matchAll(new RegExp(WRITTEN_OUT.source, "gi"))) add(m[0].replace(/\s+/g, " "));
+  for (const m of writtenOutOutside(text, ownHosts)) add(m.replace(/\s+/g, " "));
   return found.slice(0, max);
 }
 

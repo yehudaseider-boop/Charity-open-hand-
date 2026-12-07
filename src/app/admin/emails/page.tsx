@@ -25,7 +25,7 @@ export default async function FlaggedEmailsPage() {
       <Link href="/admin" className="text-sm text-muted">← Givezy admin</Link>
       <h1 className="font-display text-2xl text-indigo">Emails with a web address</h1>
       <p className="text-sm text-muted">
-        News, appeals and thank-yous charities sent to their donors in the last {FLAG_DAYS} days, and the donor journey emails they have saved, whose words
+        News, appeals and thank-yous charities sent to their donors in the last {FLAG_DAYS} days, and the donor journey emails they have saved (however long ago, as those keep going out), whose words
         have a web address in them, or something that looks like one. Links to Givezy&apos;s own pages aren&apos;t listed. They aren&apos;t blocked: mail
         apps turn a typed address into a link, so check each one is the charity&apos;s own and safe. If one isn&apos;t, contact the charity.
       </p>
@@ -54,7 +54,7 @@ export default async function FlaggedEmailsPage() {
               </li>
             ))}
           </ul>
-          {read.mayBeMore ? <p className="mt-3 text-xs text-muted">We read at most {String(READ_CAP).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} emails of one kind, newest first, so there may be more further back.</p> : null}
+          {read.mayBeMore ? <p className="mt-3 text-xs text-muted">We read at most {String(READ_CAP).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} emails of one kind (the newest sent, or for journey emails the most recently saved), so there may be more we didn&apos;t read.</p> : null}
         </Card>
       )}
     </div>

@@ -30,7 +30,7 @@ describe("the personal thank-you email", () => {
   it("asks first, can't be taken back, and the panel shows on Donors", () => {
     expect(ASK_FIRST).toContain("donor_thanked");
     expect(pageOf("donor_thanked")).toBe("donors");
-    expect(describeDone("donor_thanked", { name: "Sarah Cohen", replyTo: "office@meals.org" }, { base: "/b", publicUrl: null, approved: true }).what).toBe(
+    expect(describeDone("donor_thanked", { name: "Sarah Cohen", replyTo: "office@meals.org" }, { base: "/b", publicUrl: null, approved: true, details: true }).what).toBe(
       // The name is isolated (the plain-string <bdi>), so a right-to-left name can't reorder the sentence.
       "Your thank-you went to ⁨Sarah Cohen⁩. If they reply, it goes to office@meals.org.",
     );

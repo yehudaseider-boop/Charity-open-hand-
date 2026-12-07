@@ -11,7 +11,7 @@ import { loadCharityForManager } from "@/lib/charity/queries";
 import { isOwner, viewerCan } from "@/lib/charity/team";
 import { statusLabels } from "@/lib/charity/status";
 import { reviewWithin } from "@/lib/charity/review-time";
-import { refusedFor } from "@/lib/charity/permissions";
+import { DOCUMENTS_HIDDEN, refusedFor } from "@/lib/charity/permissions";
 import {
   removeDocument,
   saveAddress,
@@ -186,7 +186,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                     we have the signed copy. If you already have it, upload it here.
                   </p>
                 ) : null}
-                <DocumentList docs={documents} removeAction={(docId) => removeDocument.bind(null, id, docId)} />
+                {canDetails ? <DocumentList docs={documents} removeAction={(docId) => removeDocument.bind(null, id, docId)} /> : <p className="text-sm text-muted">{DOCUMENTS_HIDDEN}</p>}
                 <div className="mt-4 border-t border-border pt-4">
                   <UploadForm action={uploadDocument.bind(null, id)} showMandateDate={Boolean(charity.s18a_reference)} canBank={canBank} />
                 </div>
@@ -232,7 +232,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               <ContactReadOnly priv={priv} hidden={!canDetails} />
             )}
           </Card>
-          <Card title="Documents"><DocumentList docs={documents} /></Card>
+          <Card title="Documents">{canDetails ? <DocumentList docs={documents} /> : <p className="text-sm text-muted">{DOCUMENTS_HIDDEN}</p>}</Card>
         </>
       )}
     </div>

@@ -88,16 +88,21 @@ export const loadCharityForManager = cache(async function loadCharityForManager(
     // the charity row itself, now that it knows this person manages it.
     admin.from("charities").select(CHARITY_FIELDS).eq("id", id).maybeSingle(),
     admin.from("charity_private").select(MEMBER_PRIVATE_FIELDS).eq("charity_id", id).maybeSingle(),
-    supabase
-      .from("charity_documents")
-      .select("id, document_type, file_name, storage_path, signed_on, uploaded_at")
-      .eq("charity_id", id)
-      .order("uploaded_at"),
+    // The documents themselves: everyone but a viewer (Yehuda, 07/12/2026), read as the person (row-level security
+    // decides, and keeps the bank letter to the owner and finance). For a viewer, only which kinds are uploaded (the
+    // checklist), read by the server: that works the same before and after 20261207000021 closes them to viewers.
+    canDetails
+      ? supabase
+          .from("charity_documents")
+          .select("id, document_type, file_name, storage_path, signed_on, uploaded_at")
+          .eq("charity_id", id)
+          .order("uploaded_at")
+      : admin.from("charity_documents").select("document_type").eq("charity_id", id),
     supabase.from("charity_categories").select("category_id").eq("charity_id", id),
     admin.from("charity_private").select(BANK_FIELDS).eq("charity_id", id).maybeSingle(),
     // Which documents are uploaded, for the application's checklist: the bank confirmation letter is only shown to
     // the owner and finance (team roles), but everyone who may submit needs to know it's there.
-    canBank ? null : admin.from("charity_documents").select("id").eq("charity_id", id).eq("document_type", "bank_confirmation").limit(1),
+    canBank || !canDetails ? null : admin.from("charity_documents").select("id").eq("charity_id", id).eq("document_type", "bank_confirmation").limit(1),
   ]);
   if (charity.error) throw charity.error;
   if (!charity.data) notFound();
@@ -113,8 +118,9 @@ export const loadCharityForManager = cache(async function loadCharityForManager(
     if (canBank) bank = data ?? NO_BANK;
   }
 
-  const documents = (docs.data ?? []) as CharityDocument[];
-  let documentTypes = documents.map((d) => d.document_type);
+  if (docs.error) throw docs.error;
+  const documents = canDetails ? ((docs.data ?? []) as CharityDocument[]) : [];
+  let documentTypes = canDetails ? documents.map((d) => d.document_type) : [...new Set(((docs.data ?? []) as { document_type: DocumentType }[]).map((d) => d.document_type))];
   if (letter) {
     if (letter.error) throw letter.error;
     if (letter.data?.length && !documentTypes.includes("bank_confirmation")) documentTypes = [...documentTypes, "bank_confirmation"];

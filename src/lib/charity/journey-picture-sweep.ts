@@ -161,9 +161,31 @@ async function sweepCharity(db: Db, charityId: string, now: number, deadline: nu
   if (!candidates.length) return { removed: 0, keptMaybeSent: 0 };
 
   // 1. Every email of every journey of this charity: saved, switched on or off, waiting to send.
-  const steps = await db.from("charity_journey_steps").select("image_path").eq("charity_id", charityId).not("image_path", "is", null);
-  if (steps.error) throw steps.error;
-  const used = new Set(((steps.data ?? []) as Row[]).map((r) => String(r.image_path ?? "").toLowerCase()));
+  //    A read returns at most PAGE rows (the database's own limit too), so they are read a page at a time until a page
+  //    comes back short: a picture on a step that wasn't read would otherwise look unused (review 07/12/2026). Each page
+  //    starts after the last email read (by journey and place, not by counting rows), so a journey saved between two
+  //    pages can't shift an email past the read.
+  const used = new Set<string>();
+  let after: { journey: string; position: number } | null = null;
+  for (;;) {
+    if (Date.now() >= deadline) throw new Error("out of time reading journey emails");
+    let q = db
+      .from("charity_journey_steps")
+      .select("journey_id, position, image_path")
+      .eq("charity_id", charityId)
+      .not("image_path", "is", null);
+    if (after) {
+      if (!/^[0-9a-f-]{36}$/i.test(after.journey) || !Number.isInteger(after.position)) throw new Error("journey email key unreadable");
+      q = q.or(`journey_id.gt.${after.journey},and(journey_id.eq.${after.journey},position.gt.${after.position})`);
+    }
+    const steps = await q.order("journey_id").order("position").limit(PAGE);
+    if (steps.error) throw steps.error;
+    const rows = (steps.data ?? []) as Row[];
+    for (const r of rows) used.add(String(r.image_path ?? "").toLowerCase());
+    if (rows.length < PAGE) break;
+    const last = rows[rows.length - 1];
+    after = { journey: String(last.journey_id ?? ""), position: Number(last.position) };
+  }
 
   // 2. Recorded actions Undo can use (a journey's emails before and after a save), in any form: the file's name
   //    anywhere in one keeps it.

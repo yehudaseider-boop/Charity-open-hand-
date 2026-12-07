@@ -75,7 +75,7 @@ const fakeDb = {
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => fakeDb }));
 
 const { agreedMonthlyCardCharge, cardChargeToCover, savedCardChargeCents } = await import("@/lib/fees");
-const { chargeFlagPatch, insertMonthlyWithAgreedCharge, monthlyChargeOf } = await import("@/lib/donations/agreed-card-charge");
+const { chargeChangedNow, chargeFlagPatch, insertMonthlyWithAgreedCharge, monthlyChargeOf } = await import("@/lib/donations/agreed-card-charge");
 const { supabaseMonthlyStore } = await import("@/lib/donations/monthly-store");
 const { cardChargeChangedWords } = await import("@/lib/donations/monthly-reasons");
 
@@ -117,8 +117,12 @@ describe("the agreed card charge, worked out (shared with the app)", () => {
   it("a change of rates doesn't change the amount, and says the rates changed (up or down)", () => {
     expect(agreedMonthlyCardCharge(850, true, 731)).toEqual({ cents: 731, rateChanged: true });
     expect(agreedMonthlyCardCharge(600, true, 731)).toEqual({ cents: 731, rateChanged: true });
-    // Rates taken away altogether (none known today): still the agreed amount, flagged.
-    expect(agreedMonthlyCardCharge(0, true, 731)).toEqual({ cents: 731, rateChanged: true });
+  });
+  it("no rates known today (none set, or another gateway's): the agreed amount, and never 'changed' (review 07/12/2026)", () => {
+    expect(agreedMonthlyCardCharge(null, true, 731)).toEqual({ cents: 731, rateChanged: false });
+    // An older one with nothing saved: none, as before (no rate is ever guessed).
+    expect(agreedMonthlyCardCharge(null, true, null)).toEqual({ cents: 0, rateChanged: false });
+    expect(agreedMonthlyCardCharge(null, false, 731)).toEqual({ cents: 0, rateChanged: false });
   });
   it("an older monthly donation without a saved charge collects today's, as before", () => {
     for (const none of [null, undefined, "", "abc", -5, 7.5]) expect(agreedMonthlyCardCharge(850, true, none)).toEqual({ cents: 850, rateChanged: false });
@@ -138,25 +142,43 @@ describe("the agreed card charge, worked out (shared with the app)", () => {
 
 describe("a monthly donation's card charge from its row", () => {
   it("saved: the agreed amount; today's rates changed: still the agreed amount, flagged", () => {
-    expect(monthlyChargeOf(monthly())).toEqual({ cents: AGREED_A, rateChanged: false });
+    expect(monthlyChargeOf(monthly())).toEqual({ cents: AGREED_A, rateChanged: false, ratesKnown: true });
     ratesToday = RATES_B;
     const todayB = cardChargeToCover(18_000, RATES_B);
     expect(todayB).not.toBe(AGREED_A);
-    expect(monthlyChargeOf(monthly())).toEqual({ cents: AGREED_A, rateChanged: true });
+    expect(monthlyChargeOf(monthly())).toEqual({ cents: AGREED_A, rateChanged: true, ratesKnown: true });
   });
   it("older (nothing saved): today's charge, which follows the rates as before", () => {
-    expect(monthlyChargeOf(monthly({ card_charge_cents: null }))).toEqual({ cents: AGREED_A, rateChanged: false });
+    expect(monthlyChargeOf(monthly({ card_charge_cents: null }))).toEqual({ cents: AGREED_A, rateChanged: false, ratesKnown: true });
     ratesToday = RATES_B;
-    expect(monthlyChargeOf(monthly({ card_charge_cents: undefined }))).toEqual({ cents: cardChargeToCover(18_000, RATES_B), rateChanged: false });
+    expect(monthlyChargeOf(monthly({ card_charge_cents: undefined }))).toEqual({ cents: cardChargeToCover(18_000, RATES_B), rateChanged: false, ratesKnown: true });
   });
   it("not covering the charge: none", () => {
-    expect(monthlyChargeOf(monthly({ covers_card_charge: false, card_charge_cents: null }))).toEqual({ cents: 0, rateChanged: false });
+    expect(monthlyChargeOf(monthly({ covers_card_charge: false, card_charge_cents: null }))).toEqual({ cents: 0, rateChanged: false, ratesKnown: true });
   });
   it("the flag is set once when the rates change, and cleared when they match again", () => {
     expect(chargeFlagPatch(true, null, NOW)).toEqual({ card_charge_changed_at: NOW.toISOString() });
     expect(chargeFlagPatch(true, "2026-12-01T00:00:00Z", NOW)).toBeNull();
     expect(chargeFlagPatch(false, "2026-12-01T00:00:00Z", NOW)).toEqual({ card_charge_changed_at: null });
     expect(chargeFlagPatch(false, null, NOW)).toBeNull();
+     // No rates known: nothing could be compared, so the flag is neither set nor cleared.
+    expect(chargeFlagPatch(false, "2026-12-01T00:00:00Z", NOW, false)).toBeNull();
+    expect(chargeFlagPatch(true, null, NOW, false)).toBeNull();
+  });
+  it("no rates known today: the agreed amount, not 'changed'; nothing saved and none known: none", () => {
+    ratesToday = null;
+    expect(monthlyChargeOf(monthly())).toEqual({ cents: AGREED_A, rateChanged: false, ratesKnown: false });
+    expect(monthlyChargeOf(monthly({ card_charge_cents: null }))).toEqual({ cents: 0, rateChanged: false, ratesKnown: false });
+  });
+  it("shown as changed: today's rates when known (a flag the run left behind doesn't count); without rates, the earlier flag", () => {
+    expect(chargeChangedNow(monthly())).toBe(false);
+    expect(chargeChangedNow(monthly({ card_charge_changed_at: "2026-12-01T00:00:00Z" }))).toBe(false);
+    ratesToday = RATES_B;
+    expect(chargeChangedNow(monthly())).toBe(true);
+    ratesToday = null;
+    expect(chargeChangedNow(monthly())).toBe(false);
+    expect(chargeChangedNow(monthly({ card_charge_changed_at: "2026-12-01T00:00:00Z" }))).toBe(true);
+    expect(chargeChangedNow(monthly({ covers_card_charge: false, card_charge_changed_at: "2026-12-01T00:00:00Z" }))).toBe(false);
   });
 });
 
@@ -185,6 +207,15 @@ describe("the monthly collection (the store's list of what is due)", () => {
     ratesToday = RATES_A;
     await due();
     expect(updates).toEqual([{ id: monthlies[0].id, patch: { card_charge_changed_at: null } }]);
+  });
+
+  it("no rates known today: the agreed amount is collected, and the flag is left as it is (neither set nor cleared)", async () => {
+    ratesToday = null;
+    monthlies = [monthly()];
+    expect((await due())[0].cardChargeCents).toBe(AGREED_A);
+    monthlies = [monthly({ card_charge_changed_at: "2026-12-01T00:00:00Z" })];
+    expect((await due())[0].cardChargeCents).toBe(AGREED_A);
+    expect(updates).toEqual([]);
   });
 
   it("an older monthly donation (nothing saved) collects today's charge and is never flagged", async () => {

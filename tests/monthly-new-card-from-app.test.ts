@@ -34,8 +34,12 @@ const monthly = {
 };
 
 // A made-up card charge for the test: 3% of what it is worked out on (the gift, plus any contribution). Never a real rate.
+// `rates.giftOnly`: the charge is worked out on the gift alone (each side pays its own share, `coverGiftOnly`).
+// `rates.none`: no rates known today (none set, or another gateway's).
+const rates = vi.hoisted(() => ({ giftOnly: false, none: false }));
 vi.mock("@/lib/donations/card-charge", () => ({
-  monthlyCardCharge: (amount: number, contribution: number, covers: boolean) => (covers ? Math.round((amount + contribution) * 0.03) : 0),
+  cardChargeRates: () => (rates.none ? null : { percentPpm: 30_000, fixedCents: 0, vatOnTopPpm: 0, ...(rates.giftOnly ? { coverGiftOnly: true } : {}) }),
+  monthlyCardCharge: (amount: number, contribution: number, covers: boolean) => (covers ? Math.round((rates.giftOnly ? amount : amount + contribution) * 0.03) : 0),
 }));
 
 let gifts: Record<string, unknown>[];
@@ -207,6 +211,36 @@ describe("Update my card after the card-charge rates changed (07/12/2026)", () =
   it("from the app (no contribution on this payment): this payment's charge is worked out on what it holds; later months stay as agreed", async () => {
     const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
     expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 600, totalCents: 20_600, monthlyTotalCents: 21_700 });
+  });
+
+  it("from the app, when the charge is on the gift alone: leaving out the contribution doesn't change it, so the agreed charge is paid", async () => {
+    rates.giftOnly = true;
+    try {
+      const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+      // Agreed R7; today's rate on the gift alone would give R6, but this payment is the one they agreed to.
+      expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 700, totalCents: 20_700, monthlyTotalCents: 21_700 });
+      expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toMatchObject({ ok: true });
+      expect(stored).toEqual([{ amountCents: 20_000, contributionCents: 0, cardChargeCents: 700, totalCents: 20_700 }]);
+    } finally {
+      rates.giftOnly = false;
+    }
+  });
+
+  it("from the app with no rates known today: the agreed charge, never none (review 07/12/2026)", async () => {
+    rates.none = true;
+    try {
+      const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+      expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 700, totalCents: 20_700, monthlyTotalCents: 21_700 });
+    } finally {
+      rates.none = false;
+    }
+  });
+
+  it("from the app when today's rates are higher than agreed: never more than the agreed charge", async () => {
+    // Agreed R5 when the rates were lower; today's made-up 3% on the gift alone is R6.
+    Object.assign(monthly, { card_charge_cents: 500 });
+    const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+    expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 500, totalCents: 20_500, monthlyTotalCents: 21_500 });
   });
 });
 

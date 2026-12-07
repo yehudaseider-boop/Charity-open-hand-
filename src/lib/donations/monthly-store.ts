@@ -118,7 +118,7 @@ export function supabaseMonthlyStore(): MonthlyStore {
         const charge = monthlyChargeOf(r);
         if (agreedColumns) {
           // The rates changed since they agreed: still the agreed amount, and flagged so they can be asked again.
-          const flag = chargeFlagPatch(charge.rateChanged, r.card_charge_changed_at, now);
+          const flag = chargeFlagPatch(charge.rateChanged, r.card_charge_changed_at, now, charge.ratesKnown);
           if (flag) {
             const flagged = await db.from("recurring_donations").update(flag).eq("id", r.id);
             if (flagged.error) console.error("[monthly] could not record that the card charge changed", r.id, flagged.error);

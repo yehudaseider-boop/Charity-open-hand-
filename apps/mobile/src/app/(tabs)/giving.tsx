@@ -25,7 +25,7 @@ import { gifts, givenElsewhere as sampleElsewhere, recurring as sampleRecurring,
 import { ddmmyyyy, hhmm, jhbDay, jhbToday, metaLine, rand } from "@/lib/format";
 import { openGiveScreen } from "@/lib/give-entry";
 import { helpLine } from "@/lib/help";
-import { cardChargeChangedWords, DISPUTE_HELD_WORDS } from "@shared/donations/monthly-reasons";
+import { DISPUTE_HELD_WORDS } from "@shared/donations/monthly-reasons";
 import { byCharity, groupByMonth, percentOf, taxYearsGiven } from "@/lib/giving";
 import { goalProgress, knownLabels, MAX_GOALS, monthTiles, type Goal } from "@/lib/goals";
 import { monthDetail } from "@/lib/month-detail";
@@ -41,7 +41,7 @@ import { useSaved } from "@/lib/saved";
 import { SavedRow } from "@/components/saved-row";
 import { confirmThen, notify, openUrl } from "@/lib/open-site";
 import { requestNewCardPage } from "@/lib/pay-api";
-import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, monthlyAmountSpoken, monthlyWebsiteExtraMark, monthlyWebsiteExtraNote, nextChargeText } from "@/lib/live-giving";
+import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, monthlyAmountSpoken, monthlyChargeChangedNote, monthlyWebsiteExtraMark, monthlyWebsiteExtraNote, nextChargeText } from "@/lib/live-giving";
 import { SITE_URL } from "@/lib/website";
 import { RecordProblem } from "@/components/record-problem";
 import { useStoredRecord } from "@/lib/use-stored-record";
@@ -771,7 +771,7 @@ export default function Giving() {
               {monthlyWebsiteExtraNote(open) ? <Text variant="label">{monthlyWebsiteExtraNote(open)}</Text> : null}
             </View>
             {/* The card charge's rates changed since they agreed (07/12/2026): the agreed amount is still what is collected. */}
-            {open.cardChargeChanged && (open.status === "active" || open.status === "paused") ? <Text>{cardChargeChangedWords(null)}</Text> : null}
+            {open.cardChargeChanged && (open.status === "active" || open.status === "paused") ? <Text>{monthlyChargeChangedNote(open)}</Text> : null}
             {!preview ? (
               <>
                 {open.status === "failed" ? (

@@ -83,8 +83,16 @@ describe("what is flagged", () => {
     expect(mentionsWebAddress("Give again on https://www.givezy.co.za/c/kitchen", OWN)).toBe(false);
     expect(mentionsWebAddress("Give again on givezy.co.za.evil.example/c/kitchen", OWN)).toBe(true);
     expect(mentionsWebAddress("Give again on givezy.co.za/c/kitchen or kitchen dot org", OWN)).toBe(true);
-    // Written out or as a number, ours or not, it stays flagged.
-    expect(mentionsWebAddress("Give again on givezy dot co dot za", OWN)).toBe(true);
+    // Written out, ours isn't flagged either (review 07/12/2026); a look-alike around it is.
+    expect(mentionsWebAddress("Give again on givezy dot co dot za", OWN)).toBe(false);
+    expect(mentionsWebAddress("Give again on www (dot) givezy [dot] co . za, thank you.", OWN)).toBe(false);
+    expect(mentionsWebAddress("Give again on GIVEZY DOT CO DOT ZA", OWN)).toBe(false);
+    expect(mentionsWebAddress("Give again on evil dot givezy dot co dot za", OWN)).toBe(true);
+    expect(mentionsWebAddress("Give again on givezy dot co dot za dot evil dot com", OWN)).toBe(true);
+    expect(mentionsWebAddress("Give again on givezy dot co dot za, or kitchen dot org", OWN)).toBe(true);
+    expect(webAddressesIn("Give again on givezy dot co dot za, or kitchen dot org", 5, OWN)).toEqual(["kitchen dot org"]);
+    // Without our hosts, written out it is flagged.
+    expect(mentionsWebAddress("Give again on givezy dot co dot za")).toBe(true);
     // Without the site's hosts (none set), any address is flagged.
     expect(mentionsWebAddress("Give again on givezy.co.za/c/kitchen")).toBe(true);
   });
@@ -163,6 +171,8 @@ describe("Admin, Emails with a web address", () => {
       charity_journey_steps: [
         { journey_id: "j1", position: 2, charity_id: C1, subject: "Still with us", body: "Photos at kitchen (dot) org", updated_at: "2026-06-01T08:00:00Z" },
         { journey_id: "j1", position: 1, charity_id: C1, subject: "Welcome", body: "Thank you for joining us.", updated_at: "2026-06-01T08:00:00Z" },
+        { journey_id: "j2", position: 1, charity_id: C2, subject: "See kitchen dot org", body: "Thank you for joining us.", updated_at: "2025-01-01T08:00:00Z" },
+        { journey_id: "j2", position: 2, charity_id: C2, subject: "See kitchen dot org", body: "And kitchen dot org again.", updated_at: "2025-01-01T08:00:00Z" },
       ],
       charity_thank_yous: [{ charity_id: C2, body: "Thank you, see kitchen dot org", sent_at: "2026-12-01T08:00:00Z" }],
       charity_donor_thanks: [
@@ -172,10 +182,11 @@ describe("Admin, Emails with a web address", () => {
       charities: [{ id: C1, name_en: "Soup Kitchen" }, { id: C2, name_en: "Shelter <b>Trust</b>" }],
     };
     const read = await loadFlaggedEmails(now);
-    expect(read.emails.map((e) => e.kind)).toEqual(["appeal", "thank_you", "personal_thank_you", "journey"]);
+    // Journey emails however long ago they were saved, each once, whether the address is in the subject or the words.
+    expect(read.emails.map((e) => e.kind)).toEqual(["appeal", "thank_you", "personal_thank_you", "journey", "journey", "journey"]);
     expect(read.mayBeMore).toBe(false);
     // The thank-yous are narrowed in the database first.
-    expect(narrowed).toEqual(expect.arrayContaining(["charity_thank_yous", "charity_donor_thanks"]));
+    expect(narrowed).toEqual(expect.arrayContaining(["charity_thank_yous", "charity_donor_thanks", "charity_journey_steps"]));
     expect(read.names.get(C2)).toBe("Shelter <b>Trust</b>");
 
     vi.useFakeTimers({ now, toFake: ["Date"] });
@@ -208,6 +219,11 @@ describe("Admin, Emails with a web address", () => {
     expect(read.emails.map((e) => [e.charityId, e.copies])).toEqual([[C2, PAGE + 5], [C1, 1]]);
     expect(read.mayBeMore).toBe(false);
     expect(reads.filter((t) => t === "charity_donor_thanks")).toHaveLength(2);
+
+    // Plain journey emails, however many, don't count towards the cap.
+    tables.charity_journey_steps = Array.from({ length: READ_CAP + 1 }, (_, i) => ({ journey_id: `j${i}`, position: 1, charity_id: C1, subject: "Welcome", body: "Thank you for joining us.", updated_at: "2024-01-01T08:00:00Z" }));
+    expect((await loadFlaggedEmails(now, [])).mayBeMore).toBe(false);
+    tables.charity_journey_steps = [];
 
     tables.charity_appeals = Array.from({ length: READ_CAP + 1 }, (_, i) => ({ id: `a${i}`, charity_id: C1, subject: "News", body: "Plain words.", created_at: "2026-12-06T08:00:00Z" }));
     expect((await loadFlaggedEmails(now, [])).mayBeMore).toBe(true);

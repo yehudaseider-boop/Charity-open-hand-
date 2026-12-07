@@ -325,10 +325,12 @@ describe("team roles", () => {
       for (const r of ROLES) {
         await as(people[r]);
         const sees = TABLE.bank_view.includes(r);
+        // A viewer sees no documents at all (20261207000021, Yehuda 07/12/2026).
+        const docs = TABLE.details.includes(r);
         const types = (await run("select document_type from public.charity_documents where charity_id = $1 order by document_type", [c])).rows.map((x) => x.document_type);
-        expect([r, types]).toEqual([r, sees ? ["bank_confirmation", "npo_certificate"] : ["npo_certificate"]]);
+        expect([r, types]).toEqual([r, sees ? ["bank_confirmation", "npo_certificate"] : docs ? ["npo_certificate"] : []]);
         const files = (await run("select name from storage.objects where bucket_id = 'charity-documents' and name in ($1, $2) order by name", [letter, cert])).rows.map((x) => x.name);
-        expect([r, files.includes(letter), files.includes(cert)]).toEqual([r, sees, true]);
+        expect([r, files.includes(letter), files.includes(cert)]).toEqual([r, sees, docs]);
         await reset();
       }
     });

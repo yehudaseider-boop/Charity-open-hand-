@@ -13,7 +13,7 @@ import { SafeForm } from "@/components/forms/safe-form";
 import { ActionForm } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
 import { paymentActionNotice } from "@/lib/admin/payment-action-notice";
-import { loadChargeChanged, loadHeldMonthly, type AttentionDb } from "@/lib/admin/monthly-attention";
+import { attentionLine, CHECKED_AT_MOST, formatCount, loadChargeChanged, loadHeldMonthly, type AttentionDb } from "@/lib/admin/monthly-attention";
 import { acceptSplit, clearHold, closeRefundedEarly, closeSplit, markDonation, recordPartRefund, releaseHold, releaseMonthly } from "./actions";
 import { givingGuardSummary } from "@/lib/donations/giving-guard";
 import { GUARD_REASON_LABEL } from "@/lib/donations/giving-guard-rules";
@@ -61,7 +61,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
   const now = new Date();
   const since = new Date(now.getTime() - 30 * 24 * 3_600_000).toISOString();
 
-  const [pending, events, recentHeld, splitChecks, paid, monthly, holds, monthlyHeld, chargeChanged] = await Promise.all([
+  const [pending, events, recentHeld, splitChecks, paid, monthly, holds, monthlyHeld, chargeChangedList] = await Promise.all([
     db.from("donations").select("id, created_at, total_charged_cents, charities(name_en)").eq("status", "pending").order("created_at").limit(500),
     db.from("gateway_events").select("id, gateway, event_type, received_at, payload").is("processed_at", null).order("received_at").limit(200),
     db.from("audit_log").select("id, action, created_at, entity_type, entity_id, details").in("action", HELD).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
@@ -152,6 +152,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
     return heldRowState(a, donationId ? statusById.get(donationId) : undefined, donationId ? splitClosed.has(donationId) : false);
   };
   const heldOpen = review.data.filter((a) => heldRowNeedsPerson(stateOf(a))).length;
+  const chargeChanged = chargeChangedList.list;
   const needsAttention = stuckPayments.length + stuckEvents.length + heldOpen + held.length + monthlyHeld.length + chargeChanged.length + health.failed.length + health.overdue;
 
   return (
@@ -165,8 +166,8 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
           {notice.text}
         </p>
       ) : null}
-      <p className={`rounded-control p-3 text-sm ${needsAttention ? "bg-warning-soft text-warning" : "bg-success-soft text-success"}`} role="status">
-        {needsAttention ? `${needsAttention} ${needsAttention === 1 ? "thing needs" : "things need"} a look below.` : "Nothing is stuck. All payments are settled."}
+      <p className={`rounded-control p-3 text-sm ${needsAttention || chargeChangedList.mayBeMore ? "bg-warning-soft text-warning" : "bg-success-soft text-success"}`} role="status">
+        {attentionLine(needsAttention, chargeChangedList.mayBeMore)}
       </p>
 
       <Section title="Payments still pending" empty="None older than 30 minutes." count={stuckPayments.length}>
@@ -321,7 +322,23 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
         ))}
       </Section>
 
-      <Section title="Card charge changed since the donor agreed" empty="None. Every monthly donation's card charge matches today's rates." count={chargeChanged.length}>
+      <Section
+        title="Card charge changed since the donor agreed"
+        empty={
+          chargeChangedList.mayBeMore
+            ? `None among the first ${formatCount(CHECKED_AT_MOST)} monthly donations checked. There are more than that, and they weren't checked here.`
+            : chargeChangedList.ratesKnown
+              ? "None. Every monthly donation that covers the card charge still has the card charge the donor agreed to at today's rates."
+              : "None flagged. The card-charge rates aren't set for the payment provider in use, so today's card charge can't be compared."
+        }
+        count={chargeChanged.length}
+      >
+        {chargeChangedList.mayBeMore ? (
+          <p className="mb-2 rounded-control bg-warning-soft p-2 text-xs text-warning">
+            Only the first {formatCount(CHECKED_AT_MOST)} monthly donations that cover the card charge were checked. There may be more whose card
+            charge changed: they aren&apos;t listed or counted here.
+          </p>
+        ) : null}
         <p className="mb-2 text-xs text-muted">
           These donors cover the card charge and agreed to a monthly amount with the card charge of that day. The rates have changed
           since, so the card charge today would be different. We still collect the amount they agreed to, and their account page tells
@@ -330,9 +347,12 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
         </p>
         {chargeChanged.map((m) => (
           <div key={m.id} className="border-t border-border py-1.5 first:border-t-0">
-            <Row left={`${m.donor}${m.email ? ` · ${m.email}` : ""} · ${m.charity}`} right={`Since ${formatDate(m.since)}`} />
+            <Row left={`${m.donor}${m.email ? ` · ${m.email}` : ""} · ${m.charity}`} right={m.since ? `Since ${formatDate(m.since)}` : "Not charged since the change"} />
             <p className="pt-1 text-xs text-muted">
-              Agreed {formatRand(m.monthCents)} a month, with a card charge of {formatRand(m.agreedChargeCents)}. At today&apos;s rates the card charge would be {formatRand(m.todayChargeCents)}.
+              Agreed {formatRand(m.monthCents)} a month, with a card charge of {formatRand(m.agreedChargeCents)}.{" "}
+              {m.todayChargeCents === null
+                ? "Today's card-charge rates aren't set, so today's card charge can't be shown."
+                : `At today's rates the card charge would be ${formatRand(m.todayChargeCents)}.`}
             </p>
           </div>
         ))}

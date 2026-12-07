@@ -118,3 +118,13 @@ describe("the panel's headline (06/12/2026: a save must be hard to miss)", () =>
     expect(headlineOf("journey_winback_added", { added: 3 }).partly).toBe(false);
   });
 });
+
+describe("a viewer doesn't see the contact's details in the done panel (07/12/2026)", () => {
+  const d = { email: "thandi@meals.org.za", status: "approved" };
+  it("names the contact's email only for someone who may see the charity's details", () => {
+    expect(describeDone("contact_saved", d, { ...ctx, details: true }).what).toBe("Your contact person is saved. We'll email thandi@meals.org.za about your charity.");
+    expect(describeDone("contact_saved", d, { ...ctx, details: false }).what).toBe("Your contact person is saved. We'll email them about your charity.");
+    // Left out, it isn't named.
+    expect(describeDone("contact_saved", d, ctx).what).not.toContain("@");
+  });
+});

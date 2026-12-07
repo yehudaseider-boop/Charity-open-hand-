@@ -100,13 +100,16 @@ export function savedCardChargeCents(raw: unknown): number | null {
  * such as "R196 a month" (the gift plus the card charge of that day), so the charge saved when they agreed is what is
  * collected, every month, even if the provider's rates later change: what they pay never changes silently.
  * `rateChanged` says today's rates would give a different charge, so they can be asked to agree again.
- * `todayCents` is today's charge (monthlyCardChargeAt). Without a saved charge (older monthly donations), today's is
- * collected, as before. A donor who doesn't cover the charge pays none.
+ * `todayCents` is today's charge (monthlyCardChargeAt), or null when no rates are known (blank, or another gateway's):
+ * then nothing can be compared, so it never reads as changed, and the saved charge is still collected. Without a saved
+ * charge (older monthly donations), today's is collected, as before (none when no rates are known). A donor who
+ * doesn't cover the charge pays none.
  */
-export function agreedMonthlyCardCharge(todayCents: number, covers: boolean, savedRaw: unknown): { cents: number; rateChanged: boolean } {
+export function agreedMonthlyCardCharge(todayCents: number | null, covers: boolean, savedRaw: unknown): { cents: number; rateChanged: boolean } {
   if (!covers) return { cents: 0, rateChanged: false };
   const saved = savedCardChargeCents(savedRaw);
-  if (saved === null) return { cents: todayCents, rateChanged: false };
+  if (saved === null) return { cents: todayCents ?? 0, rateChanged: false };
+  if (todayCents === null) return { cents: saved, rateChanged: false };
   return { cents: saved, rateChanged: saved !== todayCents };
 }
 

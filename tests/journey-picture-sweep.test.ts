@@ -17,7 +17,11 @@ let clock = NOW;
 type StoredFile = { path: string; created_at: string };
 let files: StoredFile[];
 let charities: string[];
-let steps: { charity_id: string; image_path: string | null }[];
+/** journey_id and position: left out, made up from the step's place in the list (each its own journey, place 1). */
+let steps: { charity_id: string; image_path: string | null; journey_id?: string; position?: number }[];
+/** Runs once, after the first page of journey emails is read (a journey saved between two pages). */
+let afterFirstStepsPage: (() => void) | null = null;
+const stepsRead: string[] = [];
 let actions: { charity_id: string; undo: unknown; details: unknown }[];
 /** image_path: the picture the email carried ('' none); left out (null) for a send that didn't record it. */
 let sends: { charity_id: string; created_at: string; image_path?: string | null }[];
@@ -37,7 +41,9 @@ function table(name: string) {
   const within: [string, unknown[]][] = [];
   let selected = "";
   let after = "";
+  let orFilter = "";
   let limit = Infinity;
+  let from = 0;
   let desc = false;
   const q: Record<string, unknown> = {
     select: (cols?: string) => ((selected = cols ?? ""), q),
@@ -45,15 +51,32 @@ function table(name: string) {
     is: (c: string, v: unknown) => (expect(v).toBeNull(), isNull.push(c), q),
     in: (c: string, v: unknown[]) => (within.push([c, v]), q),
     not: () => q,
+    or: (f: string) => ((orFilter = f), q),
     gt: (_c: string, v: string) => ((after = v), q),
     order: (_c: string, o?: { ascending?: boolean }) => ((desc = o?.ascending === false), q),
     limit: (n: number) => ((limit = n), q),
+    range: (a: number, b: number) => ((from = a), (limit = b - a + 1), q),
     then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => {
       const charityId = String(filters.find(([c]) => c === "charity_id")?.[1] ?? "");
       if (fails(name, charityId)) return Promise.resolve({ data: null, error: { code: "XX000", message: `${name} unreadable` } }).then(ok, bad);
       let rows: Row[];
       if (name === "charities") rows = [...charities].sort().filter((id) => id > after).map((id) => ({ id }));
-      else if (name === "charity_journey_steps") rows = steps.filter((s) => s.charity_id === charityId && s.image_path !== null);
+      else if (name === "charity_journey_steps") {
+        // Keyed like the database: (journey_id, position), in order, after the last one read (the "or" filter).
+        const keyed = steps
+          .map((s, i) => ({ ...s, journey_id: s.journey_id ?? `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`, position: s.position ?? 1 }))
+          .filter((s) => s.charity_id === charityId && s.image_path !== null)
+          .sort((a, b) => a.journey_id.localeCompare(b.journey_id) || a.position - b.position);
+        const m = /^journey_id\.gt\.([^,]+),and\(journey_id\.eq\.([^,]+),position\.gt\.(\d+)\)$/.exec(orFilter);
+        if (orFilter && (!m || m[1] !== m[2])) throw new Error(`unexpected filter ${orFilter}`);
+        rows = m ? keyed.filter((s) => s.journey_id > m[1] || (s.journey_id === m[1] && s.position > Number(m[3]))) : keyed;
+        stepsRead.push(orFilter);
+        if (stepsRead.length === 1 && afterFirstStepsPage) {
+          const run = afterFirstStepsPage;
+          afterFirstStepsPage = null;
+          queueMicrotask(run);
+        }
+      }
       else if (name === "charity_actions") rows = actions.filter((a) => a.charity_id === charityId);
       else if (name === "charity_journey_sends") {
         const asks = [selected, ...isNull, ...within.map(([c]) => c)].join(",");
@@ -69,7 +92,8 @@ function table(name: string) {
         if (!sendsHavePictures) rows = rows.map(({ image_path: _, ...r }) => r);
       }
       else throw new Error(`unexpected table ${name}`);
-      return Promise.resolve({ data: rows.slice(0, limit).map((r) => ({ ...r })), error: null }).then(ok, bad);
+      // Like the database, a read returns at most 1 000 rows (PostgREST's max_rows).
+      return Promise.resolve({ data: rows.slice(from, from + Math.min(limit, 1_000)).map((r) => ({ ...r })), error: null }).then(ok, bad);
     },
   };
   return q;
@@ -123,6 +147,8 @@ beforeEach(() => {
   files = [];
   charities = [charity(1)];
   steps = [];
+  afterFirstStepsPage = null;
+  stepsRead.length = 0;
   actions = [];
   sends = [];
   sendsHavePictures = true;
@@ -284,6 +310,34 @@ describe("the nightly clean-up of unused journey pictures", () => {
     expect(pictureSweepProblem(r)).toBe(
       "Unused journey pictures could not be checked or removed for 1 charity tonight. They are kept as they are, nothing else changed, and the next nightly run tries again.",
     );
+  });
+
+  it("reads every journey email, more than one page of them, so a picture on the 1 001st is kept", async () => {
+    const kept = picture(1, 10);
+    const unused = picture(1, 10);
+    for (let n = 0; n < 1_000; n++) steps.push({ charity_id: charity(1), image_path: `${charity(1)}/journey-other-${n}.jpg` });
+    steps.push({ charity_id: charity(1), image_path: kept });
+    const r = await run();
+    expect(r).toMatchObject({ picturesRemoved: 1, failed: 0 });
+    expect(files.map((f) => f.path)).toEqual([kept]);
+    expect(unused).not.toBe(kept);
+  });
+
+  it("keeps a picture on a later page when a journey is saved between pages (shorter, so the rows move up)", async () => {
+    const kept = picture(1, 10);
+    const journey = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+    for (let n = 0; n < 1_000; n++) steps.push({ charity_id: charity(1), image_path: `${charity(1)}/journey-other-${n}.jpg`, journey_id: journey(n), position: 1 });
+    steps.push({ charity_id: charity(1), image_path: kept, journey_id: journey(1_000), position: 1 });
+    // Between the pages, an email early in the list is removed: counting rows, the kept picture's email would move
+    // back into the first page's range and never be read.
+    afterFirstStepsPage = () => {
+      steps.splice(0, 1);
+    };
+    const r = await run();
+    expect(r).toMatchObject({ picturesRemoved: 0, failed: 0 });
+    expect(files.map((f) => f.path)).toEqual([kept]);
+    expect(stepsRead).toHaveLength(2);
+    expect(stepsRead[1]).toMatch(/^journey_id\.gt\./);
   });
 
   it.each(["charity_journey_steps", "charity_actions", "charity_journey_sends"])("removes nothing when %s can't be read", async (name) => {

@@ -3,6 +3,8 @@ import { undoCharityAction } from "@/app/charity-admin/[id]/undo-action";
 import { loadAction, undoFailureText, type UndoFailure } from "@/lib/charity/charity-actions";
 import { canUndo, describeDone, describeUndone, headlineOf, minutesLeft, pageOf, PANEL_HOURS } from "@/lib/charity/done";
 import { formatDate } from "@/lib/dates";
+import { can } from "@/lib/charity/permissions";
+import { viewerRole } from "@/lib/charity/team";
 import { FocusOnArrive, UndoButton } from "./done-panel-parts";
 import { firstParam } from "@/lib/form";
 import { SafeForm } from "./forms/safe-form";
@@ -43,7 +45,8 @@ export async function DonePanel({ charity, sp, here }: Props) {
   const now = new Date();
   if (now.getTime() - new Date(row.created_at).getTime() > PANEL_HOURS * 3_600_000) return null;
   const base = `/charity-admin/${charity.id}`;
-  const ctx = { base, publicUrl: `/c/${charity.slug}`, approved: charity.status === "approved" };
+  // A viewer doesn't see the charity's contact details (07/12/2026), so the sentence doesn't name them either.
+  const ctx = { base, publicUrl: `/c/${charity.slug}`, approved: charity.status === "approved", details: can(await viewerRole(charity.id), "details") };
 
   // Taken back (now or earlier): say so, whatever the link says, so an old "done" link never claims it's still in place.
   if (undoneId || row.undone_at) {

@@ -8,7 +8,7 @@ import { requireViewer } from "@/lib/auth";
 import { formatDate, taxYearFor, taxYearLabel, taxYearName } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-import { AGREED_CHARGE_COLUMNS, isMissingColumnError, monthlyChargeOf } from "@/lib/donations/agreed-card-charge";
+import { AGREED_CHARGE_COLUMNS, chargeChangedNow, isMissingColumnError, monthlyChargeOf } from "@/lib/donations/agreed-card-charge";
 import { MonthlyButton } from "./monthly-button";
 import { isMonthlyChange, monthlyResult as monthlyResultFor, RESUME_REFUSED_HELD } from "@/lib/donations/monthly-result";
 import { MonthlyIdForm } from "./monthly-id-form";
@@ -270,7 +270,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
                       <MonthlyButton id={m.id} status="cancelled" label="Cancel monthly donation" danger confirmText="Cancel this monthly donation for good? We will forget your card and collect nothing more." />
                     )}
                   </div>
-                  {(m.status === "active" || m.status === "paused") && (monthlyChargeOf(m).rateChanged || m.card_charge_changed_at) ? (
+                  {(m.status === "active" || m.status === "paused") && chargeChangedNow(m) ? (
                     // The rates changed since they agreed (07/12/2026): still the agreed amount, said plainly.
                     <p className="mt-2 rounded-control bg-honey-soft p-3">{cardChargeChangedWords(formatRand(monthlyTotal(m)))}</p>
                   ) : null}

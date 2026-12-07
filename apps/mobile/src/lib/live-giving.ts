@@ -3,7 +3,7 @@
  * Pure functions (no React Native), so the website's test suite can check them.
  */
 import { cleanSignInCode } from "@shared/sign-in-code";
-import { DECLINED_REASON } from "@shared/donations/monthly-reasons";
+import { cardChargeChangedWords, DECLINED_REASON } from "@shared/donations/monthly-reasons";
 import type { Gift, Receipt, Recurring } from "../data/giving";
 import { cleanLabel, labelOf } from "@shared/donations/labels";
 import { thankYouNoteToShow } from "@shared/charity/thank-you-note";
@@ -143,18 +143,19 @@ function cardChargeOf(amountCents: number, contributionCents: number, covers: bo
 }
 
 /**
- * The provider's rates now give another card charge than the one the donor agreed to (07/12/2026): the server's flag,
- * or today's rates when the phone has them. The agreed one is still what is collected.
+ * The provider's rates now give another card charge than the one the donor agreed to (07/12/2026), the same rule as
+ * the website's account page (agreed-card-charge.ts chargeChangedNow): compared with today's rates when the phone has
+ * them; otherwise (not fetched, or none known) the server's flag. The agreed one is still what is collected.
  */
 function cardChargeChangedFor(r: RecurringRow, contributionCents: number, rates: RatesAnswer): boolean {
   if (r.covers_card_charge !== true || savedCardChargeCents(r.card_charge_cents) === null) return false;
-  if (typeof r.card_charge_changed_at === "string" && r.card_charge_changed_at !== "") return true;
-  if (!rates.known) return false;
+  const flagged = typeof r.card_charge_changed_at === "string" && r.card_charge_changed_at !== "";
+  if (!rates.known || rates.rates === null) return flagged;
   try {
     const today = monthlyCardChargeAt(Number(r.amount_cents), contributionCents, true, rates.rates);
     return agreedMonthlyCardCharge(today, true, r.card_charge_cents).rateChanged;
   } catch {
-    return false;
+    return flagged;
   }
 }
 
@@ -246,6 +247,17 @@ export function monthlyAmountParts(r: Pick<Recurring, "cents" | "cardChargeCents
  */
 export function monthlyWebsiteExtraNote(r: Pick<Recurring, "contributionCents">): string | null {
   return (r.contributionCents ?? 0) > 0 ? "Each month also includes an amount you added on our website. Your account there shows the full monthly total." : null;
+}
+
+/**
+ * What the app says when the card charge's rates changed since the donor agreed (07/12/2026): the website's words, with
+ * the amount they agreed to a month, as the website's account page names it. With an amount added on our website the
+ * app doesn't name the full monthly total (04/12/2026; the note above sends them to the website for it), so it says
+ * "the amount you agreed to" instead of naming a figure that would leave that amount out.
+ */
+export function monthlyChargeChangedNote(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown" | "contributionCents">): string {
+  const named = (r.contributionCents ?? 0) === 0 && !r.cardChargeUnknown && (r.cardChargeCents ?? 0) > 0;
+  return cardChargeChangedWords(named ? rand(r.cents + (r.cardChargeCents ?? 0)) : null);
 }
 
 export function toReceipts(rows: ReceiptRow[]): Receipt[] {

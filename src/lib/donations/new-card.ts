@@ -13,7 +13,7 @@ import { issueConfirmationToken } from "./confirmation-access";
 import { createMonthlyGift } from "./monthly-store";
 import { DECLINED_REASON, NEW_CARD_NOT_REUSABLE } from "./monthly-reasons";
 import { MAX_ATTEMPTS, addMonths, attemptDonationId, chargeTime, periodOf, type Period } from "./schedule";
-import { monthlyCardCharge } from "./card-charge";
+import { cardChargeRates, monthlyCardCharge } from "./card-charge";
 import { isMissingColumnError, monthlyChargeOf } from "./agreed-card-charge";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
@@ -255,10 +255,17 @@ export async function loadNewCardOffer(recurringId: string, now: Date, opts: { f
   const savedContributionCents = Number(r.contribution_cents ?? 0);
   const contributionCents = opts.fromApp ? 0 : savedContributionCents;
   // What later months collect: the card charge the donor agreed to (07/12/2026), or today's for an older one.
-  const agreed = monthlyChargeOf(r);
-  // This payment carries the agreed charge when it is the payment they agreed to (the same contribution). From the
-  // app, without the contribution, the charge is worked out on what this payment holds, as before.
-  const cardChargeCents = contributionCents === savedContributionCents ? agreed.cents : monthlyCardCharge(amountCents, contributionCents, r.covers_card_charge === true);
+  const rates = cardChargeRates();
+  const agreed = monthlyChargeOf(r, rates);
+  // The agreed charge is what is collected (07/12/2026). This payment carries it when it is the payment they agreed to:
+  // the same contribution, or a charge on the gift alone (`coverGiftOnly`), which leaving out the contribution doesn't
+  // change. When the app leaves out a contribution the charge may have been worked out on, this payment holds less, so
+  // it carries today's charge on what it holds, but never more than the agreed one; with no rates known, the agreed one
+  // (never none when a charge was agreed). `coverGiftOnly` is today's rule, not necessarily the one when they agreed:
+  // either way this stays at or below the agreed charge, never above it and never 0.
+  const sameCharge = contributionCents === savedContributionCents || rates?.coverGiftOnly === true;
+  const cardChargeCents =
+    sameCharge || !rates ? agreed.cents : Math.min(agreed.cents, monthlyCardCharge(amountCents, contributionCents, r.covers_card_charge === true, rates));
   const monthlyTotalCents = amountCents + savedContributionCents + agreed.cents;
   return {
     ok: true,

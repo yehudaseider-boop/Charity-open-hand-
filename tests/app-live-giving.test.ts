@@ -450,6 +450,35 @@ describe("the card charge the donor agreed to (07/12/2026)", () => {
     expect(flagged.cardChargeChanged).toBe(true);
   });
 
+  it("no rates known (none set, or another gateway's): never 'changed' on its own, only the server's earlier flag counts (review 07/12/2026)", () => {
+    const [none] = toRecurring([{ ...base, card_charge_cents: 450 }], { known: true, rates: null });
+    expect(none.cardChargeCents).toBe(450);
+    expect(none.cardChargeChanged).toBeUndefined();
+    const [flagged] = toRecurring([{ ...base, card_charge_cents: 450, card_charge_changed_at: "2026-12-15T06:30:00Z" }], { known: true, rates: null });
+    expect(flagged.cardChargeChanged).toBe(true);
+  });
+
+  it("today's rates win over a flag the monthly run left behind, as on the website", async () => {
+    const { monthlyCardCharge } = await import("../src/lib/donations/card-charge");
+    const today = monthlyCardCharge(10_000, 0, true, rates);
+    const [r] = toRecurring([{ ...base, card_charge_cents: today, card_charge_changed_at: "2026-12-15T06:30:00Z" }], { known: true, rates });
+    expect(r.cardChargeChanged).toBeUndefined();
+  });
+
+  it("says the amount agreed to a month in the website's words; with an amount added on our website, no figure that leaves it out", async () => {
+    const { monthlyChargeChangedNote } = await import("../apps/mobile/src/lib/live-giving");
+    const { cardChargeChangedWords } = await import("../src/lib/donations/monthly-reasons");
+    const { formatRand } = await import("../src/lib/money");
+    const [r] = toRecurring([{ ...base, card_charge_cents: 450 }]);
+    // The website's account page names gift + contribution + agreed charge: here R100 + R0 + R4.50.
+    expect(monthlyChargeChangedNote(r)).toBe(cardChargeChangedWords(formatRand(10_450)));
+    expect(monthlyChargeChangedNote(r)).toBe(
+      "The card charge has changed since you agreed to R104.50 a month. We still collect R104.50 a month, as you agreed, and Givezy will ask you before that changes.",
+    );
+    const [extra] = toRecurring([{ ...base, contribution_cents: 1_000, card_charge_cents: 450 }]);
+    expect(monthlyChargeChangedNote(extra)).toBe(cardChargeChangedWords(null));
+  });
+
   it("an older monthly donation without a saved charge is worked out from today's rates, as before", async () => {
     const { monthlyCardCharge } = await import("../src/lib/donations/card-charge");
     const [r] = toRecurring([{ ...base, card_charge_cents: null }], { known: true, rates });

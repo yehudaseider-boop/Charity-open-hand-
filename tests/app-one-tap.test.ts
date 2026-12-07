@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { giveButtonHint, giveButtonLabel, givesOnOneTap, giveVerb, inGiveWords, oneTapFromPhone } from "../apps/mobile/src/lib/one-tap";
-import { onDown, onOut, onRelease, TAP_MS, type PressState } from "../apps/mobile/src/lib/give-press";
+import { endPress, NO_TOUCH_MS, onRelease, pressGave, startPress, TAP_MS, touchEnded, touchStarted, type ButtonNow, type Finger, type Press } from "../apps/mobile/src/lib/give-press";
 
 // The phone's secure storage as a map, each write answered when the test says so (or failing).
 const store = new Map<string, string>();
@@ -73,52 +73,143 @@ describe("messages on the give screen", () => {
   });
 });
 
-// The button's own rules (lib/give-press.ts), touch by touch.
-const idle: PressState = { off: false, waiting: false, done: false, byKey: false, oneTap: false, holding: false, hint: false, sinceDownMs: 0 };
+// The button's own rules (lib/give-press.ts), touch by touch, the way the component runs them: a record when the
+// touch goes down, noted when it ends, judged when it is released inside the button.
+const ready: ButtonNow = { off: false, waiting: false, done: false, oneTap: false };
 
-/** One touch: down, then lift after `ms`. Returns every step that gave. */
-function touch(ms: number, s: Partial<PressState> = {}): string[] {
-  const base = { ...idle, ...s };
-  const down = onDown(base);
-  const holding = down === "start-hold";
-  const out = onOut({ holding, done: false });
-  const release = onRelease({ ...base, holding: holding && out !== "stop-hold", sinceDownMs: ms });
-  return [down, out, release].filter((x) => x === "give");
+/** One finger touch: down at 0 with the button as `atDown`, up after `ms` with the button as `atUp`. */
+function touch(ms: number, atDown: Partial<ButtonNow> = {}, atUp: Partial<ButtonNow> & { hint?: boolean } = atDown, opts: { fillGave?: boolean } = {}) {
+  let p: Press | null = startPress({ ...ready, ...atDown }, 0, false);
+  const fillStarted = p.fills;
+  if (opts.fillGave) p = pressGave(p);
+  const ended = endPress(p, ms, fillStarted && !opts.fillGave);
+  return { fillStarted, stopFill: ended.stopFill, step: onRelease(ended.press, { ...ready, hint: false, ...atUp }, ms) };
 }
 
 describe("the Give button, one tap off", () => {
   it("a single quick tap gives nothing: it shows how", () => {
-    expect(onDown(idle)).toBe("start-hold");
-    expect(onRelease({ ...idle, sinceDownMs: 120 })).toBe("show-hint");
-    expect(touch(120)).toEqual([]);
+    expect(touch(120)).toEqual({ fillStarted: true, stopFill: true, step: "show-hint" });
   });
   it("a second quick tap while the hint shows gives (for anyone who can't hold)", () => {
-    expect(onRelease({ ...idle, hint: true, sinceDownMs: 120 })).toBe("give");
+    expect(touch(120, {}, { hint: true }).step).toBe("give");
   });
   it("lifting mid-hold never gives, and always stops the fill", () => {
-    for (const ms of [TAP_MS, 500, 799, 1200]) expect(touch(ms)).toEqual([]);
-    expect(onOut({ holding: true, done: false })).toBe("stop-hold");
-    expect(onRelease({ ...idle, sinceDownMs: 600 })).toBe("nothing");
+    for (const ms of [TAP_MS, 500, 799]) expect(touch(ms)).toEqual({ fillStarted: true, stopFill: true, step: "nothing" });
+  });
+  it("a long press whose fill never finished gives nothing, however long", () => {
+    for (const ms of [NO_TOUCH_MS, NO_TOUCH_MS + 1, 5_000]) expect(touch(ms).step).toBe("nothing");
+  });
+  it("a hold that already gave never gives again on a late lift, even if the button came back meanwhile", () => {
+    expect(touch(2_000, {}, {}, { fillGave: true })).toEqual({ fillStarted: true, stopFill: false, step: "nothing" });
   });
   it("one tap switched on mid-hold: letting go still stops the fill and gives nothing", () => {
-    // The touch went down with one tap off (the release is judged as it was then), and the fill was running.
-    expect(onOut({ holding: true, done: false })).toBe("stop-hold");
-    expect(onRelease({ ...idle, oneTap: false, sinceDownMs: 500 })).toBe("nothing");
+    expect(touch(500, { oneTap: false }, { oneTap: true })).toEqual({ fillStarted: true, stopFill: true, step: "nothing" });
+  });
+  it("a press that went down while busy never fills or gives, even if the button is ready when it lifts", () => {
+    expect(touch(120, { off: true }, {})).toEqual({ fillStarted: false, stopFill: false, step: "nothing" });
+    expect(touch(2_000, { done: true }, {}).step).toBe("nothing");
+    expect(touch(120, { done: true }, { hint: true }).step).toBe("nothing");
   });
 });
 
 describe("the Give button, one tap on", () => {
   it("a single tap gives once, with no fill", () => {
-    expect(onDown({ ...idle, oneTap: true })).toBe("nothing");
-    expect(onOut({ holding: false, done: false })).toBe("nothing");
-    expect(touch(80, { oneTap: true })).toEqual(["give"]);
+    expect(touch(80, { oneTap: true })).toEqual({ fillStarted: false, stopFill: false, step: "give" });
   });
-  it("never gives twice: once it has given, more taps do nothing", () => {
-    expect(onRelease({ ...idle, oneTap: true, done: true })).toBe("nothing");
-    expect(onRelease({ ...idle, oneTap: true, off: true })).toBe("nothing");
+  it("never gives twice: while it is busy or has given, more taps do nothing", () => {
+    expect(touch(80, { oneTap: true, done: true }).step).toBe("nothing");
+    expect(touch(80, { oneTap: true, off: true }).step).toBe("nothing");
+  });
+  it("a finger resting on it while a payment is checked gives nothing when it lifts, even once the check ends", () => {
+    expect(touch(8_000, { oneTap: true, off: true }, { oneTap: true })).toEqual({ fillStarted: false, stopFill: false, step: "nothing" });
   });
   it("with no amount yet, a tap only checks what is missing", () => {
-    expect(onRelease({ ...idle, oneTap: true, waiting: true })).toBe("check");
+    expect(touch(80, { oneTap: true, waiting: true }).step).toBe("check");
+    // The amount arrived while the finger was down: still only a check, never a gift from that touch.
+    expect(touch(80, { oneTap: true, waiting: true }, { oneTap: true }).step).toBe("nothing");
+  });
+  it("Enter on a keyboard gives at once when the button was ready", () => {
+    const p = startPress(ready, 0, true);
+    expect(p.fills).toBe(false);
+    expect(onRelease(p, { ...ready, hint: false }, 50)).toBe("give");
+    expect(onRelease(startPress({ ...ready, off: true }, 0, true), { ...ready, hint: false }, 50)).toBe("nothing");
+  });
+});
+
+describe("a press with no touch just before (screen reader, switch control)", () => {
+  it("gives when the button is ready, and only then", () => {
+    expect(onRelease(null, { ...ready, hint: false }, 10_000)).toBe("give");
+    expect(onRelease(null, { ...ready, off: true, hint: false }, 10_000)).toBe("nothing");
+    expect(onRelease(null, { ...ready, done: true, hint: false }, 10_000)).toBe("nothing");
+    expect(onRelease(null, { ...ready, waiting: true, hint: false }, 10_000)).toBe("check");
+  });
+  it("a touch that slid off long ago is not mistaken for this press", () => {
+    const slid = endPress(startPress({ ...ready, off: true }, 0, false), 100, false).press;
+    expect(onRelease(slid, { ...ready, hint: false }, 100 + NO_TOUCH_MS)).toBe("give");
+    expect(onRelease(slid, { ...ready, hint: false }, 200)).toBe("nothing");
+  });
+});
+
+describe("a finger that slides off the button and back on without lifting", () => {
+  // React Native calls "press in" again when the finger comes back; the phone's touch start comes once per finger,
+  // just before or just after the first "press in". Both orders are run.
+  type Step = { finger: Finger; press: Press | null };
+  const down = (st: Step, now: Partial<ButtonNow>, at: number, startFirst: boolean): Step => {
+    let { finger, press } = st;
+    if (startFirst) ({ finger, press } = touchStarted(finger, press));
+    press = startPress({ ...ready, ...now }, at, false, finger, press);
+    if (!startFirst) ({ finger, press } = touchStarted(finger, press));
+    return { finger, press };
+  };
+  /** Slide off (press out) and back on (press in again), with the button as `now` when it comes back. */
+  const slideOutAndBack = (st: Step, now: Partial<ButtonNow>, at: number): Step => {
+    const out = endPress(st.press, at, false).press;
+    return { finger: st.finger, press: startPress({ ...ready, ...now }, at + 50, false, st.finger, out) };
+  };
+  const lift = (st: Step, now: Partial<ButtonNow>, at: number) => onRelease(endPress(st.press, at, false).press, { ...ready, hint: false, ...now }, at);
+
+  for (const startFirst of [true, false]) {
+    const order = startFirst ? "touch start first" : "press in first";
+    it(`one tap on, down while busy, back on once ready: lifting gives nothing (${order})`, () => {
+      let st = down({ finger: { count: 0, down: false }, press: null }, { oneTap: true, off: true }, 0, startFirst);
+      st = slideOutAndBack(st, { oneTap: true }, 5_000);
+      expect(st.press?.fills).toBe(false);
+      expect(lift(st, { oneTap: true }, 5_100)).toBe("nothing");
+    });
+    it(`hold mode, down while busy, back on once ready: no new fill, and lifting gives nothing (${order})`, () => {
+      let st = down({ finger: { count: 0, down: false }, press: null }, { done: true }, 0, startFirst);
+      st = slideOutAndBack(st, {}, 3_000);
+      expect(st.press?.fills).toBe(false);
+      expect(lift(st, {}, 3_100)).toBe("nothing");
+    });
+    it(`a hold that already gave, back on after the button came back: no new fill, nothing given (${order})`, () => {
+      let st = down({ finger: { count: 0, down: false }, press: null }, {}, 0, startFirst);
+      expect(st.press?.fills).toBe(true);
+      st = { ...st, press: pressGave(st.press) };
+      st = slideOutAndBack(st, {}, 1_500);
+      expect(st.press?.fills).toBe(false);
+      expect(lift(st, {}, 1_600)).toBe("nothing");
+    });
+    it(`a ready hold that slid off and back fills again, and lifting early still gives nothing (${order})`, () => {
+      let st = down({ finger: { count: 0, down: false }, press: null }, {}, 0, startFirst);
+      st = slideOutAndBack(st, {}, 400);
+      expect(st.press?.fills).toBe(true);
+      expect(lift(st, {}, 500)).toBe("nothing");
+    });
+    it(`after lifting outside, a new touch is judged afresh (${order})`, () => {
+      let st = down({ finger: { count: 0, down: false }, press: null }, { oneTap: true, off: true }, 0, startFirst);
+      st = { finger: touchEnded(st.finger), press: endPress(st.press, 100, false).press };
+      st = down(st, { oneTap: true }, 10_000, startFirst);
+      expect(lift(st, { oneTap: true }, 10_080)).toBe("give");
+    });
+  }
+});
+
+describe("the screen reader's hint", () => {
+  it("says a tap only checks when there is no amount yet", () => {
+    expect(giveButtonHint(true, false)).toBe("No amount to give yet. Tap to see what's needed.");
+    expect(giveButtonHint(false, false)).toBe("No amount to give yet. Tap to see what's needed.");
+    expect(giveButtonHint(true, true)).toBe("Gives at once.");
   });
 });
 

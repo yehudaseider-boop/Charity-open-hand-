@@ -34,8 +34,12 @@ export function giveButtonLabel(totalWords: string | null, monthly: boolean, one
   return totalWords ? `${verb} ${totalWords}${monthly ? " every month" : ""}` : verb;
 }
 
-/** The hint a screen reader reads after the label. */
-export function giveButtonHint(oneTap: boolean): string {
+/**
+ * The hint a screen reader reads after the label. With no amount yet (`ready` false) a press gives nothing: it only
+ * says what is missing, so the hint says so, held or not.
+ */
+export function giveButtonHint(oneTap: boolean, ready = true): string {
+  if (!ready) return "No amount to give yet. Tap to see what's needed.";
   return oneTap ? "Gives at once." : "Press and hold for a moment to give. With a screen reader, double tap to give at once.";
 }
 

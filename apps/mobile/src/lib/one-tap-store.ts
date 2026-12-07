@@ -56,8 +56,9 @@ let changes = 0;
 let saving: Promise<unknown> = Promise.resolve();
 
 /**
- * Switch "Give with one tap" on or off. It applies at once. The answer is whether the phone kept it (when it couldn't,
- * the choice lasts until the app is closed), or null when a newer change has been made since: the caller ignores it.
+ * Switch "Give with one tap" on or off. It applies at once. The answer is whether the phone kept it, or null when a
+ * newer change has been made since: the caller ignores it. When it couldn't, the choice lasts only until the app is
+ * closed: switched on, Give is held again next time; switched off, Give may be one tap again (the card says which).
  */
 export async function chooseOneTap(on: boolean): Promise<boolean | null> {
   changedHere = true;

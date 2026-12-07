@@ -7,7 +7,7 @@ import { mentionsWebAddress, webAddressesIn } from "./thank-you-note";
  * Charities' emails to donors whose words have a web address in them (Yehuda, 07/12/2026, decision 10; "Security check
  * of 18/11/2026", point 1): flagged for Givezy to look at, not blocked. Givezy doesn't review an email before it goes,
  * so Admin lists them after: news and appeals, monthly thank-yous and personal thank-yous of the last FLAG_DAYS days,
- * and every saved donor journey email (they keep going out). Links to Givezy's own addresses are safe and not listed.
+ * and every saved donor journey email, however long ago it was saved (they keep going out). Links to Givezy's own addresses are safe and not listed.
  * The charity sees the same flag before it sends. Read with the service role, for Givezy's admins only.
  */
 
@@ -75,18 +75,32 @@ async function readAll(query: (from: number, to: number) => PromiseLike<Page>): 
 export async function loadFlaggedEmails(now = new Date(), ownHosts: readonly string[] = ownSiteHosts()): Promise<FlaggedRead> {
   const db = createAdminClient();
   const since = new Date(now.getTime() - FLAG_DAYS * DAY).toISOString();
-  const [appeals, thanks, personal, journey] = await Promise.all([
+  // Journey emails keep going out, so every saved one counts, however long ago it was saved. Narrowed like the
+  // thank-yous: once by its words and once by its subject (one query each, so the pattern needs no quoting).
+  const steps = (column: "body" | "subject") => (a: number, b: number) =>
+    db
+      .from("charity_journey_steps")
+      .select("journey_id, position, charity_id, subject, body, updated_at")
+      .filter(column, "imatch", MAYBE_ADDRESS)
+      .order("updated_at", { ascending: false })
+      .order("journey_id")
+      .order("position")
+      .range(a, b);
+  const [appeals, thanks, personal, journeyBody, journeySubject] = await Promise.all([
     readAll((a, b) => db.from("charity_appeals").select("id, charity_id, subject, body, created_at").gte("created_at", since).order("created_at", { ascending: false }).order("id").range(a, b)),
     readAll((a, b) => db.from("charity_thank_yous").select("id, charity_id, body, sent_at").gte("sent_at", since).filter("body", "imatch", MAYBE_ADDRESS).order("sent_at", { ascending: false }).order("id").range(a, b)),
     readAll((a, b) => db.from("charity_donor_thanks").select("id, charity_id, body, sent_at").eq("kind", "thank_you").gte("sent_at", since).filter("body", "imatch", MAYBE_ADDRESS).order("sent_at", { ascending: false }).order("id").range(a, b)),
-    readAll((a, b) => db.from("charity_journey_steps").select("journey_id, position, charity_id, subject, body, updated_at").order("updated_at", { ascending: false }).order("journey_id").order("position").range(a, b)),
+    readAll(steps("body")),
+    readAll(steps("subject")),
   ]);
+  const journeyRows = new Map<string, Row>();
+  for (const j of [...journeyBody.rows, ...journeySubject.rows]) journeyRows.set(`${String(j.journey_id)}\n${String(j.position)}`, j);
   const text = (v: unknown) => (typeof v === "string" ? v : "");
   const rows: SentWords[] = [
     ...appeals.rows.map((a) => ({ kind: "appeal" as const, charityId: text(a.charity_id), sentAt: text(a.created_at), subject: text(a.subject), body: text(a.body) })),
     ...thanks.rows.map((t) => ({ kind: "thank_you" as const, charityId: text(t.charity_id), sentAt: text(t.sent_at), subject: null, body: text(t.body) })),
     ...personal.rows.map((t) => ({ kind: "personal_thank_you" as const, charityId: text(t.charity_id), sentAt: text(t.sent_at), subject: null, body: text(t.body) })),
-    ...journey.rows.map((j) => ({ kind: "journey" as const, charityId: text(j.charity_id), sentAt: text(j.updated_at), subject: text(j.subject), body: text(j.body) })),
+    ...[...journeyRows.values()].map((j) => ({ kind: "journey" as const, charityId: text(j.charity_id), sentAt: text(j.updated_at), subject: text(j.subject), body: text(j.body) })),
   ];
   const emails = flagged(rows, ownHosts);
   const ids = [...new Set(emails.map((e) => e.charityId))];
@@ -96,6 +110,6 @@ export async function loadFlaggedEmails(now = new Date(), ownHosts: readonly str
     if (error) throw error;
     for (const c of data ?? []) names.set(c.id as string, c.name_en as string);
   }
-  const mayBeMore = [appeals, thanks, personal, journey].some((r) => r.capped);
+  const mayBeMore = [appeals, thanks, personal, journeyBody, journeySubject].some((r) => r.capped);
   return { emails, names, mayBeMore };
 }
