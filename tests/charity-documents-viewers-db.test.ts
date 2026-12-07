@@ -97,7 +97,7 @@ describe("the charity's uploaded documents (charity_documents and their files)",
       };
       for (const r of ROLES) {
         await as(people[r]);
-        const types = (await run(RECORDS, [c])).rows.map((x) => x.document_type);
+        const types = (await run(RECORDS, [c])).rows.map((x) => String(x.document_type)).sort();
         const files = (await run(FILES, [paths])).rows.map((x) => x.name);
         expect([r, types, files]).toEqual([r, expected[r].types, expected[r].files]);
         await reset();
