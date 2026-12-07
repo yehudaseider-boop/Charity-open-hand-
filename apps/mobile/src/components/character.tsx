@@ -3,8 +3,8 @@ import { useBob } from "./people";
 
 /**
  * The Givezy characters (docs/givezy-characters.md, approved by Yehuda 06/12/2026), the same pictures as the website.
- * Plush hearts for the warm giving moments, and characters made from the logo's petals when Givezy is talking
- * (welcome, questions, help, empty, errors, offline, loading). Each sits whole on its own pale lilac or peach card,
+ * Plush hearts for the warm giving moments. The petal characters were taken off the app on 06/12/2026 (Yehuda: "I want
+ * all petals gone for now"; the picture files stay in assets/characters for the redesign). Each sits whole on its own pale lilac or peach card,
  * saved at three times its size on screen or more. Decoration only: hidden from screen readers. It floats gently,
  * unless the phone asks for less motion.
  */
@@ -15,14 +15,6 @@ const pictures = {
   "heart-monthly": require("../../assets/characters/heart-monthly.webp"),
   "heart-receipt": require("../../assets/characters/heart-receipt.webp"),
   "heart-thank-you": require("../../assets/characters/heart-thank-you.webp"),
-  "petal-empty": require("../../assets/characters/petal-empty.webp"),
-  "petal-error": require("../../assets/characters/petal-error.webp"),
-  "petal-help": require("../../assets/characters/petal-help.webp"),
-  "petal-loading": require("../../assets/characters/petal-loading.webp"),
-  "petal-offline": require("../../assets/characters/petal-offline.webp"),
-  "petal-questions": require("../../assets/characters/petal-questions.webp"),
-  "petal-search": require("../../assets/characters/petal-search.webp"),
-  "petal-welcome": require("../../assets/characters/petal-welcome.webp"),
 } as const;
 
 export type CharacterName = keyof typeof pictures;

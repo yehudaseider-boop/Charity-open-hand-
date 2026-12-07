@@ -5,7 +5,7 @@ import { platformConfig } from "@/config/platform";
 import { LiveWindow } from "@/components/live-window";
 import { Reveal } from "@/components/reveal";
 import { AudienceSwitch } from "@/components/audience-switch";
-import { Character } from "@/components/character";
+import { ROLE_LABEL, ROLE_SUMMARY, type Role } from "@/lib/charity/permissions";
 import { ChecklistPicture, DashboardPicture, UpdatePicture } from "@/components/landing/pictures";
 import { ArrowRight, BlueBlock, Chapter, StepCards, chapterTitle, orangeButton } from "@/components/landing/sections";
 import { reviewWithin } from "@/lib/charity/review-time";
@@ -140,6 +140,32 @@ function ReceiptsScreen() {
             <span className="min-w-0 flex-1 font-semibold">{r.who}</span>
             <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${r.ok ? "bg-success-soft text-success" : "bg-peach text-navy"}`}>{r.ok ? "Details complete" : "Asked for ID number"}</span>
             <span className="w-14 shrink-0 text-right font-bold">{r.total}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The team picture (06/12/2026, in place of the welcome petal): a sample Team page, one person per role, with the role's real summary. */
+function TeamScreen() {
+  const rows: { who: string; role: Role }[] = [
+    { who: "Naledi K.", role: "owner" },
+    { who: "Pieter V.", role: "finance" },
+    { who: "Ayesha D.", role: "fundraiser" },
+    { who: "Sam M.", role: "viewer" },
+  ];
+  return (
+    <div className="flex flex-col gap-3 text-left">
+      <p className="font-display text-[1.25rem] font-bold">Team</p>
+      <ul className="flex flex-col text-[13px]">
+        {rows.map((r) => (
+          <li key={r.who} className="flex flex-col gap-0.5 border-b border-border py-2.5 last:border-0">
+            <span className="flex items-center gap-3">
+              <span className="min-w-0 flex-1 font-semibold">{r.who}</span>
+              <span className="shrink-0 rounded-full bg-honey-soft px-2.5 py-0.5 text-[11px] font-semibold text-navy">{ROLE_LABEL[r.role]}</span>
+            </span>
+            <span className="text-muted">{ROLE_SUMMARY[r.role]}</span>
           </li>
         ))}
       </ul>
@@ -317,7 +343,7 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
       <Chapter
         title={<>Everyone with the right access.</>}
         body="Owner, Admin, Finance, Fundraiser and Viewer. Each person sees and does only what their role allows, so your treasurer, your fundraiser and your volunteers can all work in the same place."
-        picture={<Character name="petal-welcome" className="mx-auto w-full max-w-[22rem]" />}
+        picture={<div className="mx-auto max-w-[28rem] rounded-[1.75rem] border-[1.5px] border-border bg-white p-6 shadow-[0_40px_80px_rgba(14,27,61,0.12)]"><TeamScreen /><p className="mt-2 text-right text-xs text-muted">Sample</p></div>}
       />
 
       {/* What you'll need, and the two ways to join. The cost line: a monthly fee, no amount (25/11/2026, Yehuda: leave the pricing alone for now; and say nothing about

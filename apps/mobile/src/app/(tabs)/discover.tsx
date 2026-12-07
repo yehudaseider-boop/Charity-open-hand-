@@ -24,7 +24,7 @@ import { causesFirst, inCause, nearSearchLine, raisingCausesFirst, searchChariti
 import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
 import { Bubbles } from "@/components/people";
-import { CauseObject, Character, hasCauseObject } from "@/components/character";
+import { CauseObject, hasCauseObject } from "@/components/character";
 import { colors, fonts, radius, space, touch } from "@/theme/tokens";
 
 /**
@@ -157,7 +157,6 @@ export default function Discover() {
               <Text style={styles.title} accessibilityRole="header">
                 Find a <Text style={[styles.title, { color: colors.blue }]}>cause</Text>
               </Text>
-              <Character name="petal-search" width={64} style={styles.heroArt} />
             </View>
             <View style={styles.search}>
               <SearchIcon />
@@ -199,10 +198,9 @@ export default function Discover() {
           ) : state === "error" ? (
             <ErrorState body="We couldn't load the charities. Check your connection and try again." onRetry={() => (live ? directory.retry() : router.replace("/discover"))} />
           ) : noneYet ? (
-            <EmptyState art="petal-empty" title="Charities are on their way" body="The first charities are joining Givezy. Check back soon." away={requestsOpen ? { label: "Ask us to add a charity", onPress: askToAdd } : undefined} />
+            <EmptyState title="Charities are on their way" body="The first charities are joining Givezy. Check back soon." away={requestsOpen ? { label: "Ask us to add a charity", onPress: askToAdd } : undefined} />
           ) : results.length === 0 ? (
             <EmptyState
-              art="petal-search"
               title="No charities found"
               body={query.trim() ? `Nothing matches “${query.trim()}”. Try another name or a different cause.` : "No charities in this cause yet. Try another one."}
               action={requestsOpen && query.trim() ? { label: "Ask us to add it", onPress: askToAdd } : { label: "Clear search", onPress: () => { setQuery(""); setCause("all"); } }}
@@ -286,7 +284,6 @@ const styles = StyleSheet.create({
   cardRow: { paddingHorizontal: space.gutter, marginTop: 14 },
   hero: { backgroundColor: colors.lilacSoft, borderRadius: radius.card, padding: 16, paddingTop: 20, gap: 14, overflow: "hidden" },
   heroTop: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12, paddingHorizontal: 4 },
-  heroArt: { marginBottom: -6 },
   title: { fontFamily: fonts.displayBold, fontSize: 38, lineHeight: 42, letterSpacing: -0.6, color: colors.navy, flexShrink: 1 },
   search: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: touch + 6, paddingHorizontal: 16, borderRadius: radius.control, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.outline },
   searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 17, color: colors.ink, paddingVertical: 12, outlineStyle: "none" } as object,

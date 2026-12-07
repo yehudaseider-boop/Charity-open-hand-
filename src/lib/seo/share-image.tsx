@@ -42,15 +42,13 @@ async function assets() {
 export type ShareArt = { photo: string } | { initials: string } | { character: ShareCharacter };
 
 /** The Givezy characters a share picture can show (small PNG copies in src/lib/seo/characters, which the renderer reads). */
-export type ShareCharacter = Extract<CharacterName, "petal-search" | "petal-help" | "petal-welcome" | "heart-gift-confirmed" | "heart-first-gift">;
+export type ShareCharacter = Extract<CharacterName, "heart-gift-confirmed" | "heart-first-gift" | "heart-thank-you">;
 
 // Each path written out in full, so the build packs every file with the server code.
 const characterFiles: Record<ShareCharacter, string> = {
-  "petal-search": "src/lib/seo/characters/petal-search.png",
-  "petal-help": "src/lib/seo/characters/petal-help.png",
-  "petal-welcome": "src/lib/seo/characters/petal-welcome.png",
   "heart-gift-confirmed": "src/lib/seo/characters/heart-gift-confirmed.png",
   "heart-first-gift": "src/lib/seo/characters/heart-first-gift.png",
+  "heart-thank-you": "src/lib/seo/characters/heart-thank-you.png",
 };
 const characterImage = async (name: ShareCharacter) => dataUrl(await file(characterFiles[name]));
 

@@ -14,7 +14,7 @@ https://claude.ai/artifact/NVSNwHoTGnyNBrUwLhvTUt (private to Yehuda). The appro
 | **Petals** | Plush 3D characters whose bodies are the three petal shapes of the Givezy logo (lavender, orange, blue) | Givezy talking to you: the app welcome and first-open screens, empty pages, nothing found, errors, help and Givy, offline, loading | Cause labels, the logo itself |
 
 The logo is unchanged: the petals are characters made from its shapes, never a replacement for the mark (the logo's
-splash stays the three images cut from the logo, all three together). Givy is the blue petal (06/12/2026): `givy-face.webp` on the help button and panel, `petal-givy.webp` in its welcome.
+splash stays the three images cut from the logo, all three together). Givy was the blue petal from 06/12/2026 until the same night, when all petals, Givy included, came off (see the end of this guide); the help button is the logo splash again.
 
 ## Style rules (all three)
 
@@ -115,3 +115,7 @@ Where each goes:
   before.
 - App: as before, plus sign in on Account (welcome petal), payday reminder (monthly heart), Give this month
   (gift-confirmed heart), Ask us to add a charity (help petal), page not found (searching petal).
+
+## Petals off the website and app
+
+06/12/2026 night: Yehuda: the petals look 100% out of place on the website; all petals, including Givy, taken off the website and app (hearts and cause objects stay) until a smarter design for how they look and act is approved. The pages went back to how they were before the petals (the after-donating icons, the plain error and not-found pages, the hero without them); where a petal had replaced an unDraw person (For charities, Sign in, FAQ, Apply), there is now no picture, or on For charities a sample Team card. Link previews use hearts. The petal pictures stay in `public/characters` for the redesign.

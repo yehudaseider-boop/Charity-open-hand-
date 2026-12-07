@@ -8,7 +8,6 @@ import { bigAmountSize, NARROW_SCREEN } from "@/lib/amount-size";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Blob } from "@/components/blob";
 import { Bubbles } from "@/components/people";
-import { Character } from "@/components/character";
 import { Button } from "@/components/button";
 import { CharityPhotoCard } from "@/components/charity-photo-card";
 import { NewsCard } from "@/components/charity-news";
@@ -30,7 +29,7 @@ import { charitiesGivenTo, newsFeed } from "@/lib/charity-news";
 import { ddmmyyyy, rand, jhbToday } from "@/lib/format";
 import { taxYearFor, taxYearName } from "@/lib/tax-year";
 import { openGiveScreen } from "@/lib/give-entry";
-import { heroLineFitsBesideArt, homeNextStep } from "@/lib/home-next-step";
+import { homeNextStep } from "@/lib/home-next-step";
 import { counts, goalProgress, type Goal } from "@/lib/goals";
 import { loadGoals } from "@/lib/goals-store";
 import { loadIncome } from "@/lib/income-store";
@@ -199,10 +198,6 @@ export default function Home() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.heroLine}>{heroLine}</Text>
               </View>
-              {/* A long charity name gets the card's full width rather than a narrow column beside the picture. */}
-              {heroLineFitsBesideArt(heroLine) ? (
-                <Character name="petal-welcome" width={Math.min(120, Math.round(width * 0.3))} float={false} style={styles.heroArt} />
-              ) : null}
             </View>
             {next.kind !== "again" ? (
               <Button variant="cta" label="Find a cause" onPress={() => router.push("/discover")} />
@@ -449,7 +444,6 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: colors.lilacSoft, borderRadius: radius.card, paddingTop: 22, paddingBottom: 18, paddingHorizontal: 20, overflow: "hidden", gap: 16 },
   heroTitle: { paddingRight: 28 },
   heroRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  heroArt: { marginBottom: -4 },
   heroLine: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: colors.ink },
   heroLink: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   heroLinkText: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.blue },

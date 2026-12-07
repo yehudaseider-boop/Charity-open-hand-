@@ -140,7 +140,7 @@ export default function Account() {
                   </Text>
                   <Text style={styles.headLine}>All your giving and s18A receipts, kept in one place. No password needed.</Text>
                 </View>
-                <Character name="petal-welcome" width={Math.min(150, width - space.gutter * 2 - 60)} style={styles.heroArt} />
+                <Character name="heart-first-gift" width={Math.min(150, width - space.gutter * 2 - 60)} style={styles.heroArt} />
               </>
             )}
           </View>

@@ -8,6 +8,6 @@ export default function Image() {
   return shareImage({
     headline: ["Questions about", { blue: "Givezy" }],
     subline: "What it costs, how charities are checked, s18A receipts and your privacy.",
-    art: { character: "petal-help" },
+    art: { character: "heart-gift-confirmed" },
   });
 }

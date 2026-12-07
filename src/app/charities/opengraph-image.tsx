@@ -8,6 +8,6 @@ export default function Image() {
   return shareImage({
     headline: ["Find a", { blue: "charity" }],
     subline: "Registered South African charities, checked by us before they can take a gift.",
-    art: { character: "petal-search" },
+    art: { character: "heart-first-gift" },
   });
 }

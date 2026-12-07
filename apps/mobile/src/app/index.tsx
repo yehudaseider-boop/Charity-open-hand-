@@ -96,7 +96,7 @@ export default function Welcome() {
         </View>
         <View style={styles.welcomeArt}>
           {/* Smaller on short phones (iPhone SE), so it never runs into the logo or the headline (12/11/2026). */}
-          <Character name="petal-welcome" width={Math.min(280, width - 80, height < 760 ? Math.round(height * 0.27) : 280)} />
+          <Character name="heart-first-gift" width={Math.min(280, width - 80, height < 760 ? Math.round(height * 0.27) : 280)} />
         </View>
         <FadeUp style={[styles.gutter, { gap: 14 }]}>
           <Text style={styles.welcomeTitle} accessibilityRole="header">
@@ -148,7 +148,6 @@ export default function Welcome() {
 
         {step === 1 ? (
           <FadeUp key="giver" style={{ flex: 1, gap: 20 }}>
-            <Character name="petal-questions" width={Math.min(170, width - 140)} style={styles.questionArt} />
             <View style={{ gap: 10 }}>
               <Text style={styles.questionTitle} accessibilityRole="header">
                 What kind of <Text style={[styles.questionTitle, styles.questionKey]}>giver</Text> are you?
@@ -192,7 +191,6 @@ export default function Welcome() {
           </FadeUp>
         ) : (
           <FadeUp key="causes" style={{ flex: 1, gap: 20 }}>
-            <Character name="petal-help" width={Math.min(150, width - 160)} style={styles.questionArt} />
             <View style={{ gap: 10 }}>
               <Text style={styles.questionTitle} accessibilityRole="header">
                 Which <Text style={[styles.questionTitle, styles.questionKey]}>causes</Text> matter to you?

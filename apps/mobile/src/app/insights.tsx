@@ -72,9 +72,9 @@ export default function Insights() {
           ) : state === "error" ? (
             <ErrorState body="We couldn't load your giving. Check your connection and try again." onRetry={() => account.refresh()} />
           ) : account.status === "agreeing" ? (
-            <EmptyState art="petal-help" title="One more step" body="Agree to the Terms and Privacy policy on the Account tab, and your giving appears here." action={{ label: "Go to Account", onPress: () => router.navigate("/account") }} />
+            <EmptyState title="One more step" body="Agree to the Terms and Privacy policy on the Account tab, and your giving appears here." action={{ label: "Go to Account", onPress: () => router.navigate("/account") }} />
           ) : !preview && !signedIn ? (
-            <EmptyState art="petal-welcome" title="See your giving here" body="Sign in with the email you give with, and your gifts show up here with your insights." action={{ label: "Sign in", onPress: () => router.navigate("/account") }} />
+            <EmptyState title="See your giving here" body="Sign in with the email you give with, and your gifts show up here with your insights." action={{ label: "Sign in", onPress: () => router.navigate("/account") }} />
           ) : (
             <>
               {account.live?.fromCache && account.loadError ? <OfflineNote savedAt={account.live.loadedAt} /> : null}
@@ -91,7 +91,6 @@ export default function Insights() {
 
               {gifts.length === 0 ? (
                 <EmptyState
-                  art="petal-empty"
                   title={year === current ? "No gifts yet this tax year" : `No gifts in the ${taxYearName(year)} tax year`}
                   body={`Gifts you make through Givezy between ${taxYearRangeLabel(year).replace(" to ", " and ")} show here.`}
                   action={{ label: "Find a charity", onPress: () => router.navigate("/discover") }}

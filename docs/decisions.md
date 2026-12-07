@@ -2483,3 +2483,4 @@ Every donor screen of the app was opened in the design preview at phone size and
 - Lesson: Yehuda liked the earlier calm look. Do not move the home page toward heavy scroll effects without a mock-up he has approved first.
 
 - **Character placement map** (Yehuda, 06/12/2026): one character per screen; none where money is typed, on the s18A receipt PDF, the tax pack or admin pages; small hearts in the donor confirmation and s18A receipt emails; a first-donation card on the charity dashboard. Full map in `docs/givezy-characters.md`.
+- **Petals off the website and app** (06/12/2026 night: Yehuda: the petals look 100% out of place on the website; all petals, including Givy, taken off the website and app (hearts and cause objects stay) until a smarter design for how they look and act is approved.)

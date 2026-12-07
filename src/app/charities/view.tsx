@@ -2,7 +2,6 @@ import Link from "next/link";
 import { CauseHearts, causeHeartSrc } from "@/components/cause-hearts";
 import { causeSlug } from "@/lib/charity/causes";
 import { BilingualName } from "@/components/bilingual-name";
-import { Character } from "@/components/character";
 import { CharityBadges } from "@/components/charity-badges";
 import { CharitySearch } from "@/components/charity-search";
 import { Bubbles } from "@/components/marketing";
@@ -171,8 +170,8 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
         {empty ? (
           <div className="relative isolate flex flex-col items-start gap-3 overflow-hidden rounded-[1.5rem] bg-honey-soft p-6 sm:p-8">
             <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 -z-10 h-32 w-32 rounded-full bg-peach" />
-            {/* Nothing found: the searching petal (placement map, 06/12/2026). */}
-            <Character name="petal-search" className="w-28" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/drop-lilac.png" alt="" aria-hidden className="h-12 w-auto" />
             <h2 className="font-display text-[1.5rem] leading-tight">{empty.title}</h2>
             <p className="max-w-[34rem] text-muted">{empty.body}</p>
             {empty.actions.length ? (

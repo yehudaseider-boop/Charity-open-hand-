@@ -88,7 +88,7 @@ export function errorLead(body: string): { title: string; rest: string } {
 }
 
 /** `away`: a second way on, for screens with no tab bar (so an error is never a dead end). */
-export function ErrorState({ body, onRetry, away, art = "petal-error" }: { body: string; onRetry: () => void; away?: { label: string; onPress: () => void }; art?: CharacterName }) {
+export function ErrorState({ body, onRetry, away, art }: { body: string; onRetry: () => void; away?: { label: string; onPress: () => void }; art?: CharacterName }) {
   return (
     <View style={styles.box} accessibilityRole="alert">
       <Mark art={art} />

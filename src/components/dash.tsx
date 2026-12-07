@@ -119,7 +119,7 @@ export function EmptyState({ title, children, action, art }: { title: string; ch
  */
 export function LoadError({ title, children, retry, retryHref, back, heading = "h2", art }: {
   title: string;
-  /** A Givezy petal beside the words (the dashboard's error page, 06/12/2026). */
+  /** A Givezy character beside the words (06/12/2026). */
   art?: CharacterName;
   children?: React.ReactNode;
   retry?: () => void;

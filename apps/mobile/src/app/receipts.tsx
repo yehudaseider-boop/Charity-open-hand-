@@ -195,14 +195,12 @@ export default function Receipts() {
   
             {account.status === "agreeing" ? (
               <View style={styles.emptyBox}>
-                <Character name="petal-help" width={150} float={false} />
                 <Text variant="h2" style={styles.emptyTitle}>One more step</Text>
                 <Text variant="bodyMuted" style={{ textAlign: "center" }}>Agree to the Terms and Privacy policy on the Account tab, and your receipts appear here.</Text>
                 <Button label="Go to Account" onPress={() => router.push("/account")} />
               </View>
             ) : !preview && !signedIn ? (
               <View style={styles.emptyBox}>
-                <Character name="petal-welcome" width={150} float={false} />
                 <Text variant="h2" style={styles.emptyTitle}>Sign in to see your receipts</Text>
                 <Button label="Sign in" onPress={() => router.push("/account")} />
               </View>

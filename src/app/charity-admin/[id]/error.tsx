@@ -13,7 +13,6 @@ export default function DashboardError({ retry }: { error: Error & { digest?: st
   return (
     <LoadError
       heading="h1"
-      art="petal-error"
       title={offline ? "You're offline" : "That didn't go through"}
       retry={retry}
       back={{ href: `/charity-admin/${id}`, label: "Back to your overview" }}

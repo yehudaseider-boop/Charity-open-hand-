@@ -150,10 +150,12 @@ export function GiftSent({
             { size: 10, color: colors.blue, float: true, at: { right: 70, top: insets.top + 230 } },
           ]}
         />
-        <View style={styles.art}>
-          <Character name={gift.confirming ? "petal-loading" : gift.monthly ? "heart-monthly" : "heart-gift-confirmed"} width={gift.confirming ? Math.min(170, width - 140) : Math.min(120, width - 200)} />
-          {gift.confirming ? null : <View style={styles.tick}><CheckIcon size={24} color={colors.onInk} /></View>}
-        </View>
+        {gift.confirming ? null : (
+          <View style={styles.art}>
+            <Character name={gift.monthly ? "heart-monthly" : "heart-gift-confirmed"} width={Math.min(120, width - 200)} />
+            <View style={styles.tick}><CheckIcon size={24} color={colors.onInk} /></View>
+          </View>
+        )}
         <Text style={styles.kicker} accessibilityRole="header">{kickerLine}</Text>
         {contributionLine ? <Text style={styles.sub}>{contributionLine}</Text> : null}
         <Text style={styles.big}>

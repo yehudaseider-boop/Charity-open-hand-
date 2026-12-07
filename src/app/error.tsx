@@ -15,7 +15,6 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
   }, [error]);
   return (
     <ErrorPanel
-      character="petal-error"
       title="Something went wrong"
       reference={error.digest}
       actions={

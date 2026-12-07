@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { CheckIcon } from "@/components/icons";
@@ -7,7 +7,6 @@ import { Text } from "@/components/text";
 import { TopBar } from "@/components/top-bar";
 import { Backdrop } from "@/components/backdrop";
 import { Bubbles } from "@/components/people";
-import { Character } from "@/components/character";
 import { GIVE_IN_APP } from "@/lib/give-entry";
 import { PROMISE_LINE } from "@/lib/give-flow";
 import { colors, fonts, radius, space } from "@/theme/tokens";
@@ -24,7 +23,6 @@ const steps = [
 /** How it works: four plain steps, then the fee promise, in the For charities page's look (30/10/2026). */
 export default function HowItWorks() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   return (
     <View style={styles.screen}>
       <Backdrop variant="page" />
@@ -35,14 +33,13 @@ export default function HowItWorks() {
             items={[
               { size: 150, color: colors.peach, at: { right: -50, top: -46 } },
               { size: 14, color: colors.orange, float: true, at: { right: 34, top: 26 } },
-              { size: 26, color: colors.blue, ring: true, float: true, at: { left: 18, bottom: 26 } },
-              { size: 10, color: colors.blue, float: true, at: { right: 60, bottom: 50 } },
+              { size: 22, color: colors.blue, ring: true, float: true, at: { right: 20, bottom: 14 } },
+              { size: 10, color: colors.blue, float: true, at: { right: 64, top: 30 } },
             ]}
           />
           <Text style={styles.heroTitle} accessibilityRole="header">
             Generosity made <Text style={styles.key}>simple</Text>.
           </Text>
-          <Character name="petal-help" width={Math.min(200, width - space.gutter * 2 - 60)} style={styles.heroArt} />
         </View>
 
         <View style={{ gap: 12 }}>
@@ -77,10 +74,9 @@ export default function HowItWorks() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
-  hero: { backgroundColor: colors.lilacSoft, borderRadius: radius.card, paddingTop: 24, paddingHorizontal: 22, overflow: "hidden", gap: 10 },
+  hero: { backgroundColor: colors.lilacSoft, borderRadius: radius.card, paddingTop: 24, paddingBottom: 24, paddingRight: 60, paddingHorizontal: 22, overflow: "hidden", gap: 10 },
   heroTitle: { fontFamily: fonts.displayBold, fontSize: 34, lineHeight: 39, letterSpacing: -0.4, color: colors.navy, paddingRight: 30 },
   key: { fontFamily: fonts.displayBold, fontSize: 34, lineHeight: 39, letterSpacing: -0.4, color: colors.blue },
-  heroArt: { alignSelf: "center", marginBottom: -2 },
   step: { flexDirection: "row", gap: 14, alignItems: "flex-start", padding: 18, borderRadius: radius.card, borderWidth: 1.5, borderColor: colors.lightPurple, backgroundColor: colors.surface },
   stepAlt: { backgroundColor: colors.lilacSoft },
   stepTitle: { fontFamily: fonts.display, fontSize: 19, lineHeight: 24, color: colors.navy },
