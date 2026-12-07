@@ -7,7 +7,7 @@ One page for a bad day: the site is down, payments fail, money looks wrong, or d
 | Who | Their job on a bad day | How to reach them |
 |---|---|---|
 | Yehuda | Decides, tells charities and donors | ____ |
-| Back-up when Yehuda is away | Same | ____ |
+| Yossi Zimbler (back-up when Yehuda is away; named 07/12/2026) | Same | ____ |
 | Yosef (legal) | Data leaks, fake charities, anything a regulator may need to hear | ____ |
 | Claude Code | Finds the cause, fixes, checks | A session on the Givezy repository |
 
