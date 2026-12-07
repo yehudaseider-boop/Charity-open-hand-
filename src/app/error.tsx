@@ -14,7 +14,19 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
   useEffect(() => {
     console.error(error);
   }, [error]);
-  const [offline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  // One answer for the picture and the words, kept up to date by the browser's online and offline events
+  // (review 07/12/2026: they could disagree after the connection came back).
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const update = () => setOffline(navigator.onLine === false);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
   return (
     <ErrorPanel
       title="Something went wrong"
@@ -27,7 +39,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
         </>
       }
     >
-      {typeof navigator !== "undefined" && navigator.onLine === false
+      {offline
         ? "You're offline, so this page couldn't open. Check your connection and try again."
         : "This page couldn't open. Please try again in a moment."}
     </ErrorPanel>

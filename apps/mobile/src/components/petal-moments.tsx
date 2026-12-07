@@ -8,8 +8,8 @@ import { colors } from "@/theme/tokens";
  * The petal moments (Yehuda, 07/12/2026: characters that act, not stand there; polished 07/12/2026 to look premium,
  * not like stickers). The 3D petals made from the logo's three shapes each do one small thing at one moment: while a
  * payment is confirming two of them pass a heart for about a minute, and when a Discover search finds nothing one
- * shrugs, then points at "Ask us to add it". (The first-open logo hello was taken out on 07/12/2026 after Yehuda tried
- * it: the welcome keeps its heart.) Each moves briefly, with a soft landing and no cartoon bounce, and shows its end
+ * shrugs, then points at "Ask us to add it". On first open the three petals say hello on the welcome
+ * (in place of the heart, 07/12/2026; see docs/givezy-characters.md). Each moves briefly, with a soft landing and no cartoon bounce, and shows its end
  * state when the phone asks for less motion. Each petal that stands has a soft contact shadow. Decoration only: hidden
  * from screen readers, never pressable, never over words, buttons, fields or amounts.
  *

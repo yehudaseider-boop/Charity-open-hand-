@@ -1,7 +1,8 @@
 /**
  * Petal moments (07/12/2026): the logo's petals, acting at one moment each on the website (waiting for a payment, and
- * a search on Find a charity that finds nothing). No imports, so the tests can read it as it is. (The home page's logo
- * hello, three petals flying into the logo, came off the same day: Yehuda didn't like the petals flying in.)
+ * a search on Find a charity that finds nothing). No imports, so the tests can read it as it is. The home page's logo
+ * hello (three petals flying into the logo) came off the same day; the app's welcome hello and the offline and error
+ * petals were added later that day (docs/givezy-characters.md).
  *
  * Every picture in public/petals is cut at the same scale and saved at three times its intended size. So a petal is
  * shown at its natural size divided by one factor (3, or one common factor for a whole moment), never stretched on
