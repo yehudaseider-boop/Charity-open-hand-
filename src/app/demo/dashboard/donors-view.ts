@@ -1,5 +1,6 @@
 import { taxYearFor, taxYearRange } from "@/lib/dates";
-import { inView, parseView, type DonorView } from "@/lib/charity/donor-view";
+import { inView, parseView, taxYearWithinTotal, winbackFromView, type DonorView } from "@/lib/charity/donor-view";
+import { WINBACK_SCREEN_CAP } from "@/lib/charity/journey";
 import { DEMO_LAPSED_DAYS, saDay } from "./sample";
 import { demoCareSeed, demoDonorIndex } from "./care";
 import { donorFacts, type DemoData } from "./data";
@@ -18,7 +19,8 @@ export function demoDonorList(data: DemoData) {
   };
   const yearCents = new Map<string, number>();
   for (const g of data.gifts) if (g.status === "paid" && inYear(g.paidAt)) yearCents.set(g.donorId, (yearCents.get(g.donorId) ?? 0) + g.amountCents);
-  const facts = donorFacts(data).map((f) => ({ ...f, tax_year_cents: yearCents.get(f.donor_id) ?? 0 }));
+  // Never more than all time, as on the live list (taxYearWithinTotal).
+  const facts = donorFacts(data).map((f) => ({ ...f, tax_year_cents: taxYearWithinTotal(yearCents.get(f.donor_id) ?? 0, f.total_cents) ?? 0 }));
   const idByEmail = new Map(data.donors.map((d) => [d.email, d.id]));
   const monthly = new Map<string, "active" | "paused">();
   for (const m of data.monthly) {
@@ -55,4 +57,16 @@ export function demoIdsInView(data: DemoData, query: string): string[] {
   const list = demoDonorList(data);
   const view = demoView(Object.fromEntries(new URLSearchParams(query.slice(0, 2000))));
   return list.facts.filter((f) => inView(f, view, list.ctx)).map((f) => f.donor_id);
+}
+
+/**
+ * "Add to win-back journey" from the demo Donors list, as on the live one (winbackListScreen): only the lapsed donors in
+ * the view (or of those ticked), with how many gave recently and how many are past the screening cap.
+ */
+export function demoWinbackFromView(data: DemoData, query: string, chosen?: readonly string[]): { ids: string[]; recent: number; over: number } {
+  const list = demoDonorList(data);
+  const view = demoView(Object.fromEntries(new URLSearchParams(query.slice(0, 2000))));
+  const picked = chosen ? new Set(chosen) : null;
+  const rows = list.facts.filter((f) => inView(f, view, list.ctx) && (!picked || picked.has(f.donor_id)));
+  return winbackFromView(rows, data.now, DEMO_LAPSED_DAYS, WINBACK_SCREEN_CAP);
 }

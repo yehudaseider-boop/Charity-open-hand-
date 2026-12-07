@@ -16,7 +16,7 @@ import { bulkName, leftOutSentence, namesSentence, nextMondayLabel, screenChosen
 import { checkTagName } from "@/lib/charity/donor-care-rules";
 import { TooManyTags, tagDonors, tagNamed } from "@/lib/charity/donor-care";
 import { isErasedEmail } from "@/lib/charity/dashboard";
-import { hitRateLimit, rateLimitUsed } from "@/lib/rate-limit";
+import { forgetAttempts, rateLimitUsed, takeAttempt } from "@/lib/rate-limit";
 import { ownSiteHosts } from "@/lib/request-origin";
 import { safeNextPath } from "@/lib/safe-path";
 import type { FormState } from "@/lib/form";
@@ -185,17 +185,27 @@ export async function thankChosen(charityId: string, back: string, _prev: FormSt
   let overHour = plan.later.length;
   for (let i = 0; i < plan.now.length; i++) {
     const d = plan.now[i];
-    // Counted for each one, as one at a time: two presses together can't go over the hour's limit.
-    if (await hitRateLimit("donor-thank", keys, THANKS_PER_HOUR, 60)) {
+    // Counted for each one before it goes, as one at a time: two presses together can't go over the hour's limit. Only
+    // thank-yous that went, or may have gone, keep their place (review 07/12/2026): one over the limit or refused at sending is taken back.
+    const attempt = await takeAttempt("donor-thank", keys, THANKS_PER_HOUR, 60);
+    if (attempt.limited) {
+      await forgetAttempts(attempt.ids);
       overHour += plan.now.length - i;
       break;
     }
     try {
       const res = await sendDonorThankYou({ charityId, charityName: r.charity.name_en, donorId: d.donor_id, body: checked.body, userId: r.userId, replyTo: r.replyTo });
       if (res.ok) sent.push(d);
-      // The send's own refusal names the donor in full; the record and the panel use the short name only.
-      else refusedHere.push(`${bulkName(d)} wasn't sent one: a check just before sending stopped it (for example, they asked not to get thank-you emails, or had a message from you this week).`);
+      else if (res.mayHaveSent) {
+        // It may have reached them, so it keeps its place in the hour's limit (review 07/12/2026).
+        refusedHere.push(`We couldn't send to ${bulkName(d)} just now, and can't tell whether it went. They won't get it twice this week.`);
+      } else {
+        await forgetAttempts(attempt.ids);
+        // The send's own refusal names the donor in full; the record and the panel use the short name only.
+        refusedHere.push(`${bulkName(d)} wasn't sent one: a check just before sending stopped it (for example, they asked not to get thank-you emails, or had a message from you this week).`);
+      }
     } catch (e) {
+      // It may have gone, so it keeps its place in the hour's limit.
       console.error("[donors] one thank-you not sent", e instanceof Error ? e.message : e);
       refusedHere.push(`We couldn't send to ${bulkName(d)} just now, and can't tell whether it went. They won't get it twice this week.`);
     }

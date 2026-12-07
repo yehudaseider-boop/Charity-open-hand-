@@ -7,6 +7,7 @@ import { platformConfig } from "@/config/platform";
 import { taxYearFor, taxYearRange } from "@/lib/dates";
 import { annualReport, pickReportYear, reportFromSummary, reportYears, toReportSummary, type AnnualReport } from "./annual-report";
 import { isMissingFunctionNamed } from "./keeping-donors-queries";
+import { taxYearWithinTotal } from "./donor-view";
 
 /** Everything here is read as the signed-in person, so row-level security decides what comes back. */
 
@@ -88,7 +89,12 @@ export async function loadDonorsWithTaxYear(charityId: string, now = new Date())
   if (!r.error) {
     const rows = (Array.isArray(r.data) ? r.data : []) as DonorRow[];
     return {
-      rows: rows.map((d) => ({ ...d, donation_count: n(d.donation_count), total_cents: n(d.total_cents), tax_year_cents: d.tax_year_cents === null || d.tax_year_cents === undefined ? null : n(d.tax_year_cents) })),
+      // This tax year never shows more than all time (taxYearWithinTotal: the two are read from different gifts until
+      // migration 20261207000002 runs).
+      rows: rows.map((d) => {
+        const total = n(d.total_cents);
+        return { ...d, donation_count: n(d.donation_count), total_cents: total, tax_year_cents: taxYearWithinTotal(d.tax_year_cents === null || d.tax_year_cents === undefined ? null : n(d.tax_year_cents), total) };
+      }),
       taxYear: true,
     };
   }

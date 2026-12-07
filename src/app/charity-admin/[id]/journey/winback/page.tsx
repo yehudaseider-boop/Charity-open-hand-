@@ -7,7 +7,8 @@ import { ActionForm } from "@/components/forms/action-form";
 import { requireViewer } from "@/lib/auth";
 import { WINBACK_PRESS_CAP, WINBACK_SCREEN_CAP, chosenDonors, existingSkippedSentence, firstDue } from "@/lib/charity/journey";
 import { journeysV2, planWinbackDonors } from "@/lib/charity/journey-store";
-import { winbackListDonors, winbackSource } from "@/lib/charity/winback-lists";
+import { winbackListScreen, winbackSource } from "@/lib/charity/winback-lists";
+import { winbackViewNote } from "@/lib/charity/donor-view";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { viewerCan } from "@/lib/charity/team";
 import { formatDate } from "@/lib/dates";
@@ -53,11 +54,14 @@ export default async function WinbackPage({ params, searchParams }: PageProps<"/
   const source = winbackSource(sp);
   let raw: string[] = [];
   let plan: Awaited<ReturnType<typeof planWinbackDonors>> | null = null;
+  // From the Donors list: who in the view isn't added because they gave recently, or is past the screening cap.
+  let viewNote = "";
   let readFailed = false;
   if (source) {
     try {
-      const onList = await winbackListDonors(id, source);
-      raw = sp.all === "1" ? onList : ([] as unknown[]).concat(sp.d ?? []).map(String).filter((x) => onList.includes(x.trim().toLowerCase()));
+      const screen = await winbackListScreen(id, source, sp.all === "1" ? undefined : ([] as unknown[]).concat(sp.d ?? []));
+      raw = screen.ids;
+      if (source.list === "donors" && screen.lapsedDays !== null) viewNote = winbackViewNote(screen, screen.lapsedDays, WINBACK_SCREEN_CAP);
       const { ids } = chosenDonors(raw, WINBACK_SCREEN_CAP);
       plan = ids.length ? await planWinbackDonors(id, ids) : null;
       raw = ids;
@@ -70,6 +74,15 @@ export default async function WinbackPage({ params, searchParams }: PageProps<"/
     const same = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x])));
     return shell(
       <LoadError title="We couldn't load that list" retryHref={`${base}/journey/winback?${same}`} back={{ href: back.href, label: "Back to the list" }} />,
+    );
+  }
+  if (source && !plan && viewNote) {
+    // Everyone chosen gave recently: say so, rather than "nobody chosen".
+    return shell(
+      <Card title="Nobody to add">
+        <p className="text-sm text-muted">{viewNote} Nothing was changed.</p>
+        <p className="mt-3"><Link href={back.href} className={secondaryAction}>Back to the list</Link></p>
+      </Card>,
     );
   }
   if (!source || !plan) {
@@ -111,6 +124,7 @@ export default async function WinbackPage({ params, searchParams }: PageProps<"/
             {existingSkippedSentence(p.skipped) || "None of the donors chosen can be added."} Nothing was changed.
           </p>
         )}
+        {viewNote ? <p className="text-muted">{viewNote}</p> : null}
         <div className="flex flex-wrap items-center gap-3">
           {p.add.length ? (
             <ActionForm

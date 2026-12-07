@@ -22,6 +22,8 @@ type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
 let rpcError: { code: string; message: string } | null = null;
 let rpcArgs: unknown[] = [];
+/** What the database says this tax year's total is (a string, as Postgres sends a bigint). */
+let rpcTaxYear = "50000";
 const enrolmentsRemoved: string[][] = [];
 vi.mock("@/lib/charity/journey-write", () => ({
   readJourneyState: async () => ({ enabled: true, switched_on_at: null, steps: [] }),
@@ -37,7 +39,7 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => {
       rpcArgs.push({ fn, args });
       if ("p_tax_year_from" in args && rpcError) return { data: null, error: rpcError };
-      return { data: [{ donor_id: "d1", display_name: "Naledi", email: "n@x.co", donation_count: "2", total_cents: "150000", ...("p_tax_year_from" in args ? { tax_year_cents: "50000" } : {}) }], error: null };
+      return { data: [{ donor_id: "d1", display_name: "Naledi", email: "n@x.co", donation_count: "2", total_cents: "150000", ...("p_tax_year_from" in args ? { tax_year_cents: rpcTaxYear } : {}) }], error: null };
     },
   }),
 }));
@@ -87,6 +89,7 @@ beforeEach(() => {
   role = "owner";
   rpcError = null;
   rpcArgs = [];
+  rpcTaxYear = "50000";
 });
 
 describe("who is left out, and why", () => {
@@ -207,6 +210,11 @@ describe("the list without this tax year's totals", () => {
     expect(r.taxYear).toBe(true);
     expect(r.rows[0]).toMatchObject({ total_cents: 150_000, tax_year_cents: 50_000, donation_count: 2 });
     expect(rpcArgs[0]).toEqual({ fn: "charity_donor_list_all", args: { p_charity_id: C, p_tax_year_from: "2026-03-01" } });
+  });
+  it("this tax year never shows more than all time, whatever the database says (a gift without its checkout details)", async () => {
+    rpcTaxYear = "400000";
+    const r = await loadDonorsWithTaxYear(C, new Date("2026-12-07T10:00:00+02:00"));
+    expect(r.rows[0]).toMatchObject({ total_cents: 150_000, tax_year_cents: 150_000 });
   });
   it("before the migration: the same list, the tax year unknown, no error", async () => {
     rpcError = { code: "PGRST202", message: "Could not find the function public.charity_donor_list_all(p_charity_id, p_tax_year_from) in the schema cache" };

@@ -252,7 +252,8 @@ async function thankYouCounts(thankYouId: string): Promise<{ sent: number; faile
   return { sent, failed: all - sent, maybeSent: sending };
 }
 
-export type DonorThankResult = { ok: true; name: string } | { ok: false; message: string };
+/** `mayHaveSent`: the connection dropped mid-send, so it may have reached them (it still counts as sent for limits). */
+export type DonorThankResult = { ok: true; name: string } | { ok: false; message: string; mayHaveSent?: true };
 
 /**
  * A charity's personal thank-you to one of its donors (someone with a paid gift to it). At most one message a
@@ -338,7 +339,7 @@ export async function sendDonorThankYou(args: {
     if (mayHaveSent(e)) {
       // Cut off or a dropped connection: it may have reached them. The week stays claimed, so it is never sent twice.
       await logAudit({ actorUserId: args.userId, action: "charity.donor_thanked", entityType: "charity", entityId: args.charityId, details: { donorId: args.donorId, unknown: true } }).catch(() => undefined);
-      return { ok: false, message: `The connection dropped while sending, so we can't tell whether your thank-you reached ${isolate(name)}. To be safe it won't be sent again this week, so they never get two. You can thank them again from Monday.` };
+      return { ok: false, message: `The connection dropped while sending, so we can't tell whether your thank-you reached ${isolate(name)}. To be safe it won't be sent again this week, so they never get two. You can thank them again from Monday.`, mayHaveSent: true };
     }
     await release();
     return { ok: false, message: "We couldn't send your thank-you just now. Nothing went out, so please try again in a few minutes." };

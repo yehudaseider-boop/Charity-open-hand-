@@ -34,7 +34,7 @@ async function as(who: string | null) {
 }
 
 /** One made-up donor with gifts at these moments (Johannesburg offsets), amounts and refunds, to the seeded charity. */
-async function donorWith(tag: string, gifts: { at: string; cents: number; refunded?: number; status?: string }[]): Promise<string> {
+async function donorWith(tag: string, gifts: { at: string; cents: number; refunded?: number; status?: string; noDetails?: boolean }[]): Promise<string> {
   const id = (await run("insert into public.donors (email, donor_type, first_name, last_name) values ($1, 'individual', 'Tax', $2) returning id", [`tax-${tag}@example.invalid`, tag])).rows[0].id;
   for (const g of gifts) {
     const gift = (
@@ -44,7 +44,7 @@ async function donorWith(tag: string, gifts: { at: string; cents: number; refund
         [id, charity, g.cents, g.refunded ?? 0, g.status ?? "paid", g.at],
       )
     ).rows[0].id;
-    await run("insert into public.donation_checkout_details (donation_id, donor_type, email, first_name, last_name) values ($1, 'individual', $2, 'Tax', $3)", [gift, `tax-${tag}@example.invalid`, tag]);
+    if (!g.noDetails) await run("insert into public.donation_checkout_details (donation_id, donor_type, email, first_name, last_name) values ($1, 'individual', $2, 'Tax', $3)", [gift, `tax-${tag}@example.invalid`, tag]);
   }
   return id;
 }
@@ -73,6 +73,20 @@ describe("charity_donor_tax_year_totals and charity_donor_list_all with a tax ye
       const plain = (await run("select public.charity_donor_list_all($1) as all", [charity])).rows[0].all as { donor_id: string; tax_year_cents: number | null }[];
       expect(plain.find((r) => r.donor_id === a)?.tax_year_cents).toBeNull();
       expect(plain.length).toBe(list.length);
+    });
+  });
+
+  it("counts the same gifts as all time, so this tax year is never more (migration 20261207000002)", async () => {
+    await tx(async () => {
+      // A paid gift without its checkout details isn't in the all-time total, so it isn't in this tax year's either.
+      const c = await donorWith("c", [
+        { at: "2026-04-01T10:00:00+02:00", cents: 10_000 },
+        { at: "2026-05-01T10:00:00+02:00", cents: 40_000, noDetails: true },
+      ]);
+      await as(admin);
+      const list = (await run("select public.charity_donor_list_all($1, '2026-03-01') as all", [charity])).rows[0].all as { donor_id: string; tax_year_cents: number; total_cents: number }[];
+      expect(list.find((r) => r.donor_id === c)).toMatchObject({ tax_year_cents: 10_000, total_cents: 10_000 });
+      for (const r of list) expect(Number(r.tax_year_cents)).toBeLessThanOrEqual(Number(r.total_cents));
     });
   });
 

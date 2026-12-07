@@ -199,6 +199,7 @@ describe("the nightly job and the proof sweep", () => {
     vi.doMock("@/lib/charity/left-over-donors", () => ({ sweepLeftOverDonors: async () => ({ removed: 0, finished: true }) }));
     vi.doMock("@/lib/ops/vercel-housekeeping", () => ({ runVercelHousekeeping: async () => ({ nightlyBuild: "off", cleanup: { off: true } }), housekeepingProblems: () => [] }));
     vi.doMock("@/lib/charity/empty-proof-sweep", async () => ({ ...(await vi.importActual<object>("@/lib/charity/empty-proof-sweep")), sweepEmptyProofs: sweep }));
+    vi.doMock("@/lib/charity/journey-picture-sweep", () => ({ sweepJourneyPictures: async () => ({ charities: 0, picturesRemoved: 0, keptMaybeSent: 0, failed: 0, finished: true }), pictureSweepProblem: () => null }));
     const { GET } = await import("@/app/api/jobs/nightly/route");
     const res = await GET(new Request("https://x.test/api/jobs/nightly") as never);
     return { res, alerts };

@@ -21,6 +21,8 @@ const OTHER = "99999999-9999-4999-8999-999999999999";
 const row = (id: string, name: string) => ({ donor_id: id, display_name: name, email: `${name.toLowerCase()}@example.org`, wants_18a: false, first_paid_at: "2026-01-01T08:00:00Z", last_paid_at: "2026-12-01T08:00:00Z", donation_count: 2, total_cents: 200_000, phone: null, donor_type: "individual", is_anonymous: false });
 let rows = [row(A, "Naledi Mokoena"), row(B, "Priya Moodley"), row(C, "David Naidoo")];
 let thisWeek = new Set<string>();
+/** Thank-yous another press sends between this press reading the limit and its first send. */
+let racing = 0;
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
@@ -36,10 +38,15 @@ vi.mock("@/lib/charity/team", async () => {
 });
 vi.mock("@/lib/charity/charity-actions", () => ({ recordAction: async (_c: string, _u: string, kind: string, details: Record<string, unknown>, undo: unknown) => (recorded.push({ kind, details, undo }), "a1") }));
 let refuseSend: string | null = null;
+let maybeSend: string | null = null;
 vi.mock("@/lib/charity/thank-you-send", () => ({
   optedOut: async () => new Set<string>(),
   sendDonorThankYou: async (a: { donorId: string }) =>
-    a.donorId === refuseSend ? { ok: false, message: "Priya Moodley asked not to get thank-you emails." } : (sent.push(a.donorId), { ok: true, name: a.donorId }),
+    a.donorId === refuseSend
+      ? { ok: false, message: "Priya Moodley asked not to get thank-you emails." }
+      : a.donorId === maybeSend
+        ? { ok: false, message: "The connection dropped while sending.", mayHaveSent: true }
+        : (sent.push(a.donorId), { ok: true, name: a.donorId }),
 }));
 vi.mock("@/lib/charity/appeals", () => ({ donorsWhoGaveOnGivezy: async () => new Set(rows.map((r) => r.donor_id)), noNewsEmails: async () => new Set<string>() }));
 vi.mock("@/lib/charity/weekly-limit", () => ({ messagedThisWeek: async () => thisWeek }));
@@ -61,6 +68,11 @@ vi.mock("@/lib/charity/donor-care", () => ({
 vi.mock("@/lib/rate-limit", () => ({
   rateLimitUsed: async () => used,
   hitRateLimit: async () => (used >= 20 ? true : (used++, false)),
+  // Counted first, then taken back when asked (as the real ones: each attempt is a row until forgotten).
+  takeAttempt: async () => ((used += racing + 1), (racing = 0), { limited: used > 20, ids: [`r${used}`] }),
+  forgetAttempts: async (ids: string[]) => {
+    used -= ids.length;
+  },
 }));
 vi.mock("@/lib/request-origin", () => ({ ownSiteHosts: () => ["givezy.co.za"] }));
 
@@ -82,12 +94,14 @@ beforeEach(() => {
   role = "owner";
   status = "approved";
   used = 0;
+  racing = 0;
   sent.length = 0;
   recorded.length = 0;
   tagged.length = 0;
   hadTag = new Set();
   thisWeek = new Set();
   refuseSend = null;
+  maybeSend = null;
   rows = [row(A, "Naledi Mokoena"), row(B, "Priya Moodley"), row(C, "David Naidoo")];
 });
 
@@ -185,6 +199,33 @@ describe("thank: 20 an hour", () => {
     const left = String(recorded[0].details.leftOut).replace(/[\u2066-\u2069]/g, "");
     expect(left).toMatch(/^Priya M\. wasn't sent one/);
     expect(left).not.toMatch(/Moodley/);
+  });
+  it("only thank-yous that went count towards the hour: one refused at sending gives its place back", async () => {
+    refuseSend = B;
+    used = 5;
+    await expect(thankChosen("c1", back, { ok: false }, form({ ids: [A, B, C], body: "Thank you." }))).rejects.toThrow(/redirect/);
+    expect(sent).toEqual([A, C]);
+    expect(used).toBe(7);
+    expect(recorded[0].details).toMatchObject({ sent: 2, chosen: 3, overHour: 0 });
+  });
+  it("one that may have gone (the connection dropped) keeps its place, and the panel says we can't tell", async () => {
+    maybeSend = B;
+    used = 5;
+    await expect(thankChosen("c1", back, { ok: false }, form({ ids: [A, B, C], body: "Thank you." }))).rejects.toThrow(/redirect/);
+    maybeSend = null;
+    expect(sent).toEqual([A, C]);
+    expect(used).toBe(8);
+    expect(String(recorded[0].details.leftOut)).toMatch(/can't tell whether it went/);
+    expect(String(recorded[0].details.leftOut)).not.toMatch(/a check just before sending stopped it/);
+  });
+  it("one refused by the hour's limit (another press got there first) doesn't count either", async () => {
+    used = 18;
+    // 2 places were left when this press read the limit; another press takes one before this one's first send.
+    racing = 1;
+    await expect(thankChosen("c1", back, { ok: false }, form({ ids: [A, B, C], body: "Thank you." }))).rejects.toThrow(/redirect/);
+    expect(sent).toEqual([A]);
+    expect(used).toBe(20);
+    expect(recorded[0].details).toMatchObject({ sent: 1, chosen: 3, overHour: 2 });
   });
   it("an empty thank-you is refused before anything else", async () => {
     const r = await thankChosen("c1", back, { ok: false }, form({ ids: [A], body: "  " }));

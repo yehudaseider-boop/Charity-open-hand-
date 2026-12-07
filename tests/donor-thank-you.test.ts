@@ -182,6 +182,7 @@ describe("sending one donor a thank-you", () => {
     expect(r).toEqual({
       ok: false,
       message: "The connection dropped while sending, so we can't tell whether your thank-you reached ⁨Sarah Cohen⁩. To be safe it won't be sent again this week, so they never get two. You can thank them again from Monday.",
+      mayHaveSent: true,
     });
     expect(r.ok === false && r.message).not.toMatch(/Nothing went out/);
   });
