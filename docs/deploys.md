@@ -4,6 +4,10 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **07/12/2026:** Yehuda: "Deploy". Takes the petal moments to the test site: the old standing petals are off, the
+  three petals fly into the logo on a first visit to the home page, two petals pass a heart while a payment is being
+  confirmed, and a search that finds nothing shows a petal pointing at "Ask us to add it". Also the nightly build's
+  longer wait for the deploy hook. No database change. The app's moments need a new app build.
 - **06/12/2026, night:** Yehuda: "Deploy". Takes the character placement map to the test site: characters on the
   home page, after donating, the donor account, error and not-found pages, the charity dashboard's empty states and
   first-donation card, and small hearts in the confirmation and s18A receipt emails. No database change. The app's
