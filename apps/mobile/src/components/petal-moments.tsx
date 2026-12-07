@@ -24,13 +24,19 @@ const petals = {
   // Yehuda, 07/12/2026: Givezy talking when something is not right, and saying hello.
   offline: { source: require("../../assets/petals/offline.webp"), w: 422, h: 350 },
   oops: { source: require("../../assets/petals/oops.webp"), w: 231, h: 340 },
-  hello: { source: require("../../assets/petals/hello.webp"), w: 748, h: 320 },
+  // Saved 900 wide so the welcome (at most 280 wide) shows it at more than three times its size.
+  hello: { source: require("../../assets/petals/hello.webp"), w: 900, h: 385 },
 } as const;
 
 type PetalName = keyof typeof petals;
 
 /** A soft landing: quick at first, settling gently, no overshoot. */
 const LAND = Easing.bezier(0.2, 0.8, 0.2, 1);
+
+/** The factor that shows a petal at a given width on screen. */
+export function factorForWidth(name: PetalName, width: number) {
+  return petals[name].w / width;
+}
 
 /** A petal's size on screen: its natural pixel size divided by one factor (3 is its intended size). */
 function sizeOf(name: PetalName, factor: number) {
