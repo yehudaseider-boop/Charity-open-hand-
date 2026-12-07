@@ -140,3 +140,14 @@ Rules for all of them: each petal moves once, briefly (only the relay repeats, w
 ## Givy, 07/12/2026
 
 Givy came back as the orange petal in a royal blue top hat with a lavender band, round thin ink glasses and an ink cane (Yehuda chose option A of three: glasses and a wave; B was a monocle, C a lilac cane mid-stride). Three pictures, the same character: `public/givy/face.webp` (the round help button and the panel header), `wave.webp` (the panel's hello), `thinking.webp` (beside "Looking that up"). Copies in `docs/characters/givy-orange-*.webp`. Made with the pointing petal and the orange petal as references, so his face matches the other petals; the hat, glasses and cane set him apart from the orange petal that shrugs and points. Only on the charity dashboard; never in the donor app.
+
+## Petals that speak, 07/12/2026
+
+Yehuda approved the same day ("Petals on welcome, cable is fine"), from real app and website screens (artifact **Petals in place**, https://claude.ai/artifact/WVcKgXFb3kJcrQfXqzj1Uv). The petals are Givezy speaking when something isn't right, and once to say hello; the hearts keep every warm giving moment. Three new pictures with the approved open-eyed face, made with the catch and point petals as references (Higgsfield jobs `20d78b9a-e22e-4c35-abb4-c7dfb9fa9257` offline, `31d549f0-a5e1-4d63-b8d6-89e66568d2aa` oops, `a98a810e-83ad-430d-9188-52d47e8dd3d7` hello; background removed, cut at the petals' common scale):
+
+- **Hello** (`apps/mobile/assets/petals/hello.webp`, app only): the three petals waving on the app's first screen, in place of the heart. The only place they appear together.
+- **Didn't open** (`oops.webp`, lilac, hand on head): a page-level error. App: `ErrorState` with `petal` (screen errors, Discover, Giving, Insights, Receipts, Messages, a charity's page; not Home's list, the quick-give sheet or the give screen). Website: the error page's card (`ErrorPanel` `petal`).
+- **Offline** (`offline.webp`, blue, holding an unplugged cable): the same places when the phone or browser has no connection.
+- **Page not found**: the shrug-then-point petal of Find a charity, just above the way out (app `+not-found`, website `ErrorPanel` `pointer`).
+
+Each stands on a contact shadow at the nothing-found petal's size (factor 4), rises in once (420 ms, a 3% settle, no bounce) and is still for anyone who asks for less motion (app `PetalStill` in `petal-moments.tsx`; website `petal-still.tsx`, `.petal-still` in globals.css). Decoration only.

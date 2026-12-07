@@ -426,7 +426,7 @@ export default function Giving() {
             <SkeletonBlock height={200} />
           </View>
         ) : state === "error" ? (
-          <ErrorState body={GIVING_LOAD_ERROR} onRetry={() => (preview ? router.replace("/giving") : account.refresh())} />
+          <ErrorState petal body={GIVING_LOAD_ERROR} onRetry={() => (preview ? router.replace("/giving") : account.refresh())} />
         ) : (
           <>
             {account.live && account.loadError ? <OfflineNote savedAt={account.live.loadedAt} /> : null}

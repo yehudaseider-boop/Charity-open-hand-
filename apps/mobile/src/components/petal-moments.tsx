@@ -21,6 +21,10 @@ const petals = {
   "catch-blue": { source: require("../../assets/petals/catch-blue.webp"), w: 318, h: 376 },
   shrug: { source: require("../../assets/petals/shrug.webp"), w: 360, h: 316 },
   point: { source: require("../../assets/petals/point.webp"), w: 323, h: 318 },
+  // Yehuda, 07/12/2026: Givezy talking when something is not right, and saying hello.
+  offline: { source: require("../../assets/petals/offline.webp"), w: 422, h: 350 },
+  oops: { source: require("../../assets/petals/oops.webp"), w: 231, h: 340 },
+  hello: { source: require("../../assets/petals/hello.webp"), w: 748, h: 320 },
 } as const;
 
 type PetalName = keyof typeof petals;
@@ -167,6 +171,37 @@ export function NothingFound({ pointAt }: { pointAt: boolean }) {
           <Petal name="point" factor={NOTHING} />
         </Animated.View>
       ) : null}
+    </View>
+  );
+}
+
+/** The still petals share one factor with the nothing-found petal, so every petal is the same size on every screen. */
+const STILL = NOTHING;
+
+/**
+ * A petal that stands and says one thing (Yehuda, 07/12/2026): the blue petal holding an unplugged cable when the
+ * phone is offline, the lilac petal with a hand on its head when a page didn't load. It arrives once (a soft rise and
+ * settle, no bounce), then stands still on its shadow. With less motion it is simply there.
+ */
+export function PetalStill({ name, factor = STILL }: { name: "offline" | "oops" | "hello"; factor?: number }) {
+  const [still] = useState(() => reduceMotion());
+  const [v] = useState(() => new Animated.Value(still ? 1 : 0));
+  useEffect(() => {
+    if (still) return;
+    const run = Animated.timing(v, { toValue: 1, duration: 420, delay: 120, easing: LAND, useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [v, still]);
+  const size = sizeOf(name, factor);
+  return (
+    <View {...hidden} style={{ width: size.width, height: size.height + SHADOW_ROOM, alignSelf: "center" }}>
+      {/* One shadow under each petal: the hello picture has three, at about a sixth, a half and five sixths across. */}
+      {(name === "hello" ? [0.17, 0.5, 0.83] : [0.5]).map((at) => (
+        <ContactShadow key={at} width={name === "hello" ? size.width * 0.24 : Math.min(size.width, size.height * 0.75)} centre={size.width * at} />
+      ))}
+      <Animated.View style={[styles.layer, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }, { scaleY: v.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 0.97, 1] }) }] }]}>
+        <Petal name={name} factor={factor} />
+      </Animated.View>
     </View>
   );
 }

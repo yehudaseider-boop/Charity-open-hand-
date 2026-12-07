@@ -309,6 +309,19 @@ section:has([data-checking="done"]) .relay-moving .relay-catch-lilac {
   background: radial-gradient(closest-side, color-mix(in srgb, var(--navy) 20%, transparent), transparent);
   pointer-events: none;
 }
+/* A petal that stands on the error card (Yehuda, 07/12/2026): one soft rise and settle, no bounce. */
+@keyframes petal-still-in {
+  0% { opacity: 0; transform: translateY(6px); }
+  85% { opacity: 1; transform: translateY(0) scaleY(0.97); }
+  100% { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+.petal-still {
+  transform-origin: 50% 100%;
+  animation: petal-still-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .petal-still { animation: none; }
+}
 /* 2. Find a charity: a search that finds nothing shows a shrug that turns into a point at "Ask us to add it". */
 @keyframes nothing-out {
   from { opacity: 1; }

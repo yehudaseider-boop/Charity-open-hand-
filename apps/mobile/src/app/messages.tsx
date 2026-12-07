@@ -53,7 +53,7 @@ export default function Messages() {
           {signedOut ? (
             <EmptyState title="Sign in to see your messages" body="When a charity you gave to sends you a thank-you, it shows here and in your email." action={{ label: "Sign in", onPress: () => router.push("/account") }} />
           ) : failed ? (
-            <ErrorState body="We couldn't load your messages. Check your connection and try again. Your messages are safe." onRetry={retry} />
+            <ErrorState petal body="We couldn't load your messages. Check your connection and try again. Your messages are safe." onRetry={retry} />
           ) : messages === null || account.status === "loading" ? (
             <View style={{ gap: 12 }}>
               <LoadingNote />
