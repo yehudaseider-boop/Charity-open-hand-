@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { APP_RETURN_LINK } from "@/lib/donations/reference";
+import { CHECK_EVERY_MS, checkingState, stillChecking } from "./checking";
 
 /**
  * While a payment is still being confirmed, check again every few seconds (up to about a minute).
@@ -13,16 +14,17 @@ export function KeepChecking({ retryHref, fromApp = false, reference }: { retryH
   const router = useRouter();
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (tries >= 12) return;
+    if (!stillChecking(tries)) return;
     const t = setTimeout(() => {
       router.refresh();
       setTries((n) => n + 1);
-    }, 5_000);
+    }, CHECK_EVERY_MS);
     return () => clearTimeout(t);
   }, [tries, router]);
   // One live area for both states, so a screen reader hears the change from "Checking again" to "hasn't come through
   // yet" (a new live area put in its place is often not read; accessibility pass, 02/12/2026).
-  return <div aria-live="polite">{tries < 12 ? (
+  // data-checking: the waiting card's petals stop and rest once this stops checking (.relay-moving in globals.css).
+  return <div aria-live="polite" data-checking={checkingState(tries)}>{stillChecking(tries) ? (
     <p className="mt-2 flex items-center gap-2 text-sm text-muted"><span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-coral" />Checking again automatically…</p>
   ) : (
     <div className="mt-3 space-y-2">

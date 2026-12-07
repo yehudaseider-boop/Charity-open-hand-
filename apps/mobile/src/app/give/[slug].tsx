@@ -327,7 +327,7 @@ export default function Give() {
       repeat();
     }, leaveAsk.stay);
   });
-  // Preview of the after-gift screen for design review: ?demo=sent.
+  // Preview of the after-gift screen for design review, only in the design preview: ?demo=sent, or ?demo=confirming for the wait before the provider confirms.
   const [demoShown, setDemoShown] = useState(false);
 
   // A gift we hadn't heard the end of when this screen was left or the app was closed (even while the payment
@@ -758,7 +758,7 @@ export default function Give() {
       s18aAvailable && want18a ? (detailsLater ? "s18A details still to add, from your account on our website" : "s18A receipt at tax time") : null,
       pr && goal ? `Counts towards ${goalInSentence(goal.name)}` : null,
     ].filter((b): b is string => Boolean(b));
-    const inviteNow = (demo === "invite" && !site) || shouldInviteGoal({ goalsReady: goals.status === "ready", goalCount: goals.value.length, firstGift: firstHere, confirming });
+    const inviteNow = (demo === "invite" && preview) || shouldInviteGoal({ goalsReady: goals.status === "ready", goalCount: goals.value.length, firstGift: firstHere, confirming });
     const invite: GoalInvite | null = inviteNow
       ? {
           labels: [],
@@ -786,9 +786,9 @@ export default function Give() {
       badges,
     };
   }
-  if ((demo === "sent" || demo === "invite") && !site && !demoShown) {
+  if ((demo === "sent" || demo === "invite" || demo === "confirming") && preview && !demoShown) {
     setDemoShown(true);
-    setDone(sentSummary({ cents: 18_000, contributionCents: 0, email: "sarah@example.co.za", monthly: false, label }, false));
+    setDone(sentSummary({ cents: 18_000, contributionCents: 0, email: "sarah@example.co.za", monthly: false, label }, demo === "confirming"));
   }
   // The answer about a gift picked up again (see `resumed` above): the thank-you when paid, else what happened.
   if (resumed) {

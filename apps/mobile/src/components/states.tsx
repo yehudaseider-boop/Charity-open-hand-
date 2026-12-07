@@ -69,13 +69,15 @@ export function LoadingList({ count = 3, imageHeight = 120 }: { count?: number; 
  * state, not for small ones inside a card). Without it, a soft lilac ring and dot keep it from looking bare.
  */
 /** `away`: a second, quieter way on, as a text link under the button. */
-export function EmptyState({ title, body, action, away, art }: { title: string; body: string; action?: { label: string; onPress: () => void }; away?: { label: string; onPress: () => void }; art?: CharacterName }) {
+export function EmptyState({ title, body, action, away, art, lead }: { title: string; body: string; action?: { label: string; onPress: () => void }; away?: { label: string; onPress: () => void }; art?: CharacterName; lead?: React.ReactNode }) {
   return (
     <View style={styles.box}>
-      <Mark art={art} />
+      {/* `lead`: a petal moment (07/12/2026) sitting just above the button, to its left, in place of the ring and dot. */}
+      {lead ? null : <Mark art={art} />}
       <Text variant="h2" style={styles.title}>{title}</Text>
       <Text variant="bodyMuted" style={styles.body}>{body}</Text>
-      {action ? <View style={styles.action}><Button label={action.label} onPress={action.onPress} /></View> : null}
+      {lead ? <View style={styles.lead}>{lead}</View> : null}
+      {action ? <View style={[styles.action, lead ? styles.actionAfterLead : null]}><Button label={action.label} onPress={action.onPress} /></View> : null}
       {away ? <TextLink label={away.label} onPress={away.onPress} /> : null}
     </View>
   );
@@ -118,6 +120,8 @@ const styles = StyleSheet.create({
   title: { textAlign: "center", fontSize: 24, lineHeight: 30 },
   body: { textAlign: "center", maxWidth: 340 },
   action: { marginTop: 10, alignSelf: "stretch" },
+  lead: { alignSelf: "flex-start", marginLeft: 16, marginTop: 6, marginBottom: -4 },
+  actionAfterLead: { marginTop: 0 },
   mark: { width: 64, height: 64, marginBottom: 6, alignItems: "center", justifyContent: "center" },
   markRing: { width: 56, height: 56, borderRadius: 28, borderWidth: 6, borderColor: colors.lightPurple },
   markDot: { position: "absolute", right: 2, top: 4, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.orange },

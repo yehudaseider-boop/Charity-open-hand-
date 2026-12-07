@@ -13,6 +13,7 @@ import { DropBurst } from "./drop-burst";
 import { GoalEditor } from "./goal-editor";
 import { GoalRing } from "./goal-ring";
 import { Character } from "./character";
+import { PaymentRelay } from "./petal-moments";
 import { Bubbles } from "./people";
 import { CheckIcon } from "./icons";
 import { ScreenStatusBar } from "./screen-status-bar";
@@ -166,6 +167,9 @@ export function GiftSent({
       )}
 
       <View style={styles.body}>
+        {/* While confirming: two petals stand on the note's top edge passing a heart back and forth, a sign we are
+            still waiting (07/12/2026). Kept well away from the amount line above. */}
+        {gift.confirming ? <View style={styles.relay}><PaymentRelay /></View> : null}
         {gift.confirming ? (
           <View style={styles.streak}>
             <Text style={{ flex: 1, color: colors.navy, fontSize: 16, lineHeight: 22 }}>
@@ -303,6 +307,8 @@ const styles = StyleSheet.create({
   big: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, color: colors.navy },
   sub: { fontFamily: fonts.bodyMedium, fontSize: 16, lineHeight: 23, color: colors.muted },
   body: { paddingHorizontal: space.gutter, gap: 20 },
+  // The relay's feet rest on the peach note's top edge, at its right end.
+  relay: { alignSelf: "flex-end", marginRight: 20, marginBottom: -26, zIndex: 1 },
   card: { flexDirection: "row", alignItems: "center", gap: 18, padding: 20, borderRadius: radius.card, backgroundColor: colors.lilacSoft },
   cardKicker: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.blue },
   cardAmount: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 36, color: colors.navy },

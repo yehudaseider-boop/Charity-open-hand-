@@ -25,6 +25,7 @@ import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
 import { Bubbles } from "@/components/people";
 import { CauseObject, hasCauseObject } from "@/components/character";
+import { NothingFound, SearchPeek } from "@/components/petal-moments";
 import { colors, fonts, radius, space, touch } from "@/theme/tokens";
 
 /**
@@ -158,6 +159,7 @@ export default function Discover() {
                 Find a <Text style={[styles.title, { color: colors.blue }]}>cause</Text>
               </Text>
             </View>
+            <View>
             <View style={styles.search}>
               <SearchIcon />
               <TextInput
@@ -171,6 +173,9 @@ export default function Discover() {
                 returnKeyType="search"
                 style={styles.searchInput}
               />
+            </View>
+            {/* A petal peeks over the search box's top edge (07/12/2026); it steps aside when a search finds nothing. */}
+            <SearchPeek hide={searching && results.length === 0} />
             </View>
           </View>
           {directory.offlineSince ? <OfflineNote savedAt={directory.offlineSince} /> : null}
@@ -202,6 +207,8 @@ export default function Discover() {
           ) : results.length === 0 ? (
             <EmptyState
               title="No charities found"
+              // A shrug, then a point at "Ask us to add it" (07/12/2026). Only for a search, not for an empty cause.
+              lead={query.trim() ? <NothingFound pointAt={requestsOpen} /> : undefined}
               body={query.trim() ? `Nothing matches “${query.trim()}”. Try another name or a different cause.` : "No charities in this cause yet. Try another one."}
               action={requestsOpen && query.trim() ? { label: "Ask us to add it", onPress: askToAdd } : { label: "Clear search", onPress: () => { setQuery(""); setCause("all"); } }}
               away={requestsOpen && query.trim() ? { label: "Clear search", onPress: () => { setQuery(""); setCause("all"); } } : requestsOpen ? { label: "Ask us to add a charity", onPress: askToAdd } : undefined}

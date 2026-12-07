@@ -6,6 +6,7 @@ import { CharityBadges } from "@/components/charity-badges";
 import { CharitySearch } from "@/components/charity-search";
 import { Bubbles } from "@/components/marketing";
 import { Splash } from "@/components/splash";
+import { NothingFoundPetal } from "@/components/petal-moments/nothing-found";
 import { causeHref, coverTone, emptyState, requestHref, resultsLine } from "@/lib/charity/browse";
 import { canForgive, matchesCauseName, matchesCauseNameForgiving, matchesSearchForgiving, nearCausesLine, nearNamesLine, searchWords } from "@/lib/charity/search-text";
 import { charityRequestsOpen } from "@/config/app-links";
@@ -120,6 +121,9 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
     }`;
   const requestsOpen = charityRequestsOpen();
   const empty = charities.length === 0 ? emptyState(q, category ? { slug: category.slug, name: category.name_en } : null, { requestsOpen }) : null;
+  // A typed search that found nothing, with "Ask us to add it" as its last button: the petal shrugs, then points at it
+  // (petal moments, 07/12/2026). Any other empty list keeps the lilac drop.
+  const pointAtRequest = Boolean(empty && q && requestsOpen && empty.actions.at(-1)?.href === requestHref(q));
 
   return (
     // full-bleed: this page runs edge to edge, with its own 1 200 px column (see globals.css).
@@ -136,7 +140,7 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
           <p className="max-w-[36rem] text-[clamp(1.0625rem,1.8vw,1.25rem)] leading-relaxed text-white/85">
             Registered South African charities, checked by us before they can take a gift.
           </p>
-          <CharitySearch initial={q} category={category?.slug ?? ""} onBlue />
+          <CharitySearch initial={q} category={category?.slug ?? ""} onBlue peek={!empty} />
           {categories.length > 0 ? (
             <nav aria-label="Causes" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,black_88%,transparent)] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:[mask-image:none]">
               <Link href={causeHref(null, q)} className={chipOnBlue(!category)} aria-current={!category ? "page" : undefined}>All</Link>
@@ -170,21 +174,35 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
         {empty ? (
           <div className="relative isolate flex flex-col items-start gap-3 overflow-hidden rounded-[1.5rem] bg-honey-soft p-6 sm:p-8">
             <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 -z-10 h-32 w-32 rounded-full bg-peach" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/drop-lilac.png" alt="" aria-hidden className="h-12 w-auto" />
+            {/* A search that found nothing has its petal by "Ask us to add it" instead (petal moments, 07/12/2026). */}
+            {pointAtRequest ? null : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src="/brand/drop-lilac.png" alt="" aria-hidden className="h-12 w-auto" />
+            )}
             <h2 className="font-display text-[1.5rem] leading-tight">{empty.title}</h2>
             <p className="max-w-[34rem] text-muted">{empty.body}</p>
             {empty.actions.length ? (
-              <div className="flex flex-wrap gap-3 pt-1">
-                {empty.actions.map((a, i) => (
-                  <Link
-                    key={a.href}
-                    href={a.href}
-                    className={i === 0 ? "pressable inline-flex min-h-12 items-center rounded-[1.125rem] bg-brand px-5 font-bold text-white" : "inline-flex min-h-12 items-center rounded-[1.125rem] border-2 border-border bg-surface px-5 font-bold text-brand hover:border-brand"}
-                  >
-                    {a.label}
-                  </Link>
-                ))}
+              <div className="flex flex-wrap items-end gap-3 pt-1">
+                {empty.actions.map((a, i) => {
+                  const link = (
+                    <Link
+                      key={a.href}
+                      href={a.href}
+                      className={i === 0 ? "pressable inline-flex min-h-12 items-center rounded-[1.125rem] bg-brand px-5 font-bold text-white" : "inline-flex min-h-12 items-center rounded-[1.125rem] border-2 border-border bg-surface px-5 font-bold text-brand hover:border-brand"}
+                    >
+                      {a.label}
+                    </Link>
+                  );
+                  // The petal shrugs, then points at "Ask us to add it".
+                  return pointAtRequest && i === empty.actions.length - 1 ? (
+                    <span key={a.href} className="inline-flex items-end gap-0.5">
+                      <NothingFoundPetal />
+                      {link}
+                    </span>
+                  ) : (
+                    link
+                  );
+                })}
               </div>
             ) : null}
           </div>

@@ -8,7 +8,8 @@ import { CheckIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { isIphonePreview } from "@/components/preview-chrome";
 import { Bubbles } from "@/components/people";
-import { CauseObject, Character, hasCauseObject } from "@/components/character";
+import { CauseObject, hasCauseObject } from "@/components/character";
+import { LogoAssembly } from "@/components/petal-moments";
 import { SkeletonBlock } from "@/components/states";
 import { Text } from "@/components/text";
 import { saveCausePrefs } from "@/lib/cause-prefs";
@@ -95,8 +96,9 @@ export default function Welcome() {
           ) : null}
         </View>
         <View style={styles.welcomeArt}>
-          {/* Smaller on short phones (iPhone SE), so it never runs into the logo or the headline (12/11/2026). */}
-          <Character name="heart-first-gift" width={Math.min(280, width - 80, height < 760 ? Math.round(height * 0.27) : 280)} />
+          {/* The petals fly in and become the logo (07/12/2026), in place of the heart: one character per screen. Smaller
+              on short phones (iPhone SE), so it never runs into the logo or the headline (12/11/2026). */}
+          <LogoAssembly width={Math.min(230, width - 120, height < 760 ? Math.round(height * 0.26) : 230)} />
         </View>
         <FadeUp style={[styles.gutter, { gap: 14 }]}>
           <Text style={styles.welcomeTitle} accessibilityRole="header">

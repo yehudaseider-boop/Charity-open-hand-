@@ -219,6 +219,86 @@ input[type="radio"] {
   }
 }
 
+/* Petal moments (07/12/2026, components/petal-moments): three petals that act once, at one moment each.
+   1. The home page's first visit: the logo's three petals fly in, meet at the header's logo, shrink into it and fade.
+      Each petal's path is set by the component (--x0/--y0 off screen, --x1/--y1 just short of the logo, --x2/--y2 the logo). */
+@keyframes petal-assemble {
+  0% { transform: translate(var(--x0), var(--y0)) scale(1) rotate(-8deg); opacity: 0; animation-timing-function: cubic-bezier(0.3, 0.15, 0.45, 1); }
+  12% { opacity: 1; }
+  68% { transform: translate(var(--x1), var(--y1)) scale(0.55) rotate(0deg); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: translate(var(--x2), var(--y2)) scale(0.08) rotate(0deg); opacity: 0; }
+}
+.petal-assemble {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: petal-assemble 1150ms linear both;
+}
+/* 2. Waiting for a payment: a small heart passes from the blue petal's hand to the lilac petal's and back, only while
+      the page is waiting (.relay-moving). Still, the heart rests between them. */
+.relay-x {
+  transform: translateX(calc(var(--relay-span) / 2));
+}
+.relay-y {
+  transform: translateY(calc(var(--relay-arc) / 2));
+}
+@keyframes relay-x {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--relay-span)); }
+}
+@keyframes relay-y {
+  0%, 100% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
+  50% { transform: translateY(var(--relay-arc)); animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.4); }
+}
+.relay-moving .relay-x {
+  animation: relay-x 1300ms ease-in-out infinite alternate;
+}
+.relay-moving .relay-y {
+  animation: relay-y 1300ms infinite;
+}
+/* The page has stopped checking by itself (KeepChecking says the payment hasn't come through yet): the heart rests. */
+section:has([data-checking="done"]) .relay-moving .relay-x,
+section:has([data-checking="done"]) .relay-moving .relay-y {
+  animation: none;
+}
+/* 3. Find a charity: the petal on the search box rises once from behind its edge; a search that finds nothing shows
+      a shrug that turns into a point at the button beside it. */
+@keyframes peek-rise {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.peek-rise {
+  animation: peek-rise 400ms cubic-bezier(0.2, 0.8, 0.2, 1) 350ms both;
+}
+@keyframes nothing-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes nothing-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.nothing-shrug {
+  animation: nothing-out 260ms ease-out 900ms both;
+}
+.nothing-point {
+  animation: nothing-in 260ms ease-out 900ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .petal-assembly,
+  .petal-assemble {
+    display: none;
+  }
+  .relay-moving .relay-x,
+  .relay-moving .relay-y,
+  .peek-rise,
+  .nothing-point {
+    animation: none;
+  }
+  .nothing-shrug {
+    display: none;
+  }
+}
+
 /* Givy's round button floats bottom right: the page ends with room for it, so nothing is left under it. */
 body.has-givy {
   padding-bottom: 6.5rem;

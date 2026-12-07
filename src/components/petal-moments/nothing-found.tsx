@@ -1,0 +1,25 @@
+import { petalSize, petalSrc } from "./petals";
+
+/** One factor for this moment, so the shrug and the point are the same petal at the same size (about 80px tall). */
+const FACTOR = 4;
+const SHRUG = petalSize("shrug", FACTOR);
+const POINT = petalSize("point", FACTOR);
+const BOX = { width: Math.max(SHRUG.width, POINT.width), height: Math.max(SHRUG.height, POINT.height) };
+
+/**
+ * A search on Find a charity that finds nothing (petal moments, 07/12/2026): an orange petal shrugs, then after a
+ * moment turns to point down and right, at the button just after it: "Ask us to add it" (the card shows it only for a
+ * typed search, while charity requests are open; otherwise the card keeps its lilac drop).
+ * Both pictures sit in one box of fixed size, so nothing moves around them. For anyone who asks their device for less
+ * motion it just points (.nothing-* in globals.css). Decoration only.
+ */
+export function NothingFoundPetal() {
+  return (
+    <span aria-hidden className="pointer-events-none relative block shrink-0" style={{ width: BOX.width, height: BOX.height }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={petalSrc("shrug")} alt="" width={SHRUG.width} height={SHRUG.height} className="nothing-shrug absolute bottom-0 left-0" style={{ width: SHRUG.width, height: SHRUG.height }} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={petalSrc("point")} alt="" width={POINT.width} height={POINT.height} className="nothing-point absolute bottom-0 right-0" style={{ width: POINT.width, height: POINT.height }} />
+    </span>
+  );
+}
