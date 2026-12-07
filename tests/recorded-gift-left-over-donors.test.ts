@@ -12,7 +12,16 @@ const audits: Record<string, unknown>[] = [];
 vi.mock("@/lib/audit", () => ({ logAudit: async (e: Record<string, unknown>) => void audits.push(e) }));
 vi.mock("@/lib/crypto", () => ({ encrypt: () => "", last4: () => "", receiptIdentity: () => "" }));
 let proofsDropped = 0;
-vi.mock("@/lib/charity/gift-proof-store", () => ({ dropEmptyProofs: async () => void proofsDropped++, removeProof: async () => ({ ok: true }), awaitingFinishMessage: () => "" }));
+/** Stands in for the proof clean-up failing (review 07/12/2026). */
+let proofCleanupFails = false;
+vi.mock("@/lib/charity/gift-proof-store", () => ({
+  dropEmptyProofs: async () => {
+    if (proofCleanupFails) throw new Error("gift_proofs delete failed");
+    proofsDropped++;
+  },
+  removeProof: async () => ({ ok: true }),
+  awaitingFinishMessage: () => "",
+}));
 vi.mock("@/lib/charity/team", () => ({ memberRole: async () => "owner" }));
 vi.mock("@/lib/charity/public-cache", () => ({ revalidateCharityPages: async () => {} }));
 
@@ -91,6 +100,7 @@ beforeEach(() => {
   failing = new Set();
   audits.length = 0;
   proofsDropped = 0;
+  proofCleanupFails = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -197,6 +207,37 @@ describe("when the clean-up fails part way", () => {
     expect(tables.donations).toEqual([]);
     expect(tables.charity_actions[0].undone_at).not.toBeNull();
     expect(audits).toEqual([expect.objectContaining({ action: "charity.action_undone", details: expect.objectContaining({ donorsRemoved: 0, donorsLeftForTonight: true }) })]);
+  });
+});
+
+describe("when removing proof left with no gifts fails (review 07/12/2026)", () => {
+  it("the removal still reports success and the audit entry is written, saying the proof was left for later", async () => {
+    tables.donors = [bare(1)];
+    tables.donations = [gift(1, id(1))];
+    proofCleanupFails = true;
+    const r = await removeRecorded({ charityId: C, userId: "u1", donationId: giftId(1) });
+    expect(r).toEqual({ ok: true, removed: 1 });
+    expect(tables.donations).toEqual([]);
+    expect(audits).toEqual([expect.objectContaining({ action: "gifts.removed", details: { removed: 1, importId: null, donorsRemoved: 1, emptyProofLeft: true } })]);
+    // The next removal tidies it: the proof clean-up looks at all the charity's proof, not only the gifts removed.
+    proofCleanupFails = false;
+    tables.donations = [gift(2, id(2))];
+    tables.donors = [bare(2)];
+    await removeRecorded({ charityId: C, userId: "u1", donationId: giftId(2) });
+    expect(proofsDropped).toBe(1);
+    expect(audits[1].details).not.toHaveProperty("emptyProofLeft");
+  });
+
+  it("Undo still takes the gifts back and says so, and its audit entry says the proof was left for later", async () => {
+    tables.donors = [bare(1)];
+    tables.donations = [gift(1, id(1))];
+    tables.charity_actions = [recordedRow()];
+    proofCleanupFails = true;
+    const r = await undoAction(C, ACTION, "u1", "approved");
+    expect(r.ok).toBe(true);
+    expect(tables.donations).toEqual([]);
+    expect(tables.charity_actions[0].undone_at).not.toBeNull();
+    expect(audits).toEqual([expect.objectContaining({ action: "charity.action_undone", details: expect.objectContaining({ donorsRemoved: 1, emptyProofLeft: true }) })]);
   });
 });
 

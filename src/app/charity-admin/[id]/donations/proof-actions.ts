@@ -8,17 +8,19 @@ import { checkChosenGifts } from "@/lib/charity/gift-proof";
 import { awaitingFinishMessage, checkProofFile, countWaitingForProof, ownRecordedIds, removeProof, saveProof } from "@/lib/charity/gift-proof-store";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { isUuid } from "@/lib/ids";
-import { refusal } from "@/lib/charity/team";
+import { proofRefusal } from "@/lib/charity/team";
 import type { FormState } from "@/lib/form";
 
 /**
  * Proof for gifts the charity recorded by hand (02/12/2026): add one document for one or more of them, or remove one
- * while none of its gifts is on an s18A receipt. Only roles that may record gifts (owner, admin, finance).
+ * while none of its gifts is on an s18A receipt. Only someone on the charity's own team in a role that may record gifts
+ * (owner, admin, finance): a Givezy admin views proof and accepts or doesn't accept it, but never adds or removes it
+ * (Yehuda 07/12/2026, decision 8).
  */
 export async function addProof(charityId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const viewer = await requireViewer();
   await loadCharityForManager(charityId);
-  const refused = await refusal(charityId, "gifts");
+  const refused = await proofRefusal(charityId);
   if (refused) return { ok: false, message: refused };
   const file = formData.get("proof");
   const fileProblem = file instanceof File ? await checkProofFile(file) : "Choose a file";
@@ -52,7 +54,7 @@ export async function addProof(charityId: string, _prev: FormState, formData: Fo
 export async function removeProofDocument(charityId: string, proofId: string, _prev: FormState, _formData: FormData): Promise<FormState> {
   const viewer = await requireViewer();
   await loadCharityForManager(charityId);
-  const refused = await refusal(charityId, "gifts");
+  const refused = await proofRefusal(charityId);
   if (refused) return { ok: false, message: refused };
   if (!isUuid(proofId)) return { ok: false, message: "Nothing to remove." };
   const r = await removeProof({ charityId, userId: viewer.userId, proofId });

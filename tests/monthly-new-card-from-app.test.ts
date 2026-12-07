@@ -42,15 +42,20 @@ let gifts: Record<string, unknown>[];
 let checkouts: { totalCents: number; lines: { charityCents: number; contributionCents: number }; returnUrl: string }[];
 let stored: { amountCents: number; contributionCents: number; cardChargeCents: number; totalCents: number }[];
 let monthlyUpdates: Record<string, unknown>[];
-/** A new-card page opened a few minutes ago and not paid yet, with what its gift charges. */
-let held: { donation_id: string; checkout_url: string; created_at: string; donations: { status: string; total_charged_cents: number; contribution_cents: number } } | null;
+/** A new-card page opened earlier and not paid yet, with what its gift charges. */
+let held: { donation_id: string; checkout_url: string | null; created_at: string; donations: { status: string; total_charged_cents: number; contribution_cents: number } } | null;
 let closedGifts: { patch: Record<string, unknown>; id: unknown }[];
 /** The payment provider fails to open the new page. */
 let checkoutFails = false;
+/** How long the provider's pages can be paid (Stitch's two hours), or undefined: a gateway that sets no expiry. */
+let pageMinutes: number | undefined;
+/** Keeping the new page's address fails. */
+let keepFails = false;
 
 vi.mock("@/lib/gateway", () => ({
   getGateway: () => ({
     name: "test",
+    paymentPageMinutes: pageMinutes,
     createCheckout: async (c: (typeof checkouts)[number]) => {
       if (checkoutFails) throw new Error("the payment provider didn't answer");
       checkouts.push(c);
@@ -65,10 +70,14 @@ vi.mock("@/lib/donations/monthly-store", () => ({
   },
 }));
 /** What the payment provider says about the held page's gift when asked. */
-let heldOutcome: "pending" | "paid" | "failed" | "review" | "reversed" | "not_found";
+let heldOutcome: "pending" | "paid" | "failed" | "review" | "reversed" | "not_found" | "throws";
 const asked: string[] = [];
 vi.mock("@/lib/donations/confirm", () => ({
-  confirmPayment: async (reference: string) => (asked.push(reference), heldOutcome),
+  confirmPayment: async (reference: string) => {
+    asked.push(reference);
+    if (heldOutcome === "throws") throw new Error("the payment provider has no try on this page yet");
+    return heldOutcome;
+  },
 }));
 vi.mock("@/lib/donations/confirmation-access", () => ({ issueConfirmationToken: async () => "token" }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -91,6 +100,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         order: () => q,
         insert: async () => ({ error: null }),
         update: (patch: Record<string, unknown>) => {
+          if (table === "monthly_card_updates") return { eq: async () => ({ error: keepFails ? { message: "the database is down" } : null }) };
           if (table === "recurring_donations") monthlyUpdates.push(patch);
           if (table === "donations") {
             const done = { patch, id: undefined as unknown };
@@ -106,20 +116,29 @@ vi.mock("@/lib/supabase/admin", () => ({
           }
           return q;
         },
-        // openPage: the held page, while its gift is still unpaid.
-        limit: async () => ({ data: table === "monthly_card_updates" ? (askedForPage && held && held.donations.status === "pending" ? [held] : []) : found(), error: null }),
+        // payablePages: the held page, while its gift is not paid (pending, or marked failed on our side only).
+        limit: async () => ({ data: table === "monthly_card_updates" ? (askedForPage && held && ["pending", "failed"].includes(held.donations.status) ? [held] : []) : found(), error: null }),
         // The card update this payment just recorded (read back to see whether another page was opened first).
         maybeSingle: async () => ({ data: table === "monthly_card_updates" ? { created_at: NOW.toISOString() } : (found()[0] ?? null), error: null }),
-        // anotherPageOpenBefore: the held page counts as another open page while its gift is pending.
+        // anotherPageOpenBefore: the held page counts as another open page while its gift is pending and it was opened in
+        // the last two minutes (the query's own time limit).
         then: (resolve: (v: unknown) => void) =>
-          resolve({ data: table === "monthly_card_updates" ? (held && held.donations.status === "pending" ? [{ donation_id: held.donation_id, created_at: held.created_at }] : []) : found(), error: null }),
+          resolve({
+            data:
+              table === "monthly_card_updates"
+                ? held && held.donations.status === "pending" && new Date(held.created_at).getTime() >= NOW.getTime() - 2 * 60_000
+                  ? [{ donation_id: held.donation_id, created_at: held.created_at }]
+                  : []
+                : found(),
+            error: null,
+          }),
       };
       return q;
     },
   }),
 }));
 
-const { loadNewCardOffer, startNewCardPayment } = await import("@/lib/donations/new-card");
+const { loadNewCardOffer, offerMessage, startNewCardPayment } = await import("@/lib/donations/new-card");
 
 beforeEach(() => {
   gifts = [{ id: FIRST, recurring_id: RID, status: "paid", created_at: daysAgo(60) }];
@@ -130,6 +149,8 @@ beforeEach(() => {
   closedGifts = [];
   heldOutcome = "pending";
   checkoutFails = false;
+  keepFails = false;
+  pageMinutes = 120;
   asked.length = 0;
 });
 
@@ -169,27 +190,42 @@ describe("Update my card from the email or the website", () => {
   });
 });
 
-describe("a page already open for a different amount (review 04/12/2026)", () => {
-  const page = (total: number, contribution: number) => ({ donation_id: "held-gift", checkout_url: "https://pay.test/earlier", created_at: new Date(NOW.getTime() - 60_000).toISOString(), donations: { status: "pending", total_charged_cents: total, contribution_cents: contribution } });
+describe("a page already open: one payable page at a time (code review 07/12/2026)", () => {
+  const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
+  const page = (total: number, contribution: number, opened = minutesAgo(1), status = "pending") => ({
+    donation_id: "held-gift",
+    checkout_url: "https://pay.test/earlier",
+    created_at: opened,
+    donations: { status, total_charged_cents: total, contribution_cents: contribution },
+  });
+  const nothingOpened = () => {
+    expect(checkouts).toHaveLength(0);
+    expect(stored).toHaveLength(0);
+    // The earlier page is never closed on our side only: it stays as it is at the provider and here.
+    expect(closedGifts).toEqual([]);
+  };
 
-  it("website first, then the app: the app never lands on the page that pays Givezy", async () => {
+  it("website first, then the app: no second page while the first can still be paid, and until when", async () => {
     held = page(21_630, 1_000);
     const r = await startNewCardPayment(RID, NOW, { fromApp: true });
-    expect(r).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
-    expect(checkouts).toHaveLength(1);
-    expect(checkouts[0]).toMatchObject({ totalCents: 20_600, lines: { charityCents: 20_600, contributionCents: 0 } });
-    expect(checkouts[0].returnUrl).toMatch(/&from=app$/);
-    // The earlier page's gift is closed as an unpaid checkout: nothing was charged on it.
-    expect(closedGifts).toEqual([{ id: "held-gift", patch: { status: "failed", failed_at: expect.any(String) } }]);
+    // Opened 07:59 UTC; two hours plus five minutes' margin: 10:04 UTC (12:04 in Johannesburg).
+    expect(r).toEqual({ ok: false, reason: "page_open", until: new Date("2026-11-20T10:04:00Z") });
+    nothingOpened();
+    expect(held.donations.status).toBe("pending");
+    // The provider was asked first (it may have been paid a moment ago).
+    expect(asked).toEqual(["held-gift"]);
   });
 
-  it("the app first, then the website: the website pays what its page showed, contribution included", async () => {
+  it("the app first, then the website: the same", async () => {
     held = page(20_600, 0);
-    const r = await startNewCardPayment(RID, NOW);
-    expect(r).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
-    expect(checkouts[0]).toMatchObject({ totalCents: 21_630, lines: { charityCents: 20_630, contributionCents: 1_000 } });
-    expect(checkouts[0].returnUrl).not.toMatch(/from=app/);
-    expect(closedGifts.map((c) => c.id)).toEqual(["held-gift"]);
+    expect(await startNewCardPayment(RID, NOW)).toMatchObject({ ok: false, reason: "page_open" });
+    nothingOpened();
+  });
+
+  it("the same total with a different split is not reused, and no second page either", async () => {
+    held = page(20_600, 1_000);
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toMatchObject({ ok: false, reason: "page_open" });
+    nothingOpened();
   });
 
   it("the same amounts still go back to the same page: one page, one payment", async () => {
@@ -197,63 +233,94 @@ describe("a page already open for a different amount (review 04/12/2026)", () =>
     expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
     held = page(21_630, 1_000);
     expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
-    expect(checkouts).toHaveLength(0);
-    expect(closedGifts).toEqual([]);
+    // An hour and a half in, a two-hour page still has time to pay on it.
+    held = page(21_630, 1_000, minutesAgo(100));
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
+    expect(asked).toEqual([]);
+    nothingOpened();
   });
 
-  it("the same total with a different split is not reused (a card charge change inside the half hour)", async () => {
-    held = page(20_600, 1_000);
-    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
-    expect(closedGifts).toEqual([{ id: "held-gift", patch: { status: "failed", failed_at: expect.any(String) } }]);
+  it("the same amounts on a page about to expire: not reused, and no second page until it has", async () => {
+    held = page(21_630, 1_000, minutesAgo(110));
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: false, reason: "page_open", until: new Date("2026-11-20T08:15:00Z") });
+    nothingOpened();
   });
 
-  it("the earlier page was paid in the meantime: no second page, and nothing is closed", async () => {
+  it("a page we marked failed (a declined card on it) can still be paid with another card: it blocks too, or is reused", async () => {
+    held = page(21_630, 1_000, minutesAgo(5), "failed");
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toMatchObject({ ok: false, reason: "page_open" });
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
+    nothingOpened();
+  });
+
+  it("the earlier page was paid in the meantime: no second page", async () => {
     held = page(21_630, 1_000);
     heldOutcome = "paid";
     expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "not_needed" });
     expect(asked).toEqual(["held-gift"]);
-    expect(checkouts).toHaveLength(0);
-    expect(stored).toHaveLength(0);
-    expect(closedGifts).toEqual([]);
+    nothingOpened();
   });
 
   for (const was of ["review", "reversed"] as const) {
-    it(`the earlier page is ${was === "review" ? "held for a person" : "paid and reversed"}: no second page, nothing closed (review 04/12/2026)`, async () => {
+    it(`the earlier page is ${was === "review" ? "held for a person" : "paid and reversed"}: no second page (review 04/12/2026)`, async () => {
       held = page(21_630, 1_000);
       heldOutcome = was;
       expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "held" });
-      expect(checkouts).toHaveLength(0);
-      expect(stored).toHaveLength(0);
-      expect(closedGifts).toEqual([]);
+      nothingOpened();
     });
   }
 
-  for (const was of ["failed", "not_found"] as const) {
-    it(`the earlier page answered ${was}: a new page is opened`, async () => {
+  for (const was of ["failed", "not_found", "throws"] as const) {
+    it(`the provider answers ${was === "throws" ? "nothing usable" : was} about the earlier page: it can still be paid, so no second page`, async () => {
       held = page(21_630, 1_000);
       heldOutcome = was;
-      expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toMatchObject({ ok: false, reason: "page_open" });
+      nothingOpened();
     });
   }
 
-  it("the page being replaced is not 'another page opened first' (review 04/12/2026: a fast second open answered busy)", async () => {
-    // The held page was opened a minute ago and is still pending while the new one is recorded.
-    held = page(21_630, 1_000);
+  it("once the earlier page has expired, a new page is opened", async () => {
+    held = page(21_630, 1_000, minutesAgo(126));
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
+    expect(checkouts).toHaveLength(1);
+    expect(asked).toEqual([]);
+  });
+
+  it("a gateway whose pages have no expiry: the page is taken as payable for the same 48 hours the monthly job holds it", async () => {
+    pageMinutes = undefined;
+    held = page(21_630, 1_000, minutesAgo(180));
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "page_open", until: new Date("2026-11-22T05:00:00Z") });
+    // Only the half hour it always was for sending the donor back to the same page.
+    expect(await startNewCardPayment(RID, NOW)).toMatchObject({ ok: false, reason: "page_open" });
+    held = page(21_630, 1_000, minutesAgo(20));
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
+    nothingOpened();
+    held = page(21_630, 1_000, minutesAgo(49 * 60));
     expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
   });
 
-  it("the new page failing to open leaves the earlier gift pending, so the monthly job still leaves the old card alone", async () => {
-    held = page(21_630, 1_000);
-    checkoutFails = true;
-    await expect(startNewCardPayment(RID, NOW, { fromApp: true })).rejects.toThrow();
-    expect(held.donations.status).toBe("pending");
-    // Only this call's own new gift is closed.
-    expect(closedGifts.map((c) => c.id)).not.toContain("held-gift");
+  it("a page opened at this very moment whose address isn't kept yet (a second tab): the later one gives way", async () => {
+    held = { ...page(21_630, 1_000, new Date(NOW.getTime() - 30_000).toISOString()), checkout_url: null };
+    expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "busy" });
+    expect(checkouts).toHaveLength(0);
   });
 
-  it("the provider is asked about the earlier page before it is closed", async () => {
-    held = page(21_630, 1_000);
-    await startNewCardPayment(RID, NOW, { fromApp: true });
-    expect(asked).toEqual(["held-gift"]);
+  it("a new page whose address can't be kept is never handed out: its gift is closed (nothing charged)", async () => {
+    keepFails = true;
+    await expect(startNewCardPayment(RID, NOW, { fromApp: true })).rejects.toThrow(/keep the payment page/);
+    expect(stored).toHaveLength(1);
+    expect(closedGifts).toEqual([{ id: expect.any(String), patch: { status: "failed", failed_at: expect.any(String) } }]);
+  });
+
+  it("tells the donor plainly: what happened, nothing more charged, what to do now, at what time in Johannesburg", async () => {
+    const msg = offerMessage("page_open", new Date("2026-11-20T10:04:00Z"), NOW);
+    expect(msg).toMatch(/already have a payment page open/);
+    expect(msg).toMatch(/Nothing more was charged/);
+    expect(msg).toMatch(/Finish paying on the page you opened, or try again after 12:04\.$/);
+    expect(offerMessage("page_open", new Date("2026-11-22T05:00:00Z"), NOW)).toMatch(/try again after 07:00 on 22\/11\/2026\.$/);
+    expect(offerMessage("page_open", new Date("2026-11-20T07:00:00Z"), NOW)).toMatch(/try again now\.$/);
+    expect(offerMessage("page_open", null, NOW)).toMatch(/try again later\.$/);
+    expect(msg).not.toMatch(/!/);
   });
 });

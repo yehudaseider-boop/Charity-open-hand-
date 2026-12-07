@@ -71,3 +71,15 @@ export function checkNotAcceptedNote(raw: string): { ok: true; note: string } | 
 
 /** The file's extension in storage, by its checked type. */
 export const PROOF_EXT: Record<(typeof DOCUMENT_MIME)[number], string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
+
+/** How many lists went back when a proof document wasn't accepted, for the page (`lists` is the count, or "failed"). */
+export function listsSentBackText(lists: string): string | null {
+  if (lists === "failed") {
+    return "This list went back to the charity, but the other lists with gifts on the same document couldn't be sent back just now. None of them can be issued on this document: each goes back to the charity as changed when you sign it off.";
+  }
+  const n = Number(lists);
+  if (!Number.isInteger(n) || n < 1) return null;
+  return n === 1
+    ? "1 list went back to the charity: this one. No other list waiting for your check had gifts on this document."
+    : `${n} lists went back to the charity: this one and ${n - 1} more waiting for your check with gifts on the same document, each with your note.`;
+}

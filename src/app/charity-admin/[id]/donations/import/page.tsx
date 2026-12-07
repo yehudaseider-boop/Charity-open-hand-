@@ -4,6 +4,7 @@ import { Card } from "@/components/card";
 import { ActionLink, PageHeader } from "@/components/dash";
 import { requireViewer } from "@/lib/auth";
 import { loadCharityForManager } from "@/lib/charity/queries";
+import { GIVEZY_PROOF_NOTE_RECORDING, viewerAddsProof } from "@/lib/charity/team";
 import { giftsWithoutEmail, listImports } from "@/lib/charity/recorded-gifts-store";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
@@ -17,7 +18,7 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
   const { id } = await params;
   await requireViewer(`/charity-admin/${id}/donations/import`);
   await loadCharityForManager(id);
-  const imports = await listImports(id);
+  const [imports, adds] = await Promise.all([listImports(id), viewerAddsProof(id)]);
   // Gifts from donors recorded without an email: removing them takes those donors' records too, and "Remove" says so.
   const noEmail = imports.length
     ? await giftsWithoutEmail(id, { importIds: imports.map((i) => i.id) }).catch((e: unknown) => {
@@ -49,7 +50,7 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
         </div>
       </Card>
       <Card title="Check and import">
-        <ImportGiftsForm check={checkImport.bind(null, id)} importAction={importGifts.bind(null, id)} />
+        <ImportGiftsForm check={checkImport.bind(null, id)} importAction={importGifts.bind(null, id)} proofNote={adds.givezy ? GIVEZY_PROOF_NOTE_RECORDING : null} />
       </Card>
       {imports.length ? (
         <Card title="Earlier imports">

@@ -185,13 +185,38 @@ input[type="radio"] {
 
 /* Keyboard focus: a blue ring, the same on every page (02/12/2026, Yehuda chose the look: orange was 2.3:1 on white,
    under the 3:1 a focus ring needs, and orange is kept for the one call to action). Blue is 7.0:1 on white. On a blue
-   colour block the ring turns white (7.0:1 on the blue). */
+   colour block the ring turns white (7.0:1 on the blue), but only for controls that sit on the blue itself. A light
+   surface inside a blue section (a white card, the demo dashboard's window and phone, the "Who is this for" switch, a
+   lilac, peach or lavender card) takes the blue ring back: a white ring there vanished (review 07/12/2026, the
+   LiveWindow tabs on the home and For charities pages). The ring sits 3px outside the control, so it is the ground
+   around the control that counts: a white button straight on the blue keeps the white ring. These rules are unlayered,
+   so they win over Tailwind's focus-visible:outline-* utilities; light grounds are listed here, not in each component. */
 :focus-visible {
   outline: 3px solid var(--brand);
   outline-offset: 3px;
 }
 .bg-brand :focus-visible {
   outline-color: #fff;
+}
+.bg-brand :is(.bg-white, .bg-surface, .bg-bg, .bg-honey-soft, .bg-brand-soft, .bg-honey, .bg-peach, .bg-coral, .phone-ground-soft) :focus-visible {
+  outline-color: var(--brand);
+}
+/* And a blue block inside that light surface turns it white again. */
+.bg-brand :is(.bg-white, .bg-surface, .bg-bg, .bg-honey-soft, .bg-brand-soft, .bg-honey, .bg-peach, .bg-coral, .phone-ground-soft) .bg-brand :focus-visible {
+  outline-color: #fff;
+}
+/* Rings that would land half on a light surface and half off it, or be cut off, go inside the control instead:
+   the "Who is this for" switch (a white pill, 4px around its two links: blue ring on the white link, white ring on the
+   blue one), and the demo phone's scrolling screen (its rounded frame cut the outside ring off entirely). */
+.audience-switch :focus-visible {
+  outline-offset: -6px;
+}
+.audience-switch .bg-brand:focus-visible {
+  outline-color: #fff;
+}
+.phone-screen:focus-visible {
+  outline-offset: -5px;
+  border-radius: 2.25rem;
 }
 
 /* A field that draws its own focus ring (or sits in a box that does) says outline-none: that must win over the ring above,

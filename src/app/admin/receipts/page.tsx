@@ -15,6 +15,7 @@ import { finishReceipts, markReceiptsStopped, notAcceptProof, receiptEmailArrive
 import { EmailArrivedForm, EmailSendAgainForm, FinishForm, MarkStoppedForm, NotAcceptProofForm, SendBackForm, SignOffForm, VoidForm, WithdrawalEmailAgainForm } from "./forms";
 import { missingNotice, noticeCanBeSentAgain, withdrawalNotices, type WithdrawalNotice } from "@/lib/receipts/withdrawal-notice";
 import { Card } from "@/components/card";
+import { listsSentBackText } from "@/lib/charity/gift-proof";
 
 export const metadata: Metadata = { title: "Receipts" };
 
@@ -28,7 +29,7 @@ const tabs = ["issued", "void"] as const;
 
 export default async function AdminReceiptsPage({ searchParams }: PageProps<"/admin/receipts">) {
   await requirePlatformAdmin();
-  const { status: raw, q: rawQ, run: rawRun, receipt: rawReceipt } = await searchParams;
+  const { status: raw, q: rawQ, run: rawRun, receipt: rawReceipt, lists: rawLists } = await searchParams;
   const status = tabs.includes(raw as (typeof tabs)[number]) ? (raw as (typeof tabs)[number]) : "issued";
   // Search by receipt number, donor or charity name: letters, digits, spaces and dashes only (it goes into a filter).
   const q = typeof rawQ === "string" ? safeSearch(rawQ) : "";
@@ -68,6 +69,8 @@ export default async function AdminReceiptsPage({ searchParams }: PageProps<"/ad
         <section role="status" aria-label="What just happened" className="space-y-1 rounded-card border border-border bg-warning-soft p-4 text-sm">
           <p className="font-medium text-navy">{justRan.charity_name}, {taxYearLabel(justRan.tax_year)}: nothing was issued.</p>
           <p>It went back to the charity&apos;s receipts page with the new list and this note: &ldquo;{justRan.cancelled_reason}&rdquo;</p>
+          {/* After a proof document wasn't accepted: how many lists went back with it (decision 10, 07/12/2026). */}
+          {typeof rawLists === "string" && listsSentBackText(rawLists) ? <p className="font-medium">{listsSentBackText(rawLists)}</p> : null}
         </section>
       ) : null}
 

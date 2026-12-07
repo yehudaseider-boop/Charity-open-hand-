@@ -19,11 +19,14 @@ export function RecordGiftForm({
   today,
   campaigns,
   canReceipt,
+  proofNote = null,
 }: {
   action: (s: FormState, f: FormData) => Promise<FormState>;
   today: string;
   campaigns: { value: string; label: string }[];
   canReceipt: boolean;
+  /** Set when this person doesn't add proof (a Givezy admin, decision 8): shown instead of the file field. */
+  proofNote?: string | null;
 }) {
   const [donorType, setDonorType] = useState("individual");
   const [wants, setWants] = useState(false);
@@ -88,12 +91,18 @@ export function RecordGiftForm({
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="font-display text-lg font-bold text-indigo">Proof</legend>
-        <p className="text-sm text-muted">
-          {wants
-            ? "A gift recorded by hand goes on an s18A receipt only once you add proof that the money came in."
-            : "Proof is needed only for gifts that go on an s18A receipt, but you can keep it here for your records."}
-        </p>
-        <ProofFileField optional />
+        {proofNote ? (
+          <p className="text-sm text-muted">{proofNote}</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted">
+              {wants
+                ? "A gift recorded by hand goes on an s18A receipt only once you add proof that the money came in."
+                : "Proof is needed only for gifts that go on an s18A receipt, but you can keep it here for your records."}
+            </p>
+            <ProofFileField optional />
+          </>
+        )}
       </fieldset>
     </ActionForm>
   );
@@ -106,9 +115,12 @@ export function RecordGiftForm({
 export function ImportGiftsForm({
   check,
   importAction,
+  proofNote = null,
 }: {
   check: (s: ImportPreview, f: FormData) => Promise<ImportPreview>;
   importAction: (s: FormState, f: FormData) => Promise<FormState>;
+  /** Set when this person doesn't add proof (a Givezy admin, decision 8): shown instead of the proof part. */
+  proofNote?: string | null;
 }) {
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState("");
@@ -204,6 +216,7 @@ export function ImportGiftsForm({
                 </span>
               </label>
               <ConfirmError />
+              {proofNote ? <p className="text-muted">{proofNote}</p> : (
               <details className="rounded-control border-2 border-border bg-surface p-3">
                 <summary className="cursor-pointer font-semibold text-brand">Add one proof document for all of these (optional)</summary>
                 <div className="mt-3 space-y-2">
@@ -214,6 +227,7 @@ export function ImportGiftsForm({
                   <ProofFileField label="Proof for these gifts" optional />
                 </div>
               </details>
+              )}
             </ActionForm>
           ) : null}
         </section>

@@ -929,4 +929,31 @@ describe("code review 27/11/2026: the split's amount, and several tries under on
     graphqlAnswers.push(none, answer([tx("t1", { __typename: "TransactionSuccess" }), tx("t2", { __typename: "TransactionSuccess" })]));
     await expect(stitchGateway.verifyTransaction(base.reference)).rejects.toThrow(/more than one/);
   });
+
+  it("one that went through while another try is still going is held for a person, never paid (code review 07/12/2026)", async () => {
+    process.env.STITCH_SAVED_CARDS = "yes";
+    const tx = (id: string, state: Record<string, unknown>) => ({ __typename: "CardTransaction", id, externalReference: base.reference, amount: { quantity: "203.45", currency: "ZAR" }, state, splitSettlements: [{ merchantId: base.charityAccountRef, amount: { quantity: "180.00", currency: "ZAR" } }] });
+    const answer = (nodes: unknown[]) => () => ({ json: { data: { client: { transactions: { edges: nodes.map((node) => ({ node })) } } } } });
+    const none = () => ({ json: { data: { client: { paymentInitiationRequests: { edges: [] } } } } });
+    // Either order: the try still going may come before or after the one that went through. A state we don't know holds it too.
+    for (const nodes of [
+      [tx("t1", { __typename: "TransactionSuccess", date: "2026-12-07T10:05:00Z" }), tx("t2", { __typename: "TransactionPending" })],
+      [tx("t1", { __typename: "TransactionPending" }), tx("t2", { __typename: "TransactionSuccess", date: "2026-12-07T10:05:00Z" })],
+      [tx("t1", { __typename: "TransactionSuccess", date: "2026-12-07T10:05:00Z" }), tx("t2", { __typename: "TransactionSomethingNew" })],
+    ]) {
+      graphqlAnswers.push(none, answer(nodes));
+      const err = await stitchGateway.verifyTransaction(base.reference).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(GatewayError);
+      // Not "never received" (which may close a checkout) and not a refusal: it stays pending for a person.
+      expect(err).toMatchObject({ notFound: false, refused: false, declined: false, message: expect.stringMatching(/still going/) });
+    }
+    // Once the other try has failed (or was cancelled), the next check finds it paid as usual.
+    for (const other of [{ __typename: "TransactionFailure", reason: "insufficientFunds" }, { __typename: "TransactionCancelled" }]) {
+      graphqlAnswers.push(none, answer([tx("t1", { __typename: "TransactionSuccess", date: "2026-12-07T10:05:00Z" }), tx("t2", other)]));
+      expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "success", gatewayTransactionId: "t1", amountCents: 20_345 });
+    }
+  });
 });

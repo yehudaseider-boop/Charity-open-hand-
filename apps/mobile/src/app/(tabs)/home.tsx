@@ -34,7 +34,7 @@ import { counts, goalProgress, type Goal } from "@/lib/goals";
 import { loadGoals } from "@/lib/goals-store";
 import { loadIncome } from "@/lib/income-store";
 import { inCause, savedCharities } from "@/lib/live-charities";
-import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, nextChargeText } from "@/lib/live-giving";
+import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyWebsiteExtraMark, nextChargeText } from "@/lib/live-giving";
 import { loadCausePrefs } from "@/lib/cause-prefs";
 import { dismissGoalCard, goalCardDismissed, goalCardUndoText, undoDismissGoalCard } from "@/lib/first-run";
 import { useReminder } from "@/lib/reminder";
@@ -92,9 +92,11 @@ export default function Home() {
   const yearGifts = gifts.filter((g) => taxYearFor(g.date) === thisYear);
   const yearCents = yearGifts.reduce((n, g) => n + g.cents, 0);
   const nextMonthly = monthlyList.filter((r) => r.status === "active" && r.nextDate).sort((a, b) => (a.nextDate as Date).getTime() - (b.nextDate as Date).getTime())[0] ?? null;
-  const glance = [
+  // A monthly donation with an amount added on our website collects more than its line: said right under it, never
+  // as a sum (review 07/12/2026).
+  const glance: { key: string; title: string; value: string; note?: string; sub: string; to: string }[] = [
     yearGifts.length ? { key: "year", title: "Given through Givezy", value: rand(yearCents), sub: `${taxYearName(thisYear)} tax year · ${yearGifts.length} ${yearGifts.length === 1 ? "gift" : "gifts"}`, to: "/giving?section=year" } : null,
-    nextMonthly ? { key: "next", title: "Next monthly donation", value: monthlyAmountLine(nextMonthly), sub: `${(nextMonthly.nextDate as Date).getTime() < jhbToday().getTime() ? nextChargeText(nextMonthly.nextDate as Date, jhbToday()) : ddmmyyyy(nextMonthly.nextDate as Date)} · ${nextMonthly.charityName}`, to: "/giving?section=monthly" } : null,
+    nextMonthly ? { key: "next", title: "Next monthly donation", value: monthlyAmountLine(nextMonthly), ...(monthlyWebsiteExtraMark(nextMonthly) ? { note: monthlyWebsiteExtraMark(nextMonthly) as string } : {}), sub: `${(nextMonthly.nextDate as Date).getTime() < jhbToday().getTime() ? nextChargeText(nextMonthly.nextDate as Date, jhbToday()) : ddmmyyyy(nextMonthly.nextDate as Date)} · ${nextMonthly.charityName}`, to: "/giving?section=monthly" } : null,
     receiptList.length ? { key: "receipts", title: "s18A receipts", value: `${receiptList.length}`, sub: "To download", to: "/receipts" } : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
   // No goal yet: a gentle card the donor can dismiss. Once dismissed it stays gone (and nothing pops up).
@@ -317,11 +319,12 @@ export default function Home() {
           <View style={styles.gutter}>
             <View style={styles.glance}>
               {glance.map((t, i) => (
-                <Pressable key={t.key} onPress={() => router.push((t.to.includes("?") ? `${t.to}&at=${Date.now()}` : t.to) as never)} accessibilityRole="button" accessibilityLabel={`${t.title}: ${t.value}. ${t.sub}`} style={({ pressed }) => [styles.glanceRow, i > 0 && styles.glanceDivider, pressed && { backgroundColor: colors.lilacSoft }]}>
+                <Pressable key={t.key} onPress={() => router.push((t.to.includes("?") ? `${t.to}&at=${Date.now()}` : t.to) as never)} accessibilityRole="button" accessibilityLabel={`${t.title}: ${t.value}${t.note ? `, ${t.note.charAt(0).toLowerCase()}${t.note.slice(1)}` : ""}. ${t.sub}`} style={({ pressed }) => [styles.glanceRow, i > 0 && styles.glanceDivider, pressed && { backgroundColor: colors.lilacSoft }]}>
                   {/* Plain rows, no icon circles (01/12/2026, as on Account). */}
                   <View style={{ flex: 1, gap: 1 }}>
                     <Text style={styles.glanceTitle}>{t.title}</Text>
                     <Text style={styles.glanceValue}>{t.value}</Text>
+                    {t.note ? <Text style={styles.glanceNote}>{t.note}</Text> : null}
                     <Text style={styles.glanceSub}>{t.sub}</Text>
                   </View>
                   <ChevronIcon />
@@ -436,6 +439,7 @@ const styles = StyleSheet.create({
   glanceTitle: { fontFamily: fonts.bodySemibold, fontSize: 14, lineHeight: 19, color: colors.muted },
   glanceValue: { ...tabular, fontFamily: fonts.bodyBold, fontSize: 20, lineHeight: 26, color: colors.ink },
   glanceSub: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.muted },
+  glanceNote: { fontFamily: fonts.bodySemibold, fontSize: 14, lineHeight: 19, color: colors.ink },
   notNow: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   notNowText: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.lilacSoft, textDecorationLine: "underline" },
   goalSub: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 21, color: colors.lilacSoft },

@@ -52,7 +52,7 @@ vi.mock("@/lib/audit", () => ({ logAudit: async (a: { action: string; entityId: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
 vi.mock("@/lib/charity/queries", () => ({ loadCharityForManager: async () => ({ charity: { id: CHARITY } }) }));
-vi.mock("@/lib/charity/team", () => ({ refusal: async () => s.refused }));
+vi.mock("@/lib/charity/team", () => ({ refusal: async () => s.refused, proofRefusal: async () => s.refused }));
 vi.mock("@/lib/charity/charity-actions", () => ({ recordAction: async (_c: string, _u: string, kind: string) => (s.recorded.push(kind), "act1") }));
 vi.mock("@/lib/charity/gift-proof-store", () => ({
   proofLink: async () => s.link,

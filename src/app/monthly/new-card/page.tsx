@@ -20,8 +20,9 @@ export const metadata: Metadata = { title: "Update your card", referrer: "no-ref
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-/** Why the last try didn't open the payment page, in plain words. */
-function tryMessage(x: string): string | null {
+/** Why the last try didn't open the payment page, in plain words. `u`: for "page_open", until when (seconds since 1970). */
+function tryMessage(x: string, u: string, now: Date): string | null {
+  if (x === "page_open") return offerMessage("page_open", /^[0-9]{9,12}$/.test(u) ? new Date(Number(u) * 1000) : null, now);
   if (x === "link") return "This link has expired or isn't complete. Sign in to your account to update your card there.";
   if (x === "limit") return "That was a few tries in a short time. Nothing was charged. Please wait ten minutes, then try again.";
   if (x === "error") return "Something went wrong on our side. Nothing was charged and your monthly donation is unchanged. Please try again.";
@@ -42,7 +43,7 @@ export default async function NewCardPage({ searchParams }: PageProps<"/monthly/
   const now = new Date();
   const viewer = await getViewer();
   const allowed = newCardLinkValid(m, e, s, now) || (viewer ? await ownsMonthly(viewer.userId, m).catch(() => false) : false);
-  const problem = tryMessage(first(sp.x));
+  const problem = tryMessage(first(sp.x), first(sp.u), now);
   const fromApp = first(sp.from) === "app";
 
   if (!allowed) {

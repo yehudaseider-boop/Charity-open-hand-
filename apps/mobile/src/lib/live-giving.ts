@@ -142,6 +142,10 @@ export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: 
       const cents = Number(r.amount_cents);
       const contributionCents = Number(r.contribution_cents ?? 0);
       const cardCharge = cardChargeOf(cents, contributionCents, r.covers_card_charge === true, rates);
+      // With an amount added on our website, what the cover was worked out on: the whole payment when the charity bears
+      // the charge on all of it (gift and contribution together, fees.ts monthlyCardChargeAt, as the monthly run collects
+      // it), or the gift alone when each side pays its own share (`coverGiftOnly`).
+      const on = cardCharge !== null && cardCharge > 0 && contributionCents > 0 && rates.known && rates.rates !== null ? (rates.rates.coverGiftOnly === true ? "gift" : "whole") : null;
       return {
         id: r.id,
         charitySlug: c?.slug ?? "",
@@ -149,6 +153,7 @@ export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: 
         cents,
         contributionCents,
         ...(cardCharge === null ? { cardChargeUnknown: true } : cardCharge > 0 ? { cardChargeCents: cardCharge } : {}),
+        ...(on ? { cardChargeOn: on } : {}),
         nextDate: r.next_charge_at ? jhbDay(new Date(r.next_charge_at)) : null,
         status: r.status as "active" | "paused" | "cancelled" | "failed",
         syncing: r.needs_gateway_sync === true,
@@ -170,18 +175,39 @@ export function nextChargeText(nextDate: Date, today: Date, lower = false): stri
 
 /**
  * A monthly donation's amount in the app: the gift to the charity and the card charge the donor covers. The app names
- * no contribution to Givezy (Yehuda, 04/12/2026: the app offers only the card charge cover); one set up on the website
- * is noted with `monthlyWebsiteExtraNote`, never as a sum. "R102.30 a month", or "R100 a month plus the card charge"
- * while the rates can't be fetched.
+ * no contribution to Givezy (Yehuda, 04/12/2026: the app offers only the card charge cover). "R102.30 a month", or
+ * "R100 a month plus the card charge" while the rates can't be fetched. When the donation also carries an amount added
+ * on our website, this line is not the whole amount collected: wherever it shows, `monthlyWebsiteExtraMark` goes with
+ * it (review 07/12/2026), and screen readers hear `monthlyAmountSpoken`.
  */
 export function monthlyAmountLine(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown">): string {
   return `${rand(r.cents + (r.cardChargeCents ?? 0))} a month${r.cardChargeUnknown ? " plus the card charge" : ""}`;
 }
 
-/** The parts of that monthly amount, when the donor covers the card charge: "R100 to the charity and R2.30 card charge". */
-export function monthlyAmountParts(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown">): string | null {
+/**
+ * Short enough to sit under the amount in a 375px row: a monthly donation set up on the website with a contribution
+ * collects more than `monthlyAmountLine` says. Never the sum (04/12/2026). Null when there is nothing more.
+ */
+export function monthlyWebsiteExtraMark(r: Pick<Recurring, "contributionCents">): string | null {
+  return (r.contributionCents ?? 0) > 0 ? "Plus an amount added on our website" : null;
+}
+
+/** The amount line as a screen reader says it, with the website amount when there is one. */
+export function monthlyAmountSpoken(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown" | "contributionCents">): string {
+  const mark = monthlyWebsiteExtraMark(r);
+  return mark ? `${monthlyAmountLine(r)}, ${mark.charAt(0).toLowerCase()}${mark.slice(1)}` : monthlyAmountLine(r);
+}
+
+/**
+ * The parts of that monthly amount, when the donor covers the card charge: "R100 to the charity and R2.30 card charge".
+ * With an amount added on our website, the card charge says what it was worked out on: the full monthly payment (the
+ * charity bears the charge on all of it) or the gift alone (each side pays its own share), so it never reads as the
+ * charge on the gift when it isn't.
+ */
+export function monthlyAmountParts(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown" | "contributionCents" | "cardChargeOn">): string | null {
   const parts = [`${rand(r.cents)} to the charity`];
-  if (r.cardChargeCents) parts.push(`${rand(r.cardChargeCents)} card charge`);
+  const withExtra = (r.contributionCents ?? 0) > 0;
+  if (r.cardChargeCents) parts.push(`${rand(r.cardChargeCents)} card charge${withExtra && r.cardChargeOn ? (r.cardChargeOn === "whole" ? " on the full monthly payment" : " on the gift") : ""}`);
   else if (r.cardChargeUnknown) parts.push("the card charge at the payment provider's rates");
   if (parts.length === 1) return null;
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -304,6 +330,7 @@ export function fromCache(raw: string | null): Cached | null {
           ...(r.contributionCents == null ? {} : { contributionCents: cents(r.contributionCents) }),
           ...(r.cardChargeCents == null ? {} : { cardChargeCents: cents(r.cardChargeCents) }),
           ...(r.cardChargeUnknown === true ? { cardChargeUnknown: true } : {}),
+          ...(r.cardChargeOn === "whole" || r.cardChargeOn === "gift" ? { cardChargeOn: r.cardChargeOn } : {}),
           nextDate: r.nextDate == null ? null : date(r.nextDate),
           status,
           ...(r.syncing === true ? { syncing: true } : {}),

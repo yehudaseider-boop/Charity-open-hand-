@@ -125,5 +125,8 @@ describe("the nightly clean-up's settings (review 03/12/2026)", () => {
     const noProject = status({ ...on, VERCEL_PROJECT_ID: undefined }, "VERCEL_API_TOKEN");
     expect(noProject?.status).toBe("later");
     expect(noProject?.says).toMatch(/VERCEL_PROJECT_ID missing/);
+    // Review 07/12/2026: VERCEL_PROJECT_ID had to be added by hand; the page used to say the hosting sets it.
+    expect(noProject?.says).toMatch(/add all three by hand.*VERCEL_API_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID/);
+    expect(noProject?.says).not.toMatch(/set by the hosting itself/);
   });
 });

@@ -5,6 +5,7 @@ import { hashedKey } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { certificateKey } from "@/lib/receipts/review";
 import { ERASE_KEPT_TEXT } from "@/lib/delete-account";
+import { eraseDonorProofs } from "@/lib/charity/gift-proof-store";
 import { CERTIFICATE_KINDS, TEAM_KINDS, namesFrom, recordedGiftNamesThem, scrubCertificateDetails } from "./scrub-actions";
 
 export type EraseSummary = {
@@ -19,6 +20,11 @@ export type EraseSummary = {
    * charities' imported contacts (review 03/12/2026: a guest with only these was told "nothing was erased").
    */
   other_records: number;
+  /**
+   * Proof documents a charity added for their gifts recorded by hand that were deleted, file and records (decision 9,
+   * 07/12/2026). Proof behind an s18A receipt, or that also covers another donor's gift, is kept.
+   */
+  proof_documents: number;
   /** The sign-in account was deleted too. False when there was none or it could not be (see `note`). */
   accountDeleted: boolean;
   note?: string;
@@ -125,6 +131,7 @@ export async function eraseDonor(args: {
     }
   }
 
+  let proofDocuments = 0;
   if (ids.size) {
     // What charities wrote or set about this person (notes, follow-ups, tags) goes with them.
     // Their place on charities' appeal send lists goes too (review 23/11/2026); the appeal itself stays.
@@ -174,6 +181,12 @@ export async function eraseDonor(args: {
       const { error: e } = await db.from("charity_actions").update({ details: { ...((a.details ?? {}) as Record<string, unknown>), name: "a donor" } }).eq("id", a.id);
       if (e) throw new Error(`Could not erase: ${e.message}`);
     }
+    // Proof a charity added for their gifts recorded by hand (a deposit slip, an EFT confirmation): deleted, file and
+    // records, unless it backs an s18A receipt (the charity's tax records) or also covers another donor's gift (decision
+    // 9, 07/12/2026). Found by their gifts, which stay, so a repeat finds what is left.
+    proofDocuments = (await eraseDonorProofs([...giftIds], args.actorUserId).catch((e: unknown) => {
+      throw new Error(`Could not erase: ${e instanceof Error ? e.message : String(e)}`);
+    })).removed;
   }
   // Their name on the s18A receipt check's records, in the charities they gave to. Found by the certificate key
   // already on each record (details.key, worked out from the charity, tax year, donor record and identity of each
@@ -280,6 +293,7 @@ export async function eraseDonor(args: {
     messages: c.messages ?? 0,
     gateway_records: c.gateway_records ?? 0,
     other_records: otherRecords,
+    proof_documents: proofDocuments,
     accountDeleted: false,
   };
 

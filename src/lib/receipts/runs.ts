@@ -442,6 +442,36 @@ export async function cancelRun(args: { runId: string; charityId?: string; userI
   return true;
 }
 
+/**
+ * Givezy didn't accept a proof document (decision 10, Yehuda 07/12/2026): besides the list it was marked on (sent back
+ * first, by cancelRun), every other list of the same charity waiting for Givezy's sign-off in a tax year of the gifts it
+ * covers goes back too, in one update, with the same reason. A list being issued, or already issued, is never touched:
+ * only "charity_approved" changes. One audit entry names them all. Returns the ids sent back (none is fine).
+ */
+export async function sendBackListsForProof(args: { charityId: string; taxYears: number[]; exceptRunId: string; proofId: string; userId: string; reason: string }): Promise<string[]> {
+  if (!args.taxYears.length) return [];
+  const { data, error } = await createAdminClient()
+    .from("receipt_runs")
+    .update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancelled_reason: args.reason })
+    .eq("charity_id", args.charityId)
+    .in("tax_year", args.taxYears)
+    .eq("status", "charity_approved")
+    .neq("id", args.exceptRunId)
+    .select("id, tax_year");
+  if (error) throw error;
+  const ids = (data ?? []).map((r) => r.id as string);
+  if (ids.length) {
+    await logAudit({
+      actorUserId: args.userId,
+      action: "receipts.runs_cancelled_for_proof",
+      entityType: "charity",
+      entityId: args.charityId,
+      details: { proofId: args.proofId, markedOn: args.exceptRunId, runIds: ids, taxYears: (data ?? []).map((r) => r.tax_year as number), reason: args.reason },
+    });
+  }
+  return ids;
+}
+
 /** s18A gifts from the last days of the tax year still waiting for the payment provider. */
 export async function pendingAtYearEnd(charityId: string, taxYear: number): Promise<number> {
   const { end } = taxYearRange(taxYear);

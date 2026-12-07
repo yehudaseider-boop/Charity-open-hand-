@@ -306,7 +306,12 @@ describe("a monthly donation whose donor covers the card charge (18/11/2026)", (
     expect(charge).toBeGreaterThan(0);
     expect(r.cardChargeCents).toBe(charge);
     expect(monthlyAmountLine(r)).toBe(`R${((10_000 + charge) / 100).toFixed(2)} a month`);
-    expect(monthlyAmountParts(r)).toBe(`R100 to the charity and R${(charge / 100).toFixed(2)} card charge`);
+    // These rates put the charge on the whole payment (gift and the R10 added on the website), as the monthly run
+    // collects it: the parts say so, never "card charge" as if it were on the R100 alone (review 07/12/2026).
+    expect(charge).toBe(monthlyCardCharge(11_000, 0, true, rates));
+    expect(charge).not.toBe(monthlyCardCharge(10_000, 0, true, rates));
+    expect(r.cardChargeOn).toBe("whole");
+    expect(monthlyAmountParts(r)).toBe(`R100 to the charity and R${(charge / 100).toFixed(2)} card charge on the full monthly payment`);
     expect(`${monthlyAmountLine(r)} ${monthlyAmountParts(r)}`).not.toMatch(/Givezy/);
     // A contribution set up on the website is noted, never named or summed, so the line is never taken for the whole amount.
     expect(monthlyWebsiteExtraNote(r)).toBe("Each month also includes an amount you added on our website. Your account there shows the full monthly total.");
@@ -320,9 +325,39 @@ describe("a monthly donation whose donor covers the card charge (18/11/2026)", (
 
   it("each side pays its own share: the cover is on the gift only, as the monthly run works it out", async () => {
     const { monthlyCardCharge } = await import("../src/lib/donations/card-charge");
+    const { monthlyAmountParts } = await import("../apps/mobile/src/lib/live-giving");
     const each = { ...rates, coverGiftOnly: true };
     const [r] = toRecurring([{ ...base, covers_card_charge: true }], { known: true, rates: each });
     expect(r.cardChargeCents).toBe(monthlyCardCharge(10_000, 1_000, true, each));
+    expect(monthlyAmountParts(r)).toBe(`R100 to the charity and R${((r.cardChargeCents ?? 0) / 100).toFixed(2)} card charge on the gift`);
+    // No amount added on the website: nothing to tell apart, so the plain wording.
+    const [plain] = toRecurring([{ ...base, contribution_cents: 0, covers_card_charge: true }], { known: true, rates });
+    expect(plain.cardChargeOn).toBeUndefined();
+    expect(monthlyAmountParts(plain)).toBe(`R100 to the charity and R${((plain.cardChargeCents ?? 0) / 100).toFixed(2)} card charge`);
+  });
+
+  it("the Home tile and the list rows never show the line alone when an amount was added on the website (review 07/12/2026)", async () => {
+    const { monthlyAmountSpoken, monthlyWebsiteExtraMark } = await import("../apps/mobile/src/lib/live-giving");
+    // R100 a month plus R10 added on the website, card charge covered: more is collected, the line says less.
+    const [r] = toRecurring([{ ...base, covers_card_charge: true }], { known: true, rates });
+    expect(monthlyWebsiteExtraMark(r)).toBe("Plus an amount added on our website");
+    // Short enough to sit on one line under the amount in a 375px row.
+    expect((monthlyWebsiteExtraMark(r) ?? "").length).toBeLessThanOrEqual(40);
+    expect(monthlyAmountSpoken(r)).toBe(`R${((10_000 + (r.cardChargeCents ?? 0)) / 100).toFixed(2)} a month, plus an amount added on our website`);
+    // Never the sum, never Givezy.
+    expect(`${monthlyWebsiteExtraMark(r)} ${monthlyAmountSpoken(r)}`).not.toMatch(/Givezy|R10\b|R114/);
+    // Nothing added on the website: no mark, and the spoken line is the line.
+    const [plain] = toRecurring([{ ...base, contribution_cents: 0 }]);
+    expect(monthlyWebsiteExtraMark(plain)).toBeNull();
+    expect(monthlyAmountSpoken(plain)).toBe("R100 a month");
+    // The screens use them: the tile and each row show the mark, and their labels speak it.
+    const { readFileSync } = await import("node:fs");
+    const home = readFileSync("apps/mobile/src/app/(tabs)/home.tsx", "utf8");
+    const giving = readFileSync("apps/mobile/src/app/(tabs)/giving.tsx", "utf8");
+    expect(home).toMatch(/note: monthlyWebsiteExtraMark\(nextMonthly\)/);
+    expect(home).toMatch(/t\.note \? <Text/);
+    expect(giving).toMatch(/accessibilityLabel=\{`\$\{r\.charityName\}, \$\{monthlyAmountSpoken\(r\)\}/);
+    expect(giving).toMatch(/monthlyWebsiteExtraMark\(r\) \? <Text/);
   });
 
   it("never guesses: no rates from the server adds nothing; rates that couldn't be fetched say so in words", async () => {
@@ -339,7 +374,7 @@ describe("a monthly donation whose donor covers the card charge (18/11/2026)", (
     const [u] = toRecurring([{ ...base, id: "r2", covers_card_charge: true }]);
     const live = { gifts: [], recurring: [r, u], receipts: [], elsewhere: [], loadedAt: new Date("2026-11-18T10:00:00Z") };
     const back = fromCache(toCache(live))?.recurring;
-    expect(back?.map((x) => [x.id, x.cardChargeCents, x.cardChargeUnknown])).toEqual([["r1", r.cardChargeCents, undefined], ["r2", undefined, true]]);
+    expect(back?.map((x) => [x.id, x.cardChargeCents, x.cardChargeUnknown, x.cardChargeOn])).toEqual([["r1", r.cardChargeCents, undefined, "whole"], ["r2", undefined, true, undefined]]);
   });
 
   it("asks our server for the rates, and treats no site, an older server or an odd answer as not known", async () => {

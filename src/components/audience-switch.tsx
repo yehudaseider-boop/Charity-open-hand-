@@ -7,7 +7,7 @@ import { AUDIENCE_LABELS, AUDIENCE_PATHS, type Audience } from "@/lib/audience";
  */
 export function AudienceSwitch({ current }: { current: Audience }) {
   return (
-    <nav aria-label="Who is this for" className="inline-flex rounded-full border-[1.5px] border-border bg-white p-1 shadow-[0_6px_20px_rgba(14,27,61,0.06)]">
+    <nav aria-label="Who is this for" className="audience-switch inline-flex rounded-full border-[1.5px] border-border bg-white p-1 shadow-[0_6px_20px_rgba(14,27,61,0.06)]">
       {(Object.keys(AUDIENCE_PATHS) as Audience[]).map((a) => {
         const on = a === current;
         return (

@@ -9,7 +9,7 @@ import { PROOF_KINDS, PROOF_PRIVACY, proofWaitingMessage } from "@/lib/charity/g
 import { giftsWaitingForProof, listProofs, ProofsNotSetUp, type ProofDocument, type ProofGift } from "@/lib/charity/gift-proof-store";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { refusedFor } from "@/lib/charity/permissions";
-import { viewerCan } from "@/lib/charity/team";
+import { GIVEZY_PROOF_NOTE, viewerAddsProof, viewerCan } from "@/lib/charity/team";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { addProof, removeProofDocument } from "../proof-actions";
@@ -41,7 +41,11 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
       intro={<>A gift you recorded yourself (EFT, cash, a cheque) goes on an s18A receipt only once you add proof that the money came in: {PROOF_KINDS}. One document can cover several gifts, for example a month&apos;s bank statement.</>}
     />
   );
-  if (!(await viewerCan(id, "gifts"))) {
+  // Only the charity's own team adds and removes proof (decision 8, 07/12/2026): a Givezy admin sees the same page, with
+  // the documents to open, but no form or Remove, and a line saying where proof is added.
+  const [mayView, adds] = await Promise.all([viewerCan(id, "gifts"), viewerAddsProof(id)]);
+  const givezy = !adds.ok;
+  if (!mayView) {
     return (
       <div className="space-y-5">
         {header}
@@ -78,7 +82,7 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
         </LoadError>
       ) : (
         <>
-          {waiting.length ? (
+          {waiting.length && !givezy ? (
             <Notice tone="warning">
               <p className="font-semibold">{proofWaitingMessage(waiting.length)}</p>
               <p className="mt-1">
@@ -86,6 +90,24 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
               </p>
             </Notice>
           ) : null}
+          {givezy ? (
+            <Card title="Proof">
+              <p className="text-sm">{GIVEZY_PROOF_NOTE}</p>
+              {waiting.length ? (
+                <ul className="mt-3 divide-y divide-border text-sm">
+                  {waiting.slice(0, LIST_AT_MOST).map((g) => (
+                    <li key={g.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <span className="min-w-0 [overflow-wrap:anywhere]"><bdi>{g.donorName}</bdi> <span className="text-muted">{g.paidAt ? formatDate(g.paidAt) : ""} · {g.methodLabel} · waiting for proof</span></span>
+                      <span className="shrink-0 tabular-nums">{formatRand(g.amountCents)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-muted">Every gift the charity recorded for an s18A receipt has proof.</p>
+              )}
+              {waiting.length > LIST_AT_MOST ? <p className="mt-3 text-sm text-muted">Showing the newest {LIST_AT_MOST} of {waiting.length} gifts waiting.</p> : null}
+            </Card>
+          ) : (
           <Card title="Add proof">
             {waiting.length ? (
               <>
@@ -113,8 +135,9 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
             )}
             <p className="mt-4 text-xs text-muted">{PROOF_PRIVACY}</p>
           </Card>
+          )}
           {docs.length ? (
-            <Card title="Documents you've added">
+            <Card title={givezy ? "Documents the charity added" : "Documents you've added"}>
               {docs.length > DOCS_AT_MOST ? (
                 <p className="mb-3 text-sm text-muted">Showing the newest {DOCS_AT_MOST} documents. Older ones are still kept and still count.</p>
               ) : null}
@@ -134,7 +157,7 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
                       </div>
                       {d.status === "not_accepted" ? (
                         <p className="rounded-control bg-warning-soft p-3 text-warning">
-                          Givezy didn&apos;t accept this document: <bdi>{d.note?.replace(/[.\s]+$/, "")}</bdi>. Its gifts wait for proof again: add another document for them above.
+                          Givezy didn&apos;t accept this document: <bdi>{d.note?.replace(/[.\s]+$/, "")}</bdi>. Its gifts wait for proof again{givezy ? " until the charity adds another document." : ": add another document for them above."}
                         </p>
                       ) : null}
                       <details>
@@ -150,7 +173,7 @@ export default async function ProofPage({ params, searchParams }: PageProps<"/ch
                       </details>
                       {kept ? (
                         <p className="text-xs text-muted">Kept for as long as the s18A receipt it supports, so it can&apos;t be removed here.</p>
-                      ) : (
+                      ) : givezy ? null : (
                         <RemoveProofForm action={removeProofDocument.bind(null, id, d.id)} fileName={d.fileName} />
                       )}
                     </li>

@@ -1,9 +1,9 @@
 import "server-only";
 import { logAudit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dropEmptyImports } from "./recorded-gifts-store";
+import { dropEmptyImports, dropEmptyProofsSafely } from "./recorded-gifts-store";
 import { dropLeftOverDonorsSafely } from "./left-over-donors";
-import { awaitingFinishMessage, dropEmptyProofs, removeProof } from "./gift-proof-store";
+import { awaitingFinishMessage, removeProof } from "./gift-proof-store";
 import { removeContactImport } from "./contacts-store";
 import { memberRole } from "./team";
 import { revalidateCharityPages } from "./public-cache";
@@ -139,8 +139,10 @@ export async function undoAction(charityId: string, id: string, userId: string, 
   // Taking an action back needs what doing it needed (team roles, 10/11/2026: src/lib/charity/permissions.ts).
   // Adding existing donors to the journey stays the owner's, as before.
   const needs = row.undo.type === "journey_enrolments" ? "owner" : permissionForAction(row.kind);
-  // s18A receipt decisions are the charity team's own, also when taken back (decision 1a, 30/11/2026).
-  if (!can(await memberRole(charityId, userId, { teamOnly: needs === "receipts" }), needs)) return { ok: false, why: "owner", row };
+  // s18A receipt decisions are the charity team's own, also when taken back (decision 1a, 30/11/2026). So is proof:
+  // only the charity adds or removes it, and taking "proof added" back removes it (Yehuda, 07/12/2026: "Charity only").
+  const teamOnly = needs === "receipts" || row.kind === "proof_added";
+  if (!can(await memberRole(charityId, userId, { teamOnly }), needs)) return { ok: false, why: "owner", row };
 
   const db = createAdminClient();
   // Claim it first, so two taps (or two admins) can't take it back twice.
@@ -413,8 +415,9 @@ async function apply(charityId: string, undo: Undo, extra: Details = {}, audited
       const donorsRemoved = await dropLeftOverDonorsSafely(charityId, rows ?? []);
       audited.donorsRemoved = donorsRemoved ?? 0;
       if (donorsRemoved === null) audited.donorsLeftForTonight = true;
-      // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
-      await dropEmptyProofs(charityId);
+      // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026). Best effort, like
+      // the donor records (review 07/12/2026): a failure never makes the undo say nothing changed; the next removal tidies it.
+      if (!(await dropEmptyProofsSafely(charityId))) audited.emptyProofLeft = true;
       return null;
     }
     case "remove_proof": {

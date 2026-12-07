@@ -77,6 +77,34 @@ export async function viewerChecksReceipts(charityId: string): Promise<{ ok: boo
   return { ok: !refused, givezy: refused === GIVEZY_CANT_APPROVE };
 }
 
+/**
+ * Proof for gifts recorded by hand is added (and removed) by the charity's own team only (Yehuda 07/12/2026, decision 8):
+ * Givezy checks that proof before the s18A receipts go out, so a Givezy admin can open it and accept or not accept it,
+ * but never adds it, or Givezy would be checking its own work.
+ */
+export const GIVEZY_CANT_ADD_PROOF =
+  "Proof is added by someone on the charity's own team, from their dashboard, because Givezy checks it before the s18A receipts go out. A Givezy admin can open it and accept or not accept it, but can't add or remove it. Nothing was changed.";
+
+/** The line a Givezy admin sees on a charity's proof page instead of the Add proof form. */
+export const GIVEZY_PROOF_NOTE = "The charity adds proof from their own dashboard. You can open each document here, and accept or not accept it when you check their s18A receipt list.";
+
+/** The same, where a gift is recorded: shown instead of the proof file field. */
+export const GIVEZY_PROOF_NOTE_RECORDING = "Proof is added by the charity's own team, from their dashboard, so there's no file to choose here.";
+
+/** For adding or removing proof: null when the person's place on the charity's team allows it (role "gifts"), else the refusal. */
+export async function proofRefusal(charityId: string): Promise<string | null> {
+  const viewer = await getViewer();
+  const role = viewer ? await memberRole(charityId, viewer.userId, { teamOnly: true }) : null;
+  if (can(role, "gifts")) return null;
+  return viewer?.isPlatformAdmin && !role ? GIVEZY_CANT_ADD_PROOF : refusedFor("gifts");
+}
+
+/** May the signed-in person add proof here (the page's view of proofRefusal)? */
+export async function viewerAddsProof(charityId: string): Promise<{ ok: boolean; givezy: boolean }> {
+  const refused = await proofRefusal(charityId);
+  return { ok: !refused, givezy: refused === GIVEZY_CANT_ADD_PROOF };
+}
+
 export async function listTeam(charityId: string): Promise<Member[]> {
   const db = createAdminClient();
   const { data, error } = await db.from("charity_admins").select("user_id, role, created_at").eq("charity_id", charityId).order("created_at");

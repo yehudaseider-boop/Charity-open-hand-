@@ -77,7 +77,7 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
   it("names a build that couldn't be started, a clean-up that couldn't list, and copies that couldn't be deleted", () => {
     expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 2, failedDeletes: 0, left: 0 } })).toEqual([]);
     expect(housekeepingProblems({ nightlyBuild: "off", cleanup: { off: true } })).toEqual([]);
-    expect(housekeepingProblems({ nightlyBuild: "failed", cleanup: { off: true } })).toEqual([expect.stringMatching(/nightly build could not be started.*DEPLOY_HOOK_URL/)]);
+    expect(housekeepingProblems({ nightlyBuild: "failed", cleanup: { off: true } })).toEqual([expect.stringMatching(/nightly build was not started: the deploy hook said no.*DEPLOY_HOOK_URL/)]);
     expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { failed: true } })).toEqual([expect.stringMatching(/could not be listed, so none were deleted/)]);
     expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 1, failedDeletes: 2, left: 0 } })).toEqual(["2 old copies of the site could not be deleted tonight. They are tried again on the next nightly run."]);
   });
@@ -87,6 +87,7 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
     vi.doMock("@/lib/ops/alert", () => ({ cronAllowed: () => true, alertGivezy: async (_s: string, lines: string[]) => (alerts.push(lines), "sent") }));
     // The night's sweep of donor records left with nothing (04/12/2026): fine here, see the next test for a failure.
     vi.doMock("@/lib/charity/left-over-donors", () => ({ sweepLeftOverDonors: async () => ({ removed: 0, finished: true }) }));
+    vi.doMock("@/lib/charity/empty-proof-sweep", () => ({ sweepEmptyProofs: async () => ({ charities: 0, proofsRemoved: 0, failed: 0, finished: true }), proofSweepProblem: () => null }));
     vi.stubEnv("DEPLOY_HOOK_URL", "https://api.vercel.com/v1/integrations/deploy/prj/abc");
     vi.stubEnv("VERCEL_API_TOKEN", "");
     const real = globalThis.fetch;
@@ -117,6 +118,7 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
         throw new Error("database down");
       },
     }));
+    vi.doMock("@/lib/charity/empty-proof-sweep", () => ({ sweepEmptyProofs: async () => ({ charities: 0, proofsRemoved: 0, failed: 0, finished: true }), proofSweepProblem: () => null }));
     vi.stubEnv("DEPLOY_HOOK_URL", "https://api.vercel.com/v1/integrations/deploy/prj/abc");
     vi.stubEnv("VERCEL_API_TOKEN", "");
     const real = globalThis.fetch;
@@ -141,12 +143,13 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
 });
 
 describe("the nightly build's deploy hook (07/12/2026)", () => {
-  it("tries once more when the first call gets no answer", async () => {
+  it("tries once more when the first call could not connect at all", async () => {
     let calls = 0;
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const fetcher = (async (url: string) => {
       if (url.startsWith("https://api.vercel.com/v1/integrations/deploy/")) {
         calls++;
-        if (calls === 1) throw new Error("timeout");
+        if (calls === 1) throw new TypeError("fetch failed");
         return new Response("{}", { status: 201 });
       }
       return new Response("{}", { status: 500 });
@@ -161,5 +164,84 @@ describe("the nightly build's deploy hook (07/12/2026)", () => {
     const r = await runVercelHousekeeping({ DEPLOY_HOOK_URL: "https://api.vercel.com/v1/integrations/deploy/prj_x/abc" }, Date.now() + 30_000, fetcher);
     expect(calls).toBe(1);
     expect(r.nightlyBuild).toBe("failed");
+  });
+});
+
+describe("a night that runs out of time is not mistaken for a clean one (review 07/12/2026)", () => {
+  const env = { DEPLOY_HOOK_URL: "https://api.vercel.com/v1/integrations/deploy/prj/abc", VERCEL_API_TOKEN: "t", VERCEL_TEAM_ID: "team_1", VERCEL_PROJECT_ID: "prj_1" };
+  const timeout = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");
+
+  it("a hook call that timed out is not tried again, and is reported as asked but not confirmed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let hookCalls = 0;
+    const fetcher = (async (url: string) => {
+      if (url.includes("/integrations/deploy/")) {
+        hookCalls++;
+        throw timeout();
+      }
+      return new Response("{}", { status: 500 });
+    }) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping({ DEPLOY_HOOK_URL: env.DEPLOY_HOOK_URL }, Date.now() + 30_000, fetcher);
+    expect(hookCalls).toBe(1);
+    expect(r.nightlyBuild).toBe("unconfirmed");
+    const [line] = housekeepingProblems(r);
+    expect(line).toMatch(/asked for, but the hosting didn't answer in time, so it may or may not have started/);
+    expect(line).not.toMatch(/could not be started|was not started/);
+  });
+
+  it("when the deadline has passed before the first list, the clean-up says it was not reached and Givezy is told", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetcher = vi.fn(async () => new Response("{}", { status: 201 })) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping(env, Date.now() - 1, fetcher);
+    expect(r.cleanup).toEqual({ notReached: true });
+    // Only the hook was called: no list, no deletes.
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(housekeepingProblems(r)).toEqual([expect.stringMatching(/^The clean-up of old copies of the site didn't run tonight: the night's job ran out of time/)]);
+  });
+
+  it("the hook never uses up the clean-up's share: its time limit stops 15 seconds before the deadline", async () => {
+    const limits: number[] = [];
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => (limits.push(ms), real(ms)));
+    try {
+      const fetcher = (async (url: string) =>
+        url.includes("/v6/deployments") ? Response.json({ deployments: [], pagination: { next: null } }) : new Response("{}", { status: 201 })) as unknown as typeof fetch;
+      const r = await runVercelHousekeeping(env, Date.now() + 25_000, fetcher);
+      expect(r).toEqual({ nightlyBuild: "asked", cleanup: { deleted: 0, failedDeletes: 0, left: 0 } });
+      // The hook gets about 10 seconds (25 less the clean-up's 15), not 20; the list never more than what is left.
+      expect(limits[0]).toBeGreaterThan(9_000);
+      expect(limits[0]).toBeLessThanOrEqual(10_000);
+      expect(limits[1]).toBeLessThanOrEqual(25_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a list cut short by the deadline deletes what it can and is reported, not passed as a clean night", async () => {
+    const now = Date.now();
+    const deployments = ["a", "b", "c", "d"].map((uid, i) => ({ uid, created: now - (i + 1) * DAY, readyState: "READY", target: "production" }));
+    let clock = now;
+    const dateSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      const fetcher = (async (url: string) => {
+        if (url.includes("/v6/deployments")) {
+          // The first page takes the rest of the night: there are more pages, but no time to read them.
+          clock = now + 9_000;
+          return Response.json({ deployments, pagination: { next: now - 5 * DAY } });
+        }
+        return new Response(null, { status: 200 });
+      }) as unknown as typeof fetch;
+      const r = await runVercelHousekeeping({ ...env, DEPLOY_HOOK_URL: "" }, now + 10_000, fetcher);
+      expect(r.cleanup).toEqual({ deleted: 0, failedDeletes: 0, left: 1, cutShort: true });
+      expect(housekeepingProblems(r)).toEqual([expect.stringMatching(/didn't get to the end of the list of old copies.*0 were deleted tonight/)]);
+    } finally {
+      dateSpy.mockRestore();
+    }
+  });
+
+  it("copies left because time ran out during the deletes are reported too", () => {
+    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 2, failedDeletes: 0, left: 3 } })).toEqual([
+      "The night's job ran out of time before it could delete 3 old copies of the site. They are deleted on the next nightly run.",
+    ]);
   });
 });

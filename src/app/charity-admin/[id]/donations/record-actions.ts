@@ -23,7 +23,7 @@ import { formatDate, isoDateInJhb, taxYearFor } from "@/lib/dates";
 import type { FormState } from "@/lib/form";
 import { formatRand } from "@/lib/money";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { refusal } from "@/lib/charity/team";
+import { GIVEZY_CANT_ADD_PROOF, proofRefusal, refusal } from "@/lib/charity/team";
 import { checkProofFile, saveProof } from "@/lib/charity/gift-proof-store";
 
 /** A proof file chosen with the gift(s), or null when none was chosen. */
@@ -46,6 +46,19 @@ async function proofFor(charityId: string, userId: string, file: File | null, id
   return { proof: "notSetUp" in saved && saved.notSetUp ? "off" : "failed" };
 }
 
+/**
+ * Proof chosen with the gift(s) is added only by someone on the charity's own team (decision 8, 07/12/2026): for anyone
+ * else (a Givezy admin) the file is refused before anything is saved, with what to do instead. Null when it may be added.
+ */
+async function proofNotTheirs(charityId: string, file: File | null): Promise<string | null> {
+  if (!file) return null;
+  const refused = await proofRefusal(charityId);
+  if (!refused) return null;
+  return refused === GIVEZY_CANT_ADD_PROOF
+    ? "Proof is added by the charity's own team, from their dashboard. Leave the file out to record without it"
+    : "Your role doesn't include adding proof. Leave the file out to record without it";
+}
+
 const FIELDS: GiftField[] = [
   "date", "amount", "method", "donor_type", "first_name", "last_name", "organisation_name", "registration_number", "email", "phone",
   "wants_18a", "id_number", "tax_reference", "address_line1", "address_line2", "suburb", "city", "postal_code", "reference",
@@ -65,12 +78,12 @@ export async function recordOneGift(charityId: string, _prev: FormState, formDat
   const checked = checkGift(f, { today: isoDateInJhb() });
   // The proof file is checked before anything is saved, so a wrong file never leaves a gift without it by surprise.
   const proof = chosenProof(formData);
-  const proofProblem = proof ? await checkProofFile(proof) : null;
+  const proofProblem = (await proofNotTheirs(charityId, proof)) ?? (proof ? await checkProofFile(proof).then((p) => p && `${p}. Choose another file`) : null);
   if (!checked.ok || proofProblem) {
     return {
       ok: false,
       message: "Some details need fixing. Nothing was recorded yet.",
-      fieldErrors: { ...(checked.ok ? {} : (checked.errors as Record<string, string>)), ...(proofProblem ? { proof: `${proofProblem}. Choose another file` } : {}) },
+      fieldErrors: { ...(checked.ok ? {} : (checked.errors as Record<string, string>)), ...(proofProblem ? { proof: proofProblem } : {}) },
     };
   }
   const g = checked.gift;
@@ -220,6 +233,8 @@ export async function importGifts(charityId: string, _prev: FormState, formData:
     return { ok: false, fieldErrors: { confirm: "Please confirm, so we know these gifts may be recorded and receipted through Givezy" } };
   }
   const proof = chosenProof(formData);
+  const notTheirs = await proofNotTheirs(charityId, proof);
+  if (notTheirs) return { ok: false, message: "Nothing was imported yet.", fieldErrors: { proof: notTheirs } };
   const proofProblem = proof ? await checkProofFile(proof) : null;
   if (proofProblem) return { ok: false, message: "Nothing was imported yet.", fieldErrors: { proof: `${proofProblem}. Choose another file, or leave it out and add proof later` } };
   const { file, campaigns } = await checkUpload(charityId, text, String(formData.get("method") ?? ""));

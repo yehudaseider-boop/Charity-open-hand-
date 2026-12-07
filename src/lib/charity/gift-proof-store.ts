@@ -358,6 +358,70 @@ export async function dropEmptyProofs(charityId: string): Promise<void> {
   }
 }
 
+/**
+ * Erasing a donor (Yehuda 07/12/2026, decision 9): the proof documents for their gifts go, the file and its records, as
+ * they may show the donor's name or bank details. Two kinds stay:
+ * - a document that backs an s18A receipt: the charity's tax records. That is an issued receipt, and also a withdrawn
+ *   one, which the database keeps proof for in the same way (guard_gift_proof), so it is never tried;
+ * - a document that also covers another donor's gift (a deposit slip for several donors), which still supports theirs.
+ *   Its link to the erased donor's gift stays too, as the gift itself does: erasure keeps every gift's amount and date,
+ *   and only clears who gave it.
+ * The donor's gift ids are passed in (all of them; only gifts recorded by hand have proof). Quiet before the proof
+ * tables exist. Safe to run again: a document already gone is skipped.
+ */
+export async function eraseDonorProofs(giftIds: string[], actorUserId: string | null): Promise<{ removed: number; kept: number }> {
+  const out = { removed: 0, kept: 0 };
+  if (!giftIds.length) return out;
+  const db = createAdminClient();
+  const theirs = new Set(giftIds);
+  const proofIds = new Set<string>();
+  for (let i = 0; i < giftIds.length; i += 200) {
+    const { data, error } = await db.from("gift_proof_donations").select("proof_id").in("donation_id", giftIds.slice(i, i + 200));
+    if (error) {
+      if (isMissing(error)) return out;
+      throw error;
+    }
+    for (const r of data ?? []) proofIds.add(r.proof_id as string);
+  }
+  const ids = [...proofIds];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from("gift_proofs").select("id, charity_id, storage_path, gift_proof_donations(donation_id)").in("id", ids.slice(i, i + 200));
+    if (error) throw error;
+    for (const p of (data ?? []) as Row[]) {
+      const covered = ((p.gift_proof_donations as Row[] | null) ?? []).map((l) => l.donation_id as string);
+      if (covered.some((d) => !theirs.has(d))) {
+        out.kept++;
+        continue;
+      }
+      let onReceipt = false;
+      for (let j = 0; j < covered.length && !onReceipt; j += 200) {
+        const { count, error: receiptError } = await db.from("s18a_receipt_donations").select("donation_id", { count: "exact", head: true }).in("donation_id", covered.slice(j, j + 200));
+        if (receiptError) throw receiptError;
+        onReceipt = (count ?? 0) > 0;
+      }
+      if (onReceipt) {
+        out.kept++;
+        continue;
+      }
+      const del = await db.from("gift_proofs").delete().eq("id", p.id as string).select("id");
+      if (del.error) {
+        // Put on a receipt in the moment between: kept, as the database says.
+        if (/is kept/.test(del.error.message)) {
+          out.kept++;
+          continue;
+        }
+        throw del.error;
+      }
+      if (!del.data?.length) continue;
+      await removeFile(p.storage_path as string);
+      out.removed++;
+      // Ids only: no names or file names in the audit log.
+      await logAudit({ actorUserId, action: "gift_proof.removed", entityType: "charity", entityId: p.charity_id as string, details: { proofId: p.id, why: "donor_erased" } });
+    }
+  }
+  return out;
+}
+
 /** Each gift's documents, for Givezy's sign-off: id, file name, status and note. */
 export async function proofsForGifts(ids: string[]): Promise<Map<string, { id: string; fileName: string; status: ProofStatus; note: string | null }[]>> {
   const out = new Map<string, { id: string; fileName: string; status: ProofStatus; note: string | null }[]>();
@@ -379,14 +443,13 @@ export async function proofsForGifts(ids: string[]): Promise<Map<string, { id: s
   return out;
 }
 
-/** Givezy marks a document "not accepted" with a note: its gifts wait for proof again. False if it was already. */
 /**
  * Before Givezy marks a document not accepted (review 03/12/2026): whose it is, whether it can still be marked, and
  * whether a gift it covers is already on an issued s18A receipt. A document can cover gifts on several lists (a bank
  * statement for gifts across years); marking it not accepted would not take back a receipt already issued on it, so that
  * case is refused and the receipt is withdrawn instead. Null when it is gone.
  */
-export async function proofBeforeReview(proofId: string): Promise<{ charityId: string; status: ProofStatus; onIssuedReceipt: boolean } | null> {
+export async function proofBeforeReview(proofId: string): Promise<{ charityId: string; status: ProofStatus; onIssuedReceipt: boolean; taxYears: number[] } | null> {
   const db = createAdminClient();
   const { data, error } = await db.from("gift_proofs").select("charity_id, status, gift_proof_donations(donation_id)").eq("id", proofId).maybeSingle();
   if (error) {
@@ -405,9 +468,18 @@ export async function proofBeforeReview(proofId: string): Promise<{ charityId: s
     if (linkError) throw linkError;
     onIssuedReceipt = (count ?? 0) > 0;
   }
-  return { charityId: data.charity_id as string, status: data.status as ProofStatus, onIssuedReceipt };
+  // The tax years of the gifts it covers: every list of those years waiting for Givezy goes back when it isn't accepted
+  // (decision 10, 07/12/2026), as a bank statement can cover gifts on several lists.
+  const years = new Set<number>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: gifts, error: giftError } = await db.from("donations").select("tax_year").in("id", ids.slice(i, i + 200));
+    if (giftError) throw giftError;
+    for (const g of gifts ?? []) if (typeof g.tax_year === "number") years.add(g.tax_year);
+  }
+  return { charityId: data.charity_id as string, status: data.status as ProofStatus, onIssuedReceipt, taxYears: [...years].sort((a, b) => a - b) };
 }
 
+/** Givezy marks a document "not accepted" with a note: its gifts wait for proof again. False if it was already. */
 export async function markProofNotAccepted(args: { proofId: string; userId: string; note: string }): Promise<{ ok: true; charityId: string; gifts: number } | { ok: false; why: "gone" | "already" }> {
   const db = createAdminClient();
   const { data, error } = await db

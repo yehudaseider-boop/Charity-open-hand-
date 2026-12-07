@@ -14,6 +14,7 @@ import { createMonthlyGift } from "./monthly-store";
 import { DECLINED_REASON, NEW_CARD_NOT_REUSABLE } from "./monthly-reasons";
 import { MAX_ATTEMPTS, addMonths, attemptDonationId, chargeTime, periodOf, type Period } from "./schedule";
 import { monthlyCardCharge } from "./card-charge";
+import { formatDate } from "@/lib/dates";
 
 /**
  * "Update my card" for a monthly donation whose card was declined. The donor pays this month's donation
@@ -30,8 +31,15 @@ const LINK_DAYS = 30;
 const PENDING_HOLD_MS = 48 * 3_600_000;
 /** Two pages opened within this long of each other count as one click: the later one gives way. */
 const SIMULTANEOUS_MS = 2 * 60_000;
-/** A new-card payment page opened this recently is sent back to, not replaced by a second one. */
+/**
+ * A new-card page from a gateway that doesn't say how long its pages last is sent back to (the same amounts) while it
+ * is this recent. A gateway that says: while the page has REUSE_LEFT_MS or more to go.
+ */
 const NEW_CARD_PAGE_MS = 30 * 60_000;
+/** A page is only sent back to while it stays open at least this much longer: time to type a card and do a bank step. */
+const REUSE_LEFT_MS = 15 * 60_000;
+/** The provider starts a page's expiry a moment after we record it, and clocks differ: a page is taken as open this much longer. */
+const PAGE_EXPIRY_MARGIN_MS = 5 * 60_000;
 /** A try of the old card takes seconds; two minutes after the job took the row, it has been recorded. */
 const JOB_BUSY_MS = 2 * 60_000;
 export { DECLINED_REASON, NEW_CARD_NOT_REUSABLE };
@@ -183,7 +191,8 @@ async function busy(r: Row, now: Date): Promise<boolean> {
   const updates = await db.from("monthly_card_updates").select("donation_id").in("donation_id", pending);
   if (updates.error) throw new Error(`Could not check the monthly donation's payments: ${updates.error.message}`);
   const ours = new Set((updates.data ?? []).map((u) => u.donation_id as string));
-  // Only a try of the old card counts. A new-card page doesn't: the donor is sent back to it (see below).
+  // Only a try of the old card counts. A new-card page is settled in startNewCardPayment: the donor is sent back to it,
+  // or told to finish on it or wait until it expires ("page_open").
   return pending.some((id) => !ours.has(id));
 }
 
@@ -256,11 +265,38 @@ export async function loadNewCardOffer(recurringId: string, now: Date, opts: { f
   };
 }
 
+/** Why "Update my card" didn't open a payment page: one of the reasons above, or a page already open (with until when). */
+export type NewCardStart =
+  | { ok: true; redirectUrl: string }
+  | { ok: false; reason: NotOffered | "gateway" }
+  | { ok: false; reason: "page_open"; until: Date };
+
+/**
+ * Until when a new-card page opened at `openedAt` may still be paid at the payment provider. A gateway that puts an
+ * expiry on its pages says how long (`paymentPageMinutes`, kept in the adapter), plus a margin: the provider starts its
+ * clock a moment after we record the page, and clocks differ. A gateway whose pages have no expiry we know of: the
+ * same 48 hours the monthly job holds the old card for a new-card page (and the daily check waits before closing it).
+ * Rounded up to the whole minute, so the time the donor is shown is never early.
+ */
+export function pagePayableUntil(openedAt: Date, pageMinutes: number | undefined): Date {
+  const span = pageMinutes ? pageMinutes * 60_000 + PAGE_EXPIRY_MARGIN_MS : PENDING_HOLD_MS;
+  return new Date(Math.ceil((openedAt.getTime() + span) / 60_000) * 60_000);
+}
+
+/**
+ * Until when the donor is sent back to a page they opened (the same amounts): while it stays open long enough to pay on
+ * it, when the gateway says how long its pages last; otherwise the half hour it always was.
+ */
+function pageReusableUntil(openedAt: Date, pageMinutes: number | undefined): Date {
+  const span = pageMinutes ? Math.max(0, pageMinutes * 60_000 - REUSE_LEFT_MS) : NEW_CARD_PAGE_MS;
+  return new Date(openedAt.getTime() + span);
+}
+
 /**
  * Start the payment with a new card: a pending gift for this month, marked as a card update, and the payment
  * provider's page. Nothing is charged and nothing changes until the provider confirms the payment.
  */
-export async function startNewCardPayment(recurringId: string, now: Date, opts: { fromApp?: boolean } = {}): Promise<{ ok: true; redirectUrl: string } | { ok: false; reason: NotOffered | "gateway" }> {
+export async function startNewCardPayment(recurringId: string, now: Date, opts: { fromApp?: boolean } = {}): Promise<NewCardStart> {
   const offer = await loadNewCardOffer(recurringId, now, { fromApp: opts.fromApp });
   if (!offer.ok) return { ok: false, reason: offer.reason };
   const db = createAdminClient();
@@ -271,26 +307,40 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   const charity = await loadDonatableCharity(offer.charitySlug);
   if (!charity?.acceptingPayments) return { ok: false, reason: "charity_closed" };
 
-  // Still holding the page from a moment ago (closed by mistake, or a second tab)? Back to that same page: one
-  // page means one payment, so this month can't be paid twice by opening another.
+  // One payable page at a time (code review 07/12/2026). A page already handed to the donor stays payable at the
+  // payment provider until it expires, whatever we mark it in our own records: marking it failed here (as was done
+  // when a page for a different amount was replaced) closed it only on our side, so a donor who opened it on the
+  // website and then in the app could pay both, and the month was collected twice. Neither provider's adapter can
+  // cancel a page, so no second page is opened while an earlier one can still be paid.
+  const pageMinutes = getGateway().paymentPageMinutes;
+  const earlier = await payablePages(recurringId, now, pageMinutes);
+  // The same amounts, and still time to pay on it: back to that same page (closed by mistake, a second tab, the app
+  // after the website for a monthly donation with no contribution). One page means one payment.
   // Only when that page charges exactly what this offer shows (review 04/12/2026): a page opened from the website
   // carries the monthly donation's contribution to Givezy and one opened from the app doesn't, and the card charge can
-  // change with the provider's rates, so the donor must never be shown one amount and sent to a page for another.
-  // For a held page for a different amount, a new page is opened for this offer and the old gift is then closed as
-  // failed (nothing was charged), the way an unpaid checkout is. If the old page is paid after all, the gift is
-  // marked paid as usual, and finishNewCard alerts Givezy when both were paid for the month.
-  const open = await openPage(recurringId, now);
-  if (open && open.totalCents === offer.totalCents && open.contributionCents === offer.contributionCents) return { ok: true, redirectUrl: open.url };
-  // A held page for a different amount may have been paid a moment ago: ask the provider first. Paid: the month is
-  // done, and no second page is opened. (Loaded here, not at the top: confirm.ts itself imports this file.)
-  if (open) {
+  // change with the provider's rates, so the donor is never shown one amount and sent to a page for another.
+  const newest = earlier[0];
+  if (newest && newest.totalCents === offer.totalCents && newest.contributionCents === offer.contributionCents && now.getTime() < pageReusableUntil(newest.openedAt, pageMinutes).getTime()) {
+    return { ok: true, redirectUrl: newest.url };
+  }
+  if (earlier.length > 0) {
+    // It may have been paid a moment ago: ask the provider first. Paid: the month is done. Held for a person (paid but
+    // not as expected, or refused for a reason other than the card) or paid and then reversed: it may yet count, so
+    // "held" (review 04/12/2026). (Loaded here, not at the top: confirm.ts itself imports this file.)
     const { confirmPayment } = await import("./confirm");
-    const was = await confirmPayment(open.donationId);
-    if (was === "paid") return { ok: false, reason: "not_needed" };
-    // Held for a person (paid but not as expected, or refused for a reason other than the card) or paid and then
-    // reversed: the gift stays pending and may yet count, so no second page until it is settled (review 04/12/2026).
-    // A new page only when nothing was or may be charged on the earlier one.
-    if (was !== "pending" && was !== "failed" && was !== "not_found") return { ok: false, reason: "held" };
+    for (const page of earlier) {
+      const was = await confirmPayment(page.donationId).catch((e: unknown) => {
+        // The provider couldn't say (unreachable, or no try on the page yet): the page may still be paid, so it waits.
+        console.error(e);
+        return "pending" as const;
+      });
+      if (was === "paid") return { ok: false, reason: "not_needed" };
+      if (was !== "pending" && was !== "failed" && was !== "not_found") return { ok: false, reason: "held" };
+    }
+    // Not paid yet, but it still could be (a declined card on it can be followed by another card on the same page):
+    // the donor finishes on that page, or tries again once it has expired.
+    const until = new Date(Math.max(...earlier.map((p) => pagePayableUntil(p.openedAt, pageMinutes).getTime())));
+    return { ok: false, reason: "page_open", until };
   }
 
   const donationId = crypto.randomUUID();
@@ -302,8 +352,7 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
     if (marked.error) throw new Error(`Could not record the card update: ${marked.error.message}`);
     // Two pages opened at the same moment (two tabs) both passed the check above: the later one gives way, so
     // only one can be paid.
-    // The held page this call replaces (a different amount) is not another page: it is closed below.
-    if (await anotherPageOpenBefore(recurringId, donationId, now, open?.donationId)) {
+    if (await anotherPageOpenBefore(recurringId, donationId, now)) {
       await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", donationId).eq("status", "pending");
       return { ok: false, reason: "busy" };
     }
@@ -323,15 +372,10 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
       returnUrl: `${site}/donate/return?reference=${donationId}&t=${token}${opts.fromApp ? "&from=app" : ""}`,
       description: `Monthly donation to ${offer.charityName}`,
     });
-    // Kept, so the same page can be opened again within half an hour (see openPage).
-    await db.from("monthly_card_updates").update({ checkout_url: redirectUrl }).eq("donation_id", donationId);
-    // Only now is the earlier page for a different amount closed (failed, as an unpaid checkout: nothing was charged).
-    // Had the new page failed to open, the earlier one stays pending, so the monthly job still leaves the old card
-    // alone while it could be paid (newCardPendingFor).
-    if (open) {
-      const closed = await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", open.donationId).eq("status", "pending");
-      if (closed.error) console.error(`Could not close the earlier payment page: ${closed.error.message}`);
-    }
+    // Kept before the donor is sent there: the kept address is what stops a second page while this one can be paid
+    // (payablePages), and lets the same page be opened again. Not kept: the donor is never given it (nothing charged).
+    const kept = await db.from("monthly_card_updates").update({ checkout_url: redirectUrl }).eq("donation_id", donationId);
+    if (kept.error) throw new Error(`Could not keep the payment page: ${kept.error.message}`);
     return { ok: true, redirectUrl };
   } catch (e) {
     await db.from("donations").update({ status: "failed", failed_at: new Date().toISOString() }).eq("id", donationId).eq("status", "pending");
@@ -343,31 +387,40 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   }
 }
 
+type PayablePage = { url: string; donationId: string; openedAt: Date; totalCents: number; contributionCents: number };
+
 /**
- * The payment page opened within the last half hour for this monthly donation, if it is still unpaid and its address
- * was kept, with what its gift charges (so it is only reused for the same amounts).
+ * The new-card pages for this monthly donation that the donor was given and that may still be paid at the payment
+ * provider, newest first, with what each one's gift charges (so a page is only reused for the same amounts). Not
+ * paid yet: pending, or marked failed by us (a card declined on the page, or an earlier page this code closed on our
+ * side only), since the page itself stays open until it expires.
  */
-async function openPage(recurringId: string, now: Date): Promise<{ url: string; donationId: string; totalCents: number; contributionCents: number } | null> {
+async function payablePages(recurringId: string, now: Date, pageMinutes: number | undefined): Promise<PayablePage[]> {
+  const since = new Date(now.getTime() - (pagePayableUntil(new Date(0), pageMinutes).getTime() + 60_000));
   const { data, error } = await createAdminClient()
     .from("monthly_card_updates")
     .select("donation_id, checkout_url, created_at, donations!inner(status, total_charged_cents, contribution_cents)")
     .eq("recurring_id", recurringId)
     .is("finished_at", null)
-    .eq("donations.status", "pending")
+    .in("donations.status", ["pending", "failed"])
     .not("checkout_url", "is", null)
-    .gte("created_at", new Date(now.getTime() - NEW_CARD_PAGE_MS).toISOString())
+    .gte("created_at", since.toISOString())
     .order("created_at", { ascending: false })
-    .limit(1);
+    .limit(10);
   if (error) throw new Error(`Could not check for an open payment page: ${error.message}`);
-  const row = data?.[0] as { donation_id: string; checkout_url: string | null; donations: unknown } | undefined;
-  if (!row?.checkout_url) return null;
-  const gift = (Array.isArray(row.donations) ? row.donations[0] : row.donations) as { total_charged_cents?: number | string | null; contribution_cents?: number | string | null } | null;
-  // Amounts that can't be read never match an offer, so the page is not reused.
-  return { url: row.checkout_url, donationId: row.donation_id, totalCents: Number(gift?.total_charged_cents ?? NaN), contributionCents: Number(gift?.contribution_cents ?? NaN) };
+  const pages: PayablePage[] = [];
+  for (const row of (data ?? []) as { donation_id: string; checkout_url: string | null; created_at: string; donations: unknown }[]) {
+    const openedAt = new Date(row.created_at);
+    if (!row.checkout_url || Number.isNaN(openedAt.getTime()) || pagePayableUntil(openedAt, pageMinutes).getTime() <= now.getTime()) continue;
+    const gift = (Array.isArray(row.donations) ? row.donations[0] : row.donations) as { total_charged_cents?: number | string | null; contribution_cents?: number | string | null } | null;
+    // Amounts that can't be read never match an offer, so the page is not reused (it still blocks a second one).
+    pages.push({ url: row.checkout_url, donationId: row.donation_id, openedAt, totalCents: Number(gift?.total_charged_cents ?? NaN), contributionCents: Number(gift?.contribution_cents ?? NaN) });
+  }
+  return pages;
 }
 
 /** Another new-card page for this monthly donation, still pending and opened a moment before this one. */
-async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Date, replacingId?: string): Promise<boolean> {
+async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Date): Promise<boolean> {
   const db = createAdminClient();
   const { data, error } = await db
     .from("monthly_card_updates")
@@ -384,7 +437,7 @@ async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Da
   if (mine.error || !mine.data) throw new Error("Could not read this card update");
   const mineAt = new Date(mine.data.created_at as string).getTime();
   // Equal times: the smaller id goes first, so the two never both give way (or both go ahead).
-  return (data ?? []).filter((o) => (o.donation_id as string) !== replacingId).some((o) => {
+  return (data ?? []).some((o) => {
     const at = new Date(o.created_at as string).getTime();
     return at < mineAt || (at === mineAt && (o.donation_id as string) < ownId);
   });
@@ -392,9 +445,24 @@ async function anotherPageOpenBefore(recurringId: string, ownId: string, now: Da
 
 export type NotOffered = "not_needed" | "busy" | "held" | "charity_closed" | "gone" | "start_again";
 
-/** Plain words for each reason "Update my card" isn't offered or couldn't start. */
-export function offerMessage(reason: NotOffered | "gateway"): string {
+/** A time in Johannesburg, hh:mm (24-hour clock), with the date (dd/mm/yyyy) when it isn't today. */
+function jhbClock(at: Date, now: Date): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at).map((p) => [p.type, p.value]),
+  );
+  const time = `${parts.hour}:${parts.minute}`;
+  return formatDate(at) === formatDate(now) ? time : `${time} on ${formatDate(at)}`;
+}
+
+/**
+ * Plain words for each reason "Update my card" isn't offered or couldn't start. For "page_open", `until` is when the
+ * page already open can no longer be paid (shown in Johannesburg time); without it, the words say "later", and once it
+ * has passed, "now".
+ */
+export function offerMessage(reason: NotOffered | "gateway" | "page_open", until?: Date | null, now: Date = new Date()): string {
   switch (reason) {
+    case "page_open":
+      return `You already have a payment page open for this monthly donation, from the website or the app, and it can still be paid. To make sure this month is never paid twice, we can't open a second one until it closes. Nothing more was charged. Finish paying on the page you opened, or try again ${!until ? "later" : until.getTime() <= now.getTime() ? "now" : `after ${jhbClock(until, now)}`}.`;
     case "gateway":
       return "The payment page could not be opened just now. Nothing was charged and your monthly donation is unchanged. Please try again in a few minutes.";
     case "not_needed":

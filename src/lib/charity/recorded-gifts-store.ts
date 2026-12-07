@@ -138,6 +138,22 @@ export async function recordGifts(args: {
   return { ok: true, importId: out.import_id, ids: out.donation_ids };
 }
 
+/**
+ * Proof that covers no gift any more is removed with its file, never failing the removal it follows (review 07/12/2026:
+ * the gifts are already gone by then, so a failure here used to tell the charity "nothing was changed" and lose the
+ * audit entry). A failure is logged and false comes back. Nothing is lost: the charity's next removal of gifts (or Undo
+ * of recorded gifts) tidies it, as dropEmptyProofs looks at all the charity's proof, not only these gifts'.
+ */
+export async function dropEmptyProofsSafely(charityId: string): Promise<boolean> {
+  try {
+    await dropEmptyProofs(charityId);
+    return true;
+  } catch (e) {
+    console.error("[recorded-gifts] proof left with no gifts not removed; the next removal tries again", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
 export type RemoveResult = { ok: true; removed: number } | { ok: false; why: "gone" | "receipted" };
 
 /** Remove recorded gifts (one, or a whole import), only while none of them is on a receipt. */
@@ -162,14 +178,21 @@ export async function removeRecorded(args: { charityId: string; userId: string; 
   // A donor recorded without an email had a record of its own for this gift: it goes with it. Best effort: the gifts
   // are gone already, so a failure here never fails the removal (the nightly sweep finishes it).
   const donorsRemoved = await dropLeftOverDonorsSafely(args.charityId, rows ?? []);
-  // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026).
-  await dropEmptyProofs(args.charityId);
+  // Proof that covered only these gifts supports nothing now: removed with its file (02/12/2026). Best effort too
+  // (review 07/12/2026): the gifts are gone already, so a failure never fails the removal or loses the audit entry.
+  const proofLeft = !(await dropEmptyProofsSafely(args.charityId));
   await logAudit({
     actorUserId: args.userId,
     action: "gifts.removed",
     entityType: "charity",
     entityId: args.charityId,
-    details: { removed: ids.length, importId: args.importId ?? null, donorsRemoved: donorsRemoved ?? 0, ...(donorsRemoved === null ? { donorsLeftForTonight: true } : {}) },
+    details: {
+      removed: ids.length,
+      importId: args.importId ?? null,
+      donorsRemoved: donorsRemoved ?? 0,
+      ...(donorsRemoved === null ? { donorsLeftForTonight: true } : {}),
+      ...(proofLeft ? { emptyProofLeft: true } : {}),
+    },
   });
   return { ok: true, removed: ids.length };
 }

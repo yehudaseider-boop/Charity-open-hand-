@@ -44,31 +44,56 @@ export function deploymentsToDelete(list: Deployment[], opts: { liveId?: string 
 }
 
 export type HousekeepingResult = {
-  nightlyBuild: "asked" | "off" | "failed";
-  cleanup: { off: true } | { failed: true } | { deleted: number; failedDeletes: number; left: number };
+  /**
+   * "asked": the hosting confirmed it. "unconfirmed": asked, but no answer came in time, so the build may or may not
+   * have started (07/12/2026: that night's call timed out, yet the hosting had started the build). "failed": the hook
+   * answered no.
+   */
+  nightlyBuild: "asked" | "unconfirmed" | "off" | "failed";
+  cleanup:
+    | { off: true }
+    | { failed: true }
+    /** The night's time ran out before the first list of copies was read: nothing was looked at or deleted. */
+    | { notReached: true }
+    /** cutShort: the list was not read to the end (time or the page limit ran out), so older copies wait for the next night. */
+    | { deleted: number; failedDeletes: number; left: number; cutShort?: true };
 };
 
 type Env = Record<string, string | undefined>;
 
-/** The nightly build and the cleanup, each within the time given (ms since epoch). */
+/** The clean-up always gets at least this long before the deadline: the hook never eats into it (review 07/12/2026). */
+const CLEANUP_RESERVE_MS = 15_000;
+/** A request is only started when at least this long is left before the deadline. */
+const MIN_REQUEST_MS = 3_000;
+
+const isTimeout = (e: unknown) => e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+
+/**
+ * The nightly build and the cleanup, each within the time given (ms since epoch). Every request's own time limit is cut
+ * to what is left before the deadline, so the job never runs past it (the route leaves the rest of its minute for the alert).
+ */
 export async function runVercelHousekeeping(env: Env, deadline: number, fetcher: typeof fetch = fetch): Promise<HousekeepingResult> {
   let nightlyBuild: HousekeepingResult["nightlyBuild"] = "off";
   const hook = env.DEPLOY_HOOK_URL ?? "";
   if (hook.startsWith("https://api.vercel.com/")) {
     // 07/12/2026: the first night's alert said "failed" although the hosting had started the build (02:30:58), most
-    // likely a reply slower than the old 10 seconds. Now: 20 seconds (two tries fit the job's 60), one more try only when no answer came at all,
-    // and the answer is logged so a real failure can be told from a slow one.
-    const ask = () => fetcher(hook, { method: "POST", signal: AbortSignal.timeout(20_000) });
+    // likely a reply slower than the old 10 seconds. Up to 20 seconds, and never past the clean-up's share of the night.
+    // Review 07/12/2026: a call that timed out may well have been received, so it is not tried again (a second build
+    // costs money, and two 20-second tries could leave the clean-up no time at all); it is reported as "unconfirmed".
+    // Only a call that could not connect at all is tried once more, when there is time.
+    const hookBy = deadline - CLEANUP_RESERVE_MS;
+    const ask = () => fetcher(hook, { method: "POST", signal: AbortSignal.timeout(Math.max(MIN_REQUEST_MS, Math.min(20_000, hookBy - Date.now()))) });
+    const answer = (r: Response) => {
+      if (!r.ok) console.error("[nightly] deploy hook answered", r.status);
+      return r.ok ? ("asked" as const) : ("failed" as const);
+    };
+    const noAnswer = (e: unknown) => {
+      console.error("[nightly] deploy hook gave no answer", e instanceof Error ? e.name : e);
+      return "unconfirmed" as const;
+    };
     nightlyBuild = await ask()
-      .catch(() => ask())
-      .then((r) => {
-        if (!r.ok) console.error("[nightly] deploy hook answered", r.status);
-        return r.ok ? ("asked" as const) : ("failed" as const);
-      })
-      .catch((e: unknown) => {
-        console.error("[nightly] deploy hook gave no answer", e instanceof Error ? e.name : e);
-        return "failed" as const;
-      });
+      .then(answer)
+      .catch((e: unknown) => (isTimeout(e) || hookBy - Date.now() < MIN_REQUEST_MS ? noAnswer(e) : ask().then(answer, noAnswer)));
   }
 
   const token = env.VERCEL_API_TOKEN ?? "";
@@ -76,33 +101,45 @@ export async function runVercelHousekeeping(env: Env, deadline: number, fetcher:
   const project = env.VERCEL_PROJECT_ID ?? "";
   if (!token || !team || !project) return { nightlyBuild, cleanup: { off: true } };
   const headers = { Authorization: `Bearer ${token}` };
+  const timeLeft = () => deadline - Date.now();
   try {
     const list: Deployment[] = [];
     let until: number | null = null;
-    for (let page = 0; page < 20 && Date.now() < deadline; page++) {
+    let pagesRead = 0;
+    for (let page = 0; page < 20 && timeLeft() >= MIN_REQUEST_MS; page++) {
       const q = new URLSearchParams({ projectId: project, teamId: team, limit: "100" });
       if (until) q.set("until", String(until));
-      const r = await fetcher(`${API}/v6/deployments?${q}`, { headers, signal: AbortSignal.timeout(10_000) });
+      const r = await fetcher(`${API}/v6/deployments?${q}`, { headers, signal: AbortSignal.timeout(Math.min(10_000, timeLeft())) });
       if (!r.ok) throw new Error(`list ${r.status}`);
       const body = (await r.json()) as { deployments?: Deployment[]; pagination?: { next?: number | null } };
+      pagesRead++;
       list.push(...(body.deployments ?? []));
       until = body.pagination?.next ?? null;
       if (!until) break;
     }
+    // Review 07/12/2026: when the donor check and the hook used up the night, this used to come back as "0 deleted", which
+    // looked like a clean night. Now it is told to Givezy (housekeepingProblems).
+    if (pagesRead === 0) {
+      console.error("[nightly] cleanup not reached: time ran out before the first list");
+      return { nightlyBuild, cleanup: { notReached: true } };
+    }
+    const cutShort = until !== null;
+    // The list comes newest first, so a part list still holds the newest copies and the rule keeps the right ones.
     const doomed = deploymentsToDelete(list, { liveId: env.VERCEL_DEPLOYMENT_ID, now: Date.now() });
     let deleted = 0;
     let failedDeletes = 0;
     for (const id of doomed) {
-      if (Date.now() >= deadline) break;
+      if (timeLeft() < MIN_REQUEST_MS) break;
       const r = await fetcher(`${API}/v13/deployments/${encodeURIComponent(id)}?teamId=${encodeURIComponent(team)}`, {
         method: "DELETE",
         headers,
-        signal: AbortSignal.timeout(8_000),
+        signal: AbortSignal.timeout(Math.min(8_000, timeLeft())),
       }).catch(() => null);
       if (r?.ok) deleted++;
       else failedDeletes++;
     }
-    return { nightlyBuild, cleanup: { deleted, failedDeletes, left: doomed.length - deleted - failedDeletes } };
+    const left = doomed.length - deleted - failedDeletes;
+    return { nightlyBuild, cleanup: cutShort ? { deleted, failedDeletes, left, cutShort: true } : { deleted, failedDeletes, left } };
   } catch (e) {
     console.error("[nightly] cleanup failed", e instanceof Error ? e.message : e);
     return { nightlyBuild, cleanup: { failed: true } };
@@ -116,13 +153,25 @@ export async function runVercelHousekeeping(env: Env, deadline: number, fetcher:
 export function housekeepingProblems(r: HousekeepingResult): string[] {
   const out: string[] = [];
   if (r.nightlyBuild === "failed") {
-    out.push("The test site's nightly build could not be started: the deploy hook didn't answer or said no. The test site stays on its last build. Check DEPLOY_HOOK_URL in the hosting's settings.");
+    out.push("The test site's nightly build was not started: the deploy hook said no. The test site stays on its last build. Check DEPLOY_HOOK_URL in the hosting's settings.");
+  } else if (r.nightlyBuild === "unconfirmed") {
+    out.push("The test site's nightly build was asked for, but the hosting didn't answer in time, so it may or may not have started. Look in the hosting's Deployments list for a build from about 02:30. If there is none, the test site stays on its last build and the next night tries again. If this happens night after night, check DEPLOY_HOOK_URL in the hosting's settings.");
   }
-  if ("failed" in r.cleanup) {
+  const c = r.cleanup;
+  if ("failed" in c) {
     out.push("The old copies of the site on the hosting could not be listed, so none were deleted tonight. They stay (and are stored at a cost) until a night it works. Check VERCEL_API_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID.");
-  } else if ("failedDeletes" in r.cleanup && r.cleanup.failedDeletes > 0) {
-    const n = r.cleanup.failedDeletes;
-    out.push(`${n} old ${n === 1 ? "copy" : "copies"} of the site could not be deleted tonight. ${n === 1 ? "It is" : "They are"} tried again on the next nightly run.`);
+  } else if ("notReached" in c) {
+    out.push("The clean-up of old copies of the site didn't run tonight: the night's job ran out of time before it could list them. Nothing was deleted and nothing else is affected. The old copies stay (and are stored at a cost) until the next nightly run, which tries again. If this happens night after night, the nightly job needs more time.");
+  } else if ("deleted" in c) {
+    if (c.failedDeletes > 0) {
+      const n = c.failedDeletes;
+      out.push(`${n} old ${n === 1 ? "copy" : "copies"} of the site could not be deleted tonight. ${n === 1 ? "It is" : "They are"} tried again on the next nightly run.`);
+    }
+    if (c.cutShort) {
+      out.push(`The night's job didn't get to the end of the list of old copies of the site (it ran out of time, or the list was too long for one night). ${c.deleted} ${c.deleted === 1 ? "was" : "were"} deleted tonight; the older ones stay until the next nightly run, which carries on.`);
+    } else if (c.left > 0) {
+      out.push(`The night's job ran out of time before it could delete ${c.left} old ${c.left === 1 ? "copy" : "copies"} of the site. ${c.left === 1 ? "It is" : "They are"} deleted on the next nightly run.`);
+    }
   }
   return out;
 }

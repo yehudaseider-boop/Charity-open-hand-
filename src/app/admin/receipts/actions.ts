@@ -7,7 +7,7 @@ import { requirePlatformAdmin } from "@/lib/auth";
 import type { FormState } from "@/lib/form";
 import { formatRand } from "@/lib/money";
 import { remainingText } from "@/lib/receipts/issue";
-import { allowReceiptEmailAgain, cancelRun, finishRun, getRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
+import { allowReceiptEmailAgain, cancelRun, finishRun, getRun, markReceiptEmailArrived, markRunStopped, REQUEST_MS, sendBackListsForProof, signOffRun, type SignOffResult } from "@/lib/receipts/runs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyReceiptWithdrawn, sendWithdrawalNoticeAgain, withdrawalNotices, type NoticeResult } from "@/lib/receipts/withdrawal-notice";
 import { checkNotAcceptedNote } from "@/lib/charity/gift-proof";
@@ -180,6 +180,10 @@ export async function sendBackReceipts(runId: string, totalCents: number, _prev:
  * of its gifts is on an issued s18A receipt already (a document can cover gifts on other lists, and marking it would not
  * take that receipt back); and the list is still waiting (sent back before the document is marked, so a list sent in
  * another tab meanwhile is never left issued on a document marked not accepted).
+ *
+ * Every other list of the charity waiting for this check with gifts the document covers (another tax year on the same
+ * bank statement) goes back with it, in one update and with the same note (decision 10, 07/12/2026). Lists being
+ * issued or already issued are never touched. The page then says how many lists went back.
  */
 export async function notAcceptProof(runId: string, proofId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const admin = await requirePlatformAdmin();
@@ -198,18 +202,30 @@ export async function notAcceptProof(runId: string, proofId: string, _prev: Form
       message: "A gift this document covers is already on an issued s18A receipt, and marking it not accepted wouldn't take that receipt back. Nothing was changed. If the proof is wrong, withdraw that receipt first, then mark the document.",
     };
   }
-  const sentBack = await cancelRun({ runId, userId: admin.userId, reason: `Givezy didn't accept a proof document: ${checked.note.replace(/[.\s]+$/, "")}. Add other proof for the gifts it covered, then approve the list again.`.slice(0, 300) });
+  const reason = `Givezy didn't accept a proof document: ${checked.note.replace(/[.\s]+$/, "")}. Add other proof for the gifts it covered, then approve the list again.`.slice(0, 300);
+  const sentBack = await cancelRun({ runId, userId: admin.userId, reason });
   if (!sentBack) {
     revalidatePath("/admin/receipts");
     return { ok: false, message: "This list is no longer waiting for your check (it may have been sent already). Nothing was changed. If the proof is wrong, withdraw the receipt it's on." };
+  }
+  // The other lists with gifts on this document. If they can't be sent back now, the document is still marked: none of
+  // them can be issued on it (the database refuses a gift recorded by hand without accepted proof), and each goes back
+  // to the charity as changed when it is signed off. The page says so.
+  let others: number | null = null;
+  try {
+    others = (await sendBackListsForProof({ charityId: proof.charityId, taxYears: proof.taxYears, exceptRunId: runId, proofId, userId: admin.userId, reason })).length;
+  } catch (e) {
+    console.error("[receipts] the other lists on this document were not sent back", proofId, e instanceof Error ? e.message : e);
   }
   const r = await markProofNotAccepted({ proofId, userId: admin.userId, note: checked.note });
   revalidatePath("/admin/receipts");
   // Marked by someone else, or removed, in the moment between: the list has gone back all the same, with the note.
   if (!r.ok) console.error("[receipts] list sent back, but the document could not be marked", proofId, r.why);
-  // The list left this page: the run's own record says what happened, with the note (as "Send it back" does).
-  redirect(`/admin/receipts?run=${runId}`);
+  // The list left this page: the run's own record says what happened, with the note (as "Send it back" does), and how
+  // many lists went back with it.
+  redirect(`/admin/receipts?run=${runId}&lists=${others === null ? "failed" : others + 1}`);
 }
+
 
 /** A sign-off that stopped part way: mark it done so Finish can make the rest. Never issues anything. */
 export async function markReceiptsStopped(runId: string, _prev: FormState, _formData: FormData): Promise<FormState> {

@@ -560,6 +560,8 @@ export const stitchGateway: PaymentGateway = {
   },
   /** Stitch names the merchant a payment was split to, so a gift is only paid when that is the charity's own account. */
   reportsSplit: true,
+  /** Every page (a payment request or a card consent) is given this expiry in createCheckout. */
+  paymentPageMinutes: PAYMENT_PAGE_MINUTES,
 
   async createCheckout(req: CheckoutRequest) {
     if (req.saveCard && !savedCardsOn()) {
@@ -691,7 +693,21 @@ export const stitchGateway: PaymentGateway = {
     const stateOf = (n: TransactionNode) => n.state?.__typename ?? "";
     const paid = mine.filter((n) => stateOf(n) === "TransactionSuccess");
     if (paid.length > 1) throw new GatewayError("Stitch holds more than one payment under this reference.");
-    if (paid.length === 1) return fromTransaction(reference, paid[0]);
+    if (paid.length === 1) {
+      // One went through while another try is still going (code review 07/12/2026): if that one goes through too, the
+      // donor is charged twice, and nothing would read it, because a gift already paid is never asked about again
+      // (confirm.ts). So it is held the same way as two that went through: not paid yet, the gift stays pending, listed
+      // in Admin, Payments ("Payments still pending") and asked about again by the webhook, the return page and the
+      // daily check. Once the other try has failed, the next check marks the gift paid as usual.
+      // The trade-off: a real gift waits (its thank-you and s18A receipt with it) until the other try settles, or until a
+      // person checks it in Stitch's dashboard if it never does. Only a failed (or cancelled, which is final) try counts
+      // as settled; any state we don't know holds it too.
+      const settledUnpaid = new Set(["TransactionFailure", "TransactionCancelled"]);
+      if (mine.some((n) => n !== paid[0] && !settledUnpaid.has(stateOf(n)))) {
+        throw new GatewayError("Stitch holds a payment under this reference that went through and another try that is still going: a person checks it before it counts.");
+      }
+      return fromTransaction(reference, paid[0]);
+    }
     const going = mine.find((n) => stateOf(n) !== "TransactionFailure");
     return fromTransaction(reference, going ?? mine[mine.length - 1]);
   },

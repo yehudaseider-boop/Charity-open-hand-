@@ -129,7 +129,7 @@ export function settingsCheck(env: Env): SettingCheck[] {
     cleanupOn ? "ok" : "later",
     cleanupOn
       ? "Set: every night old copies are deleted, keeping the newest 3."
-      : `Not set (${cleanupMissing.join(", ")} missing): old copies of the site are kept and stored at a cost. Add what is missing to delete all but the newest 3 every night (VERCEL_PROJECT_ID is set by the hosting itself).`,
+      : `Not set (${cleanupMissing.join(", ")} missing): old copies of the site are kept and stored at a cost. To delete all but the newest 3 every night, add all three by hand in the hosting's Settings, Environment Variables: VERCEL_API_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID. The hosting does not set any of them itself.`,
   );
   // The scheduled jobs' weekly pause until launch (06/12/2026, lib/ops/rest-window.ts). Only exactly "off" ends it.
   const restWindow = (env.JOBS_REST_WINDOW ?? "").trim().toLowerCase();

@@ -213,6 +213,12 @@ export interface PaymentGateway {
    * only marked paid if it names the charity's own account; a gateway that can't say yet is left unchecked.
    */
   readonly reportsSplit?: boolean;
+  /**
+   * How long a page from `createCheckout` can still be paid, in minutes from when it was opened, when this gateway puts
+   * an expiry on every page it opens (the one place that number lives is the adapter). Left out when the gateway's pages
+   * have no expiry we set or know of: a caller must then assume a page may stay payable for its own longest hold.
+   */
+  readonly paymentPageMinutes?: number;
   /** Start a hosted checkout. Returns the page to send the donor to. */
   createCheckout(req: CheckoutRequest): Promise<{ redirectUrl: string }>;
   /**

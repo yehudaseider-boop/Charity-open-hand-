@@ -40,7 +40,7 @@ import { useSaved } from "@/lib/saved";
 import { SavedRow } from "@/components/saved-row";
 import { confirmThen, notify, openUrl } from "@/lib/open-site";
 import { requestNewCardPage } from "@/lib/pay-api";
-import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, monthlyWebsiteExtraNote, nextChargeText } from "@/lib/live-giving";
+import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, monthlyAmountSpoken, monthlyWebsiteExtraMark, monthlyWebsiteExtraNote, nextChargeText } from "@/lib/live-giving";
 import { SITE_URL } from "@/lib/website";
 import { RecordProblem } from "@/components/record-problem";
 import { useStoredRecord } from "@/lib/use-stored-record";
@@ -726,12 +726,14 @@ export default function Giving() {
               ) : (
                 <View style={styles.list}>
                   {recurring.map((r, i) => (
-                    <Pressable key={r.id} onPress={() => setOpen(r)} accessibilityRole="button" accessibilityLabel={`${r.charityName}, ${monthlyAmountLine(r)}, ${r.status}`} style={[styles.row, i > 0 && styles.divider]}>
+                    <Pressable key={r.id} onPress={() => setOpen(r)} accessibilityRole="button" accessibilityLabel={`${r.charityName}, ${monthlyAmountSpoken(r)}, ${r.status}`} style={[styles.row, i > 0 && styles.divider]}>
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={{ fontSize: 17, fontFamily: fonts.bodySemibold }}>{r.charityName}</Text>
                         <Text variant="bodyMuted" style={{ fontSize: 16 }}>
                           {monthlyAmountLine(r)} · {r.status === "failed" ? (r.needsCard ? "Stopped: the card was declined" : "Stopped: start a new monthly donation") : r.needsCard && r.status === "active" ? "Card declined: tap to update" : r.status === "cancelled" ? "Cancelled" : r.status === "paused" ? (r.syncing ? "Pause requested" : "Paused") : r.nextDate ? nextChargeText(r.nextDate, jhbToday()) : "Active"}
                         </Text>
+                        {/* The line above isn't the whole amount when one was added on our website (review 07/12/2026). */}
+                        {monthlyWebsiteExtraMark(r) ? <Text variant="label" style={{ color: colors.ink }}>{monthlyWebsiteExtraMark(r)}</Text> : null}
                       </View>
                       <ChevronIcon />
                     </Pressable>

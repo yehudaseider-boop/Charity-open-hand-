@@ -32,6 +32,15 @@ const deletedByDonor: string[] = [];
 let rowsFound: Record<string, number>;
 
 vi.mock("@/lib/audit", () => ({ logAudit: async (e: Record<string, unknown>) => void (calls.push("audit"), audits.push(e)) }));
+/** The proof documents step (decision 9, 07/12/2026): the gift ids it was given, and how many it says it deleted. */
+const proofErasure = vi.hoisted(() => ({ given: [] as string[][], removed: 0, fails: false }));
+vi.mock("@/lib/charity/gift-proof-store", () => ({
+  eraseDonorProofs: async (ids: string[]) => {
+    proofErasure.given.push(ids);
+    if (proofErasure.fails) throw new Error("storage down");
+    return { removed: proofErasure.removed, kept: 0 };
+  },
+}));
 vi.mock("@/lib/email", () => ({
   getEmailTransport: () => ({
     send: async (m: { to: string; text: string }) => {
@@ -140,6 +149,9 @@ beforeEach(() => {
   certificateActionRows = [];
   deletedByDonor.length = 0;
   rowsFound = {};
+  proofErasure.given = [];
+  proofErasure.removed = 0;
+  proofErasure.fails = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -467,5 +479,30 @@ describe("erasing a donor a charity recorded without an email, by their donor re
   it("still refuses when it isn't told whose information to erase", async () => {
     await expect(eraseDonor({ donorIds: ["not-an-id"], actorUserId: "admin1" })).rejects.toThrow(/Say whose information/);
     expect(rpcIds).toBeNull();
+  });
+});
+
+describe("proof documents for their gifts recorded by hand (decision 9, 07/12/2026)", () => {
+  it("are looked up by all their gifts, before the database erasure, and the deleted ones counted in the summary and audit", async () => {
+    giftRows = [{ id: "g1", charity_id: "c1" }, { id: "g2", charity_id: "c1" }];
+    proofErasure.removed = 2;
+    const s = await eraseDonor({ email: "Guest@Example.co.za", actorUserId: "admin1" });
+    expect(proofErasure.given).toEqual([["g1", "g2"]]);
+    expect(s.proof_documents).toBe(2);
+    expect(audits[0].details).toMatchObject({ proof_documents: 2 });
+  });
+
+  it("stop the erasure with a plain error when they can't be reached, before the database erasure, so running it again finishes it", async () => {
+    giftRows = [{ id: "g1", charity_id: "c1" }];
+    proofErasure.fails = true;
+    await expect(eraseDonor({ email: "Guest@Example.co.za", actorUserId: "admin1" })).rejects.toThrow(/Could not erase: storage down/);
+    expect(calls).not.toContain("rpc");
+  });
+
+  it("a donor with no gifts has none to look for", async () => {
+    donorsByEmail = [];
+    const s = await eraseDonor({ email: "Nobody@Example.co.za", actorUserId: "admin1" });
+    expect(proofErasure.given).toEqual([]);
+    expect(s.proof_documents).toBe(0);
   });
 });

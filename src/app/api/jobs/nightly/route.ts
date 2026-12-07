@@ -3,13 +3,15 @@ import { alertGivezy, cronAllowed } from "@/lib/ops/alert";
 import { jobsResting, REST_SKIP_LOG } from "@/lib/ops/rest-window";
 import { housekeepingProblems, runVercelHousekeeping } from "@/lib/ops/vercel-housekeeping";
 import { sweepLeftOverDonors, type SweepResult } from "@/lib/charity/left-over-donors";
+import { proofSweepProblem, sweepEmptyProofs, type ProofSweepResult } from "@/lib/charity/empty-proof-sweep";
 
 /**
  * Every night at 00:30 UTC (02:30 Johannesburg, vercel.json): the test site's nightly build and the cleanup of old
  * copies on the hosting (lib/ops/vercel-housekeeping.ts, 02/12/2026). Called by the scheduler with
  * `Authorization: Bearer <CRON_SECRET>`; safe to call again. Without CRON_SECRET it is off.
  * Also deletes donor records left with nothing (a donor recorded without an email whose gifts were removed, when that
- * removal could not finish it: lib/charity/left-over-donors.ts, 04/12/2026), for up to 15 seconds a night.
+ * removal could not finish it: lib/charity/left-over-donors.ts, 04/12/2026), for up to 15 seconds a night, then proof
+ * documents left with no gifts (lib/charity/empty-proof-sweep.ts, 07/12/2026), a few charities a night, by 20 seconds.
  */
 export const maxDuration = 60;
 
@@ -31,11 +33,24 @@ async function handle(request: NextRequest) {
     console.error("[nightly] left-over donors", e instanceof Error ? e.message : e);
     leftOverDonors = { failed: true };
   }
-  const result = { ...(await runVercelHousekeeping(process.env, started + 50_000)), leftOverDonors };
+  // Then proof left with no gifts: a few charities, by 20 seconds (at least 2 if the donor sweep ran long). The hook's
+  // share shrinks to fit (vercel-housekeeping.ts keeps the clean-up's 15 seconds before the 50-second mark).
+  let emptyProofs: ProofSweepResult | { failed: true };
+  try {
+    emptyProofs = await sweepEmptyProofs(Math.max(Date.now() + 2_000, started + 20_000));
+  } catch (e) {
+    console.error("[nightly] empty proof", e instanceof Error ? e.message : e);
+    emptyProofs = { failed: true };
+  }
+  // The build and clean-up stop by 50 seconds (each request's own limit is cut to fit), leaving the rest of the minute
+  // for the alert. If the sweep and the hook use it up, the clean-up says so ("notReached") and Givezy is told.
+  const result = { ...(await runVercelHousekeeping(process.env, started + 50_000)), leftOverDonors, emptyProofs };
   // A failure is told to Givezy, as the daily job does, and the run is marked failed in the scheduler's log (review 03/12/2026).
   const problems = housekeepingProblems(result);
   if ("failed" in leftOverDonors) problems.push("Donor records left with nothing (recorded without an email, gifts removed) could not be checked tonight. They are tried again on the next nightly run.");
-  if (problems.length) await alertGivezy("the nightly build or clean-up didn't work", problems);
+  const proofProblem = proofSweepProblem(emptyProofs);
+  if (proofProblem) problems.push(proofProblem);
+  if (problems.length) await alertGivezy("the nightly build or clean-up needs a look", problems);
   return NextResponse.json(result, { status: problems.length ? 500 : 200, headers: { "Cache-Control": "no-store" } });
 }
 

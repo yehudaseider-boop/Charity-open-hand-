@@ -15,7 +15,9 @@ export async function payWithNewCard(formData: FormData) {
   const s = String(formData.get("s") ?? "");
   // Asked for from the phone app: after paying, the return page offers "Back to the app" (sweep of 18/11/2026).
   const fromApp = String(formData.get("from") ?? "") === "app";
-  const back = (x: string) => `/monthly/new-card?${new URLSearchParams({ m, ...(e && s ? { e, s } : {}), ...(fromApp ? { from: "app" } : {}), x })}`;
+  // `u`: for "page_open", when the page already open can no longer be paid (seconds since 1970), for the message's time.
+  const back = (x: string, until?: Date) =>
+    `/monthly/new-card?${new URLSearchParams({ m, ...(e && s ? { e, s } : {}), ...(fromApp ? { from: "app" } : {}), x, ...(until ? { u: String(Math.floor(until.getTime() / 1000)) } : {}) })}`;
   const now = new Date();
   const viewer = await getViewer();
   const allowed = newCardLinkValid(m, e, s, now) || (viewer ? await ownsMonthly(viewer.userId, m) : false);
@@ -28,7 +30,7 @@ export async function payWithNewCard(formData: FormData) {
   let target: string;
   try {
     const r = await startNewCardPayment(m, now, { fromApp });
-    if (!r.ok) redirect(back(r.reason));
+    if (!r.ok) redirect(back(r.reason, r.reason === "page_open" ? r.until : undefined));
     target = r.redirectUrl;
   } catch (err) {
     if (err instanceof Error && err.message === "NEXT_REDIRECT") throw err;
