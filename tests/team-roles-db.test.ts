@@ -220,12 +220,13 @@ describe("team roles", () => {
     });
   });
 
-  it("keeps the bank columns from every browser, while every member reads the contact details", async () => {
+  it("keeps the bank columns from every browser, and the contact details from viewers (07/12/2026)", async () => {
     await tx(async () => {
       const { c, people } = await team();
       for (const r of ROLES) {
         await as(people[r]);
-        expect((await one("select contact_name from public.charity_private where charity_id = $1", [c])).contact_name).toBe("Lerato");
+        const rows = (await run("select contact_name from public.charity_private where charity_id = $1", [c])).rows;
+        expect([r, rows.map((x) => x.contact_name)]).toEqual([r, TABLE.details.includes(r) ? ["Lerato"] : []]);
         await refused("select bank_account_last4 from public.charity_private where charity_id = $1", [c]);
         await refused("select bank_name from public.charity_private where charity_id = $1", [c]);
         await reset();
