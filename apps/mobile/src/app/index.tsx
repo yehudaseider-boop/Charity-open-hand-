@@ -30,7 +30,7 @@ const STEPS = 2;
  * and which causes matter to you), each skippable, then straight to the charities, those you chose first.
  * A giving goal is asked about once, after the first gift (see GiftSent). Shown once per phone.
  * `?welcome=1&step=2` shows it again for design review (step 0 is the welcome). Only in test builds and the web
- * preview (?preview=iphone), never in the store app (20/11/2026): there a link could replay it and overwrite the
+ * preview (?preview=iphone, and the website's sample-data app preview, which always opens with it), never in the store app (20/11/2026): there a link could replay it and overwrite the
  * causes a donor picked.
  */
 export default function Welcome() {
