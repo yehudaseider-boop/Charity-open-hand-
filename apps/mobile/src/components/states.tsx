@@ -7,6 +7,7 @@ import { colors, radius, space } from "@/theme/tokens";
 import { Button, TextLink } from "./button";
 import { ddmmyyyy, hhmm, jhbDay } from "@/lib/format";
 import { Character, type CharacterName } from "./character";
+import { PetalStill } from "./petal-moments";
 import { Text } from "./text";
 
 /** Loading: soft lilac blocks that breathe gently, no spinners. Still for anyone who asks for less motion. */
@@ -90,10 +91,12 @@ export function errorLead(body: string): { title: string; rest: string } {
 }
 
 /** `away`: a second way on, for screens with no tab bar (so an error is never a dead end). */
-export function ErrorState({ body, onRetry, away, art }: { body: string; onRetry: () => void; away?: { label: string; onPress: () => void }; art?: CharacterName }) {
+/** `petal`: a page's main error (not one inside a card or a sheet) shows a petal: offline, or "that didn't load". */
+export function ErrorState({ body, onRetry, away, art, petal }: { body: string; onRetry: () => void; away?: { label: string; onPress: () => void }; art?: CharacterName; petal?: boolean }) {
+  const offline = useOffline();
   return (
     <View style={styles.box} accessibilityRole="alert">
-      <Mark art={art} />
+      {petal ? <View style={styles.petal}><PetalStill name={offline ? "offline" : "oops"} /></View> : <Mark art={art} />}
       {/* The specific sentence leads (01/12/2026): "We couldn't load your giving." rather than a stock "Something went
           wrong" above it. The rest of the words, usually what to do now, sit underneath. */}
       <Text variant="h2" style={styles.title}>{errorLead(body).title}</Text>
@@ -122,6 +125,7 @@ const styles = StyleSheet.create({
   action: { marginTop: 10, alignSelf: "stretch" },
   lead: { alignSelf: "center", marginTop: 6 },
   actionAfterLead: { marginTop: 0 },
+  petal: { marginBottom: 6 },
   mark: { width: 64, height: 64, marginBottom: 6, alignItems: "center", justifyContent: "center" },
   markRing: { width: 56, height: 56, borderRadius: 28, borderWidth: 6, borderColor: colors.lightPurple },
   markDot: { position: "absolute", right: 2, top: 4, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.orange },

@@ -19,7 +19,7 @@ export function ScreenError({ error, retry }: ErrorBoundaryProps) {
   const [details, setDetails] = useState(false);
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.cream }} contentContainerStyle={{ paddingTop: insets.top + 40, paddingHorizontal: space.gutter, paddingBottom: 40 }}>
-      <ErrorState body="This page didn't open properly. Nothing you saved is lost. Please try again." onRetry={() => void retry()} />
+      <ErrorState petal body="This page didn't open properly. Nothing you saved is lost. Please try again." onRetry={() => void retry()} />
       <View style={{ marginTop: 8, gap: 10, alignItems: "center" }}>
         <Text variant="bodyMuted" style={{ textAlign: "center" }}>{helpLine()}</Text>
         {details ? (

@@ -204,7 +204,7 @@ export default function Discover() {
               <LoadingList count={2} imageHeight={99} />
             </View>
           ) : state === "error" ? (
-            <ErrorState body="We couldn't load the charities. Check your connection and try again." onRetry={() => (live ? directory.retry() : router.replace("/discover"))} />
+            <ErrorState petal body="We couldn't load the charities. Check your connection and try again." onRetry={() => (live ? directory.retry() : router.replace("/discover"))} />
           ) : noneYet ? (
             <EmptyState title="Charities are on their way" body="The first charities are joining Givezy. Check back soon." away={requestsOpen ? { label: "Ask us to add a charity", onPress: askToAdd } : undefined} />
           ) : results.length === 0 ? (

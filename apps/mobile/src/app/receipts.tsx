@@ -145,7 +145,7 @@ export default function Receipts() {
             <SkeletonBlock height={150} />
           </View>
         ) : state === "error" ? (
-          <ErrorState body="We couldn't load your receipts. Check your connection and try again." onRetry={() => (preview ? router.replace("/receipts") : account.refresh())} />
+          <ErrorState petal body="We couldn't load your receipts. Check your connection and try again." onRetry={() => (preview ? router.replace("/receipts") : account.refresh())} />
         ) : (
           <>
             {account.live && account.loadError ? <OfflineNote savedAt={account.live.loadedAt} /> : null}

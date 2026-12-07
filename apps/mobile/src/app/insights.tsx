@@ -70,7 +70,7 @@ export default function Insights() {
               <SkeletonBlock height={260} />
             </View>
           ) : state === "error" ? (
-            <ErrorState body="We couldn't load your giving. Check your connection and try again." onRetry={() => account.refresh()} />
+            <ErrorState petal body="We couldn't load your giving. Check your connection and try again." onRetry={() => account.refresh()} />
           ) : account.status === "agreeing" ? (
             <EmptyState title="One more step" body="Agree to the Terms and Privacy policy on the Account tab, and your giving appears here." action={{ label: "Go to Account", onPress: () => router.navigate("/account") }} />
           ) : !preview && !signedIn ? (

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { PetalStill } from "@/components/petal-moments/petal-still";
 import { ErrorPanel, errorPanelPrimary, errorPanelSecondary } from "@/components/error-panel";
 
 /**
@@ -13,9 +14,11 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
   useEffect(() => {
     console.error(error);
   }, [error]);
+  const [offline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   return (
     <ErrorPanel
       title="Something went wrong"
+      petal={<PetalStill name={offline ? "offline" : "oops"} />}
       reference={error.digest}
       actions={
         <>
