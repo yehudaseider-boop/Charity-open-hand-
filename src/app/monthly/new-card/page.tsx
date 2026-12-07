@@ -5,7 +5,7 @@ import { PendingButton } from "@/components/forms/pending-button";
 import { getViewer } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
-import { loadNewCardOffer, newCardLinkValid, offerMessage, ownsMonthly, type NotOffered } from "@/lib/donations/new-card";
+import { loadNewCardOffer, newCardLinkValid, offerMessage, openNewCardPage, ownsMonthly, type NotOffered } from "@/lib/donations/new-card";
 import { payWithNewCard } from "./actions";
 import { SafeForm } from "@/components/forms/safe-form";
 
@@ -20,9 +20,15 @@ export const metadata: Metadata = { title: "Update your card", referrer: "no-ref
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-/** Why the last try didn't open the payment page, in plain words. `u`: for "page_open", until when (seconds since 1970). */
-function tryMessage(x: string, u: string, now: Date): string | null {
-  if (x === "page_open") return offerMessage("page_open", /^[0-9]{9,12}$/.test(u) ? new Date(Number(u) * 1000) : null, now);
+type OpenPage = Awaited<ReturnType<typeof openNewCardPage>>;
+
+/**
+ * Why the last try didn't open the payment page, in plain words. `u`: for "page_open", until when (seconds since 1970),
+ * used when the page itself couldn't be looked up again. `open`: the page already open, read on the server; `offered`:
+ * true when the page shows the button that opens it (the words then point to it).
+ */
+function tryMessage(x: string, u: string, now: Date, open: OpenPage, offered: boolean): string | null {
+  if (x === "page_open") return offerMessage("page_open", open?.until ?? (/^[0-9]{9,12}$/.test(u) ? new Date(Number(u) * 1000) : null), now, offered ? open : null);
   if (x === "link") return "This link has expired or isn't complete. Sign in to your account to update your card there.";
   if (x === "limit") return "That was a few tries in a short time. Nothing was charged. Please wait ten minutes, then try again.";
   if (x === "error") return "Something went wrong on our side. Nothing was charged and your monthly donation is unchanged. Please try again.";
@@ -43,8 +49,22 @@ export default async function NewCardPage({ searchParams }: PageProps<"/monthly/
   const now = new Date();
   const viewer = await getViewer();
   const allowed = newCardLinkValid(m, e, s, now) || (viewer ? await ownsMonthly(viewer.userId, m).catch(() => false) : false);
-  const problem = tryMessage(first(sp.x), first(sp.u), now);
+  const x = first(sp.x);
+  // A second page was refused because one is already open: find that page again, so the donor can finish on it
+  // (review 07/12/2026). Only for a viewer allowed here, and read on the server, never from the address.
+  const openPage: OpenPage =
+    allowed && x === "page_open"
+      ? await openNewCardPage(m, now).catch((err) => {
+          console.error(err);
+          return null;
+        })
+      : null;
   const fromApp = first(sp.from) === "app";
+  // The button to that page: only while it may still be handed out (its address is null after that, so it is never a
+  // page about to expire), and never from the phone app for a page that includes a contribution to Givezy (Yehuda,
+  // 04/12/2026: the app offers no contribution). Then the words say how to reach a person instead.
+  const pageUrl = openPage?.url && !(fromApp && openPage.contributionCents !== 0) ? openPage.url : null;
+  const problem = tryMessage(x, first(sp.u), now, openPage, pageUrl !== null);
 
   if (!allowed) {
     return (
@@ -115,6 +135,16 @@ export default async function NewCardPage({ searchParams }: PageProps<"/monthly/
         )}
       </dl>
       {problem ? <p role="alert" className="mt-4 rounded-control bg-danger-soft p-3 text-sm text-danger">{problem}</p> : null}
+      {problem && x === "page_open" ? (
+        <div className="mt-3 text-sm">
+          {pageUrl ? (
+            <a href={pageUrl} rel="noopener noreferrer" className="pressable inline-block rounded-control bg-brand px-5 py-3 font-bold text-brand-contrast">
+              Open the payment page you started
+            </a>
+          ) : null}
+          <p className="mt-3 text-muted">To reach a person: <SupportContact />.</p>
+        </div>
+      ) : null}
       <SafeForm action={payWithNewCard} className="mt-5">
         <input type="hidden" name="m" value={m} />
         <input type="hidden" name="e" value={e} />

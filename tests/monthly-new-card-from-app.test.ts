@@ -138,7 +138,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-const { loadNewCardOffer, offerMessage, startNewCardPayment } = await import("@/lib/donations/new-card");
+const { loadNewCardOffer, offerMessage, openNewCardPage, startNewCardPayment } = await import("@/lib/donations/new-card");
 
 beforeEach(() => {
   gifts = [{ id: FIRST, recurring_id: RID, status: "paid", created_at: daysAgo(60) }];
@@ -290,14 +290,53 @@ describe("a page already open: one payable page at a time (code review 07/12/202
   it("a gateway whose pages have no expiry: the page is taken as payable for the same 48 hours the monthly job holds it", async () => {
     pageMinutes = undefined;
     held = page(21_630, 1_000, minutesAgo(180));
+    // A different amount (from the app, no contribution): no second page, and until when.
     expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: false, reason: "page_open", until: new Date("2026-11-22T05:00:00Z") });
-    // Only the half hour it always was for sending the donor back to the same page.
-    expect(await startNewCardPayment(RID, NOW)).toMatchObject({ ok: false, reason: "page_open" });
-    held = page(21_630, 1_000, minutesAgo(20));
-    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
     nothingOpened();
     held = page(21_630, 1_000, minutesAgo(49 * 60));
     expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
+  });
+
+  it("a gateway whose pages have no expiry: the same amounts go back to that page for as long as it counts as payable, not only half an hour (review 07/12/2026)", async () => {
+    pageMinutes = undefined;
+    // The card was declined on the page (or the tab closed) and the donor comes back 40 minutes later: back to it.
+    for (const opened of [20, 40, 180, 47 * 60]) {
+      for (const status of ["pending", "failed"]) {
+        held = page(21_630, 1_000, minutesAgo(opened), status);
+        expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/earlier" });
+      }
+    }
+    nothingOpened();
+    expect(asked).toEqual([]);
+    // In its last 20 minutes it is no longer handed out (the monthly job holds the old card until 48 hours, so a donor
+    // sent there always has time to pay before the hold ends), and no second page either until it has expired.
+    held = page(21_630, 1_000, minutesAgo(47 * 60 + 45), "failed");
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: false, reason: "page_open", until: new Date("2026-11-20T08:15:00Z") });
+    expect(checkouts).toHaveLength(0);
+    // Once it no longer counts as payable (48 hours), a new page.
+    held = page(21_630, 1_000, minutesAgo(48 * 60 + 2), "failed");
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: true, redirectUrl: "https://pay.test/page" });
+  });
+
+  it("finds the page already open again, so the donor can finish on it: its address, what it charges and until when", async () => {
+    pageMinutes = undefined;
+    held = page(21_630, 1_000, minutesAgo(40), "failed");
+    expect(await openNewCardPage(RID, NOW)).toEqual({ url: "https://pay.test/earlier", totalCents: 21_630, contributionCents: 1_000, until: new Date("2026-11-22T07:20:00Z") });
+    pageMinutes = 120;
+    expect(await openNewCardPage(RID, NOW)).toEqual({ url: "https://pay.test/earlier", totalCents: 21_630, contributionCents: 1_000, until: new Date("2026-11-20T09:25:00Z") });
+    // In its last 20 minutes (and the five-minute margin after Stitch's two hours) its address is no longer offered.
+    held = page(21_630, 1_000, minutesAgo(110));
+    expect(await openNewCardPage(RID, NOW)).toEqual({ url: null, totalCents: 21_630, contributionCents: 1_000, until: new Date("2026-11-20T08:15:00Z") });
+    held = page(21_630, 1_000, minutesAgo(122));
+    expect(await openNewCardPage(RID, NOW)).toMatchObject({ url: null });
+    pageMinutes = undefined;
+    held = page(21_630, 1_000, minutesAgo(47 * 60 + 45));
+    expect(await openNewCardPage(RID, NOW)).toMatchObject({ url: null, until: new Date("2026-11-20T08:15:00Z") });
+    pageMinutes = 120;
+    held = page(21_630, 1_000, minutesAgo(130));
+    expect(await openNewCardPage(RID, NOW)).toBeNull();
+    held = null;
+    expect(await openNewCardPage(RID, NOW)).toBeNull();
   });
 
   it("a page opened at this very moment whose address isn't kept yet (a second tab): the later one gives way", async () => {
@@ -313,14 +352,24 @@ describe("a page already open: one payable page at a time (code review 07/12/202
     expect(closedGifts).toEqual([{ id: expect.any(String), patch: { status: "failed", failed_at: expect.any(String) } }]);
   });
 
-  it("tells the donor plainly: what happened, nothing more charged, what to do now, at what time in Johannesburg", async () => {
+  it("tells the donor plainly: what happened, nothing more charged, what to do now, at what time in Johannesburg, and how to reach a person", async () => {
     const msg = offerMessage("page_open", new Date("2026-11-20T10:04:00Z"), NOW);
     expect(msg).toMatch(/already have a payment page open/);
     expect(msg).toMatch(/Nothing more was charged/);
-    expect(msg).toMatch(/Finish paying on the page you opened, or try again after 12:04\.$/);
-    expect(offerMessage("page_open", new Date("2026-11-22T05:00:00Z"), NOW)).toMatch(/try again after 07:00 on 22\/11\/2026\.$/);
-    expect(offerMessage("page_open", new Date("2026-11-20T07:00:00Z"), NOW)).toMatch(/try again now\.$/);
-    expect(offerMessage("page_open", null, NOW)).toMatch(/try again later\.$/);
+    expect(msg).toMatch(/Finish paying on the page you opened, or try again after 12:04\. If you can't find it, contact us and a person will help\.$/);
+    expect(offerMessage("page_open", new Date("2026-11-22T05:00:00Z"), NOW)).toMatch(/try again after 07:00 on 22\/11\/2026\./);
+    expect(offerMessage("page_open", new Date("2026-11-20T07:00:00Z"), NOW)).toMatch(/try again now\./);
+    expect(offerMessage("page_open", null, NOW)).toMatch(/try again later\./);
+    expect(msg).not.toMatch(/!/);
+  });
+
+  it("with the page found again: says what it charges and points to the button that opens it (review 07/12/2026)", async () => {
+    const msg = offerMessage("page_open", new Date("2026-11-22T05:00:00Z"), NOW, { totalCents: 21_630 });
+    expect(msg).toBe(
+      "You already have a payment page open for this monthly donation, for R216.30, from the website or the app, and it can still be paid. To make sure this month is never paid twice, we can't open a second one until it closes. Nothing more was charged. Finish paying on that page with the button below, or try again after 07:00 on 22/11/2026. If it won't open, contact us and a person will help.",
+    );
+    // An amount that can't be read is left out rather than shown wrong.
+    expect(offerMessage("page_open", null, NOW, { totalCents: Number.NaN })).toMatch(/^You already have a payment page open for this monthly donation from the website or the app,/);
     expect(msg).not.toMatch(/!/);
   });
 });

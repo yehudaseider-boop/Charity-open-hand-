@@ -12,17 +12,42 @@ vi.mock("@/lib/audit", () => ({ logAudit: async (e: Row) => void audits.push(e) 
 
 let proofs: { id: string; charity_id: string; gift_proof_donations: { donation_id: string }[] }[];
 let failingCharities: Set<string>;
+/** The database breaks off for this charity after this many documents were deleted. */
+let failAfter: Map<string, number>;
 let listFails: { code?: string; message: string } | null;
+/** Runs once, right after the first look at the documents. */
+let afterList: (() => void) | null = null;
 const dropped: string[] = [];
 
-// The removal's own rule, as gift-proof-store's dropEmptyProofs does it: this charity's documents with no gift.
-vi.mock("@/lib/charity/gift-proof-store", () => ({
-  dropEmptyProofs: async (charityId: string) => {
+/** A stand-in clock: each document removed takes `msPerDocument` (0 unless a test sets it). */
+let clock = 0;
+let msPerDocument = 0;
+
+// The removal's own rule, as gift-proof-store's dropEmptyProofs does it: this charity's documents with no gift, one at
+// a time, stopping once the deadline has passed (tested on the real one in erase-donor-proofs.test.ts).
+vi.mock("@/lib/charity/gift-proof-store", () => {
+  class DropProofsError extends Error {
+    constructor(
+      message: string,
+      readonly removed: number,
+    ) {
+      super(message);
+    }
+  }
+  return { DropProofsError, dropEmptyProofs: async (charityId: string, deadline?: number) => {
     dropped.push(charityId);
     if (failingCharities.has(charityId)) throw new Error("storage remove failed");
-    proofs = proofs.filter((p) => p.charity_id !== charityId || p.gift_proof_donations.length > 0);
-  },
-}));
+    let removed = 0;
+    for (const p of proofs.filter((x) => x.charity_id === charityId && x.gift_proof_donations.length === 0)) {
+      if (failAfter.get(charityId) === removed) throw new DropProofsError("connection lost", removed);
+      if (deadline !== undefined && Date.now() >= deadline) return { removed, finished: false };
+      proofs = proofs.filter((x) => x !== p);
+      removed++;
+      clock += msPerDocument;
+    }
+    return { removed, finished: true };
+  } };
+});
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -39,7 +64,9 @@ vi.mock("@/lib/supabase/admin", () => ({
             listFails
               ? { data: null, error: listFails }
               : { data: [...proofs].sort((a, b) => a.id.localeCompare(b.id)).filter((p) => p.id > after).slice(0, limit).map((p) => ({ ...p })), error: null },
-          ).then(ok, bad),
+          )
+            .then((v) => (afterList?.(), (afterList = null), v))
+            .then(ok, bad),
       };
       return q;
     },
@@ -60,9 +87,14 @@ beforeEach(() => {
   seq = 0;
   proofs = [];
   failingCharities = new Set();
+  failAfter = new Map();
   listFails = null;
+  afterList = null;
   audits.length = 0;
   dropped.length = 0;
+  clock = 1_800_000_000_000;
+  msPerDocument = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => clock);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -103,6 +135,45 @@ describe("the nightly sweep of proof left with no gifts", () => {
     const third = await sweepEmptyProofs(Date.now() + 5_000, 2);
     expect(third.finished).toBe(true);
     expect(proofs).toEqual([]);
+  });
+
+  it("one charity with many documents stops when time runs out, counting only what it deleted (review 07/12/2026)", async () => {
+    proofs = [...Array.from({ length: 50 }, () => proof(1, 0)), proof(2, 0)];
+    // Each document takes 100 ms; two seconds are left: 20 go tonight.
+    msPerDocument = 100;
+    const r = await sweepEmptyProofs(Date.now() + 2_000);
+    expect(r).toEqual({ charities: 1, proofsRemoved: 20, failed: 0, finished: false });
+    expect(dropped).toEqual([charity(1)]);
+    // The audit says what was deleted, not the 50 the first look found.
+    expect(audits).toEqual([{ actorUserId: null, action: "gift_proofs.empty_removed", entityType: "charity", entityId: charity(1), details: { proofsRemoved: 20, by: "nightly" } }]);
+    expect(proofSweepProblem(r)).toBeNull();
+    // The next nights finish the rest, the other charity too.
+    msPerDocument = 0;
+    const next = await sweepEmptyProofs(Date.now() + 2_000);
+    expect(next).toEqual({ charities: 2, proofsRemoved: 31, failed: 0, finished: true });
+    expect(proofs).toEqual([]);
+  });
+
+  it("a charity failing part-way: what it deleted before is still counted and audited, and the alert says it failed", async () => {
+    proofs = [proof(1, 0), proof(1, 0), proof(1, 0), proof(2, 0)];
+    failAfter.set(charity(1), 2);
+    const r = await sweepEmptyProofs(Date.now() + 5_000);
+    expect(r).toEqual({ charities: 1, proofsRemoved: 3, failed: 1, finished: true });
+    expect(audits).toEqual([
+      { actorUserId: null, action: "gift_proofs.empty_removed", entityType: "charity", entityId: charity(1), details: { proofsRemoved: 2, by: "nightly" } },
+      { actorUserId: null, action: "gift_proofs.empty_removed", entityType: "charity", entityId: charity(2), details: { proofsRemoved: 1, by: "nightly" } },
+    ]);
+    expect(proofSweepProblem(r)).toMatch(/could not be removed for 1 charity/);
+  });
+
+  it("counts what was deleted when some documents went in the meantime", async () => {
+    proofs = [proof(1, 0), proof(1, 0)];
+    // A removal of gifts tidied one of them between the first look and the sweep's own.
+    const first = proofs[0];
+    afterList = () => (proofs = proofs.filter((p) => p !== first));
+    const r = await sweepEmptyProofs(Date.now() + 5_000);
+    expect(r).toMatchObject({ charities: 1, proofsRemoved: 1 });
+    expect(audits[0]).toMatchObject({ details: { proofsRemoved: 1, by: "nightly" } });
   });
 
   it("does nothing once its time is up, and is quiet before the proof tables exist", async () => {

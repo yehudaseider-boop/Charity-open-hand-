@@ -1,5 +1,6 @@
 import "server-only";
 import { logAudit } from "@/lib/audit";
+import { alertGivezy } from "@/lib/ops/alert";
 import { legalConfig } from "@/config/legal";
 import { isRealDocument } from "@/lib/charity/file-check";
 import { receiptDonorName } from "@/lib/receipts/details";
@@ -40,16 +41,19 @@ export type ProofGift = {
 type Row = Record<string, unknown>;
 
 /**
- * Delete a proof file whose record is gone. Storage says a delete failed in its answer rather than by throwing, so the
- * answer is read (review 03/12/2026: a failure was silent). A file left behind is logged with its path, to be swept;
- * the person's action still stands, as its record is already gone.
+ * Delete a proof file. Storage says a delete failed in its answer rather than by throwing, so the answer is read (review
+ * 03/12/2026: a failure was silent). A file left behind is logged with its path, to be swept; the person's action still
+ * stands, as its record is already gone. True when the file is gone (a file already gone counts: storage doesn't refuse
+ * a path it doesn't have), so a caller that must not lose track of it (eraseDonorProofs) can stop.
  */
-async function removeFile(path: string): Promise<void> {
+async function removeFile(path: string): Promise<boolean> {
   try {
     const { error } = await createAdminClient().storage.from(PROOF_BUCKET).remove([path]);
     if (error) console.error("[gift-proof] file left behind", path, error.message);
+    return !error;
   } catch (e) {
     console.error("[gift-proof] file left behind", path, e instanceof Error ? e.message : e);
+    return false;
   }
 }
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
@@ -339,23 +343,47 @@ export async function removeProof(args: { charityId: string; userId: string | nu
   return { ok: true, fileName: String(proof.file_name) };
 }
 
+/** dropEmptyProofs failed part-way: `removed` documents were deleted before it stopped (their files with them). */
+export class DropProofsError extends Error {
+  constructor(
+    message: string,
+    readonly removed: number,
+  ) {
+    super(message);
+  }
+}
+
 /**
  * Documents that cover no gift any more (their gifts were removed) are removed with their files, like an empty import:
  * they support nothing. A document that still covers a gift is kept. Quiet before the migration has run.
+ *
+ * `deadline` (milliseconds since 1970, optional): stop once it has passed, between documents, and say so (`finished`
+ * false); the rest are removed next time. The nightly sweep passes its own, so one charity with many documents can't
+ * run the job past its time (review 07/12/2026). `removed`: the documents this call deleted. A failure part-way throws
+ * a DropProofsError that still says how many were deleted before it, so the count and audit stay true.
  */
-export async function dropEmptyProofs(charityId: string): Promise<void> {
+export async function dropEmptyProofs(charityId: string, deadline?: number): Promise<{ removed: number; finished: boolean }> {
+  const out = { removed: 0, finished: true };
   const db = createAdminClient();
   const { data, error } = await db.from("gift_proofs").select("id, storage_path, gift_proof_donations(donation_id)").eq("charity_id", charityId);
   if (error) {
-    if (isMissing(error)) return;
+    if (isMissing(error)) return out;
     throw error;
   }
   for (const p of data ?? []) {
     if (((p.gift_proof_donations as Row[] | null) ?? []).length) continue;
+    if (deadline !== undefined && Date.now() >= deadline) {
+      out.finished = false;
+      break;
+    }
     const del = await db.from("gift_proofs").delete().eq("id", p.id as string).eq("charity_id", charityId).select("id");
-    if (del.error) throw del.error;
-    if (del.data?.length) await removeFile(p.storage_path as string);
+    if (del.error) throw new DropProofsError(del.error.message, out.removed);
+    if (del.data?.length) {
+      await removeFile(p.storage_path as string);
+      out.removed++;
+    }
   }
+  return out;
 }
 
 /**
@@ -368,6 +396,11 @@ export async function dropEmptyProofs(charityId: string): Promise<void> {
  *   and only clears who gave it.
  * The donor's gift ids are passed in (all of them; only gifts recorded by hand have proof). Quiet before the proof
  * tables exist. Safe to run again: a document already gone is skipped.
+ *
+ * The file goes first, then the record (review 07/12/2026): the record is what finds the file again, so a file storage
+ * couldn't remove keeps its record, and this throws; the erasure then says it didn't finish (as for any other part)
+ * and running it again tries that file again. Never a record gone with its file left behind for good. A file already
+ * gone counts as removed, so a run cut off between the two finishes the record next time.
  */
 export async function eraseDonorProofs(giftIds: string[], actorUserId: string | null): Promise<{ removed: number; kept: number }> {
   const out = { removed: 0, kept: 0 };
@@ -403,17 +436,25 @@ export async function eraseDonorProofs(giftIds: string[], actorUserId: string | 
         out.kept++;
         continue;
       }
+      if (!(await removeFile(p.storage_path as string))) {
+        throw new Error("A proof document's file could not be removed, so its record is kept to try again");
+      }
       const del = await db.from("gift_proofs").delete().eq("id", p.id as string).select("id");
       if (del.error) {
-        // Put on a receipt in the moment between: kept, as the database says.
+        // Put on a receipt in the moment between the check above and now: the database keeps the record, but its file
+        // is already gone. Very unlikely (a receipt issued in the same second as the erasure); a person asks the charity
+        // for the document again.
         if (/is kept/.test(del.error.message)) {
           out.kept++;
+          await alertGivezy("a proof file behind an s18A receipt was removed", [
+            `While a donor was being erased, a proof document was put on an s18A receipt in the same moment. The record is kept, but its file was already removed (document ${String(p.id)}).`,
+            "Ask the charity to add that proof again on its \"Proof for gifts recorded by hand\" page.",
+          ]).catch((e: unknown) => console.error("[gift-proof] alert", e instanceof Error ? e.message : e));
           continue;
         }
         throw del.error;
       }
       if (!del.data?.length) continue;
-      await removeFile(p.storage_path as string);
       out.removed++;
       // Ids only: no names or file names in the audit log.
       await logAudit({ actorUserId, action: "gift_proof.removed", entityType: "charity", entityId: p.charity_id as string, details: { proofId: p.id, why: "donor_erased" } });
