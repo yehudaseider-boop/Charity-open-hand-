@@ -139,3 +139,27 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
     }
   });
 });
+
+describe("the nightly build's deploy hook (07/12/2026)", () => {
+  it("tries once more when the first call gets no answer", async () => {
+    let calls = 0;
+    const fetcher = (async (url: string) => {
+      if (url.startsWith("https://api.vercel.com/v1/integrations/deploy/")) {
+        calls++;
+        if (calls === 1) throw new Error("timeout");
+        return new Response("{}", { status: 201 });
+      }
+      return new Response("{}", { status: 500 });
+    }) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping({ DEPLOY_HOOK_URL: "https://api.vercel.com/v1/integrations/deploy/prj_x/abc" }, Date.now() + 30_000, fetcher);
+    expect(calls).toBe(2);
+    expect(r.nightlyBuild).toBe("asked");
+  });
+  it("does not try again when the hook said no", async () => {
+    let calls = 0;
+    const fetcher = (async () => (calls++, new Response("no", { status: 404 }))) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping({ DEPLOY_HOOK_URL: "https://api.vercel.com/v1/integrations/deploy/prj_x/abc" }, Date.now() + 30_000, fetcher);
+    expect(calls).toBe(1);
+    expect(r.nightlyBuild).toBe("failed");
+  });
+});

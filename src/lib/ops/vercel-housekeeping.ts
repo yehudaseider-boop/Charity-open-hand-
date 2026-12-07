@@ -55,9 +55,20 @@ export async function runVercelHousekeeping(env: Env, deadline: number, fetcher:
   let nightlyBuild: HousekeepingResult["nightlyBuild"] = "off";
   const hook = env.DEPLOY_HOOK_URL ?? "";
   if (hook.startsWith("https://api.vercel.com/")) {
-    nightlyBuild = await fetcher(hook, { method: "POST", signal: AbortSignal.timeout(10_000) })
-      .then((r) => (r.ok ? "asked" : "failed"))
-      .catch(() => "failed" as const);
+    // 07/12/2026: the first night's alert said "failed" although the hosting had started the build (02:30:58), most
+    // likely a reply slower than the old 10 seconds. Now: 20 seconds (two tries fit the job's 60), one more try only when no answer came at all,
+    // and the answer is logged so a real failure can be told from a slow one.
+    const ask = () => fetcher(hook, { method: "POST", signal: AbortSignal.timeout(20_000) });
+    nightlyBuild = await ask()
+      .catch(() => ask())
+      .then((r) => {
+        if (!r.ok) console.error("[nightly] deploy hook answered", r.status);
+        return r.ok ? ("asked" as const) : ("failed" as const);
+      })
+      .catch((e: unknown) => {
+        console.error("[nightly] deploy hook gave no answer", e instanceof Error ? e.name : e);
+        return "failed" as const;
+      });
   }
 
   const token = env.VERCEL_API_TOKEN ?? "";
