@@ -97,7 +97,7 @@ export default function Welcome() {
         </View>
         <View style={styles.welcomeArt}>
           {/* Smaller on short phones (iPhone SE), so it never runs into the logo or the headline (12/11/2026). */}
-          {/* Proposal (07/12/2026): the three petals say hello, in place of the heart. */}
+          {/* Yehuda, 07/12/2026: the three petals say hello, in place of the heart. */}
           <PetalStill name="hello" factor={748 / Math.min(280, width - 80, height < 760 ? Math.round(height * 0.27) : 280)} />
         </View>
         <FadeUp style={[styles.gutter, { gap: 14 }]}>

@@ -21,7 +21,7 @@ const petals = {
   "catch-blue": { source: require("../../assets/petals/catch-blue.webp"), w: 318, h: 376 },
   shrug: { source: require("../../assets/petals/shrug.webp"), w: 360, h: 316 },
   point: { source: require("../../assets/petals/point.webp"), w: 323, h: 318 },
-  // Design lane, 07/12/2026 (proposal): Givezy talking when something is not right, and saying hello.
+  // Yehuda, 07/12/2026: Givezy talking when something is not right, and saying hello.
   offline: { source: require("../../assets/petals/offline.webp"), w: 422, h: 350 },
   oops: { source: require("../../assets/petals/oops.webp"), w: 231, h: 340 },
   hello: { source: require("../../assets/petals/hello.webp"), w: 748, h: 320 },
@@ -179,7 +179,7 @@ export function NothingFound({ pointAt }: { pointAt: boolean }) {
 const STILL = NOTHING;
 
 /**
- * A petal that stands and says one thing (proposal, 07/12/2026): the blue petal holding an unplugged cable when the
+ * A petal that stands and says one thing (Yehuda, 07/12/2026): the blue petal holding an unplugged cable when the
  * phone is offline, the lilac petal with a hand on its head when a page didn't load. It arrives once (a soft rise and
  * settle, no bounce), then stands still on its shadow. With less motion it is simply there.
  */

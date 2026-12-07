@@ -11,7 +11,7 @@ export const errorPanelSecondary = "inline-flex min-h-12 items-center rounded-[1
  */
 export function ErrorPanel({ title, children, actions, reference, help = "If it keeps happening:", alert = true, petal, pointer }: {
   title: string;
-  /** A petal above the heading (proposal, 07/12/2026): only on the whole-page error and Page not found. */
+  /** A petal above the heading (Yehuda, 07/12/2026): only on the whole-page error and Page not found. */
   petal?: React.ReactNode;
   /** Page not found: the petal that shrugs, then points down at the way on, so it sits just above the buttons. */
   pointer?: React.ReactNode;

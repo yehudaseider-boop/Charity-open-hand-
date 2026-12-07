@@ -14,7 +14,7 @@ export const PETAL_PICTURES = {
   "catch-blue": [318, 376],
   shrug: [360, 316],
   point: [323, 318],
-  // Design lane proposal, 07/12/2026: offline (blue, holding an unplugged cable) and "that didn't open" (lilac, hand on head).
+  // Yehuda, 07/12/2026: offline (blue, holding an unplugged cable) and "that didn't open" (lilac, hand on head).
   offline: [422, 350],
   oops: [231, 340],
 } as const satisfies Record<string, readonly [number, number]>;

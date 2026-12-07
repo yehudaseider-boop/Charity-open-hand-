@@ -4,7 +4,7 @@ import { petalSize, petalSrc } from "./petals";
 const FACTOR = 4;
 
 /**
- * A petal that stands and says one thing (proposal, 07/12/2026), on the error card: the blue petal holding an unplugged
+ * A petal that stands and says one thing (Yehuda, 07/12/2026), on the error card: the blue petal holding an unplugged
  * cable when the browser is offline, the lilac petal with a hand on its head when a page didn't open. It arrives once
  * with a soft rise and settle (.petal-still in globals.css), then stands still on its shadow. Decoration only.
  */

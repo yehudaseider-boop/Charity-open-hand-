@@ -309,7 +309,7 @@ section:has([data-checking="done"]) .relay-moving .relay-catch-lilac {
   background: radial-gradient(closest-side, color-mix(in srgb, var(--navy) 20%, transparent), transparent);
   pointer-events: none;
 }
-/* A petal that stands on the error card (proposal, 07/12/2026): one soft rise and settle, no bounce. */
+/* A petal that stands on the error card (Yehuda, 07/12/2026): one soft rise and settle, no bounce. */
 @keyframes petal-still-in {
   0% { opacity: 0; transform: translateY(6px); }
   85% { opacity: 1; transform: translateY(0) scaleY(0.97); }
