@@ -19,6 +19,13 @@ import { DEMO_TAGS, demoCareSeed, demoDonorIndex } from "./care";
 import { DemoDonorCare } from "./donor-care";
 import { DemoEmailDonors, DemoThankDonors } from "./donor-tools";
 import { DemoApplication } from "./application";
+import { DemoDonorList } from "./donor-list";
+import { demoDonorList, demoIdsInView, demoView } from "./donors-view";
+import { DonorFinder, type ListBadge, type ListRow } from "@/app/charity-admin/[id]/donors/list-parts";
+import { EMPTY_VIEW, inView, viewQuery, type DonorView } from "@/lib/charity/donor-view";
+import { sortDonors } from "@/lib/charity/donor-sort";
+import { nextMondayLabel } from "@/lib/charity/donor-bulk";
+import { weekStart } from "@/lib/charity/thank-you";
 import { demoDeposits, dmyDay } from "./deposits";
 import { DemoRecordGift } from "./charity-tools";
 import { DemoReceiptsList } from "./receipts-list";
@@ -270,19 +277,55 @@ export function DemoDonation({ data, id }: { data: DemoData; id: string }) {
 // Donors -----------------------------------------------------------------------------------------------------
 
 export function DemoDonors({ data, sp }: { data: DemoData; sp: Params }) {
+  // The real page's list (07/12/2026, mockup approved by Yehuda): sort, quick filters, ticks and the blue bar.
   const groups = donorGroupsFor(DEMO_LAPSED_DAYS);
-  const group = groups.some((g) => g.key === one(sp.group)) ? one(sp.group) : "";
-  const q = one(sp.q).trim().toLowerCase().slice(0, 60);
-  const today = saDay(data.now.toISOString());
-  const tagsOf = (donorId: string) => demoCareSeed(demoDonorIndex(donorId), today).tags;
-  const tag = DEMO_TAGS.includes(one(sp.tag)) ? one(sp.tag) : "";
-  const monthlyIds = new Set(data.monthly.filter((m) => m.status === "active").map((m) => m.email));
-  const facts = donorFacts(data).sort((a, b) => b.last_paid_at.localeCompare(a.last_paid_at));
-  const rows = facts.filter((f) => (!group || donorGroup(f, data.now, DEMO_LAPSED_DAYS) === group) && (!tag || tagsOf(f.donor_id).includes(tag)) && (!q || f.display_name.toLowerCase().includes(q) || f.email.includes(q)));
-  const href = (g: string) => `${base}/donors${g ? `?group=${g}` : ""}`;
+  const list = demoDonorList(data);
+  const view = demoView(sp);
+  const viewNoSort = viewQuery(view, { sort: false });
+  const hrefFor = (v: DonorView, p = 1) => {
+    const qs = new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(viewQuery(v))), ...(p > 1 ? { page: String(p) } : {}) }).toString();
+    return `${base}/donors${qs ? `?${qs}` : ""}`;
+  };
+  // The usual order is the database's (most given first); the demo's own records are sorted the same way here.
+  const matching = sortDonors(
+    [...list.facts]
+      .sort((a, b) => b.total_cents - a.total_cents)
+      .filter((f) => inView(f, view, list.ctx))
+      .map((f) => ({ id: f.donor_id, name: f.display_name, totalCents: f.total_cents, taxYearCents: f.tax_year_cents, count: f.donation_count, firstAt: f.first_paid_at, lastAt: f.last_paid_at, f })),
+    view.sort,
+  );
+  const PAGE = 25;
+  const pages = Math.max(1, Math.ceil(matching.length / PAGE));
+  const page = Math.min(pages, Math.max(1, Number(one(sp.page)) || 1));
+  const shown = matching.slice((page - 1) * PAGE, page * PAGE);
+  const nextMonday = nextMondayLabel(weekStart(data.now));
+  const rows: ListRow[] = shown.map(({ f }) => {
+    const badges: ListBadge[] = [];
+    const m = list.monthly.get(f.donor_id);
+    if (m === "active") badges.push({ label: "Gives monthly", tone: "success" });
+    if (m === "paused") badges.push({ label: "Monthly paused" });
+    if (donorGroup(f, data.now, DEMO_LAPSED_DAYS) === "new") badges.push({ label: "New", tone: "brand" });
+    if (list.missing.has(f.donor_id)) badges.push({ label: "s18A details missing", tone: "warning" });
+    return {
+      id: f.donor_id,
+      plainName: f.display_name,
+      name: <Link href={`${base}/donors/${f.donor_id}`} className="relative z-10 font-semibold text-[0.9375rem] text-indigo [overflow-wrap:anywhere] hover:text-brand hover:underline"><bdi>{f.display_name}</bdi></Link>,
+      line: `${plural(f.donation_count, "donation")} · last ${formatDate(f.last_paid_at)}`,
+      totalCents: f.total_cents,
+      taxYearCents: f.tax_year_cents,
+      lastAt: f.last_paid_at,
+      thanked: list.thanked.get(f.donor_id) ?? null,
+      nextMessage: list.thisWeek.has(f.donor_id) ? nextMonday : null,
+      badges,
+      moreTags: 0,
+      tickable: true,
+    };
+  });
+  const sortedBy = view.sort === "tax_year" ? "tax_year" : view.sort === "latest" ? "latest" : view.sort === null || view.sort === "total" ? "total" : null;
+  const ctx = list.ctx;
   return (
     <div className="space-y-5">
-      <PageHeader title="Donors" intro="Everyone who has given to you, most recent first. Open a donor for their gifts, notes, tags and follow-ups." actions={
+      <PageHeader title="Donors" intro="Everyone who has given to you. Tick donors to thank, tag or email them together. Open a donor for their gifts, notes and follow-ups." actions={
         // The real page's downloads and import, with made-up donors (review 04/12/2026: the demo had none).
         <>
           <ActionLink download href={`${base}/export/donors`}>Download donors (CSV)</ActionLink>
@@ -291,46 +334,51 @@ export function DemoDonors({ data, sp }: { data: DemoData; sp: Params }) {
           <ActionLink href={`${base}/donors/import`}>Import donors (CSV)</ActionLink>
         </>
       } />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs label="Donor groups" items={[{ href: href(""), label: "All", active: !group, count: facts.length }, ...groups.map((g) => ({ href: href(g.key), label: g.label, active: group === g.key, count: facts.filter((f) => donorGroup(f, data.now, DEMO_LAPSED_DAYS) === g.key).length }))]} />
-        <form action={`${base}/donors`} method="get" className="flex flex-wrap gap-2">
-          {group ? <input type="hidden" name="group" value={group} /> : null}
-          <label htmlFor="demo-donor-tag" className="sr-only">Filter by tag</label>
-          <select id="demo-donor-tag" name="tag" defaultValue={tag} className={field}>
-            <option value="">Any tag</option>
-            {DEMO_TAGS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <label htmlFor="demo-donor-q" className="sr-only">Search donors</label>
-          <input id="demo-donor-q" name="q" defaultValue={one(sp.q)} placeholder="Search name or email" className={`${field} w-56`} />
-          <button className={blueAction}>Search</button>
-        </form>
-      </div>
-      {rows.length === 0 ? (
-        <EmptyState title="No matches" action={<ActionLink href={`${base}/donors`}>Show every donor</ActionLink>}>No donors match. Try another name, group or tag.</EmptyState>
+      <Tabs
+        label="Donor groups"
+        items={[{ key: null, label: "All" }, ...groups].map((g) => ({ href: hrefFor({ ...view, group: g.key }), label: g.label, active: view.group === g.key, count: list.facts.filter((f) => inView(f, { ...view, group: g.key }, ctx)).length }))}
+      />
+      <DonorFinder
+        action={`${base}/donors`}
+        view={view}
+        hrefFor={(v) => hrefFor(v)}
+        taxYear
+        monthlyCount={list.facts.filter((f) => inView(f, { ...view, monthly: true }, ctx)).length}
+        missingCount={list.facts.filter((f) => inView(f, { ...view, s18a: "details_missing" }, ctx)).length}
+        tags={DEMO_TAGS.map((t) => ({ id: t, name: t }))}
+        segments={[{ id: "demo-big", name: "Big monthly givers", href: hrefFor({ ...view, monthly: true, over: { cents: 100_000, period: "all" }, q: "", group: null, tag: null, s18a: null }) }]}
+        shownCount={matching.length}
+        tagName={view.tag}
+        groupLabel={view.group ? (groups.find((g) => g.key === view.group)?.label ?? null) : null}
+        save={<p className="rounded-2xl bg-honey-soft p-3 text-xs text-navy">In the real dashboard you name the list here and it appears under Saved lists. The demo doesn&apos;t keep lists.</p>}
+        notices={view.group ? <p className="mt-2 text-xs text-muted">{groups.find((g) => g.key === view.group)?.hint}.</p> : null}
+      />
+      {shown.length === 0 ? (
+        <EmptyState title="No matches" action={<ActionLink href={hrefFor({ ...EMPTY_VIEW, sort: view.sort })}>Clear filters</ActionLink>}>No donors match. Try another search, or take a filter off.</EmptyState>
       ) : (
-        <Card>
-          <ul className="divide-y divide-border">
-            {rows.map((f, i) => (
-              <li key={f.donor_id}>
-                <Link href={`${base}/donors/${f.donor_id}`} className={rowLink}>
-                  <span className="flex min-w-0 items-center gap-3">
-                    <Avatar name={f.display_name} i={i} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-semibold text-indigo group-hover:text-brand group-hover:underline">{f.display_name}</span>
-                      <span className="block truncate text-xs text-muted">{plural(f.donation_count, "donation")} · last {formatDate(f.last_paid_at)}</span>
-                      {/* On a phone the tag goes under the date, so it never squeezes it (17/11/2026). */}
-                      {monthlyIds.has(f.email) ? <span className="mt-1 block sm:hidden"><Badge tone="success">Gives monthly</Badge></span> : null}
-                    </span>
-                    {monthlyIds.has(f.email) ? <span className="hidden shrink-0 whitespace-nowrap sm:inline"><Badge tone="success">Gives monthly</Badge></span> : null}
-                    {tagsOf(f.donor_id).slice(0, 1).map((t) => <span key={t} className="hidden sm:inline"><Badge>{t}</Badge></span>)}
-                  </span>
-                  <span className="shrink-0 font-display text-lg font-bold tabular-nums">{formatRand(f.total_cents)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <DemoDonorList
+          rows={rows}
+          seedTags={Object.fromEntries(shown.map(({ f }) => [f.donor_id, list.tagsOf(f.donor_id)]))}
+          inView={matching.map(({ f }) => ({ id: f.donor_id, name: f.display_name, thisWeek: list.thisWeek.has(f.donor_id) }))}
+          view={viewNoSort}
+          total={matching.length}
+          taxYear
+          sortedBy={sortedBy}
+          tagNames={DEMO_TAGS}
+          today={list.today}
+          nextMonday={nextMonday}
+        />
       )}
+      <div className="flex flex-col items-center gap-2 text-sm">
+        {pages > 1 ? (
+          <div className="flex w-full items-center justify-between gap-2">
+            {page > 1 ? <Link href={hrefFor(view, page - 1)} className="font-semibold text-brand underline">← Previous</Link> : <span />}
+            <span className="text-muted">Page {page} of {pages}</span>
+            {page < pages ? <Link href={hrefFor(view, page + 1)} className="font-semibold text-brand underline">Next →</Link> : <span />}
+          </div>
+        ) : matching.length ? <p className="text-muted">{plural(matching.length, "donor")}, all on this page</p> : null}
+        <p className="w-full text-xs text-muted">Givezy sends each donor at most one message a week from your charity. Emails go from Givezy, so you never handle donors&apos; addresses.</p>
+      </div>
     </div>
   );
 }
@@ -587,7 +635,7 @@ export function DemoThankDonorsPage({ data }: { data: DemoData }) {
   return <DemoThankDonors months={months} sampleName={data.donors[0]?.first ?? "Naledi"} charityName={DEMO_CHARITY.name_en} sampleDate={data.now.toISOString()} />;
 }
 
-export function DemoEmailDonorsPage({ data }: { data: DemoData }) {
+export function DemoEmailDonorsPage({ data, sp = {} }: { data: DemoData; sp?: Params }) {
   const today = saDay(data.now.toISOString());
   const facts = donorFacts(data);
   // A few donors in the demo have asked not to get emails, so the "left out" line shows as it does for real.
@@ -601,10 +649,17 @@ export function DemoEmailDonorsPage({ data }: { data: DemoData }) {
     ...DEMO_TAGS.map((t) => audience(`tag:${t}`, `Tagged "${t}"`, tagged(t))),
     ...data.campaigns.map((c) => audience(`campaign:${c.id}`, c.title, [...new Set(data.gifts.filter((g) => g.status === "paid" && g.campaignId === c.id).map((g) => g.donorId))])),
   ];
+  // Donors chosen on the Donors list (07/12/2026): ticked ones by id, or everyone in a view.
+  const to = one(sp.to);
+  const known = new Set(facts.map((f) => f.donor_id));
+  const chosen = to.startsWith("chosen:") ? to.slice(7).split(",").filter((x) => known.has(x)).slice(0, 25) : to.startsWith("view:") ? demoIdsInView(data, to.slice(5)) : [];
+  if (chosen.length) audiences.push(audience(to, `${plural(chosen.length, "donor")} you chose on your Donors list`, chosen));
   return (
     <DemoEmailDonors
+      initial={chosen.length ? to : "all"}
       audiences={audiences}
       groups={[
+        ...(chosen.length ? [{ group: "Chosen on your Donors list", values: [to] }] : []),
         { group: "Everyone", values: ["all"] },
         { group: "Donor groups", values: groups.map((g) => `group:${g.key}`) },
         { group: "Tags", values: DEMO_TAGS.map((t) => `tag:${t}`) },

@@ -179,6 +179,21 @@ export async function tagDonor(charityId: string, donorId: string, tagId: string
   if (error) throw error;
 }
 
+/**
+ * Tag many donors at once (07/12/2026, ticked on the Donors list). Returns the donors this added the tag to (for Undo);
+ * donors who had it already are left as they were and not returned. The caller has checked every id is this charity's.
+ */
+export async function tagDonors(charityId: string, donorIds: string[], tagId: string): Promise<string[]> {
+  const added: string[] = [];
+  for (let i = 0; i < donorIds.length; i += 500) {
+    const rows = donorIds.slice(i, i + 500).map((donor_id) => ({ charity_id: charityId, donor_id, tag_id: tagId }));
+    const { data, error } = await db().from("charity_donor_tags").upsert(rows, { onConflict: "tag_id,donor_id", ignoreDuplicates: true }).select("donor_id");
+    if (error) throw error;
+    for (const r of data ?? []) added.push(r.donor_id as string);
+  }
+  return added;
+}
+
 export async function untagDonor(charityId: string, donorId: string, tagId: string): Promise<void> {
   const { error } = await db().from("charity_donor_tags").delete().eq("charity_id", charityId).eq("donor_id", donorId).eq("tag_id", tagId);
   if (error) throw error;

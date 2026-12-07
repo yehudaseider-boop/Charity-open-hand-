@@ -21,6 +21,7 @@ import { plural } from "@/lib/text";
 import type { DemoData } from "./data";
 import { DemoJourney, DemoWinbackAdd, type DemoJourneyKey } from "./journeys";
 import { demoKeepingRows, demoWinbackIds } from "./keeping";
+import { demoIdsInView } from "./donors-view";
 import { DEMO_BASE as base } from "./sample";
 
 /**
@@ -167,14 +168,16 @@ export function DemoJourneyPage({ data, sp }: { data: DemoData; sp: Sp }) {
 export function DemoWinbackPage({ data, sp }: { data: DemoData; sp: Sp }) {
   const w = keepingWindow(keepingYearKey(one(sp.year)), data.now);
   const list = keepingListKey(one(sp.list));
-  const allowed = list === "lybunt" || list === "sybunt" ? demoWinbackIds(data, w, list) : [];
+  // Since 07/12/2026 also the donors ticked on the Donors list (list=donors, with the view they were ticked in).
+  const fromDonors = one(sp.list) === "donors";
+  const allowed = fromDonors ? demoIdsInView(data, one(sp.view) ?? "") : list === "lybunt" || list === "sybunt" ? demoWinbackIds(data, w, list) : [];
   const ticked = ([] as string[]).concat(sp.d ?? []);
   const ids = (one(sp.all) === "1" ? allowed : allowed.filter((id) => ticked.includes(id))).slice(0, WINBACK_PRESS_CAP);
   const chosen = ids.map((id) => ({ id, name: data.donor(id)?.name ?? "A donor" }));
-  const backHref = `${base}/keeping${list !== "lybunt" || w.key === "last" ? `?${new URLSearchParams({ ...(w.key === "last" ? { year: "last" } : {}), ...(list !== "lybunt" ? { list } : {}) })}` : ""}`;
+  const backHref = fromDonors ? `${base}/donors${one(sp.view) ? `?${(one(sp.view) ?? "").slice(0, 2000)}` : ""}` : `${base}/keeping${list !== "lybunt" || w.key === "last" ? `?${new URLSearchParams({ ...(w.key === "last" ? { year: "last" } : {}), ...(list !== "lybunt" ? { list } : {}) })}` : ""}`;
   return (
     <div className="space-y-5">
-      <PageHeader back={<Link href={backHref} className="text-muted hover:text-brand">← Keeping donors</Link>} title="Add to your win-back journey" />
+      <PageHeader back={<Link href={backHref} className="text-muted hover:text-brand">{fromDonors ? "← Donors" : "← Keeping donors"}</Link>} title="Add to your win-back journey" />
       {chosen.length === 0 ? (
         <Card title="No donors chosen">
           <p className="text-sm text-muted">Tick donors on a &ldquo;not since&rdquo; list, or choose &ldquo;add everyone on this list&rdquo;. Nothing was changed.</p>

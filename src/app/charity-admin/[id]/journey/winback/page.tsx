@@ -9,7 +9,7 @@ import { WINBACK_PRESS_CAP, WINBACK_SCREEN_CAP, chosenDonors, existingSkippedSen
 import { journeysV2, planWinbackDonors } from "@/lib/charity/journey-store";
 import { winbackListDonors, winbackSource } from "@/lib/charity/winback-lists";
 import { loadCharityForManager } from "@/lib/charity/queries";
-import { isOwner } from "@/lib/charity/team";
+import { viewerCan } from "@/lib/charity/team";
 import { formatDate } from "@/lib/dates";
 import { plural } from "@/lib/text";
 import { addWinback } from "../actions";
@@ -19,7 +19,8 @@ export const metadata: Metadata = { title: "Add to win-back journey" };
 /**
  * "Add to win-back journey" (CRM step 7, 10/11/2026), asked first: the donors chosen on the stopped monthly donors list
  * or a keeping-donors list ("gave last year, not since", "gave in an earlier year, not since"), how many join, and who
- * is left out and why. Owner only. At most WINBACK_PRESS_CAP at a time.
+ * is left out and why, and since 07/12/2026 the donors ticked on the Donors list. Owner and admins. At most
+ * WINBACK_PRESS_CAP at a time.
  */
 export default async function WinbackPage({ params, searchParams }: PageProps<"/charity-admin/[id]/journey/winback">) {
   const { id } = await params;
@@ -27,11 +28,13 @@ export default async function WinbackPage({ params, searchParams }: PageProps<"/
   await requireViewer(`/charity-admin/${id}/journey/winback`);
   const { charity } = await loadCharityForManager(id);
   const base = `/charity-admin/${id}`;
-  const from = sp.list === "stopped" ? "stopped" : "keeping";
+  const from = sp.list === "stopped" ? "stopped" : sp.list === "donors" ? "donors" : "keeping";
   const back =
     from === "stopped"
       ? { href: `${base}/monthly/stopped${typeof sp.period === "string" ? `?period=${encodeURIComponent(sp.period)}` : ""}`, label: "← Monthly donors who stopped" }
-      : { href: `${base}/keeping${typeof sp.list === "string" ? `?list=${encodeURIComponent(sp.list)}` : ""}`, label: "← Keeping donors" };
+      : from === "donors"
+        ? { href: `${base}/donors${typeof sp.view === "string" && sp.view ? `?${sp.view.slice(0, 2000)}` : ""}`, label: "← Donors" }
+        : { href: `${base}/keeping${typeof sp.list === "string" ? `?list=${encodeURIComponent(sp.list)}` : ""}`, label: "← Keeping donors" };
 
   const shell = (body: React.ReactNode) => (
     <div className="space-y-5">
@@ -40,7 +43,8 @@ export default async function WinbackPage({ params, searchParams }: PageProps<"/
     </div>
   );
 
-  if (!(await isOwner(id))) return shell(<Notice>Only your charity&apos;s owner can add donors to the win-back journey. Nothing was changed.</Notice>);
+  // Owner and admins (Yehuda, 07/12/2026: "Owner and admins").
+  if (!(await viewerCan(id, "winback"))) return shell(<Notice>Only your charity&apos;s owner and admins can add donors to the win-back journey. Nothing was changed.</Notice>);
   if (charity.status !== "approved") return shell(<Notice tone="warning">You can add donors once your page is live. Nothing was changed.</Notice>);
   if (!(await journeysV2())) return shell(<Notice>The win-back journey isn&apos;t switched on for your charity yet. Nothing was changed.</Notice>);
 

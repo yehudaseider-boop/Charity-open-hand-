@@ -92,9 +92,12 @@ describe("the application's progress card", () => {
 });
 
 describe("Donors page", () => {
-  const page = readFileSync("src/app/charity-admin/[id]/donors/page.tsx", "utf8");
-  it("offers Email these donors only when the list has donors on it", () => {
-    expect(page).toMatch(/emailableOnList && \(\(group && !tag && !q\) \|\| \(tag && !group && !q\)\)/);
+  // Since 07/12/2026 the list's look (search, sort, filters, rows) is shared with the demo, in list-parts.tsx.
+  const page = readFileSync("src/app/charity-admin/[id]/donors/list-parts.tsx", "utf8");
+  it("offers to write an email only when someone chosen can get it", () => {
+    // 02/12/2026 an empty Lapsed list offered "Email these donors"; now Email asks first and links on only with someone to email.
+    const bar = readFileSync("src/app/charity-admin/[id]/donors/bulk.tsx", "utf8");
+    expect(bar).toMatch(/c\.goesCount && c\.emailTo && actions\.emailBase/);
   });
   it("the Sort by box sits under its label, so the chosen option has the row's width at 375px", () => {
     const label = page.match(/<label[^>]*>\s*<span[^>]*>Sort by<\/span>/)?.[0] ?? "";

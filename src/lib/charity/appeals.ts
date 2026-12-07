@@ -8,9 +8,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { WHEN_GAVE_LABELS, oneDonorLabel, showsInApp, appealEmail, audienceValue, greetingName, keepingAudienceLabel, type Audience } from "./appeals-rules";
 import { keepingListRows, keepingWindow } from "./keeping-donors";
 import { loadKeepingDonors } from "./keeping-donors-queries";
-import { donorMatches, isErasedEmail, thisMonth, thisTaxYear } from "./dashboard";
+import { isErasedEmail, thisMonth, thisTaxYear } from "./dashboard";
 import { loadDonors, loadMonthlyDonations, loadMonthlyGifts, type DonorRow } from "./dashboard-queries";
 import { lapsedDaysFor, listSegments, listTags, tagsByDonor } from "./donor-care";
+import { viewFromSegment, viewWords } from "./donor-view";
+import { donorIdsInView, loadViewData, rowsInView } from "./donor-view-store";
 import { donorGroup, donorGroupsFor, monthlyByDonor } from "./insights";
 import { writeInAppMessages } from "./donor-messages";
 import { EMAIL_HASH_VERSION, emailHash, emailHashesToMatch, keyedFromStored, storedEmailHash } from "@/lib/email-fingerprint";
@@ -71,16 +73,31 @@ export async function pickAudience(charityId: string, audience: Audience, now = 
     case "segment": {
       const segment = (await listSegments(charityId)).find((s) => s.id === audience.segmentId);
       if (!segment) return null;
-      const [byDonor, lapsedDays] = await Promise.all([tagsByDonor(charityId), lapsedDaysFor(charityId)]);
+      // A saved list may hold the Donors list's quick filters too (07/12/2026): worked out the same way as the list.
       const f = segment.filters;
-      const needle = (f.q ?? "").toLowerCase();
-      donors = all.filter(
-        (d) =>
-          (!f.group || donorGroup(d, now, lapsedDays) === f.group) &&
-          (!f.tag || (byDonor.get(d.donor_id) ?? []).includes(f.tag)) &&
-          donorMatches(d, needle),
-      );
+      const view = viewFromSegment(f);
+      const data = await loadViewData(charityId, { missing: view.s18a === "details_missing" }, now);
+      // A list kept "this tax year" before the tax-year totals were there can't be worked out yet: nobody, not everyone.
+      if (view.over?.period === "tax_year" && !data.taxYear) return null;
+      const ids = new Set(rowsInView(view, data, now).map((d) => d.donor_id));
+      donors = all.filter((d) => ids.has(d.donor_id));
       label = `Your list "${segment.name}"`;
+      break;
+    }
+    case "chosen": {
+      // Ticked on the Donors list: only this charity's own donors, read as the person asking (07/12/2026).
+      const ids = new Set(audience.donorIds);
+      donors = all.filter((d) => ids.has(d.donor_id.toLowerCase()));
+      label = `${donors.length === 1 ? "1 donor" : `${donors.length} donors`} you chose on your Donors list`;
+      break;
+    }
+    case "view": {
+      // "Choose all in this view": the view worked out again now, never ids from the browser (07/12/2026).
+      const { ids, data, view } = await donorIdsInView(charityId, audience.query, now);
+      const inList = new Set(ids);
+      donors = all.filter((d) => inList.has(d.donor_id));
+      const words = viewWords(view, { tagName: data.tags.find((t) => t.id === view.tag)?.name, groupLabel: donorGroupsFor(data.lapsedDays).find((g) => g.key === view.group)?.label });
+      label = words ? `Donors who ${words}` : "Everyone on your Donors list";
       break;
     }
     case "campaign": {
@@ -148,7 +165,7 @@ export async function pickAudience(charityId: string, audience: Audience, now = 
 }
 
 /** Donors with at least one paid gift made on Givezy itself (not recorded by the charity), with something left after part refunds. */
-async function donorsWhoGaveOnGivezy(charityId: string): Promise<Set<string>> {
+export async function donorsWhoGaveOnGivezy(charityId: string): Promise<Set<string>> {
   const out = new Set<string>();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db().from("donations").select("donor_id, amount_cents, refunded_cents").eq("charity_id", charityId).eq("status", "paid").neq("gateway", "recorded").order("id").range(from, from + 999);

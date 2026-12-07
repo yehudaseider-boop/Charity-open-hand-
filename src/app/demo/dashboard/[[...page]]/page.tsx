@@ -56,7 +56,7 @@ export default async function DemoDashboard({ params, searchParams }: PageProps<
   else if (first === "receipts") body = <DemoReceipts data={data} />;
   else if (first === "report") body = <DemoReport data={data} sp={sp} />;
   else if (first === "thank-donors" && !second) body = <DemoDonorJourneys current="/thank-donors"><DemoThankDonorsPage data={data} /></DemoDonorJourneys>;
-  else if (first === "email-donors" && !second) body = <DemoDonorJourneys current="/email-donors"><DemoEmailDonorsPage data={data} /></DemoDonorJourneys>;
+  else if (first === "email-donors" && !second) body = <DemoDonorJourneys current="/email-donors"><DemoEmailDonorsPage data={data} sp={sp} /></DemoDonorJourneys>;
   else if (first === "keeping" && !second) body = <DemoDonorJourneys current="/keeping"><DemoKeeping data={data} sp={sp} /></DemoDonorJourneys>;
   else if (first === "journey" && !second) body = <DemoDonorJourneys current="/journey"><DemoJourneyPage data={data} sp={sp} /></DemoDonorJourneys>;
   else if (first === "journey" && second === "winback" && !third) body = <DemoWinbackPage data={data} sp={sp} />;

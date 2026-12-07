@@ -180,14 +180,16 @@ export async function addExisting(charityId: string, _prev: FormState, _formData
 }
 
 /**
- * "Add to win-back journey" (CRM step 7): the donors chosen on the stopped monthly or keeping-donors list. Owner only,
- * asked first on the page with the count and who is left out. At most WINBACK_PRESS_CAP a press and
+ * "Add to win-back journey" (CRM step 7): the donors chosen on the stopped monthly, keeping-donors or Donors list. Owner
+ * and admins (07/12/2026), asked first on the page with the count and who is left out. At most WINBACK_PRESS_CAP a press and
  * WINBACK_PRESSES_PER_DAY presses a day. Undo takes off those who haven't had an email yet.
  */
 export async function addWinback(charityId: string, source: WinbackSource, donorIds: string[], _prev: FormState, _formData: FormData): Promise<FormState> {
   const viewer = await requireViewer();
   const { charity } = await loadCharityForManager(charityId);
-  if (!(await isOwner(charityId))) return { ok: false, message: "Only your charity's owner can add donors to the win-back journey. Nobody was added." };
+  // Owner and admins (Yehuda, 07/12/2026: "Owner and admins"; was the owner's alone).
+  const notAllowed = await refusal(charityId, "winback");
+  if (notAllowed) return { ok: false, message: notAllowed };
   if (charity.status !== "approved") return { ok: false, message: "You can add donors once your page is live. Nobody was added." };
   if (!(await journeysV2())) return { ok: false, message: "The win-back journey isn't switched on for your charity yet. Nobody was added." };
   const state = await readJourneyState(charityId, WINBACK);

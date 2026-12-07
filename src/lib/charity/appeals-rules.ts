@@ -8,6 +8,7 @@ import { oneClickStopHeaders } from "@/lib/email/headers";
 import { isDonorGroup, type DonorGroup } from "./insights";
 import { hasOutsideWebAddress } from "./thank-you-note";
 import { shownEmail } from "./dashboard";
+import { EMAIL_IDS_IN_ADDRESS, parseView, viewQuery } from "./donor-view";
 
 /**
  * A donor who asked not to get this charity's news and appeals (its stop link, the checkout tick, the charity noting
@@ -73,7 +74,17 @@ export type Audience =
    * One donor (24/11/2026: a thank-you to one named donor that Givy prepared). Only ever resolved on the server
    * against this charity's own donor list (pickAudience), so an id from another charity finds nobody.
    */
-  | { kind: "donor"; donorId: string };
+  | { kind: "donor"; donorId: string }
+  /**
+   * Donors ticked on the Donors list (07/12/2026), up to EMAIL_IDS_IN_ADDRESS. Resolved on the server against this
+   * charity's own list only, so an id that isn't one of its donors finds nobody.
+   */
+  | { kind: "chosen"; donorIds: string[] }
+  /**
+   * "Choose all in this view" on the Donors list (07/12/2026): the view's filters, worked out again when checking and
+   * when sending (no ids, so any number of donors, with no new table). `query` is the view in one fixed order.
+   */
+  | { kind: "view"; query: string };
 
 export type GavePeriod = "this_month" | "this_tax_year";
 
@@ -113,6 +124,21 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export function parseAudience(v: unknown): Audience | null {
   const s = String(v ?? "");
+  if (s.startsWith("chosen:")) {
+    const raw = s.slice(7).split(",");
+    const ids = [...new Set(raw.map((x) => x.trim().toLowerCase()))];
+    if (!ids.length || ids.length > EMAIL_IDS_IN_ADDRESS || ids.some((x) => !uuid.test(x))) return null;
+    return { kind: "chosen", donorIds: ids };
+  }
+  if (s.startsWith("view:")) {
+    // Read as an address would be, then written back in one order (tag ids are checked against the charity later).
+    const sp = Object.fromEntries(new URLSearchParams(s.slice(5, 2000)));
+    // A search never travels in an Email donors address (a searched email address would): the Donors list doesn't
+    // offer it, and a view with one is refused rather than widened to everyone the other filters match.
+    if (sp.q) return null;
+    const { view } = parseView(sp, { taxYear: true });
+    return { kind: "view", query: viewQuery(view, { sort: false }) };
+  }
   if (s === "all") return { kind: "all" };
   if (s === "gave:this_month") return { kind: "gave", period: "this_month" };
   if (s === "gave:this_tax_year") return { kind: "gave", period: "this_tax_year" };
@@ -142,6 +168,8 @@ export function audienceValue(a: Audience): string {
     case "monthly": return "monthly";
     case "s18a": return "s18a:asked";
     case "donor": return `donor:${a.donorId}`;
+    case "chosen": return `chosen:${a.donorIds.join(",")}`;
+    case "view": return `view:${a.query}`;
   }
 }
 

@@ -22,7 +22,7 @@ import { loadCharityForManager } from "@/lib/charity/queries";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { plural } from "@/lib/text";
-import { isOwner, viewerCan } from "@/lib/charity/team";
+import { viewerCan } from "@/lib/charity/team";
 import { journeysV2 } from "@/lib/charity/journey-write";
 import { WINBACK_PRESS_CAP } from "@/lib/charity/journey";
 
@@ -38,8 +38,8 @@ export default async function KeepingDonorsPage({ params, searchParams }: PagePr
   const canDownload = await viewerCan(id, "export");
   // Emailing donors is the "message" permission, as on Email donors.
   const canEmail = await viewerCan(id, "message");
-  // The owner can add donors who haven't given since to the win-back journey (CRM step 7).
-  const winBackOn = (await isOwner(id)) && (await journeysV2().catch(() => false));
+  // The owner and admins (07/12/2026) can add donors who haven't given since to the win-back journey (CRM step 7).
+  const winBackOn = (await viewerCan(id, "winback")) && (await journeysV2().catch(() => false));
   const sp = await searchParams;
   const w = keepingWindow(keepingYearKey(sp.year), new Date());
   const list = keepingListKey(sp.list);

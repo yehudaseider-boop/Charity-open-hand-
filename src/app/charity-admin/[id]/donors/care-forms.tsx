@@ -39,7 +39,7 @@ export function ButtonForm({ action, label, pending, confirm, confirmLabel }: { 
 export function SaveListForm({ action }: { action: Action }) {
   return (
     <ActionForm action={action} submitLabel="Save this list" pendingLabel="Saving…" resetOnSuccess>
-      <TextField name="name" label="Name for this list" required autoDirection maxLength={60} hint="Saves the group, tag and search you have chosen, so you can open the same list again." />
+      <TextField name="name" label="Name for this list" required autoDirection maxLength={60} hint="Saves the filters and search you have chosen, so you can open the same list again. Who is on it is worked out each time you open it." />
     </ActionForm>
   );
 }

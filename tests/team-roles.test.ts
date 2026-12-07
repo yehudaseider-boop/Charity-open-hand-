@@ -16,6 +16,7 @@ const APPROVED: Record<string, Role[]> = {
   "Bank details, payouts (see)": ["owner", "finance"],
   "Bank details (change)": ["owner"],
   "Team members and roles": ["owner"],
+  "Add donors to the win-back journey": ["owner", "admin"],
 };
 const ROW_PERMISSION: Record<string, Permission> = {
   "See dashboard, donors, gifts": "view",
@@ -26,6 +27,7 @@ const ROW_PERMISSION: Record<string, Permission> = {
   "Bank details, payouts (see)": "bank_view",
   "Bank details (change)": "bank_edit",
   "Team members and roles": "owner",
+  "Add donors to the win-back journey": "winback",
 };
 
 describe("the permission table", () => {
@@ -86,6 +88,14 @@ describe("taking an action back needs what doing it needed", () => {
     expect(permissionForAction("gifts_imported")).toBe("gifts");
     expect(permissionForAction("bank_saved")).toBe("bank_edit");
     expect(permissionForAction("organisation_saved")).toBe("application");
+    // 07/12/2026: the Donors list's ticked actions, and win-back for owner and admins.
+    expect(permissionForAction("donors_thanked")).toBe("message");
+    expect(permissionForAction("donors_tagged")).toBe("message");
+    expect(permissionForAction("journey_winback_added")).toBe("winback");
+  });
+
+  it("lets owner and admins add to the win-back journey, and nobody else (Yehuda, 07/12/2026)", () => {
+    expect(ROLES.filter((r) => can(r, "winback"))).toEqual(["owner", "admin"]);
   });
 
   it("keeps the owner-only actions the owner's, and an unknown kind too", () => {

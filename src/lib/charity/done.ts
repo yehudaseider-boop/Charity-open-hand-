@@ -67,10 +67,12 @@ export type ActionKind =
   | "journey_on"
   | "journey_off"
   | "journey_existing_added"
-  | "journey_winback_added";
+  | "journey_winback_added"
+  | "donors_thanked"
+  | "donors_tagged";
 
 /** Actions that can never be taken back: the dashboard asks first instead (Yehuda, 18/10/2026). */
-export const ASK_FIRST: ActionKind[] = ["application_submitted", "thank_you_sent", "donor_thanked", "gifts_removed", "proof_removed", "member_removed", "appeal_sent", "contacts_removed", "certificate_declined", "s18a_reminders_sent"];
+export const ASK_FIRST: ActionKind[] = ["application_submitted", "thank_you_sent", "donor_thanked", "gifts_removed", "proof_removed", "member_removed", "appeal_sent", "contacts_removed", "certificate_declined", "s18a_reminders_sent", "donors_thanked"];
 
 export type Details = Record<string, string | number | boolean | null | undefined>;
 export type Context = { base: string; publicUrl: string | null; approved: boolean };
@@ -78,6 +80,9 @@ export type Context = { base: string; publicUrl: string | null; approved: boolea
 export const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
 
 export type Done = { what: string; next: { label: string; href: string } | null };
+
+/** A full stop after names that may end in an initial ("Priya M."), never two. */
+const stop = (s: string) => (/[.!?][\u2066-\u2069]*$/.test(s) ? s : `${s}.`);
 
 const quote = (s: unknown) => `"${String(s ?? "").trim() || "it"}"`;
 
@@ -209,6 +214,27 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
         what: `Your thank-you went to ${nameOf(d, "your donor")}.${d.replyTo ? ` If they reply, it goes to ${String(d.replyTo)}.` : ""}`,
         next: { label: "Back to your donors", href: `${c.base}/donors` },
       };
+    case "donors_thanked": {
+      // The sentences are written when the thank-yous go (names isolated there), so the panel says exactly what happened.
+      const sent = Number(d.sent ?? 0);
+      const reply = sent && d.replyTo ? ` If they reply, it goes to ${String(d.replyTo)}.` : "";
+      return {
+        what: `${sent ? stop(`Your thank-you went to ${String(d.sentNames ?? plural(sent, "donor"))}`) : "Nobody was sent a thank-you."}${reply}${d.leftOut ? ` ${String(d.leftOut)}` : ""}`,
+        next: d.laterId && d.laterName
+          ? { label: `Add a follow-up to thank ${String(d.laterName)}`, href: `${c.base}/donors/${String(d.laterId)}#follow-ups` }
+          : Number(d.overHour ?? 0) > 0
+            ? { label: "Email the rest from Email donors", href: `${c.base}/email-donors` }
+            : { label: "Back to your donors", href: `${c.base}/donors` },
+      };
+    }
+    case "donors_tagged": {
+      const added = Number(d.added ?? 0);
+      const had = Number(d.had ?? 0);
+      return {
+        what: `${added ? stop(`${added === 1 ? "1 donor is" : `${added} donors are`} tagged ${quote(d.tag)}${d.names ? `: ${String(d.names)}` : ""}`) : `Nobody new was tagged ${quote(d.tag)}.`}${had ? ` ${had === 1 ? "1 donor already had" : `${had} donors already had`} it.` : ""}`,
+        next: d.tagId ? { label: `Email donors tagged ${quote(d.tag)}`, href: `${c.base}/email-donors?to=tag:${String(d.tagId)}` } : { label: "Back to your donors", href: `${c.base}/donors` },
+      };
+    }
     case "journey_saved":
       return {
         what: `${cap(jName(d))} is saved: ${plural(Number(d.steps ?? 0), "email")}. ${d.on ? "Donors on it get the new wording from their next email." : "It's off, so nothing is sent until you switch it on."}`,
@@ -378,6 +404,12 @@ export function headlineOf(kind: ActionKind, d: Details): { text: string; partly
     case "journey_existing_added":
     case "journey_winback_added":
       return Number(d.added ?? 0) ? ok("Donors added") : { text: "Nobody new added", partly: true };
+    case "donors_thanked": {
+      const sent = Number(d.sent ?? 0), chosen = Number(d.chosen ?? 0);
+      if (!sent) return { text: "No thank-yous sent", partly: true };
+      return sent >= chosen ? ok(sent === 1 ? "Thank-you sent" : "Thank-yous sent") : { text: `Thank-yous sent to ${sent} of ${chosen}`, partly: true };
+    }
+    case "donors_tagged": return Number(d.added ?? 0) ? ok("Donors tagged") : { text: "Nobody new tagged", partly: true };
     case "appeal_sent": {
       const nobody = !Number(d.sent ?? 0) && !Number(d.waiting ?? 0);
       return nobody ? { text: "Saved, nobody emailed", partly: true } : { text: "Email sent", partly: Number(d.failed ?? 0) > 0 };
@@ -472,8 +504,10 @@ export function describeUndone(kind: ActionKind, d: Details): string {
         ? `Taken back. Removed ${plural(removed, "donor")} from ${jName(d)}; ${stayed} had already had their first email and ${stayed === 1 ? "stays" : "stay"} on.`
         : `Taken back. Removed ${plural(removed, "donor")} from ${jName(d)}. Nobody was emailed.`;
     }
+    case "donors_tagged": return `Taken back. The tag ${quote(d.tag)} came off ${plural(Number(d.removed ?? d.added ?? 0), "donor")}. Donors who had it before keep it.`;
     case "application_submitted":
     case "thank_you_sent":
+    case "donors_thanked":
     case "contacts_removed":
     case "donor_thanked":
     case "gifts_removed":
@@ -492,7 +526,7 @@ export function pageOf(kind: ActionKind): string {
   if (kind.startsWith("campaign_")) return "campaigns";
   if (kind.startsWith("update_") || kind.startsWith("photo_")) return "updates";
   if (kind === "thank_you_sent" || kind === "thank_you_wording_saved") return "thank-donors";
-  if (kind === "donor_thanked" || kind === "contacts_imported" || kind === "contacts_removed" || kind === "s18a_reminders_sent") return "donors";
+  if (kind === "donor_thanked" || kind === "donors_thanked" || kind === "donors_tagged" || kind === "contacts_imported" || kind === "contacts_removed" || kind === "s18a_reminders_sent") return "donors";
   if (kind === "receipts_approved" || kind === "sars_details_saved" || kind.startsWith("certificate_")) return "receipts";
   if (kind === "gift_recorded" || kind === "gifts_imported" || kind === "gifts_removed" || kind === "proof_added" || kind === "proof_removed") return "donations";
   if (kind === "member_added" || kind === "member_removed" || kind === "role_changed") return "team";
@@ -516,6 +550,7 @@ const KINDS = new Set<ActionKind>([
   "contacts_imported", "contacts_removed", "sars_details_saved",
   "certificate_approved", "certificate_edited", "certificate_declined", "certificate_reopened", "s18a_reminders_sent",
   "journey_saved", "journey_on", "journey_off", "journey_existing_added", "journey_winback_added",
+  "donors_thanked", "donors_tagged",
 ]);
 
 /** Which journey an action was on (older records: the general one). */

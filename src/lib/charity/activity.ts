@@ -5,6 +5,7 @@
  * reads the rows. A donor's name is shortened to a first name and an initial; no amounts, ID or contact details.
  */
 import { formatDate, taxYearName } from "@/lib/dates";
+import { plural } from "@/lib/text";
 import { ROLE_LABEL, isRole } from "./permissions";
 import { journeyName, parseRefKey } from "./journey";
 
@@ -77,6 +78,8 @@ export function actionPhrase(kind: string, d: Details): string {
     case "journey_off": return `switched off ${journeyLabel(d)}`;
     case "journey_existing_added": return "added existing donors to the donor journey";
     case "journey_winback_added": return "added donors to the win-back journey";
+    case "donors_thanked": return `thanked ${plural(Number(d.sent ?? 0), "donor")} personally`;
+    case "donors_tagged": return `tagged ${plural(Number(d.added ?? 0), "donor")} ${quoted(d.tag, "with a tag")}`;
     default: return "made a change";
   }
 }

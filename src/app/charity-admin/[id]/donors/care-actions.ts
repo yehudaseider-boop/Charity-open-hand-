@@ -129,8 +129,8 @@ export async function deleteCharityTag(charityId: string, tagId: string, _prev: 
   redirect(`/charity-admin/${charityId}/donors?did=tag_deleted`);
 }
 
-/** Save the donor list as filtered now (group, tag, search) under a name. */
-export async function saveDonorList(charityId: string, filters: { group?: string; tag?: string; q?: string }, _prev: FormState, formData: FormData): Promise<FormState> {
+/** Save the donor list as filtered now (group, tag, search, and since 07/12/2026 the quick filters) under a name. */
+export async function saveDonorList(charityId: string, filters: Parameters<typeof checkSegment>[1], _prev: FormState, formData: FormData): Promise<FormState> {
   const viewer = await requireViewer();
   await loadCharityForManager(charityId);
   const refused = await refusal(charityId, "message");

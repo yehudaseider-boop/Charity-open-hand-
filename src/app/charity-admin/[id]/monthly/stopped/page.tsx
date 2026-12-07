@@ -9,7 +9,7 @@ import { loadCharityForManager } from "@/lib/charity/queries";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { plural } from "@/lib/text";
-import { isOwner, viewerCan } from "@/lib/charity/team";
+import { viewerCan } from "@/lib/charity/team";
 import { journeysV2 } from "@/lib/charity/journey-write";
 import { WINBACK_PRESS_CAP } from "@/lib/charity/journey";
 
@@ -23,8 +23,8 @@ export default async function StoppedMonthlyPage({ params, searchParams }: PageP
   await requireViewer(`/charity-admin/${id}/monthly/stopped`);
   await loadCharityForManager(id);
   const canDownload = await viewerCan(id, "export");
-  // The owner can add donors from here to the win-back journey (CRM step 7), once journeys have their own ids.
-  const canWinBack = (await isOwner(id)) && (await journeysV2().catch(() => false));
+  // The owner and admins (07/12/2026) can add donors from here to the win-back journey (CRM step 7), once journeys have their own ids.
+  const canWinBack = (await viewerCan(id, "winback")) && (await journeysV2().catch(() => false));
   const sp = await searchParams;
   const period = lapsedPeriod(lapsedPeriodKey(sp.period), new Date());
   const page = Math.max(1, Math.min(10_000, Number(typeof sp.page === "string" ? sp.page : 1) || 1));

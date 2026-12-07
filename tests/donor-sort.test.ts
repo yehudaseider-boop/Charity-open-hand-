@@ -14,9 +14,9 @@ const list = [
 const ids = (rows: Sortable[]) => rows.map((r) => r.id).join("");
 
 describe("donor sort from the address", () => {
-  it("knows the four sorts and falls back to the usual order for anything else", () => {
-    expect(Object.keys(DONOR_SORTS)).toEqual(["name", "total", "latest", "first"]);
-    for (const s of ["name", "total", "latest", "first"]) expect(parseDonorSort(s)).toBe(s);
+  it("knows the sorts (three added 07/12/2026) and falls back to the usual order for anything else", () => {
+    expect(Object.keys(DONOR_SORTS).sort()).toEqual(["first", "gifts", "latest", "name", "newest", "tax_year", "total"]);
+    for (const s of Object.keys(DONOR_SORTS)) expect(parseDonorSort(s)).toBe(s);
     for (const s of [undefined, "", "NAME", "oldest", "toString", "__proto__", ["name"], 1]) expect(parseDonorSort(s)).toBeNull();
   });
 });
@@ -54,5 +54,27 @@ describe("sortDonors", () => {
   it("copes with an empty list and one line", () => {
     expect(sortDonors([], "name")).toEqual([]);
     expect(ids(sortDonors([list[0]], "latest"))).toBe("a");
+  });
+});
+
+describe("the sorts added 07/12/2026", () => {
+  const more = [
+    { ...row("a", "A", 500_000, "2025-01-10T10:00:00+02:00", "2026-10-01T10:00:00+02:00"), taxYearCents: 100_000, count: 3 },
+    { ...row("b", "B", 125_000, "2024-03-05T10:00:00+02:00", "2026-06-01T10:00:00+02:00"), taxYearCents: 125_000, count: 9 },
+    { ...row("c", "C", 125_000, "2026-09-01T10:00:00+02:00", "2026-09-01T10:00:00+02:00"), taxYearCents: 0, count: 1 },
+    { ...row("d", "D", 0, null, null), taxYearCents: null, count: 0 }, // imported
+  ];
+  it("most this tax year: highest first, not known last", () => {
+    expect(ids(sortDonors(more, "tax_year"))).toBe("bacd");
+  });
+  it("most gifts: most first, imported last", () => {
+    expect(ids(sortDonors(more, "gifts"))).toBe("bacd");
+  });
+  it("newest donors: latest first gift first, imported last", () => {
+    expect(ids(sortDonors(more, "newest"))).toBe("cabd");
+  });
+  it("without tax-year totals, sorting by them keeps the usual order", () => {
+    const none = more.map((m) => ({ ...m, taxYearCents: null }));
+    expect(ids(sortDonors(none, "tax_year"))).toBe("abcd");
   });
 });

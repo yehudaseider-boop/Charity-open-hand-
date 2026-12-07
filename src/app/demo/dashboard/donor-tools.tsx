@@ -107,7 +107,7 @@ export function DemoThankDonors({ months, sampleName, charityName, sampleDate }:
 type Appeal = { id: string; subject: string; label: string; at: string; sent: number; skipped: number };
 type Audience = { value: string; label: string; count: number; stopped: number };
 
-export function DemoEmailDonors({ audiences, groups }: { audiences: Audience[]; groups: { group: string; values: string[] }[] }) {
+export function DemoEmailDonors({ audiences, groups, initial = "all" }: { audiences: Audience[]; groups: { group: string; values: string[] }[]; initial?: string }) {
   const [appeals, setAppeals] = useDemo<Appeal[]>("appeals", []);
   const byValue = new Map(audiences.map((a) => [a.value, a]));
   const options = groups.map((g) => ({ group: g.group, options: g.values.map((v) => ({ value: v, label: byValue.get(v)?.label ?? v })) }));
@@ -141,7 +141,7 @@ export function DemoEmailDonors({ audiences, groups }: { audiences: Audience[]; 
       />
       <Card title="Write an email">
         {appeals.length ? <p className="mb-3 text-sm text-muted">You&apos;ve sent {appeals.length} {appeals.length === 1 ? "email" : "emails"} in this demo.</p> : null}
-        <AppealForm check={check} test={test} send={send} audiences={options} initialAudience="all" />
+        <AppealForm check={check} test={test} send={send} audiences={options} initialAudience={initial} />
       </Card>
 
       <Card title="Sent">

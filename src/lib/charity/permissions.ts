@@ -12,6 +12,7 @@
  * | Downloads (donors, gifts, IT3(d))      |   ✓   |   ✓   |    ✓      |            |        |
  * | Bank details, payouts                  |   ✓   |       | view only |            |        |
  * | Team members and roles                 |   ✓   |       |           |            |        |
+ * | Add donors to the win-back journey     |   ✓   |   ✓   |           |            |        |
  */
 
 export const ROLES = ["owner", "admin", "finance", "fundraiser", "viewer"] as const;
@@ -42,6 +43,12 @@ export type Permission =
   /** Change the bank account. */
   | "bank_edit"
   /**
+   * Add donors to the win-back journey, and take that back (Yehuda, 07/12/2026: "Owner and admins"; was the owner's
+   * alone). Only the server checks it: journey places are written with the service role, so the database's
+   * charity_can() has no copy of it.
+   */
+  | "winback"
+  /**
    * The owner's alone, as before roles (kept stricter than the table, see docs/decisions.md 10/11/2026): the team
    * and roles, the charity's own contact details, its SARS registration details, importing donor contacts, the
    * s18A details reminder email and adding existing donors to the journey.
@@ -59,6 +66,7 @@ const TABLE: Record<Permission, readonly Role[]> = {
   application: ["owner", "admin"],
   bank_view: ["owner", "finance"],
   bank_edit: ["owner"],
+  winback: ["owner", "admin"],
   owner: ["owner"],
 };
 
@@ -109,6 +117,8 @@ export function refusedFor(permission: Permission): string {
     case "bank_view":
     case "bank_edit":
       return "Your role doesn't include the bank account. Nothing was changed. Ask your charity's owner if you need it.";
+    case "winback":
+      return "Only your charity's owner and admins can add donors to the win-back journey. Nothing was changed.";
     case "contact":
       return "Your role doesn't include donors' contact details. Ask your charity's owner if you need them.";
     case "owner":
@@ -178,7 +188,11 @@ export function permissionForAction(kind: string): Permission {
     case "journey_saved":
     case "journey_on":
     case "journey_off":
+    case "donors_thanked":
+    case "donors_tagged":
       return "message";
+    case "journey_winback_added":
+      return "winback";
     case "receipts_approved":
     case "certificate_approved":
     case "certificate_edited":

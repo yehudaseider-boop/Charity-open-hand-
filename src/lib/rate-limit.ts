@@ -128,6 +128,21 @@ export async function rateLimitReached(bucket: string, keys: string[], limit: nu
   return counts.some((count) => count >= limit);
 }
 
+/** How many attempts these keys made in the window (the most of any key), without counting one. */
+export async function rateLimitUsed(bucket: string, keys: string[], windowMinutes: number): Promise<number> {
+  if (keys.length === 0) return 0;
+  const db = createAdminClient();
+  const since = new Date(Date.now() - windowMinutes * 60_000).toISOString();
+  const counts = await Promise.all(
+    keys.map(async (key) => {
+      const { count, error } = await db.from("rate_limit_events").select("id", { count: "exact", head: true }).eq("bucket", bucket).eq("key", key).gte("created_at", since);
+      if (error) throw error;
+      return count ?? 0;
+    }),
+  );
+  return Math.max(0, ...counts);
+}
+
 /**
  * Count this attempt first (so parallel requests can't all slip under the limit), and hand back the rows written,
  * so an attempt that turns out fine can be taken back with forgetAttempts (sign-in codes: only wrong ones count,

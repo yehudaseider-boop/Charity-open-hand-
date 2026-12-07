@@ -4,7 +4,7 @@ import type { MonthlyRow, Period } from "./dashboard";
 import { readAllPages } from "./read-pages";
 import { leftCents } from "@/lib/donations/what-is-left";
 import { platformConfig } from "@/config/platform";
-import { taxYearFor } from "@/lib/dates";
+import { taxYearFor, taxYearRange } from "@/lib/dates";
 import { annualReport, pickReportYear, reportFromSummary, reportYears, toReportSummary, type AnnualReport } from "./annual-report";
 import { isMissingFunctionNamed } from "./keeping-donors-queries";
 
@@ -68,7 +68,33 @@ export type DonorRow = {
   last_paid_at: string;
   wants_18a: boolean;
   is_anonymous: boolean;
+  /**
+   * Given this tax year (07/12/2026), only from loadDonorsWithTaxYear once migration 20261207000001 has run; null or
+   * missing when not known, and the page then shows "—".
+   */
+  tax_year_cents?: number | null;
 };
+
+/**
+ * The Donors list with this tax year's total for each donor (07/12/2026). Asks charity_donor_list_all for the tax year
+ * that holds `now` (its first day from src/config/platform.ts, Johannesburg dates). Until the database has the
+ * two-argument version (migration 20261207000001), the list is read as before and `taxYear` is false: the page shows
+ * "—" for this tax year and leaves out the tax-year sort and filter, without an error.
+ */
+export async function loadDonorsWithTaxYear(charityId: string, now = new Date()): Promise<{ rows: DonorRow[]; taxYear: boolean }> {
+  const supabase = await createClient();
+  const from = taxYearRange(taxYearFor(now)).start;
+  const r = await supabase.rpc("charity_donor_list_all", { p_charity_id: charityId, p_tax_year_from: from });
+  if (!r.error) {
+    const rows = (Array.isArray(r.data) ? r.data : []) as DonorRow[];
+    return {
+      rows: rows.map((d) => ({ ...d, donation_count: n(d.donation_count), total_cents: n(d.total_cents), tax_year_cents: d.tax_year_cents === null || d.tax_year_cents === undefined ? null : n(d.tax_year_cents) })),
+      taxYear: true,
+    };
+  }
+  if (!isMissingFunctionNamed(r.error, "charity_donor_list_all")) throw new Error(r.error.message);
+  return { rows: (await loadDonors(charityId)).map((d) => ({ ...d, tax_year_cents: null })), taxYear: false };
+}
 
 export async function loadDonors(charityId: string): Promise<DonorRow[]> {
   const supabase = await createClient();

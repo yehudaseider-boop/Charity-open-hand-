@@ -66,6 +66,11 @@ export type Undo =
   | { type: "journey"; ref?: JourneyRef; before: JourneyState; after: JourneyState }
   /** Take off the donors "Add my existing donors" added, those who haven't had an email yet. Only an owner may. */
   | { type: "journey_enrolments"; ids: string[] }
+  /**
+   * Take a tag off the donors this action tagged (07/12/2026, ticked on the Donors list). Only those it added: donors
+   * who had the tag already keep it.
+   */
+  | { type: "untag"; tagId: string; donorIds: string[] }
   /** Take away access this action gave (an admin, never an owner). Only an owner may. */
   | { type: "remove_member"; userId: string }
   /** Put someone's role back (CRM step 9), if nobody has changed it again since. */
@@ -138,7 +143,8 @@ export async function undoAction(charityId: string, id: string, userId: string, 
   if (APPLICATION_KINDS.includes(row.kind) && !editable(charityStatus)) return { ok: false, why: "locked", row };
   // Taking an action back needs what doing it needed (team roles, 10/11/2026: src/lib/charity/permissions.ts).
   // Adding existing donors to the journey stays the owner's, as before.
-  const needs = row.undo.type === "journey_enrolments" ? "owner" : permissionForAction(row.kind);
+  // Win-back places are the owner's and admins' (07/12/2026), so taking them back is too.
+  const needs = row.undo.type === "journey_enrolments" && row.kind !== "journey_winback_added" ? "owner" : permissionForAction(row.kind);
   // s18A receipt decisions are the charity team's own, also when taken back (decision 1a, 30/11/2026). So is proof:
   // only the charity adds or removes it, and taking "proof added" back removes it (Yehuda, 07/12/2026: "Charity only").
   const teamOnly = needs === "receipts" || row.kind === "proof_added";
@@ -234,6 +240,19 @@ async function apply(charityId: string, undo: Undo, extra: Details = {}, audited
       // existing donor, added only if the owner chooses, not a new one.
       const back = undo.before.enabled && !now.enabled ? { ...undo.before, switched_on_at: new Date().toISOString() } : undo.before;
       await writeJourney(charityId, null, back, ref);
+      return null;
+    }
+    case "untag": {
+      if (!undo.donorIds.length) return "removed";
+      let removed = 0;
+      for (let i = 0; i < undo.donorIds.length; i += 200) {
+        const { data, error } = await db.from("charity_donor_tags").delete().eq("charity_id", charityId).eq("tag_id", undo.tagId).in("donor_id", undo.donorIds.slice(i, i + 200)).select("donor_id");
+        if (error) throw error;
+        removed += data?.length ?? 0;
+      }
+      // The tag was deleted since, or someone took it off by hand: nothing to take back.
+      if (!removed) return "removed";
+      extra.removed = removed;
       return null;
     }
     case "journey_enrolments": {

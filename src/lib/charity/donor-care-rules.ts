@@ -42,10 +42,28 @@ export function checkTagName(raw: unknown): Checked<string> {
   return { ok: true, value: name };
 }
 
-export type SegmentFilters = { group?: DonorGroup; tag?: string; q?: string };
+export type SegmentFilters = {
+  group?: DonorGroup;
+  tag?: string;
+  q?: string;
+  /** Added 07/12/2026 with the Donors list's quick filters: gives monthly, */
+  monthly?: true;
+  /** gave over this many cents, in all or (overIn) this tax year, */
+  over?: number;
+  overIn?: "tax_year";
+  /** and the s18A filter (asked, didn't ask, details missing). */
+  s18a?: "asked" | "not_asked" | "details_missing";
+};
 
-/** What a saved list may hold: a donor group, a tag (one of the charity's own) and a search. */
-export function checkSegment(name: unknown, filters: { group?: unknown; tag?: unknown; q?: unknown }, tagIds: Set<string>): Checked<{ name: string; filters: SegmentFilters }> {
+/**
+ * What a saved list may hold: a donor group, a tag (one of the charity's own), a search, and since 07/12/2026 "gives
+ * monthly", "gave over" an amount (all time or this tax year) and the s18A filter.
+ */
+export function checkSegment(
+  name: unknown,
+  filters: { group?: unknown; tag?: unknown; q?: unknown; monthly?: unknown; over?: unknown; overIn?: unknown; s18a?: unknown },
+  tagIds: Set<string>,
+): Checked<{ name: string; filters: SegmentFilters }> {
   const n = clean(String(name ?? ""), false);
   if (!n) return { ok: false, error: "Give the list a name, for example \"Lapsed monthly donors\"" };
   if (n.length > 60) return { ok: false, error: "Keep the name to 60 characters" };
@@ -53,7 +71,14 @@ export function checkSegment(name: unknown, filters: { group?: unknown; tag?: un
   if (isDonorGroup(filters.group)) f.group = filters.group;
   if (typeof filters.tag === "string" && tagIds.has(filters.tag)) f.tag = filters.tag;
   if (typeof filters.q === "string" && filters.q.trim()) f.q = clean(filters.q, false).slice(0, 80);
-  if (!f.group && !f.tag && !f.q) return { ok: false, error: "Choose a group, a tag or a search first: there's nothing to save yet" };
+  if (filters.monthly === true) f.monthly = true;
+  // Whole Rand only, up to R10 000 000, as the page's address allows.
+  if (typeof filters.over === "number" && Number.isInteger(filters.over) && filters.over > 0 && filters.over <= 1_000_000_000 && filters.over % 100 === 0) {
+    f.over = filters.over;
+    if (filters.overIn === "tax_year") f.overIn = "tax_year";
+  }
+  if (filters.s18a === "asked" || filters.s18a === "not_asked" || filters.s18a === "details_missing") f.s18a = filters.s18a;
+  if (!f.group && !f.tag && !f.q && !f.monthly && !f.over && !f.s18a) return { ok: false, error: "Choose a filter, a group, a tag or a search first: there's nothing to save yet" };
   return { ok: true, value: { name: n, filters: f } };
 }
 

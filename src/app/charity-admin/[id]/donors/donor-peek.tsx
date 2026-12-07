@@ -13,7 +13,7 @@ type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; donor: D
  * middle-click still opens the full page in a new tab, and without JavaScript it is an ordinary link.
  * With `stretch` the link covers its whole line (the nearest positioned box), so the line is the link.
  */
-export function DonorPeekLink({ charityId, donorId, href, children, stretch = false }: { charityId: string; donorId: string; href: string; children: React.ReactNode; stretch?: boolean }) {
+export function DonorPeekLink({ charityId, donorId, href, children, stretch = false, quiet = false }: { charityId: string; donorId: string; href: string; children: React.ReactNode; stretch?: boolean; quiet?: boolean }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ kind: "loading" });
   const opener = useRef<HTMLAnchorElement>(null);
@@ -47,7 +47,7 @@ export function DonorPeekLink({ charityId, donorId, href, children, stretch = fa
         ref={opener}
         href={href}
         prefetch={false}
-        className={`block truncate font-display text-base font-bold text-brand underline underline-offset-2 hover:decoration-2 focus-visible:decoration-2 ${stretch ? "after:absolute after:inset-0 after:rounded-control after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand" : ""}`}
+        className={`block ${quiet ? "font-semibold text-[0.9375rem] text-indigo [overflow-wrap:anywhere] hover:text-brand hover:underline" : "truncate font-display text-base font-bold text-brand underline underline-offset-2 hover:decoration-2 focus-visible:decoration-2"} ${stretch ? "after:absolute after:inset-0 after:rounded-control after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand" : ""}`}
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
           e.preventDefault();

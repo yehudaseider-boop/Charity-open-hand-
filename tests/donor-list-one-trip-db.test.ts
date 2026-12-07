@@ -71,7 +71,8 @@ describe("charity_donor_list_all", () => {
       const paged = (await run(`select to_jsonb(l) as r from public.charity_donor_list($1) l ${ORDER}`, [charity])).rows.map((x) => x.r);
       const one = (await run("select public.charity_donor_list_all($1) as all", [charity])).rows[0].all;
       expect(paged.filter((r: { email: string | null }) => /^d-/.test(r.email ?? "")).length).toBeGreaterThanOrEqual(60);
-      expect(one).toEqual(paged);
+      // Since 07/12/2026 (migration 20261207000001) each row also says tax_year_cents: null when no tax year is asked for.
+      expect(one).toEqual(paged.map((r: Record<string, unknown>) => ({ ...r, tax_year_cents: null })));
     });
   });
 

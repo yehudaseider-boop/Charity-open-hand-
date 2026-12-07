@@ -15,6 +15,7 @@ import { loadDraft } from "@/lib/assistant/drafts";
 import { loadCampaigns } from "@/lib/charity/campaign-queries";
 import { lapsedDaysFor, listSegments, listTags } from "@/lib/charity/donor-care";
 import { donorGroupsFor } from "@/lib/charity/insights";
+import { parseView, viewWords } from "@/lib/charity/donor-view";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { can } from "@/lib/charity/permissions";
 import { viewerRole } from "@/lib/charity/team";
@@ -69,7 +70,20 @@ export default async function EmailDonorsPage({ params, searchParams }: PageProp
   );
   // "Email these donors" from a list, a tag or a campaign arrives with it chosen.
   const asked = donorGone ? null : askedFirst;
+  // Donors chosen on the Donors list (07/12/2026): ticked ones (by id) or everyone in a view (by its filters). Who they
+  // are is worked out again on the server when checking and when sending; ids that aren't this charity's find nobody.
+  const chosenOption = (() => {
+    // No count here: the address holds ids, not who they match. "Check who it goes to" counts the real donors.
+    if (asked?.kind === "chosen") return { value: audienceValue(asked), label: asked.donorIds.length === 1 ? "The donor you chose on your Donors list" : "The donors you chose on your Donors list" };
+    if (asked?.kind === "view") {
+      const v = parseView(Object.fromEntries(new URLSearchParams(asked.query)), { taxYear: true }).view;
+      const words = viewWords(v, { tagName: tags.find((t) => t.id === v.tag)?.name, groupLabel: donorGroupsFor(lapsedDays).find((g) => g.key === v.group)?.label });
+      return { value: audienceValue(asked), label: words ? `Donors who ${words}` : "Everyone on your Donors list" };
+    }
+    return null;
+  })();
   const audiences = [
+    ...(chosenOption ? [{ group: "Chosen on your Donors list", options: [chosenOption] }] : []),
     ...(oneDonor ? [{ group: "One donor", options: [oneDonor] }] : []),
     { group: "Everyone", options: [{ value: "all", label: "All your donors" }] },
     // When and how they give (24/11/2026), the groups Givy prepares thank-yous for.

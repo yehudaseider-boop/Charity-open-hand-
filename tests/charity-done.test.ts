@@ -55,7 +55,7 @@ describe("what just happened, and what next", () => {
 
   it("after Undo, every action says what is back; the ones that can't be taken back say so", () => {
     for (const kind of ALL) expect(describeUndone(kind, { title: "Roof" }).length, kind).toBeGreaterThan(10);
-    expect(ASK_FIRST).toEqual(["application_submitted", "thank_you_sent", "donor_thanked", "gifts_removed", "proof_removed", "member_removed", "appeal_sent", "contacts_removed", "certificate_declined", "s18a_reminders_sent"]);
+    expect(ASK_FIRST).toEqual(["application_submitted", "thank_you_sent", "donor_thanked", "gifts_removed", "proof_removed", "member_removed", "appeal_sent", "contacts_removed", "certificate_declined", "s18a_reminders_sent", "donors_thanked"]);
     for (const kind of ASK_FIRST) expect(describeUndone(kind, {})).toBe("This can't be taken back.");
   });
 });

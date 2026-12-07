@@ -25,6 +25,8 @@ const SIGNED_IN_MAY_RUN = [
   "charity_can",
   "charity_contact_or_null",
   "charity_donor_list",
+  // This tax year's total per donor (07/12/2026): refuses anyone who doesn't manage the charity, amounts only.
+  "charity_donor_tax_year_totals",
   "charity_insights",
   "charity_keeping_donors",
   "charity_keeping_summary",
