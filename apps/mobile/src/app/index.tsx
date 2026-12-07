@@ -1,6 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, TextLink } from "@/components/button";
 import { FadeUp } from "@/components/fade-up";
@@ -12,6 +12,7 @@ import { CauseObject, hasCauseObject } from "@/components/character";
 import { factorForWidth, PetalStill } from "@/components/petal-moments";
 import { SkeletonBlock } from "@/components/states";
 import { Text } from "@/components/text";
+import { supabase } from "@/lib/supabase";
 import { saveCausePrefs } from "@/lib/cause-prefs";
 import { useDirectory } from "@/lib/directory";
 import { GIVER_TYPES, saveGiverType, type GiverType } from "@/lib/giver-type";
@@ -37,7 +38,10 @@ export default function Welcome() {
   const { width, height } = useWindowDimensions();
   const directory = useDirectory();
   const p = useLocalSearchParams<{ welcome?: string; step?: string; deleted?: string }>();
-  const forced = p.welcome === "1" && (TEST_BUILD || isIphonePreview());
+  // The website's app preview (a browser build with sample data only, no database) also opens on the welcome every
+  // time (Yehuda, 07/12/2026: the preview skipped it for anyone who had tapped through once).
+  const samplePreview = Platform.OS === "web" && supabase === null;
+  const forced = p.welcome === "1" && (TEST_BUILD || isIphonePreview() || samplePreview);
   const [seen, setSeen] = useState<boolean | null>(forced ? false : null);
   const [step, setStep] = useState(() => (forced ? Math.min(STEPS, Math.max(0, Number(p.step) || 0)) : 0));
   const [giver, setGiver] = useState<GiverType | null>(null);
