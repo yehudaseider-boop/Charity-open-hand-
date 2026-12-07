@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/audit", () => ({ logAudit: async () => {} }));
 let role: "owner" | "admin" | null = "owner";
-vi.mock("@/lib/charity/team", () => ({ memberRole: async () => role }));
+/** What the undo asked memberRole for (teamOnly: only a real place on the charity's team counts). */
+let asked: { teamOnly?: boolean } | undefined;
+vi.mock("@/lib/charity/team", () => ({ memberRole: async (_c: string, _u: string, opts?: { teamOnly?: boolean }) => ((asked = opts), role) }));
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
@@ -152,6 +154,20 @@ describe("undo", () => {
     tables.charity_actions = [action({ type: "remove_contacts", importId: "0f9a2c71-0b1d-4e5f-9a8b-123456789abc" }, "contacts_imported")];
     expect(await undoAction(C, A, "u1", "approved", now)).toMatchObject({ ok: false, why: "owner" });
     expect(tables.charity_actions[0].undone_at).toBeNull();
+  });
+
+  it("taking back a donor-list import counts only a real place on the team, so a Givezy admin who isn't on it is refused (07/12/2026)", async () => {
+    // memberRole with teamOnly gives a Givezy admin who isn't on the team no role at all.
+    role = null;
+    tables.charity_actions = [action({ type: "remove_contacts", importId: "0f9a2c71-0b1d-4e5f-9a8b-123456789abc" }, "contacts_imported")];
+    expect(await undoAction(C, A, "u1", "approved", now)).toMatchObject({ ok: false, why: "owner" });
+    expect(asked).toEqual({ teamOnly: true });
+    expect(tables.charity_actions[0].undone_at).toBeNull();
+    // Other kinds still count a Givezy admin as owner.
+    role = "owner";
+    tables.charity_actions = [action({ type: "restore", table: "charities", before: { name_en: "Old name" }, after: { name_en: "New name" } })];
+    await undoAction(C, A, "u1", "approved", now);
+    expect(asked).toEqual({ teamOnly: false });
   });
 
   it("registration changes can't be taken back once the application is submitted", async () => {

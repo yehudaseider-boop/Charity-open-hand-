@@ -5,6 +5,7 @@ import { GatewayError, gatewayForEvents } from "@/lib/gateway";
 import { alertGivezy } from "@/lib/ops/alert";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyReceiptWithdrawn } from "@/lib/receipts/withdrawal-notice";
+import { DISPUTE_HELD_REASON } from "./monthly-reasons";
 
 /**
  * Refunds and chargebacks (16/10/2026). A paid donation that is refunded or charged back stops counting:
@@ -254,20 +255,20 @@ async function pauseMonthlyFor(donationId: string): Promise<void> {
   // One the donor had already paused keeps its own paused_at; only a running one is paused now.
   const { data: paused, error: pauseError } = await db
     .from("recurring_donations")
-    .update({ status: "paused", paused_at: new Date().toISOString(), held_reason: "a payment was disputed" })
+    .update({ status: "paused", paused_at: new Date().toISOString(), held_reason: DISPUTE_HELD_REASON })
     .eq("id", d.recurring_id)
     .eq("status", "active")
     .select("id");
   if (pauseError) throw pauseError;
   const { data: held, error: holdError } = await db
     .from("recurring_donations")
-    .update({ held_reason: "a payment was disputed" })
+    .update({ held_reason: DISPUTE_HELD_REASON })
     .eq("id", d.recurring_id)
     .eq("status", "paused")
     .select("id");
   if (holdError) throw holdError;
   if (paused?.length || held?.length) {
-    await logAudit({ actorUserId: null, action: "recurring.paused", entityType: "recurring_donation", entityId: d.recurring_id as string, details: { reason: "a payment was disputed", donationId } });
+    await logAudit({ actorUserId: null, action: "recurring.paused", entityType: "recurring_donation", entityId: d.recurring_id as string, details: { reason: DISPUTE_HELD_REASON, donationId } });
   }
 }
 
@@ -400,6 +401,25 @@ export async function releaseDisputeHold(donationId: string, actorUserId: string
   if (releaseError) throw releaseError;
   if (!released?.length) return Boolean(cleared?.length);
   await logAudit({ actorUserId, action: "recurring.hold_released", entityType: "recurring_donation", entityId: d.recurring_id as string, details: { donationId } });
+  return true;
+}
+
+/**
+ * A platform admin releases a monthly donation held for a dispute, on its own (Yehuda, 07/12/2026): Admin, Payments
+ * lists every held one, however old its dispute. It stays paused: the donor may now resume it from their account, and
+ * nothing is charged until they do. The gift's s18A receipt hold is not touched (that is "Dispute won" or "Release the
+ * hold"). Returns false when it wasn't held any more. Logged with who did it.
+ */
+export async function releaseMonthlyHold(recurringId: string, actorUserId: string): Promise<boolean> {
+  const { data, error } = await createAdminClient()
+    .from("recurring_donations")
+    .update({ held_reason: null })
+    .eq("id", recurringId)
+    .not("held_reason", "is", null)
+    .select("id");
+  if (error) throw error;
+  if (!data?.length) return false;
+  await logAudit({ actorUserId, action: "recurring.hold_released", entityType: "recurring_donation", entityId: recurringId, details: { how: "released by a platform admin from the list of held monthly donations" } });
   return true;
 }
 

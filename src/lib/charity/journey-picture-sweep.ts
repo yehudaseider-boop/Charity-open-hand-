@@ -2,6 +2,7 @@ import "server-only";
 import { logAudit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { journeyPicturePathOk } from "./journey";
+import { isMissingColumn } from "./video";
 
 /**
  * Journey pictures nothing uses, every night (Yehuda 07/12/2026). A picture uploaded for a journey email but never
@@ -15,11 +16,14 @@ import { journeyPicturePathOk } from "./journey";
  *   no saved drafts, the editor keeps those on the page);
  * - no recorded dashboard action mentions it (charity_actions, kept 30 days: Undo puts a journey's emails back from
  *   there, pictures included);
- * - and no journey email was sent, or may have been, since it was uploaded. A sent email still loads its picture from
- *   that address in the donor's inbox, and the send log doesn't say which picture an email had; an email can only have
- *   had a picture that existed when it went, so a picture uploaded after the charity's latest journey email (with an
- *   hour to spare) is in no inbox. Any older one is kept ("keptMaybeSent"). The send log keeps every email that went or
- *   may have gone ('sending', 'sent', 'unknown'); a row is only taken out when the email definitely didn't go.
+ * - and no journey email that went, or may have gone, carried it. A sent email still loads its picture from that
+ *   address in the donor's inbox. Since 07/12/2026 the send log names each email's picture (sentPictures): one a send
+ *   names is kept. Older sends, and any logged before migration 20261207000003 ran, don't say; an email can only have
+ *   had a picture that existed when it went, so a picture uploaded after the charity's latest such email (with an hour
+ *   to spare) is in no inbox, and any older one is kept. Both are counted as "keptMaybeSent". The send log keeps every
+ *   email that went or may have gone ('sending', 'sent', 'unknown'); a row is only taken out when the email definitely
+ *   didn't go, or with the donor's place on the journey when their details are erased (then an email only they had
+ *   can no longer be tied to anyone, and its picture may go).
  *
  * Anything it can't read or prove keeps the files: a charity whose folder, journeys, actions or sends can't be read is
  * counted as failed and nothing of it is deleted. Short, as it shares the nightly job's minute: at most `maxCharities`
@@ -43,6 +47,8 @@ const MAX_FILES_A_FOLDER = 1_000;
 // tripped, and the 1 000 rows read were in no set order).
 const MAX_ACTIONS = 1_000;
 const REMOVE_BATCH = 100;
+/** Pictures looked up together in the send log (their names go in the request's address). */
+const NAMED_BATCH = 50;
 
 export type PictureSweepResult = { charities: number; picturesRemoved: number; keptMaybeSent: number; failed: number; finished: boolean };
 
@@ -108,6 +114,47 @@ async function oldPictures(db: Db, charityId: string, now: number, deadline: num
   return out;
 }
 
+/**
+ * Which of these pictures a journey email may have carried. Each send logged since 07/12/2026 names its picture
+ * (charity_journey_sends.image_path, '' for none, migration 20261207000003): a picture a send names is in an inbox.
+ * A send that names none (null: logged before that, or before the migration ran) may have carried any picture that
+ * existed when it went, so `lastUnrecorded` is the latest such send's time: every picture uploaded before it (with the
+ * hour's slack) is kept. Before the migration has run every send is one of those. Throws when anything can't be read.
+ */
+async function sentPictures(db: Db, charityId: string, paths: string[], deadline: number): Promise<{ named: Set<string>; lastUnrecorded: number | null }> {
+  const sends = () => db.from("charity_journey_sends").select("created_at").eq("charity_id", charityId);
+  let latest = await sends().is("image_path", null).order("created_at", { ascending: false }).limit(1);
+  const recorded = !(latest.error && isMissingColumn(latest.error));
+  if (!recorded) latest = await sends().order("created_at", { ascending: false }).limit(1);
+  if (latest.error) throw latest.error;
+  const row = ((latest.data ?? []) as Row[])[0];
+  let lastUnrecorded: number | null = null;
+  if (row) {
+    lastUnrecorded = Date.parse(String(row.created_at ?? ""));
+    if (!Number.isFinite(lastUnrecorded)) throw new Error("journey send time unreadable");
+  }
+
+  const named = new Set<string>();
+  if (!recorded) return { named, lastUnrecorded };
+  // Many sends can name one picture (one per donor) and a read returns at most PAGE rows, so each batch is read again
+  // for the pictures not yet found until a read comes back short: then none of the rest is named.
+  for (let i = 0; i < paths.length; i += NAMED_BATCH) {
+    let left = paths.slice(i, i + NAMED_BATCH);
+    while (left.length) {
+      if (Date.now() >= deadline) throw new Error("out of time checking sent pictures");
+      const { data, error } = await db.from("charity_journey_sends").select("image_path").eq("charity_id", charityId).in("image_path", left).limit(PAGE);
+      if (error) throw error;
+      const rows = (data ?? []) as Row[];
+      for (const r of rows) named.add(String(r.image_path ?? "").toLowerCase());
+      if (rows.length < PAGE) break;
+      const before = left.length;
+      left = left.filter((p) => !named.has(p.toLowerCase()));
+      if (left.length === before) throw new Error("sent pictures unreadable");
+    }
+  }
+  return { named, lastUnrecorded };
+}
+
 /** One charity: deletes its unused old journey pictures. Throws (RemoveError once some went) when anything fails. */
 async function sweepCharity(db: Db, charityId: string, now: number, deadline: number): Promise<{ removed: number; keptMaybeSent: number }> {
   const candidates = await oldPictures(db, charityId, now, deadline);
@@ -126,15 +173,8 @@ async function sweepCharity(db: Db, charityId: string, now: number, deadline: nu
   if (actionRows.length >= MAX_ACTIONS) throw new Error("too many recorded actions to check");
   const recorded = actionRows.map((r) => JSON.stringify([r.undo ?? null, r.details ?? null]).toLowerCase());
 
-  // 3. The charity's latest journey email, sent or maybe sent.
-  const sends = await db.from("charity_journey_sends").select("created_at").eq("charity_id", charityId).order("created_at", { ascending: false }).limit(1);
-  if (sends.error) throw sends.error;
-  const latest = ((sends.data ?? []) as Row[])[0];
-  let lastSend: number | null = null;
-  if (latest) {
-    lastSend = Date.parse(String(latest.created_at ?? ""));
-    if (!Number.isFinite(lastSend)) throw new Error("journey send time unreadable");
-  }
+  // 3. Journey emails that went or may have gone, that may carry one of these pictures (sentPictures).
+  const sent = await sentPictures(db, charityId, candidates.map((c) => c.path), deadline);
 
   const doomed: string[] = [];
   let keptMaybeSent = 0;
@@ -143,7 +183,7 @@ async function sweepCharity(db: Db, charityId: string, now: number, deadline: nu
     if (used.has(path)) continue;
     const name = path.slice(path.lastIndexOf("/") + 1);
     if (recorded.some((r) => r.includes(name))) continue;
-    if (lastSend !== null && lastSend >= c.at - SEND_MARGIN_MS) {
+    if (sent.named.has(path) || (sent.lastUnrecorded !== null && sent.lastUnrecorded >= c.at - SEND_MARGIN_MS)) {
       keptMaybeSent++;
       continue;
     }

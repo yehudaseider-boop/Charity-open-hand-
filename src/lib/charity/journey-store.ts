@@ -616,6 +616,8 @@ async function sendDue(js: Live[], list: DueRow[], transport: ReturnType<typeof 
   // Addresses this run has emailed (or may have): someone who is two donors (themselves and their company) gets one
   // email from the charity, and their other place waits a week, as any second message would.
   const inbox = new Set<string>();
+  // Whether the send log has its picture column yet (migration 20261207000003); found out on the first email.
+  let logPicture = true;
 
   for (let at = 0; at < list.length; at++) {
     const r = list[at];
@@ -658,8 +660,16 @@ async function sendDue(js: Live[], list: DueRow[], transport: ReturnType<typeof 
       const next = afterSend(position, new Date(), j.steps);
       return update(r.id, next ? { next_step: next.nextStep, next_due_at: next.due.toISOString(), attempts: 0 } : { status: "finished", next_step: position + 1, attempts: 0 });
     };
-    // 1. The log row first: an email is never sent twice.
-    const logged = await db().from("charity_journey_sends").insert({ enrolment_id: r.id, charity_id: charityId, position, status: "sending" }).select("id").single();
+    // 1. The log row first: an email is never sent twice. It names the picture the email carries ('' for none), so the
+    //    nightly picture sweep knows which pictures may be in an inbox. Before migration 20261207000003 the log has no
+    //    picture column: the email is logged without it, as before (the sweep then keeps every older picture).
+    const logRow = { enrolment_id: r.id, charity_id: charityId, position, status: "sending" };
+    const logSend = (row: Record<string, unknown>) => db().from("charity_journey_sends").insert(row).select("id").single();
+    let logged = await logSend(logPicture ? { ...logRow, image_path: step.imagePath ?? "" } : logRow);
+    if (logPicture && logged.error && isMissingColumn(logged.error)) {
+      logPicture = false;
+      logged = await logSend(logRow);
+    }
     if (logged.error) {
       // Taken off the journey a moment ago (Undo of "Add my existing donors"): nothing to send.
       if (logged.error.code === "23503") continue;

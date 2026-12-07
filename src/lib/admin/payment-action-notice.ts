@@ -14,6 +14,8 @@ export type PaymentActionKey =
   | "wrong_gateway"
   | "hold_released"
   | "no_dispute_hold"
+  | "monthly_released"
+  | "no_monthly_hold"
   | "closed_unpaid"
   | "not_waiting"
   | "hold_cleared"
@@ -43,6 +45,11 @@ const WORDS: Record<PaymentActionKey, { tone: Tone; text: (d: string) => string 
   wrong_gateway: { tone: "warning", text: (d) => `${d} was paid through a different payment provider from the one this refers to, so nothing was changed. Check the gift at the provider it was paid through.` },
   hold_released: { tone: "success", text: (d) => `The dispute hold on ${lower(d)} was released. The gift goes back on the charity's s18A receipts, and the donor may resume a monthly donation it paused.` },
   no_dispute_hold: { tone: "warning", text: (d) => `${d} had no dispute hold left to release. Nothing was changed.` },
+  monthly_released: {
+    tone: "success",
+    text: () => "The monthly donation was released. It stays paused and nothing is charged: the donor can now resume it from their account.",
+  },
+  no_monthly_hold: { tone: "warning", text: () => "That monthly donation wasn't held any more. Nothing was changed." },
   closed_unpaid: { tone: "success", text: (d) => `${d} was closed unpaid. Nothing is owed, and it isn't counted as a declined card.` },
   not_waiting: { tone: "warning", text: (d) => `${d} is no longer waiting for payment, so nothing was changed. Its current state is shown below.` },
   hold_cleared: { tone: "success", text: (d) => `The hold on ${lower(d)} was released. What is left of the gift goes back on the charity's s18A receipts.` },

@@ -176,6 +176,30 @@ export function winbackViewNote(r: { recent: number; over: number }, lapsedDays:
   return parts.join(" ");
 }
 
+/**
+ * "Add to win-back journey" from the stopped monthly donors list or a keeping-donors "not since" list: everyone on it
+ * is lapsed by what the list is, so the only screen is the cap. The donors on the list (each once, erased ones without
+ * an id dropped), or only those of `chosen` (ticked) on it, at most `cap` in the list's order; `over` counts those past
+ * it so the page can say so rather than quietly cutting them (07/12/2026, as from the Donors list). The live page and
+ * the demo both use this.
+ */
+export function winbackFromList(ids: readonly (string | null | undefined)[], chosen: readonly unknown[] | undefined, cap: number): { ids: string[]; recent: number; over: number } {
+  const picked = chosen ? new Set(chosen.map((x) => String(x).trim().toLowerCase())) : null;
+  const all = [...new Set(ids.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))].filter((id) => !picked || picked.has(id));
+  return { ids: all.slice(0, cap), recent: 0, over: Math.max(0, all.length - cap) };
+}
+
+/**
+ * What the win-back page says when the stopped monthly donors list or a keeping-donors list is longer than the cap.
+ * These lists have no filter to narrow by, but ticks on a later page of the list are checked on their own, so those
+ * donors can be added that way. Empty when nobody is past the cap.
+ */
+export function winbackListNote(list: "stopped" | "keeping", over: number, cap: number): string {
+  if (!over) return "";
+  const who = list === "stopped" ? `monthly ${over === 1 ? "donor" : "donors"} who stopped in this period` : `${over === 1 ? "donor" : "donors"} on this list`;
+  return `We look at ${countText(cap)} donors at a time, so ${countText(over)} more ${who} ${over === 1 ? "isn't" : "aren't"} included. To add them, tick them on the later pages of the list, after the first ${countText(cap)} donors.`;
+}
+
 /** Whether a donor who gave is in the view. */
 export function inView(d: ViewFacts, v: DonorView, c: ViewContext): boolean {
   if (v.group && donorGroup(d, c.now, c.lapsedDays) !== v.group) return false;

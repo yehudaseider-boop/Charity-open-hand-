@@ -12,6 +12,7 @@ import { thankDonorsCounts } from "@/lib/charity/thank-you-page";
 import { carryOnLine } from "@/lib/charity/carry-on-sends";
 import { WEEKLY_LIMIT } from "@/lib/charity/weekly-limit-rule";
 import { formatDate } from "@/lib/dates";
+import { ownSiteHosts } from "@/lib/request-origin";
 import { nextWeekStart } from "@/lib/charity/journey";
 import { createClient } from "@/lib/supabase/server";
 import { thankYouNoteToShow } from "@/lib/charity/thank-you-note";
@@ -114,6 +115,7 @@ export default async function ThankDonorsPage({ params, searchParams }: PageProp
             <ThankYouForm
               action={sendThankDonors.bind(null, id, month)}
               defaultBody={charity.thank_you_en ?? ""}
+              ownHosts={ownSiteHosts()}
               confirm={`Email this thank-you to ${count} ${count === 1 ? "donor" : "donors"} who gave in ${monthLabel(month)}? Once sent it can't be taken back, and you can only send one for this month${month === months[0] ? ". The month isn't over: people who give later this month won't get it" : ""}.`}
             />
           ) : (

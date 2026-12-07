@@ -16,7 +16,10 @@ export type DueMonthly = {
   charityName: string;
   amountCents: number;
   contributionCents: number;
-  /** The donor chose to cover the card charge: this month's cover, from the current rates. 0 or missing when not. */
+  /**
+   * The donor chose to cover the card charge: the charge they agreed to when they set it up, the same every month
+   * (07/12/2026), or today's for one set up before that was saved. 0 or missing when not covered.
+   */
   cardChargeCents?: number;
   chargeDay: number;
   authorizationCode: string;

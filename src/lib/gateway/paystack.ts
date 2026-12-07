@@ -4,6 +4,8 @@ import { keyModeProblem, siteKind } from "./key-mode";
 import { createHash, createHmac } from "node:crypto";
 import { sameSecret } from "@/lib/secret-compare";
 import { isoDateInJhb } from "@/lib/dates";
+import type { PaymentMethod } from "@/config/platform";
+import { onceOffMethods } from "./methods";
 import { GatewayError, type BankAccountCheck, type Payout, type PayoutLine, type CardAuthorization, type ChargeRequest, type CheckoutRequest, type PaymentGateway, type VerifiedTransaction, type WebhookEvent } from "./types";
 
 /** Paystack's name for each bank our application offers (lower case). Banks not listed here are matched by name. */
@@ -273,6 +275,20 @@ function ownerOf(x: { subaccount?: string | { subaccount_code?: string } | null;
   return null;
 }
 
+/** Paystack's own names for our payment methods. Paystack has no Google Pay, so it is left out here. */
+const PAYSTACK_CHANNEL: Partial<Record<PaymentMethod, string>> = { card: "card", apple_pay: "apple_pay", eft: "eft", capitec_pay: "capitec_pay", qr: "qr" };
+
+/**
+ * The `channels` sent on initialize. A monthly donation's first payment is card only: only a card payment gives a
+ * reusable authorisation. A once-off gift gets the methods chosen in platform.ts that Paystack has (card only at
+ * launch); if none of them is Paystack's, card.
+ */
+export function paystackChannels(saveCard: boolean, methods: readonly PaymentMethod[] = onceOffMethods()): string[] {
+  if (saveCard) return ["card"];
+  const named = [...new Set(methods.map((m) => PAYSTACK_CHANNEL[m]).filter((c): c is string => Boolean(c)))];
+  return named.length > 0 ? named : ["card"];
+}
+
 export const paystackGateway: PaymentGateway = {
   name: "paystack",
   /** Its verify answer names the subaccount a split payment went to (see splitAccounts; VERIFY the shape). */
@@ -293,8 +309,8 @@ export const paystackGateway: PaymentGateway = {
         currency: "ZAR",
         reference: req.reference,
         callback_url: req.returnUrl,
-        // Only a card payment gives a reusable authorisation, which a monthly donation needs.
-        ...(req.saveCard ? { channels: ["card"] } : {}),
+        // Always named, so the page never shows a method we haven't chosen (card only at launch, platform.ts).
+        channels: paystackChannels(req.saveCard === true),
         ...splitOrNone(req, paystackGateway.splitsPayments),
         metadata: {
           description: req.description,

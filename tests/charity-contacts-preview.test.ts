@@ -11,7 +11,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
 vi.mock("@/lib/auth", () => ({ requireViewer: async () => ({ userId: "u1", email: "admin@x.co" }) }));
 vi.mock("@/lib/charity/queries", () => ({ loadCharityForManager: async () => ({ charity: { id: "c1", name_en: "Meals Fund", status: "approved" }, priv: null }) }));
-vi.mock("@/lib/charity/team", () => ({ isOwner: async () => true }));
+vi.mock("@/lib/charity/team", () => ({ contactImportRefusal: async () => null }));
 vi.mock("@/lib/charity/charity-actions", () => ({ recordAction: async (...a: unknown[]) => (stored.push({ action: a }), "a1") }));
 vi.mock("@/lib/charity/donor-care", () => ({ listTags: async () => [] }));
 vi.mock("@/lib/charity/contacts-store", () => ({

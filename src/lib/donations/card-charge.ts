@@ -35,8 +35,9 @@ export function cardChargeRates(
 }
 
 /**
- * A monthly donation whose donor chose to cover the card charge: worked out again each month from the current rates,
- * so a change in the provider's rates is followed. Nothing when the rates are not known.
+ * Today's card charge for a monthly donation whose donor chose to cover it, from the current rates. Nothing when the
+ * rates are not known. Since 07/12/2026 a monthly donation collects the charge the donor agreed to, saved when they set
+ * it up (agreed-card-charge.ts); today's is what an older one collects and what the agreed one is compared with.
  */
 export function monthlyCardCharge(amountCents: number, contributionCents: number, covers: boolean, rates: CardChargeRates | null = cardChargeRates()): number {
   // The working-out lives in the dependency-free fees.ts, so the phone app shows the same figure.

@@ -179,6 +179,17 @@ export const platformConfig = {
      * wording before launch (go-live list); switch off to go back to the two ticks.
      */
     singleAgreementTick: true as boolean,
+    /**
+     * How a donor may pay a once-off gift on the payment provider's page (Yehuda, 07/12/2026: card only at launch).
+     * A monthly donation is always card, whatever this says: only a card can be charged again. To widen it later, add
+     * any of "apple_pay", "google_pay", "eft", "capitec_pay" or "qr": each provider's adapter offers the ones it has and
+     * leaves out the rest. Before widening, the s18A receipt's "nature of donation" (printed as "Card (online)") must
+     * come from the method actually used (go-live list, "Receipt nature of donation").
+     */
+    onceOffPaymentMethods: ["card"] as readonly PaymentMethod[],
   },
 } as const;
+
+/** A way to pay on the payment provider's page, in our own words (each gateway adapter maps it to its own). */
+export type PaymentMethod = "card" | "apple_pay" | "google_pay" | "eft" | "capitec_pay" | "qr";
 

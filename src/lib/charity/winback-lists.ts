@@ -1,7 +1,7 @@
 import "server-only";
 import { WINBACK_SCREEN_CAP } from "./journey";
 import { donorIdsInView } from "./donor-view-store";
-import { winbackFromView } from "./donor-view";
+import { winbackFromList, winbackFromView } from "./donor-view";
 import { keepingDetails, keepingListRows, keepingWindow, keepingYearKey } from "./keeping-donors";
 import { loadKeepingDonors } from "./keeping-donors-queries";
 import { lapsedDetails, lapsedPeriod, lapsedPeriodKey } from "./lapsed-monthly";
@@ -31,7 +31,7 @@ export function winbackSource(sp: { list?: unknown; period?: unknown; year?: unk
  * The donors on the list who can be chosen, in the list's order, up to the screening cap: everyone on it, or only those
  * of `chosen` (ticked) on it. Also who else was left out, so the page can say both plainly: `recent` (Donors list
  * only: gave within the charity's lapsed period, so not lapsed; review 07/12/2026) and `over` (past
- * WINBACK_SCREEN_CAP). The page and the add press both call this, so they agree on who can be added.
+ * WINBACK_SCREEN_CAP, on every list). The page and the add press both call this, so they agree on who can be added.
  */
 export async function winbackListScreen(
   charityId: string,
@@ -39,9 +39,9 @@ export async function winbackListScreen(
   chosen?: readonly unknown[],
   now = new Date(),
 ): Promise<{ ids: string[]; recent: number; over: number; lapsedDays: number | null }> {
-  const picked = chosen ? new Set(chosen.map((x) => String(x).trim().toLowerCase())) : null;
-  const keep = (id: string) => !picked || picked.has(id.toLowerCase());
   if (source.list === "donors") {
+    const picked = chosen ? new Set(chosen.map((x) => String(x).trim().toLowerCase())) : null;
+    const keep = (id: string) => !picked || picked.has(id.toLowerCase());
     // The other lists are lapsed by what they are ("not since", "stopped"); a Donors list view can hold anyone, so
     // only its lapsed donors go through, by the same rule as the Lapsed group (the charity's own lapsed period).
     const { ids, data } = await donorIdsInView(charityId, source.view, now);
@@ -53,8 +53,8 @@ export async function winbackListScreen(
     source.list === "stopped"
       ? (await loadLapsedMonthly(charityId, lapsedPeriod(lapsedPeriodKey(source.period), now))).map((r) => lapsedDetails(r).donorId)
       : keepingListRows(await loadKeepingDonors(charityId, keepingWindow(keepingYearKey(source.year), now)), source.list).map((r) => keepingDetails(r).donorId);
-  const all = [...new Set(ids.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))].filter(keep);
-  return { ids: all.slice(0, WINBACK_SCREEN_CAP), recent: 0, over: Math.max(0, all.length - WINBACK_SCREEN_CAP), lapsedDays: null };
+  // Everyone on these lists is lapsed by what the list is; past the cap is counted, and the page says so.
+  return { ...winbackFromList(ids, chosen, WINBACK_SCREEN_CAP), lapsedDays: null };
 }
 
 /** The ids alone (what the add press checks the donors it was given against). */

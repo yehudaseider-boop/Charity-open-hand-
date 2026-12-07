@@ -31,6 +31,51 @@ export function hasWebAddress(text: string): boolean {
   return OTHER_ADDRESS.test(rest) || BARE_DOMAIN.test(rest) || COMMON_ENDING.test(rest);
 }
 
+/**
+ * Web addresses written so they slip past hasWebAddress but a reader (or some mail apps) still follows them: written
+ * out or spaced ("kitchen dot org", "kitchen (dot) org", "kitchen . org . za") or a bare number address ("196.1.2.3").
+ * A full stop then a space ("thank you. Me and the team") is a sentence, not one of these.
+ */
+const ENDINGS = "com|org|net|za|co|io|ly|me|info|biz|ngo|africa|xyz|app|online|site|link|click|top|shop|store|live|church|charity|foundation|fund|gives|donate";
+const WRITTEN_OUT = new RegExp(`\\b[a-z0-9-]+(?:\\s*(?:\\(dot\\)|\\[dot\\])\\s*|\\s+dot\\s+|\\s+\\.\\s+)(?:${ENDINGS})\\b(?:\\s*\\.\\s*za\\b)?`, "gi");
+// No lookbehind: this file also runs in the phone app.
+const NUMBER_ADDRESS = /(?:^|[^\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/g;
+
+/**
+ * Does the text hold a web address, or something that looks like one (Yehuda, 07/12/2026: in a charity's appeal,
+ * thank-you or journey email, flagged for a look)? An address outside Givezy (hasOutsideWebAddress), plus written-out and
+ * number addresses. Outside addresses are refused anyway where they are typed (review 02/12/2026, kept on 07/12/2026), so
+ * in practice the flag is for what slips past those checks. A link to one of `ownHosts` (Givezy's own addresses, the
+ * same rule that lets them through) isn't flagged: it is safe, and would only fill Givezy's list. A plain email address
+ * alone is fine. With no hosts, any web address counts.
+ */
+export function mentionsWebAddress(text: string, ownHosts: readonly string[] = []): boolean {
+  WRITTEN_OUT.lastIndex = 0;
+  NUMBER_ADDRESS.lastIndex = 0;
+  return hasOutsideWebAddress(text, ownHosts) || WRITTEN_OUT.test(text) || NUMBER_ADDRESS.test(text);
+}
+
+/** What the charity sees before sending words that mentionsWebAddress flags. */
+export const WEB_ADDRESS_FLAG = "Your message has a web address in it. Check it's one you mean to send.";
+
+/**
+ * The web addresses (or look-alikes) in the text, for Givezy to look at: at most `max`, each cut to 80 characters.
+ * Links to `ownHosts` are left out, as mentionsWebAddress leaves them out.
+ */
+export function webAddressesIn(text: string, max = 5, ownHosts: readonly string[] = []): string[] {
+  const found: string[] = [];
+  const add = (s: string) => {
+    const v = s.trim().slice(0, 80);
+    if (v && !found.includes(v)) found.push(v);
+  };
+  for (const raw of text.split(/\s+/)) {
+    const token = raw.replace(/^[("'<[]+/, "").replace(/[)"'>\],;:!?.]+$/, "");
+    if (token && (hasOutsideWebAddress(token, ownHosts) || new RegExp(NUMBER_ADDRESS.source).test(token))) add(token);
+  }
+  for (const m of text.matchAll(new RegExp(WRITTEN_OUT.source, "gi"))) add(m[0].replace(/\s+/g, " "));
+  return found.slice(0, max);
+}
+
 const escapeHost = (h: string) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**

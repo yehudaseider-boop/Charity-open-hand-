@@ -21,6 +21,7 @@ vi.mock("@/lib/ops/heartbeat", () => ({ pingHeartbeat: async () => (calls.push("
 vi.mock("@/lib/charity/left-over-donors", () => ({ sweepLeftOverDonors: async () => (calls.push("sweep"), { removed: 0, finished: true }) }));
 vi.mock("@/lib/charity/empty-proof-sweep", () => ({ sweepEmptyProofs: async () => (calls.push("proof sweep"), { charities: 0, proofsRemoved: 0, failed: 0, finished: true }), proofSweepProblem: () => null }));
 vi.mock("@/lib/charity/journey-picture-sweep", () => ({ sweepJourneyPictures: async () => (calls.push("picture sweep"), { charities: 0, picturesRemoved: 0, keptMaybeSent: 0, failed: 0, finished: true }), pictureSweepProblem: () => null }));
+vi.mock("@/lib/charity/invite-sweep", () => ({ sweepExpiredInvites: async () => (calls.push("invite sweep"), { removed: 0, finished: true }), inviteSweepProblem: () => null }));
 vi.mock("@/lib/ops/vercel-housekeeping", () => ({
   runVercelHousekeeping: async () => (calls.push("build and clean-up"), { nightlyBuild: "asked", cleanup: { deleted: 0, failedDeletes: 0, left: 0 } }),
   housekeepingProblems: () => [],

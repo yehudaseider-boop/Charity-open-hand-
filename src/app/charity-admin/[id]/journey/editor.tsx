@@ -19,7 +19,7 @@ import {
   waitRange,
   type JourneyStep,
 } from "@/lib/charity/journey";
-import { cleanThankYouNote, hasWebAddress } from "@/lib/charity/thank-you-note";
+import { WEB_ADDRESS_FLAG, cleanThankYouNote, hasWebAddress, mentionsWebAddress } from "@/lib/charity/thank-you-note";
 import { textEmailHtml } from "@/lib/email/html";
 import { initialFormState, type FormState } from "@/lib/form";
 import type { PictureUpload } from "./actions";
@@ -230,6 +230,8 @@ export function JourneyEditor({
             const subjectLen = cleanSubject(d.subject).length;
             const bodyLen = (cleanThankYouNote(d.body) ?? "").length;
             const link = hasWebAddress(d.body) || hasWebAddress(d.subject);
+            // Written-out ("name dot co dot za") and number addresses pass the block above: flagged, not blocked (07/12/2026).
+            const flagged = !link && mentionsWebAddress(`${d.subject}\n${d.body}`);
             const hint = stepHints(i);
             const example = exampleFor(starter, i);
             return (
@@ -300,6 +302,7 @@ export function JourneyEditor({
                       {bodyLen} of {BODY_MAX} characters{bodyLen > BODY_MAX ? `: ${bodyLen - BODY_MAX} too many` : ""}
                     </p>
                     {link ? <p className="text-sm font-semibold text-danger">Leave out web addresses: we add a button to your page on Givezy ourselves.</p> : null}
+                    {flagged ? <p role="status" className="rounded-card bg-warning-soft p-3 text-sm text-warning">{WEB_ADDRESS_FLAG}</p> : null}
                     {err(`body_${i + 1}`) ? <p role="alert" className="text-sm font-semibold text-danger">{err(`body_${i + 1}`)}</p> : null}
                   </div>
                   {/* A picture above the words (optional): uploaded at once, kept with the email when it is saved. */}

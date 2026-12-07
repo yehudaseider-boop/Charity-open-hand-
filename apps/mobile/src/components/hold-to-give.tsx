@@ -4,6 +4,8 @@ import Svg, { Circle } from "react-native-svg";
 import { haptic } from "@/lib/haptics";
 import { buttonTextFit } from "@/lib/give-checks";
 import { labelWait } from "@/lib/give-stage";
+import { giveButtonHint } from "@/lib/one-tap";
+import { onDown, onOut, onRelease } from "@/lib/give-press";
 import { reduceMotion } from "@/lib/motion";
 import { colors, radius, type } from "@/theme/tokens";
 import { DropBurst } from "./drop-burst";
@@ -12,8 +14,6 @@ import { Text } from "./text";
 
 /** How long the button is held, in milliseconds: long enough to mean it, short enough not to be a chore. */
 export const HOLD_MS = 800;
-/** A press shorter than this is a tap, which shows how to use the button instead of giving. */
-const TAP_MS = 300;
 /** A second quick tap this soon after the hint gives too, for anyone who can't hold a button down. */
 const SECOND_TAP_MS = 3000;
 
@@ -115,8 +115,12 @@ function Tick() {
  * current stage (busyLabel changes with the stage; each stays up at least a moment). The tick and the small burst show
  * only when `confirmed` is true, which the caller sets only once the payment provider has said the gift is paid. A
  * phone set to reduce motion gets the same words with a still arc and a still tick.
+ *
+ * With `oneTap` (07/12/2026, lib/one-tap.ts: the person chose "Give with one tap", or the phone's screen reader or an
+ * Android accessibility service is on) one tap gives at once: no fill, no hint. The caller's label then says "Give"
+ * rather than "Hold to give", and the amount still shows on it.
  */
-export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, confirmed, onConfirm }: { label: string; busyLabel: string; busy: boolean; disabled?: boolean; ready?: boolean; confirmed?: boolean; onConfirm: () => void | Promise<unknown> }) {
+export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, confirmed, oneTap = false, onConfirm }: { label: string; busyLabel: string; busy: boolean; disabled?: boolean; ready?: boolean; confirmed?: boolean; oneTap?: boolean; onConfirm: () => void | Promise<unknown> }) {
   const [progress] = useState(() => new Animated.Value(0));
   const [phase, setPhase] = useState<"idle" | "holding" | "done">("idle");
   const [hint, setHint] = useState(false);
@@ -126,6 +130,10 @@ export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, con
   const downAt = useRef(0);
   /** The press came from a keyboard (Enter or Space), not a finger: it gives at once, like a screen reader. */
   const byKey = useRef(false);
+  /** The fill is running (a ref, so a touch ending reads it as it is now). */
+  const holdingNow = useRef(false);
+  /** Whether one tap gave when this touch went down: turning it on mid-hold never makes letting go give. */
+  const oneTapAtDown = useRef(oneTap);
   const ticks = useRef(0);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busyNow = useRef(busy);
@@ -148,12 +156,14 @@ export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, con
   }, [progress]);
 
   const reset = () => {
+    holdingNow.current = false;
     done.current = false;
     ticks.current = 0;
     setPhase("idle");
     Animated.timing(progress, { toValue: 0, duration: 160, useNativeDriver: false }).start();
   };
   const stopHolding = () => {
+    holdingNow.current = false;
     run.current?.stop();
     if (!done.current) reset();
   };
@@ -188,6 +198,7 @@ export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, con
   const complete = () => {
     if (done.current || off) return;
     done.current = true;
+    holdingNow.current = false;
     setPhase("done");
     setHint(false);
     haptic.firm();
@@ -205,7 +216,9 @@ export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, con
     const kind = (e?.nativeEvent as { type?: string } | undefined)?.type ?? "";
     byKey.current = kind.startsWith("key");
     downAt.current = Date.now();
-    if (byKey.current || off || waiting || done.current) return;
+    oneTapAtDown.current = oneTap;
+    if (onDown({ byKey: byKey.current, oneTap, off, waiting, done: done.current }) !== "start-hold") return;
+    holdingNow.current = true;
     ticks.current = 0;
     setPhase("holding");
     haptic.soft();
@@ -213,28 +226,23 @@ export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, con
     run.current = Animated.timing(progress, { toValue: 1, duration: HOLD_MS, easing: Easing.linear, useNativeDriver: false });
     run.current.start(({ finished }) => finished && complete());
   };
-  // Lifting the finger, sliding it off, or the phone cancelling the touch: never gives, only stops the fill.
+  // Lifting the finger, sliding it off, or the phone cancelling the touch: never gives, and a running fill always
+  // stops (even if one tap was switched on meanwhile).
   const pressOut = () => {
-    if (byKey.current || off || waiting || done.current) return;
-    stopHolding();
+    if (onOut({ holding: holdingNow.current, done: done.current }) === "stop-hold") stopHolding();
   };
-  // Only a release inside the button arrives here. A short one is a tap: the first explains, a second gives (for
-  // anyone who can't hold). A screen reader's double tap, Enter and switch control arrive with no touch just before.
+  // Only a release inside the button arrives here (lib/give-press.ts). A short one is a tap: the first explains, a
+  // second gives (for anyone who can't hold). A screen reader's double tap, Enter and switch control arrive with no
+  // touch just before. On one tap, a release gives at once.
   const press = () => {
-    if (off || done.current) return;
-    if (waiting) {
-      byKey.current = false;
+    const step = onRelease({ off, waiting, done: done.current, byKey: byKey.current, oneTap: oneTapAtDown.current, holding: holdingNow.current, hint, sinceDownMs: Date.now() - downAt.current });
+    byKey.current = false;
+    if (step === "check") {
       void Promise.resolve().then(() => confirmNow.current()).catch(() => undefined);
       return;
     }
-    if (byKey.current) {
-      byKey.current = false;
-      return complete();
-    }
-    const sinceDown = Date.now() - downAt.current;
-    if (sinceDown > 1500) return complete();
-    if (sinceDown >= TAP_MS) return;
-    if (hint) return complete();
+    if (step === "give") return complete();
+    if (step !== "show-hint") return;
     setHint(true);
     if (hintTimer.current) clearTimeout(hintTimer.current);
     hintTimer.current = setTimeout(() => setHint(false), SECOND_TAP_MS);
@@ -262,7 +270,7 @@ export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, con
         onPress={press}
         accessibilityRole="button"
         accessibilityLabel={confirmed ? "Gift confirmed" : busy ? stageWords : label}
-        accessibilityHint="Press and hold for a moment to give. With a screen reader, double tap to give at once."
+        accessibilityHint={giveButtonHint(oneTap)}
         accessibilityState={{ disabled: off, busy: busy && !confirmed }}
         accessibilityActions={[{ name: "activate", label }]}
         onAccessibilityAction={() => (waiting ? void confirmNow.current() : complete())}
@@ -294,7 +302,7 @@ export function HoldToGive({ label, busyLabel, busy, disabled, ready = true, con
         </View>
       ) : null}
       </View>
-      {hint ? (
+      {hint && !oneTap ? (
         <Text variant="label" style={styles.hint} accessibilityLiveRegion="polite">
           Press and hold the button to give. Or tap it twice.
         </Text>

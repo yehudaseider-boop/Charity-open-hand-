@@ -56,3 +56,15 @@ export function monthlyResultTitle(r: MonthlyResult, charityName: string | null)
   const name = charityName?.replace(/\s+/g, " ").trim();
   return `${r.lead}${name ? ` to ${name}` : ""}${r.end}`;
 }
+
+/**
+ * The database's refusal to resume a monthly donation Givezy holds for a disputed payment (set_my_recurring_status:
+ * "... paused while a payment on it is looked into ..."). The account page then says why, instead of "try again".
+ */
+export function isDisputeHoldRefusal(databaseMessage: string | null | undefined): boolean {
+  return typeof databaseMessage === "string" && /looked into/.test(databaseMessage);
+}
+
+/** What the account page says when Resume was refused because Givezy holds the monthly donation (07/12/2026). */
+export const RESUME_REFUSED_HELD =
+  "We couldn't resume that monthly donation, so nothing was charged. Givezy has paused it because a payment on it was disputed with your bank, and it stays paused until we have looked into it.";

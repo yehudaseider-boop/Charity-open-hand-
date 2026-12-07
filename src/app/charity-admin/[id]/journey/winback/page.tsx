@@ -8,7 +8,7 @@ import { requireViewer } from "@/lib/auth";
 import { WINBACK_PRESS_CAP, WINBACK_SCREEN_CAP, chosenDonors, existingSkippedSentence, firstDue } from "@/lib/charity/journey";
 import { journeysV2, planWinbackDonors } from "@/lib/charity/journey-store";
 import { winbackListScreen, winbackSource } from "@/lib/charity/winback-lists";
-import { winbackViewNote } from "@/lib/charity/donor-view";
+import { winbackListNote, winbackViewNote } from "@/lib/charity/donor-view";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { viewerCan } from "@/lib/charity/team";
 import { formatDate } from "@/lib/dates";
@@ -54,14 +54,16 @@ export default async function WinbackPage({ params, searchParams }: PageProps<"/
   const source = winbackSource(sp);
   let raw: string[] = [];
   let plan: Awaited<ReturnType<typeof planWinbackDonors>> | null = null;
-  // From the Donors list: who in the view isn't added because they gave recently, or is past the screening cap.
+  // Who on the list isn't added and why: from the Donors list, those who gave recently; from any list, those past the
+  // screening cap (07/12/2026: said plainly on every list, never cut quietly).
   let viewNote = "";
   let readFailed = false;
   if (source) {
     try {
       const screen = await winbackListScreen(id, source, sp.all === "1" ? undefined : ([] as unknown[]).concat(sp.d ?? []));
       raw = screen.ids;
-      if (source.list === "donors" && screen.lapsedDays !== null) viewNote = winbackViewNote(screen, screen.lapsedDays, WINBACK_SCREEN_CAP);
+      if (source.list === "donors") viewNote = screen.lapsedDays !== null ? winbackViewNote(screen, screen.lapsedDays, WINBACK_SCREEN_CAP) : "";
+      else viewNote = winbackListNote(source.list === "stopped" ? "stopped" : "keeping", screen.over, WINBACK_SCREEN_CAP);
       const { ids } = chosenDonors(raw, WINBACK_SCREEN_CAP);
       plan = ids.length ? await planWinbackDonors(id, ids) : null;
       raw = ids;

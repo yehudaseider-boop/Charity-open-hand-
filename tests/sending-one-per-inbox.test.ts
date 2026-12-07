@@ -16,6 +16,9 @@ const UNIQUE: Record<string, string[]> = {
   charity_donor_thanks: ["charity_id", "donor_id", "week_start"],
   charity_journey_sends: ["enrolment_id", "position"],
 };
+/** Columns a table doesn't have yet (a migration that hasn't run): writing one is refused, as PostgREST does. */
+let missingColumns: Record<string, string[]> = {};
+const refusedWrites: string[] = [];
 
 function from(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
@@ -37,6 +40,11 @@ function from(table: string) {
       return { data: [...gone], error: null };
     }
     if (op.kind === "insert") {
+      const missing = (missingColumns[table] ?? []).find((c) => (op as { rows: Row[] }).rows.some((n) => c in n));
+      if (missing) {
+        refusedWrites.push(`${table}.${missing}`);
+        return { data: null, error: { code: "PGRST204", message: `Could not find the '${missing}' column of '${table}' in the schema cache` } };
+      }
       const added: Row[] = [];
       for (const n of op.rows) {
         const keys = UNIQUE[table];
@@ -177,6 +185,8 @@ beforeEach(() => {
   dropFor = new Set();
   busyFor = new Set();
   nextId = 1;
+  missingColumns = {};
+  refusedWrites.length = 0;
   forgetJourneysV2();
   process.env.SITE_URL = "https://g.test";
   tables = { donations: [], charity_email_opt_outs: [], thank_you_opt_outs: [] };
@@ -360,6 +370,44 @@ describe("a journey email reaches each inbox once a run", () => {
     expect(sent).toEqual([
       { to: "ben@x.co", subject: "Email 1", picture: { url: `https://proj.supabase.test/storage/v1/object/public/charity-public/${path}`, alt: "Children at our club" } },
     ]);
+  });
+
+  it("each email's log row names the picture it carried, or '' for none (07/12/2026)", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://proj.supabase.test";
+    const path = `${C}/journey-aaaaaaaa-1111-4111-8111-111111111111.jpg`;
+    tables.charity_journeys = [{ id: J, kind: "general", campaign_id: null, charity_id: C, enabled: true, switched_on_at: "2026-11-01T00:00:00+02:00" }];
+    tables.charity_journey_steps = [{ ...steps[0], image_path: path, image_alt: "Children at our club" }, steps[1]];
+    tables.charity_journey_enrolments = [enrol("e1", "ben"), { ...enrol("e2", "ann"), next_step: 2 }];
+    tables.donations.push(gift("g3", "ben", "2026-11-05T10:00:00+02:00", "ben@x.co"), gift("g4", "ann", "2026-11-05T11:00:00+02:00", "ann@x.co"));
+    await runJourneys(NOW, Date.now() + 10_000);
+    expect(sent.map((m) => [m.to, m.picture?.url ?? null])).toEqual([
+      ["ben@x.co", `https://proj.supabase.test/storage/v1/object/public/charity-public/${path}`],
+      ["ann@x.co", null],
+    ]);
+    const logs = tables.charity_journey_sends.map((r) => ({ enrolment_id: r.enrolment_id, position: r.position, status: r.status, image_path: r.image_path }));
+    expect(logs).toEqual([
+      { enrolment_id: "e1", position: 1, status: "sent", image_path: path },
+      { enrolment_id: "e2", position: 2, status: "sent", image_path: "" },
+    ]);
+  });
+
+  it("before the migration (no picture column on the log) the emails still go, logged as before", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://proj.supabase.test";
+    missingColumns = { charity_journey_sends: ["image_path"] };
+    const path = `${C}/journey-aaaaaaaa-1111-4111-8111-111111111111.jpg`;
+    tables.charity_journeys = [{ id: J, kind: "general", campaign_id: null, charity_id: C, enabled: true, switched_on_at: "2026-11-01T00:00:00+02:00" }];
+    tables.charity_journey_steps = [{ ...steps[0], image_path: path, image_alt: "Children at our club" }, steps[1]];
+    tables.charity_journey_enrolments = [enrol("e1", "ben"), enrol("e2", "ann")];
+    tables.donations.push(gift("g3", "ben", "2026-11-05T10:00:00+02:00", "ben@x.co"), gift("g4", "ann", "2026-11-05T11:00:00+02:00", "ann@x.co"));
+    const run = await runJourneys(NOW, Date.now() + 10_000);
+    expect(run).toMatchObject({ sent: 2, failed: 0 });
+    expect(sent.map((m) => m.to).sort()).toEqual(["ann@x.co", "ben@x.co"]);
+    expect(tables.charity_journey_sends.map((r) => [r.status, "image_path" in r])).toEqual([
+      ["sent", false],
+      ["sent", false],
+    ]);
+    // Found out on the first email: the second is logged without the column straight away.
+    expect(refusedWrites).toEqual(["charity_journey_sends.image_path"]);
   });
 
   it("a long-standing donor is never enrolled as new because another donor's many gifts filled the read", async () => {

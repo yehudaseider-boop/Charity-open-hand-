@@ -95,4 +95,20 @@ describe("the Payments page", () => {
     tables = { gateway_events: [{ id: "e1", gateway: "paystack", event_type: "payment_succeeded", received_at: ago(45), payload: { data: { reference: "3f9a2c71-0b1d-4e5f-9a8b-123456789abc", customer: { email: "secret@example.co.za" } } } }] };
     expect(await page()).not.toContain("secret@example.co.za");
   });
+
+  it("lists monthly donations whose card charge changed since the donor agreed, with the donor to ask (07/12/2026)", async () => {
+    tables = {
+      recurring_donations: [
+        {
+          id: "r1", status: "active", amount_cents: 20_000, contribution_cents: 1_000, covers_card_charge: true, card_charge_cents: 700, card_charge_changed_at: ago(60),
+          charities: { name_en: "Meals Fund" }, donors: { email: "sarah@example.co.za", first_name: "Sarah", last_name: "Dube", donor_type: "individual" },
+        },
+      ],
+    };
+    const html = await page();
+    expect(html).toContain("Card charge changed since the donor agreed");
+    expect(html).toContain("Sarah Dube · sarah@example.co.za · Meals Fund");
+    expect(html).toContain("Agreed R217 a month, with a card charge of R7.");
+    expect(html).toMatch(/things? needs? a look/);
+  });
 });

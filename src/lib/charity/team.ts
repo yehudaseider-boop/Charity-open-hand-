@@ -105,6 +105,33 @@ export async function viewerAddsProof(charityId: string): Promise<{ ok: boolean;
   return { ok: !refused, givezy: refused === GIVEZY_CANT_ADD_PROOF };
 }
 
+/**
+ * Importing a donor list, and removing an import, need a real owner on the charity's team (Yehuda 07/12/2026, decision
+ * 11): the owner ticks "these people gave our charity their details" for the charity, so a Givezy admin can't do it
+ * on its behalf, though Givezy counts as an owner everywhere else.
+ */
+export const GIVEZY_CANT_IMPORT =
+  "Donor lists are imported or removed by the charity's own owner, because they confirm these people gave the charity their details. A Givezy admin can't do it for them. Nothing was changed.";
+
+/** The line a Givezy admin sees on a charity's Import donors page instead of the import form. */
+export const GIVEZY_IMPORT_NOTE =
+  "Donor lists are imported by the charity's own owner, because they confirm these people gave the charity their details. A Givezy admin can't import or remove them for the charity.";
+
+/** For importing or removing donor contacts: null when the person is the charity's own owner, else the refusal. */
+export async function contactImportRefusal(charityId: string, verb: "import" | "remove"): Promise<string | null> {
+  const viewer = await getViewer();
+  const role = viewer ? await memberRole(charityId, viewer.userId, { teamOnly: true }) : null;
+  if (role === "owner") return null;
+  if (viewer?.isPlatformAdmin && !role) return GIVEZY_CANT_IMPORT;
+  return verb === "import" ? "Only your charity's owner can import donors. Nothing was imported." : "Only your charity's owner can remove imported donors. Nothing was removed.";
+}
+
+/** May the signed-in person import donors here (the page's view of contactImportRefusal)? */
+export async function viewerImportsContacts(charityId: string): Promise<{ ok: boolean; givezy: boolean }> {
+  const refused = await contactImportRefusal(charityId, "import");
+  return { ok: !refused, givezy: refused === GIVEZY_CANT_IMPORT };
+}
+
 export async function listTeam(charityId: string): Promise<Member[]> {
   const db = createAdminClient();
   const { data, error } = await db.from("charity_admins").select("user_id, role, created_at").eq("charity_id", charityId).order("created_at");

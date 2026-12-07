@@ -5,7 +5,7 @@ import { ActionLink, PageHeader } from "@/components/dash";
 import { requireViewer } from "@/lib/auth";
 import { listContactImports } from "@/lib/charity/contacts-store";
 import { loadCharityForManager } from "@/lib/charity/queries";
-import { isOwner } from "@/lib/charity/team";
+import { GIVEZY_IMPORT_NOTE, viewerImportsContacts } from "@/lib/charity/team";
 import { formatDate } from "@/lib/dates";
 import { checkContactImport, importContacts, removeContacts } from "../contact-actions";
 import { ImportContactsForm, RemoveContactsForm } from "../contact-forms";
@@ -17,7 +17,8 @@ export default async function ImportDonorsPage({ params }: PageProps<"/charity-a
   const { id } = await params;
   await requireViewer(`/charity-admin/${id}/donors/import`);
   const { charity } = await loadCharityForManager(id);
-  const [owner, imports] = await Promise.all([isOwner(id), listContactImports(id)]);
+  // Only the charity's own owner imports or removes (a Givezy admin doesn't, for the charity: Yehuda 07/12/2026).
+  const [{ ok: owner, givezy }, imports] = await Promise.all([viewerImportsContacts(id), listContactImports(id)]);
   return (
     <div className="space-y-5">
       <PageHeader
@@ -60,7 +61,7 @@ export default async function ImportDonorsPage({ params }: PageProps<"/charity-a
       {charity.status !== "approved" ? (
         <Notice tone="warning">You can import donors once Givezy has approved your charity.</Notice>
       ) : !owner ? (
-        <Notice>Only your charity&apos;s owner can import donors.</Notice>
+        <Notice>{givezy ? GIVEZY_IMPORT_NOTE : "Only your charity's owner can import donors."}</Notice>
       ) : (
         <Card title="Check and import">
           <ImportContactsForm check={checkContactImport.bind(null, id)} importAction={importContacts.bind(null, id)} />

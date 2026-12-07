@@ -18,6 +18,7 @@ vi.mock("@/lib/auth", () => ({ requirePlatformAdmin: async () => ({ userId: "adm
 
 let reverse: string | Error = "done";
 let released = true;
+let monthlyReleased = true;
 let closedEarly: "done" | "not_pending" = "done";
 let cleared = true;
 let splitClosed: "done" | "not_held" = "done";
@@ -29,6 +30,7 @@ vi.mock("@/lib/donations/reverse", () => ({
     return reverse;
   },
   releaseDisputeHold: async () => released,
+  releaseMonthlyHold: async () => monthlyReleased,
   closeRefundedBeforeConfirm: async () => closedEarly,
   clearReceiptHold: async () => cleared,
   closeHeldSplit: async () => splitClosed,
@@ -68,6 +70,7 @@ async function press(run: () => Promise<unknown>) {
 beforeEach(() => {
   reverse = "done";
   released = true;
+  monthlyReleased = true;
   closedEarly = "done";
   cleared = true;
   splitClosed = "done";
@@ -103,6 +106,13 @@ describe("each button ends with what happened", () => {
     cleared = false;
     expect((await press(() => actions.clearHold(ID))).key).toBe("no_hold");
   });
+  it("releasing a monthly donation held for a dispute (07/12/2026): it stays paused and the donor may resume it", async () => {
+    expect((await press(() => actions.releaseMonthly(ID))).key).toBe("monthly_released");
+    expect(paymentActionNotice("monthly_released", "6f1c2a52")?.text).toMatch(/stays paused and nothing is charged.*resume/);
+    monthlyReleased = false;
+    expect((await press(() => actions.releaseMonthly(ID))).key).toBe("no_monthly_hold");
+    expect((await press(() => actions.releaseMonthly("nope"))).key).toBe("out_of_date");
+  });
   it("the split check: marked paid, or why not", async () => {
     expect((await press(() => actions.acceptSplit(ID))).key).toBe("split_paid");
     confirmed = "pending";
@@ -129,7 +139,7 @@ describe("the words on the page", () => {
     expect(paymentActionNotice("not_paid", "6f1c2a52")?.text).toMatch(/nothing was changed/i);
   });
   it("every outcome an action can send has words", () => {
-    for (const k of ["refunded", "refunded_already", "charged_back", "charged_back_already", "not_paid", "not_found", "hold_released", "no_dispute_hold", "closed_unpaid", "not_waiting", "hold_cleared", "no_hold", "split_paid", "split_pending", "split_failed", "split_review", "split_reversed", "split_handled", "split_closed", "out_of_date", "error"]) {
+    for (const k of ["refunded", "refunded_already", "charged_back", "charged_back_already", "not_paid", "not_found", "hold_released", "no_dispute_hold", "monthly_released", "no_monthly_hold", "closed_unpaid", "not_waiting", "hold_cleared", "no_hold", "split_paid", "split_pending", "split_failed", "split_review", "split_reversed", "split_handled", "split_closed", "out_of_date", "error"]) {
       expect(paymentActionNotice(k, "6f1c2a52"), k).not.toBeNull();
     }
   });

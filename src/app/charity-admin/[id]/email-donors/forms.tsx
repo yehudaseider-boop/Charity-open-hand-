@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { ActionForm } from "@/components/forms/action-form";
 import { blueAction, field } from "@/components/dash";
 import { APPEAL_BODY_MAX, APPEAL_SUBJECT_MAX, APPEALS_PER_MONTH } from "@/lib/charity/appeals-rules";
+import { WEB_ADDRESS_FLAG, mentionsWebAddress } from "@/lib/charity/thank-you-note";
 import { WEEKLY_LIMIT } from "@/lib/charity/weekly-limit-rule";
 import type { FormState } from "@/lib/form";
 import type { AppealCheck } from "./actions";
@@ -24,6 +25,7 @@ export function AppealForm({
   initialBody = "",
   fromGivy = false,
   draftId,
+  ownHosts = [],
 }: {
   check: (s: AppealCheck, f: FormData) => Promise<AppealCheck>;
   test: (s: FormState, f: FormData) => Promise<FormState>;
@@ -36,6 +38,8 @@ export function AppealForm({
   fromGivy?: boolean;
   /** That draft's id: the server shows it in the app only with this, and removes the draft once it is sent. */
   draftId?: string;
+  /** Givezy's own addresses (ownSiteHosts): links to these are safe, so they are not flagged. */
+  ownHosts?: readonly string[];
 }) {
   const [inApp, setInApp] = useState(fromGivy);
   const [subject, setSubject] = useState(initialSubject);
@@ -54,6 +58,8 @@ export function AppealForm({
   };
   const [preview, runCheck, checking] = useActionState(safeCheck, { state: "idle" } as AppealCheck);
   const stale = preview.state === "checked" && checkedFor !== now;
+  // A web address in the words is flagged before sending, not blocked (Yehuda, 07/12/2026): mail apps make it a link.
+  const flagged = mentionsWebAddress(`${subject}\n${body}`, ownHosts);
   const fields = (f: FormData) => {
     f.set("subject", subject);
     f.set("body", body);
@@ -148,13 +154,14 @@ export function AppealForm({
                 </p>
               ) : null}
               <p className="text-muted">Anyone who has already had {APPEALS_PER_MONTH} emails from you in the last 30 days is left out too, and counted after sending.</p>
+              {flagged ? <p role="status" className="rounded-card bg-warning-soft p-3 text-warning">{WEB_ADDRESS_FLAG}</p> : null}
               <ActionForm action={async (s, f) => (fields(f), test(s, f))} submitLabel="Send me a test" pendingLabel="Sending the test…" />
               {preview.count ? (
                 <ActionForm
                   action={async (s, f) => (fields(f), f.set("fingerprint", preview.fingerprint), send(s, f))}
                   submitLabel={`Send to ${preview.count} ${preview.count === 1 ? "donor" : "donors"}`}
                   pendingLabel="Sending… keep this page open"
-                  confirm={`Send "${subject.trim()}" to ${preview.count} ${preview.count === 1 ? "donor" : "donors"}? Sent emails can't be called back.`}
+                  confirm={`Send "${subject.trim()}" to ${preview.count} ${preview.count === 1 ? "donor" : "donors"}? Sent emails can't be called back.${flagged ? ` ${WEB_ADDRESS_FLAG}` : ""}`}
                   confirmLabel="Yes, send it"
                 />
               ) : null}

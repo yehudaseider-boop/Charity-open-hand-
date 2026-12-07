@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePlatformAdmin } from "@/lib/auth";
-import { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, recordPartialRefund, releaseDisputeHold, reverseDonation, refundsOnGift, sameAmountRefunds, type ReverseKind } from "@/lib/donations/reverse";
+import { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, recordPartialRefund, releaseDisputeHold, releaseMonthlyHold, reverseDonation, refundsOnGift, sameAmountRefunds, type ReverseKind } from "@/lib/donations/reverse";
 import type { FormState } from "@/lib/form";
 import { isUuid } from "@/lib/ids";
 import { COMMA_THOUSANDS_MESSAGE, formatRand, looksLikeAmount, parseRandToCents, usesCommaThousands } from "@/lib/money";
@@ -56,6 +56,15 @@ export async function markDonation(donationId: string, kind: ReverseKind): Promi
 export async function releaseHold(donationId: string): Promise<void> {
   const viewer = await requirePlatformAdmin();
   await finish(donationId, async () => ((await releaseDisputeHold(donationId, viewer.userId)) ? "hold_released" : "no_dispute_hold"));
+}
+
+/**
+ * A monthly donation held for a dispute, released on its own once a person has checked the dispute at the payment
+ * provider (Yehuda, 07/12/2026). It stays paused; the donor may resume it. Asked first on the page. Logged.
+ */
+export async function releaseMonthly(recurringId: string): Promise<void> {
+  const viewer = await requirePlatformAdmin();
+  await finish(recurringId, async () => ((await releaseMonthlyHold(recurringId, viewer.userId)) ? "monthly_released" : "no_monthly_hold"));
 }
 
 /** A payment refunded before it was confirmed, checked in the gateway: closed unpaid, never as a declined card. Logged. */

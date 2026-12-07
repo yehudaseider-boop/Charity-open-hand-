@@ -13,6 +13,7 @@ const groups = [
       { href: "/admin/charities", label: "Charities" },
       { href: "/admin/payments", label: "Payments" },
       { href: "/admin/receipts", label: "s18A receipts" },
+      { href: "/admin/emails", label: "Emails with a web address" },
     ],
   },
   { title: "Content", tabs: [{ href: "/admin/featured", label: "Cause of the week" }, { href: "/admin/causes", label: "Causes" }] },

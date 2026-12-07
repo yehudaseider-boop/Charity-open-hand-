@@ -7,7 +7,7 @@ import { createHash, createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { paystackGateway } = await import("@/lib/gateway/paystack");
+const { paystackGateway, paystackChannels } = await import("@/lib/gateway/paystack");
 const { GatewayError } = await import("@/lib/gateway/types");
 
 type Call = { url: string; init?: RequestInit; body: Record<string, unknown> | null };
@@ -286,7 +286,8 @@ describe("monthly donations", () => {
     expect(calls[0].body).toMatchObject({ channels: ["card"] });
     calls.length = 0;
     await paystackGateway.createCheckout({ ...base, charityAccountRef: "ACCT_charity1", feeBearer: "charity" });
-    expect(calls[0].body).not.toHaveProperty("channels");
+    // A once-off gift is card only too at launch (Yehuda, 07/12/2026): always named, never Paystack's default list.
+    expect(calls[0].body).toMatchObject({ channels: ["card"] });
   });
 
   it("charges a saved card with the same split as a first payment", async () => {
@@ -655,5 +656,25 @@ describe("deposits in a time budget", () => {
     const out = await paystackGateway.listPayouts({ charityId: "c1", charityAccountRef: ours, since: "2026-10-01", deadline: Date.now() - 1 });
     expect(out).toEqual([]);
     expect(calls.some((c) => c.url.includes("/transactions"))).toBe(false);
+  });
+});
+
+describe("payment methods for a once-off gift (one setting in platform.ts)", () => {
+  it("is card only at launch", async () => {
+    const { platformConfig } = await import("@/config/platform");
+    expect(platformConfig.checkout.onceOffPaymentMethods).toEqual(["card"]);
+    expect(paystackChannels(false)).toEqual(["card"]);
+  });
+
+  it("follows the setting when it is widened, keeping only methods Paystack has", () => {
+    expect(paystackChannels(false, ["card", "apple_pay", "capitec_pay", "eft", "qr"])).toEqual(["card", "apple_pay", "capitec_pay", "eft", "qr"]);
+    // Google Pay isn't Paystack's: left out, never sent as a name Paystack doesn't know.
+    expect(paystackChannels(false, ["card", "google_pay"])).toEqual(["card"]);
+  });
+
+  it("never sends an empty list, and a monthly donation's first payment stays card whatever the setting says", () => {
+    expect(paystackChannels(false, [])).toEqual(["card"]);
+    expect(paystackChannels(false, ["google_pay"])).toEqual(["card"]);
+    expect(paystackChannels(true, ["apple_pay", "eft"])).toEqual(["card"]);
   });
 });

@@ -157,7 +157,7 @@ vi.mock("@/lib/donations/confirm", () => ({
   },
 }));
 
-const { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, handleDispute, handleRefund, recordPartialRefund, releaseDisputeHold, reverseDonation } = await import("@/lib/donations/reverse");
+const { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, handleDispute, handleRefund, recordPartialRefund, releaseDisputeHold, releaseMonthlyHold, reverseDonation } = await import("@/lib/donations/reverse");
 
 const gift = (over: Partial<Donation> = {}): Donation => ({
   id: "d1", gateway: "paystack", gateway_ref: "ref-1", status: "paid", amount_cents: 20_000, total_charged_cents: 20_000, refunded_cents: 0, receipt_hold: null, ...over,
@@ -515,6 +515,23 @@ describe("monthly donations behind a reversed payment", () => {
     expect(recurring[0]).toMatchObject({ status: "paused", held_reason: null });
     expect(await releaseDisputeHold("d1", "admin-1")).toBe(false);
     expect(audits.at(-1)?.action).toBe("recurring.hold_released");
+  });
+
+  it("held until Givezy releases it (07/12/2026): Admin's Release clears only the monthly hold, keeps it paused, and is logged", async () => {
+    await handleDispute("paystack", "ref-1", "opened", null, "ev1");
+    expect(recurring[0]).toMatchObject({ status: "paused", held_reason: "a payment was disputed" });
+    // A resolved dispute never releases it by itself.
+    await handleDispute("paystack", "ref-1", "resolved", "won", "ev2");
+    expect(recurring[0].held_reason).toBe("a payment was disputed");
+    expect(await releaseMonthlyHold("rec1", "admin-1")).toBe(true);
+    expect(recurring[0]).toMatchObject({ status: "paused", held_reason: null });
+    // The gift's own s18A receipt hold is a separate decision.
+    expect(donations[0].receipt_hold).toBe("dispute open");
+    expect(audits.at(-1)).toMatchObject({ action: "recurring.hold_released", entityId: "rec1", actorUserId: "admin-1" });
+    // Pressed twice: nothing more happens and nothing more is logged.
+    const logged = audits.length;
+    expect(await releaseMonthlyHold("rec1", "admin-1")).toBe(false);
+    expect(audits.length).toBe(logged);
   });
 
   it("a refund in another currency is never matched by its number alone", async () => {

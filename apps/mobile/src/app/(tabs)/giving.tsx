@@ -25,6 +25,7 @@ import { gifts, givenElsewhere as sampleElsewhere, recurring as sampleRecurring,
 import { ddmmyyyy, hhmm, jhbDay, jhbToday, metaLine, rand } from "@/lib/format";
 import { openGiveScreen } from "@/lib/give-entry";
 import { helpLine } from "@/lib/help";
+import { cardChargeChangedWords, DISPUTE_HELD_WORDS } from "@shared/donations/monthly-reasons";
 import { byCharity, groupByMonth, percentOf, taxYearsGiven } from "@/lib/giving";
 import { goalProgress, knownLabels, MAX_GOALS, monthTiles, type Goal } from "@/lib/goals";
 import { monthDetail } from "@/lib/month-detail";
@@ -730,7 +731,7 @@ export default function Giving() {
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={{ fontSize: 17, fontFamily: fonts.bodySemibold }}>{r.charityName}</Text>
                         <Text variant="bodyMuted" style={{ fontSize: 16 }}>
-                          {monthlyAmountLine(r)} · {r.status === "failed" ? (r.needsCard ? "Stopped: the card was declined" : "Stopped: start a new monthly donation") : r.needsCard && r.status === "active" ? "Card declined: tap to update" : r.status === "cancelled" ? "Cancelled" : r.status === "paused" ? (r.syncing ? "Pause requested" : "Paused") : r.nextDate ? nextChargeText(r.nextDate, jhbToday()) : "Active"}
+                          {monthlyAmountLine(r)} · {r.status === "failed" ? (r.needsCard ? "Stopped: the card was declined" : "Stopped: start a new monthly donation") : r.needsCard && r.status === "active" ? "Card declined: tap to update" : r.status === "cancelled" ? "Cancelled" : r.status === "paused" ? (r.heldByGivezy ? "Paused by Givezy" : r.syncing ? "Pause requested" : "Paused") : r.nextDate ? nextChargeText(r.nextDate, jhbToday()) : "Active"}
                         </Text>
                         {/* The line above isn't the whole amount when one was added on our website (review 07/12/2026). */}
                         {monthlyWebsiteExtraMark(r) ? <Text variant="label" style={{ color: colors.ink }}>{monthlyWebsiteExtraMark(r)}</Text> : null}
@@ -765,10 +766,12 @@ export default function Giving() {
             <View style={{ gap: 4 }}>
               <Text variant="label">Monthly donation</Text>
               <Text variant="h2">{open.charityName}</Text>
-              <Text variant="bodyMuted">{monthlyAmountLine(open)} · {open.status === "failed" ? "stopped" : open.status === "cancelled" ? "cancelled" : open.status === "paused" ? "paused" : open.nextDate ? nextChargeText(open.nextDate, jhbToday(), true) : "active"}</Text>
+              <Text variant="bodyMuted">{monthlyAmountLine(open)} · {open.status === "failed" ? "stopped" : open.status === "cancelled" ? "cancelled" : open.status === "paused" ? (open.heldByGivezy ? "paused by Givezy" : "paused") : open.nextDate ? nextChargeText(open.nextDate, jhbToday(), true) : "active"}</Text>
               {monthlyAmountParts(open) ? <Text variant="label">Each month: {monthlyAmountParts(open)}.</Text> : null}
               {monthlyWebsiteExtraNote(open) ? <Text variant="label">{monthlyWebsiteExtraNote(open)}</Text> : null}
             </View>
+            {/* The card charge's rates changed since they agreed (07/12/2026): the agreed amount is still what is collected. */}
+            {open.cardChargeChanged && (open.status === "active" || open.status === "paused") ? <Text>{cardChargeChangedWords(null)}</Text> : null}
             {!preview ? (
               <>
                 {open.status === "failed" ? (
@@ -803,12 +806,21 @@ export default function Giving() {
                         <Button label={cardBusy ? "Opening…" : "Update card"} disabled={cardBusy} onPress={() => void updateCard(open.id)} />
                       </View>
                     ) : null}
-                    <Button
-                      variant={open.needsCard && open.status === "active" ? "secondary" : undefined}
-                      label={busy ? "Saving…" : open.status === "paused" ? "Resume" : "Pause"}
-                      disabled={busy}
-                      onPress={() => changeRecurring(open.id, open.status === "paused" ? "active" : "paused")}
-                    />
+                    {open.status === "paused" && open.heldByGivezy ? (
+                      // Held by Givezy for a disputed payment (07/12/2026): why, that nothing is charged, and how to
+                      // reach a person, instead of Resume (the server refuses to resume it too).
+                      <View style={{ gap: 10 }}>
+                        <Text>{DISPUTE_HELD_WORDS}</Text>
+                        <Text variant="label">{helpLine()}</Text>
+                      </View>
+                    ) : (
+                      <Button
+                        variant={open.needsCard && open.status === "active" ? "secondary" : undefined}
+                        label={busy ? "Saving…" : open.status === "paused" ? "Resume" : "Pause"}
+                        disabled={busy}
+                        onPress={() => changeRecurring(open.id, open.status === "paused" ? "active" : "paused")}
+                      />
+                    )}
                     <Pressable accessibilityRole="button" onPress={() => setConfirmCancel(true)} style={styles.cancel}>
                       <Text style={[type.button, { color: colors.danger }]}>Cancel monthly donation</Text>
                     </Pressable>

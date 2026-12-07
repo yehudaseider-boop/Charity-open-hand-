@@ -15,7 +15,7 @@ import { markRetryGone, markRetryUnknown, recordFailedEmail } from "@/lib/email/
 import { wasCutOff } from "@/lib/email/retry-plan";
 import { newCardPendingFor } from "./new-card";
 import { DECLINED_REASON } from "./monthly-reasons";
-import { monthlyCardCharge } from "./card-charge";
+import { AGREED_CHARGE_COLUMNS, chargeFlagPatch, isMissingColumnError, monthlyChargeOf } from "./agreed-card-charge";
 import { canIssue18a } from "@/lib/charities";
 
 type DueRow = {
@@ -23,6 +23,10 @@ type DueRow = {
   amount_cents: number;
   contribution_cents: number;
   covers_card_charge: boolean | null;
+  /** The card charge agreed when it was set up (07/12/2026); missing before its migration, null for older ones. */
+  card_charge_cents?: number | string | null;
+  /** Set while today's rates give another card charge than the one agreed (the donor is to be asked again). */
+  card_charge_changed_at?: string | null;
   charge_day: number;
   authorization_encrypted: string;
   card_last4: string | null;
@@ -72,10 +76,10 @@ export function supabaseMonthlyStore(): MonthlyStore {
   return {
     async due(now, limit) {
       const gateway = getGateway();
-      const rows = must(
-        await db
+      const read = (extra: string) =>
+        db
           .from("recurring_donations")
-          .select("id, amount_cents, contribution_cents, covers_card_charge, charge_day, authorization_encrypted, card_last4, last_paid_period, attempt_period, failed_attempts, next_charge_at, first_donation_id, charities(slug, name_en)")
+          .select(`id, amount_cents, contribution_cents, covers_card_charge, charge_day, authorization_encrypted, card_last4, last_paid_period, attempt_period, failed_attempts, next_charge_at, first_donation_id, charities(slug, name_en)${extra}`)
           .eq("status", "active")
           .eq("gateway", gateway.name)
           .not("authorization_encrypted", "is", null)
@@ -85,9 +89,13 @@ export function supabaseMonthlyStore(): MonthlyStore {
           .or(`last_attempt_at.is.null,last_attempt_at.lt.${new Date(now.getTime() - 10 * 60_000).toISOString()}`)
           .order("last_attempt_at", { ascending: true, nullsFirst: true })
           .order("next_charge_at")
-          .limit(limit),
-        "list the monthly donations that are due",
-      ) as unknown as DueRow[];
+          .limit(limit);
+      // The agreed card charge (07/12/2026). Before its migration has run the columns aren't there: read without them,
+      // and every monthly donation is collected with today's charge, as before.
+      let withAgreed = await read(`, ${AGREED_CHARGE_COLUMNS}`);
+      const agreedColumns = !(withAgreed.error && isMissingColumnError(withAgreed.error));
+      if (!agreedColumns) withAgreed = await read("");
+      const rows = must(withAgreed, "list the monthly donations that are due") as unknown as DueRow[];
       await holdOtherGateway(db, gateway.name, now);
       const out: DueMonthly[] = [];
       const unreadable: { id: string; message: string }[] = [];
@@ -106,13 +114,23 @@ export function supabaseMonthlyStore(): MonthlyStore {
           await db.from("recurring_donations").update({ last_attempt_at: now.toISOString() }).eq("id", r.id);
           continue;
         }
+        // The card charge the donor agreed to, the same every month; today's for one set up before it was saved.
+        const charge = monthlyChargeOf(r);
+        if (agreedColumns) {
+          // The rates changed since they agreed: still the agreed amount, and flagged so they can be asked again.
+          const flag = chargeFlagPatch(charge.rateChanged, r.card_charge_changed_at, now);
+          if (flag) {
+            const flagged = await db.from("recurring_donations").update(flag).eq("id", r.id);
+            if (flagged.error) console.error("[monthly] could not record that the card charge changed", r.id, flagged.error);
+          }
+        }
         out.push({
           id: r.id,
           charitySlug: r.charities.slug,
           charityName: r.charities.name_en,
           amountCents: Number(r.amount_cents),
           contributionCents: Number(r.contribution_cents),
-          cardChargeCents: monthlyCardCharge(Number(r.amount_cents), Number(r.contribution_cents), r.covers_card_charge === true),
+          cardChargeCents: charge.cents,
           chargeDay: r.charge_day,
           authorizationCode,
           email: details.data.email as string,

@@ -40,7 +40,7 @@ describe("opening a charity's dashboard (every page, and the frame around it)", 
     if (table === "charities") return { data: { id: ID, name_en: "Meals", status: "approved" }, error: null };
     if (table === "charity_private")
       return has(calls, "select", "charity_id, contact_name, contact_email, contact_phone, notify_donations")
-        ? { data: { charity_id: ID, contact_name: "Jo" }, error: null }
+        ? { data: { charity_id: ID, contact_name: "Jo", contact_email: "jo@meals.test", contact_phone: "0821234567" }, error: null }
         : { data: { bank_name: "Bank", bank_account_holder: "Meals", bank_account_last4: "1234", bank_branch_code: "250655", bank_verified_at: null }, error: null };
     if (table === "charity_documents") return { data: has(calls, "eq", "document_type", "bank_confirmation") ? [{ id: "letter" }] : [], error: null };
     return { data: [], error: null };
@@ -52,8 +52,11 @@ describe("opening a charity's dashboard (every page, and the frame around it)", 
     expect(n).toBe(2);
     // A viewer learns that a bank account and the bank letter are there, never the account itself.
     expect(result.canBank).toBe(false);
-    expect(result.priv).toMatchObject({ bank_set: true, bank_account_last4: null, bank_name: null, contact_name: "Jo" });
+    expect(result.priv).toMatchObject({ bank_set: true, bank_account_last4: null, bank_name: null });
     expect(result.documentTypes).toContain("bank_confirmation");
+    // Nor the charity's own contact person, email or phone (Yehuda, 07/12/2026), only that they are saved.
+    expect(result.canDetails).toBe(false);
+    expect(result.priv).toMatchObject({ contact_name: null, contact_email: null, contact_phone: null, contact_set: true });
   });
 
   it("gives the owner the bank account, in the same two rounds", async () => {
@@ -62,6 +65,16 @@ describe("opening a charity's dashboard (every page, and the frame around it)", 
     expect(n).toBe(2);
     expect(result.canBank).toBe(true);
     expect(result.priv).toMatchObject({ bank_set: true, bank_account_last4: "1234", bank_name: "Bank" });
+    expect(result.canDetails).toBe(true);
+    expect(result.priv).toMatchObject({ contact_name: "Jo", contact_email: "jo@meals.test", contact_phone: "0821234567", contact_set: true });
+  });
+
+  it("gives finance, fundraisers and admins the charity's own contact details, without the bank for the last two", async () => {
+    for (const role of ["admin", "finance", "fundraiser"]) {
+      answerWith(charity(role));
+      const { result } = await rounds(() => loadCharityForManager(ID));
+      expect([role, result.canDetails, result.priv?.contact_email]).toEqual([role, true, "jo@meals.test"]);
+    }
   });
 
   it("shows a stranger 'not found' and reads nothing about the charity", async () => {

@@ -5,7 +5,7 @@
  * collect. Opened from the email or the website, the payment is as the monthly donation was set up. The database,
  * the charity, the payment provider and the card charge are stand-ins.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 process.env.ENCRYPTION_KEY = Buffer.alloc(32, 5).toString("base64");
@@ -187,6 +187,26 @@ describe("Update my card from the email or the website", () => {
     expect(r).toMatchObject({ ok: true });
     expect(checkouts[0]).toMatchObject({ totalCents: 21_630, lines: { charityCents: 20_630, contributionCents: 1_000 } });
     expect(checkouts[0].returnUrl).not.toMatch(/from=app/);
+  });
+});
+
+describe("Update my card after the card-charge rates changed (07/12/2026)", () => {
+  // Agreed when the rates were higher: R7 on R200 + R10. Today's made-up rate (3%) gives R6.30.
+  beforeEach(() => void Object.assign(monthly, { card_charge_cents: 700 }));
+  afterEach(() => void delete (monthly as Record<string, unknown>).card_charge_cents);
+
+  it("charges the saved card charge, not today's, and says later months collect the agreed amount", async () => {
+    const offer = await loadNewCardOffer(RID, NOW);
+    expect(offer).toMatchObject({ ok: true, contributionCents: 1_000, cardChargeCents: 700, totalCents: 21_700, monthlyTotalCents: 21_700 });
+    expect(await startNewCardPayment(RID, NOW)).toMatchObject({ ok: true });
+    expect(stored).toEqual([{ amountCents: 20_000, contributionCents: 1_000, cardChargeCents: 700, totalCents: 21_700 }]);
+    expect(checkouts[0]).toMatchObject({ totalCents: 21_700, lines: { charityCents: 20_700, contributionCents: 1_000 } });
+    expect(monthlyUpdates).toEqual([]);
+  });
+
+  it("from the app (no contribution on this payment): this payment's charge is worked out on what it holds; later months stay as agreed", async () => {
+    const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+    expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 600, totalCents: 20_600, monthlyTotalCents: 21_700 });
   });
 });
 

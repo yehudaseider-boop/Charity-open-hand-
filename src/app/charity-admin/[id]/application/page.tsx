@@ -45,7 +45,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const sp = await searchParams;
   const { step: asked } = sp as { step?: string };
   await requireViewer(`/charity-admin/${id}/application`);
-  const { charity, priv, documents, documentTypes, canBank } = await loadCharityForManager(id);
+  const { charity, priv, documents, documentTypes, canBank, canDetails } = await loadCharityForManager(id);
   const owner = await isOwner(id);
   // A role without the application (finance, fundraiser, viewer) sees it read-only (team roles, 10/11/2026).
   const canApply = await viewerCan(id, "application");
@@ -156,7 +156,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                 charity={{ address_line1: charity.address_line1, address_line2: charity.address_line2, suburb: charity.suburb, city: charity.city, postal_code: charity.postal_code }}
               />
             ) : null}
-            {step.key === "contact" ? (owner ? <ContactForm action={saveContact.bind(null, id)} priv={priv} /> : <ContactReadOnly priv={priv} />) : null}
+            {step.key === "contact" ? (owner ? <ContactForm action={saveContact.bind(null, id)} priv={priv} /> : <ContactReadOnly priv={priv} hidden={!canDetails} />) : null}
             {step.key === "bank" ? (
               <>
                 <p className="mb-3 text-sm text-muted">
@@ -220,7 +220,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       ) : (
         <>
           <Card title="Organisation"><OrganisationSummary c={charity} /></Card>
-          <Card title="Contact and bank"><PrivateSummary p={priv} hideBank={!canBank} /></Card>
+          <Card title="Contact and bank"><PrivateSummary p={priv} hideBank={!canBank} hideContact={!canDetails} /></Card>
           {/* The contact person can change at any time: our emails (approval, bank changes) go to them. */}
           <Card title="Contact person">
             {owner ? (
@@ -229,7 +229,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                 <ContactForm action={saveContact.bind(null, id)} priv={priv} />
               </>
             ) : (
-              <ContactReadOnly priv={priv} />
+              <ContactReadOnly priv={priv} hidden={!canDetails} />
             )}
           </Card>
           <Card title="Documents"><DocumentList docs={documents} /></Card>

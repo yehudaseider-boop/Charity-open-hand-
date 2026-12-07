@@ -3,6 +3,7 @@
 import { createContext, startTransition, useActionState, useContext, useMemo, useRef, useState } from "react";
 import { initialFormState, type FormState } from "@/lib/form";
 import { THANKS_PER_HOUR } from "@/lib/charity/donor-view";
+import { WEB_ADDRESS_FLAG, mentionsWebAddress } from "@/lib/charity/thank-you-note";
 import type { ChosenCheck } from "./bulk-actions";
 
 /**
@@ -162,13 +163,15 @@ const blueButton = "pressable inline-flex min-h-11 items-center justify-center r
  * The blue bar for the chosen donors, and the ask-first panels it opens. Only shows once someone is chosen. On a phone
  * it sits after the list, stuck to the bottom of the screen; on a laptop above the list, stuck to the top.
  */
-export function BulkBar({ actions, winback: winbackTo, charityName, replyTo, tagNames }: {
+export function BulkBar({ actions, winback: winbackTo, charityName, replyTo, tagNames, ownHosts = [] }: {
   actions: BulkActions;
   /** The win-back page ("…/journey/winback?list=donors") and how many hand-ticked donors one link carries. */
   winback?: { base: string; max: number };
   charityName: string;
   replyTo: string | null;
   tagNames: string[];
+  /** Givezy's own addresses (ownSiteHosts): links to these are safe, so they are not flagged. */
+  ownHosts?: readonly string[];
 }) {
   const s = useSelection();
   const [mode, setMode] = useState<Mode>(null);
@@ -269,6 +272,8 @@ export function BulkBar({ actions, winback: winbackTo, charityName, replyTo, tag
                 <span id="thank-hint" className="mt-1 block text-xs text-muted">Up to 1 000 characters, plain text. They see their first name above it and your charity&apos;s name below.</span>
               </label>
               {thankState.fieldErrors?.body ? <p role="alert" className="text-danger">{thankState.fieldErrors.body}</p> : null}
+              {/* Flagged, not blocked (Yehuda, 07/12/2026): mail apps turn a typed web address into a link. */}
+              {mentionsWebAddress(body, ownHosts) ? <p role="status" className="rounded-card bg-warning-soft p-3 text-warning">{WEB_ADDRESS_FLAG}</p> : null}
               <div className="flex flex-wrap items-center gap-3">
                 <button disabled={sending || !body.trim()} className={blueButton}>
                   {sending ? "Sending…" : `Yes, send ${now === 1 ? "1 thank-you" : `${count(now)} thank-yous`}`}

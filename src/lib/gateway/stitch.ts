@@ -5,6 +5,8 @@ import { sameSecret } from "@/lib/secret-compare";
 import { gatewayTimeoutOverride } from "./timeout";
 import { keyModeProblem, siteKind } from "./key-mode";
 import { stitchSigningSecret, stitchSigningSecretUsable } from "./settings";
+import type { PaymentMethod } from "@/config/platform";
+import { onceOffMethods } from "./methods";
 import { GatewayError, type CardAuthorization, type ChargeRequest, type CheckoutRequest, type PaymentGateway, type VerifiedTransaction, type WebhookEvent } from "./types";
 
 /**
@@ -546,6 +548,19 @@ export function webhookSignature(secret: string, id: string, timestamp: string, 
 /** Dispute events (a Stitch "Technical Preview"): the opening event and the four closing ones. */
 const DISPUTE_CLOSED = new Set(["dispute.won", "dispute.lost", "dispute.auto_accepted", "dispute.partially_accepted"]);
 
+/**
+ * Which methods Stitch's page offers for a once-off gift: those chosen in platform.ts that Stitch has (card, Apple Pay,
+ * Google Pay). Card only at launch (Yehuda, 07/12/2026). Pay by Bank ("eft" here) is always off: it needs a bank
+ * beneficiary, which we don't set up. If nothing chosen is Stitch's, card, so the page always has a way to pay.
+ * A monthly donation's first payment is a card consent, which is card only by its nature.
+ */
+export function stitchPaymentMethods(methods: readonly PaymentMethod[] = onceOffMethods()) {
+  const applePay = methods.includes("apple_pay");
+  const googlePay = methods.includes("google_pay");
+  const card = methods.includes("card") || (!applePay && !googlePay);
+  return { card: { enabled: card }, applePay: { enabled: applePay }, googlePay: { enabled: googlePay }, eft: { enabled: false } };
+}
+
 export const stitchGateway: PaymentGateway = {
   name: "stitch",
   /** A real gateway: real money moves. */
@@ -602,8 +617,8 @@ export const stitchGateway: PaymentGateway = {
         expireAt,
         // Single destination, ZAR only. The destination goes inside the split, never as a top-level merchant.
         splitSettlements: splitFor(req),
-        // Cards and the phone wallets on Stitch's page. Pay by Bank is switched off (it needs a bank beneficiary).
-        paymentMethods: { card: { enabled: true }, applePay: { enabled: true }, googlePay: { enabled: true }, eft: { enabled: false } },
+        // The methods chosen in platform.ts (card only at launch). Pay by Bank stays off (it needs a bank beneficiary).
+        paymentMethods: stitchPaymentMethods(),
         payerInformation,
       },
     );

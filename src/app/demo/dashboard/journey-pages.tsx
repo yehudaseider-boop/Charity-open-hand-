@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Card } from "@/components/card";
 import { blueAction, MiniStat, PageHeader, Tabs } from "@/components/dash";
 import { WINBACK_PRESS_CAP, WINBACK_SCREEN_CAP } from "@/lib/charity/journey";
-import { winbackViewNote } from "@/lib/charity/donor-view";
+import { winbackFromList, winbackListNote, winbackViewNote } from "@/lib/charity/donor-view";
 import {
   keepingDetails,
   keepingListKey,
@@ -172,11 +172,16 @@ export function DemoWinbackPage({ data, sp }: { data: DemoData; sp: Sp }) {
   // Since 07/12/2026 also the donors ticked on the Donors list (list=donors, with the view they were ticked in).
   const fromDonors = one(sp.list) === "donors";
   const ticked = ([] as string[]).concat(sp.d ?? []);
-  // From the Donors list only its lapsed donors go, as on the live page; the note says who else isn't added, and why.
-  const screen = fromDonors ? demoWinbackFromView(data, one(sp.view) ?? "", one(sp.all) === "1" ? undefined : ticked) : null;
-  const viewNote = screen ? winbackViewNote(screen, DEMO_LAPSED_DAYS, WINBACK_SCREEN_CAP) : "";
-  const allowed = screen ? screen.ids : list === "lybunt" || list === "sybunt" ? demoWinbackIds(data, w, list) : [];
-  const ids = (one(sp.all) === "1" || screen ? allowed : allowed.filter((id) => ticked.includes(id))).slice(0, WINBACK_PRESS_CAP);
+  // As on the live page: from the Donors list only its lapsed donors go; from any list at most the screening cap, and the
+  // note says who else isn't added, and why.
+  const chosenOnly = one(sp.all) === "1" ? undefined : ticked;
+  const screen = fromDonors
+    ? demoWinbackFromView(data, one(sp.view) ?? "", chosenOnly)
+    : list === "lybunt" || list === "sybunt"
+      ? winbackFromList(demoWinbackIds(data, w, list), chosenOnly, WINBACK_SCREEN_CAP)
+      : null;
+  const viewNote = !screen ? "" : fromDonors ? winbackViewNote(screen, DEMO_LAPSED_DAYS, WINBACK_SCREEN_CAP) : winbackListNote("keeping", screen.over, WINBACK_SCREEN_CAP);
+  const ids = (screen?.ids ?? []).slice(0, WINBACK_PRESS_CAP);
   const chosen = ids.map((id) => ({ id, name: data.donor(id)?.name ?? "A donor" }));
   const backHref = fromDonors ? `${base}/donors${one(sp.view) ? `?${(one(sp.view) ?? "").slice(0, 2000)}` : ""}` : `${base}/keeping${list !== "lybunt" || w.key === "last" ? `?${new URLSearchParams({ ...(w.key === "last" ? { year: "last" } : {}), ...(list !== "lybunt" ? { list } : {}) })}` : ""}`;
   return (

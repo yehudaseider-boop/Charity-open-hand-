@@ -13,7 +13,8 @@ import { SafeForm } from "@/components/forms/safe-form";
 import { ActionForm } from "@/components/forms/action-form";
 import { TextField } from "@/components/forms/fields";
 import { paymentActionNotice } from "@/lib/admin/payment-action-notice";
-import { acceptSplit, clearHold, closeRefundedEarly, closeSplit, markDonation, recordPartRefund, releaseHold } from "./actions";
+import { loadChargeChanged, loadHeldMonthly, type AttentionDb } from "@/lib/admin/monthly-attention";
+import { acceptSplit, clearHold, closeRefundedEarly, closeSplit, markDonation, recordPartRefund, releaseHold, releaseMonthly } from "./actions";
 import { givingGuardSummary } from "@/lib/donations/giving-guard";
 import { GUARD_REASON_LABEL } from "@/lib/donations/giving-guard-rules";
 
@@ -60,7 +61,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
   const now = new Date();
   const since = new Date(now.getTime() - 30 * 24 * 3_600_000).toISOString();
 
-  const [pending, events, recentHeld, splitChecks, paid, monthly, holds] = await Promise.all([
+  const [pending, events, recentHeld, splitChecks, paid, monthly, holds, monthlyHeld, chargeChanged] = await Promise.all([
     db.from("donations").select("id, created_at, total_charged_cents, charities(name_en)").eq("status", "pending").order("created_at").limit(500),
     db.from("gateway_events").select("id, gateway, event_type, received_at, payload").is("processed_at", null).order("received_at").limit(200),
     db.from("audit_log").select("id, action, created_at, entity_type, entity_id, details").in("action", HELD).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
@@ -71,6 +72,10 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
     allRows((a, b) => db.from("recurring_donations").select("id, status, next_charge_at, last_attempt_at, amount_cents, contribution_cents, charities(name_en)").in("status", ["active", "paused", "failed"]).order("id").range(a, b)),
     // Paid gifts kept off s18A receipts until a person has looked (an open dispute, a refund to check).
     db.from("donations").select("id, amount_cents, refunded_cents, receipt_hold, paid_at, charities(name_en)").eq("status", "paid").not("receipt_hold", "is", null).order("paid_at").limit(200),
+    // Monthly donations Givezy holds because a payment on them was disputed: the donor can't resume one until it is released.
+    loadHeldMonthly(db as unknown as AttentionDb),
+    // Monthly donations whose card charge changed since the donor agreed: they were told Givezy will ask them.
+    loadChargeChanged(db as unknown as AttentionDb),
   ]);
   for (const r of [pending, events, recentHeld, splitChecks, paid, monthly, holds]) if (r.error) throw r.error;
   // The current state of each donation a held item is about, so a handled one says so.
@@ -147,7 +152,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
     return heldRowState(a, donationId ? statusById.get(donationId) : undefined, donationId ? splitClosed.has(donationId) : false);
   };
   const heldOpen = review.data.filter((a) => heldRowNeedsPerson(stateOf(a))).length;
-  const needsAttention = stuckPayments.length + stuckEvents.length + heldOpen + held.length + health.failed.length + health.overdue;
+  const needsAttention = stuckPayments.length + stuckEvents.length + heldOpen + held.length + monthlyHeld.length + chargeChanged.length + health.failed.length + health.overdue;
 
   return (
     <div className="space-y-4">
@@ -291,6 +296,44 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
               <ButtonForm action={clearHold.bind(null, h.id)} label="Release the hold" what={`on the s18A receipt of donation ${h.id.slice(0, 8)}`} confirmText={`Release the hold? ${formatRand(h.leftCents)} of this gift goes back on the charity's s18A receipts. Only do this once the gateway shows nothing more is owed back.`} />
               {h.leftCents > 0 ? <PartRefundForm donationId={h.id} leftCents={h.leftCents} recorded={refundLines.get(h.id) ?? []} /> : null}
             </div>
+          </div>
+        ))}
+      </Section>
+
+      <Section title="Monthly donations held for a dispute" empty="None. No monthly donation is held." count={monthlyHeld.length}>
+        <p className="mb-2 text-xs text-muted">
+          Paused by Givezy because a payment on them was disputed (a chargeback). Nothing is collected, and the donor can&apos;t resume one
+          until it is released here. Check the dispute in the gateway&apos;s dashboard first. A dispute that was lost: mark the gift charged
+          back under Held for a person, which stops the monthly donation for good.
+        </p>
+        {monthlyHeld.map((m) => (
+          <div key={m.id} className="border-t border-border py-1.5 first:border-t-0">
+            <Row left={`${m.charity} · ${formatRand(m.monthCents)} a month`} right={m.pausedAt ? `Paused ${formatDate(m.pausedAt)}` : "Paused"} />
+            <div className="flex flex-wrap items-start gap-3 pt-1 text-xs">
+              <ButtonForm
+                action={releaseMonthly.bind(null, m.id)}
+                label="Release"
+                what={`monthly donation ${m.id.slice(0, 8)}`}
+                confirmText="Release this monthly donation? It stays paused and nothing is charged, but the donor can then resume it from their account. Only do this once the gateway shows the dispute was won or withdrawn."
+              />
+            </div>
+          </div>
+        ))}
+      </Section>
+
+      <Section title="Card charge changed since the donor agreed" empty="None. Every monthly donation's card charge matches today's rates." count={chargeChanged.length}>
+        <p className="mb-2 text-xs text-muted">
+          These donors cover the card charge and agreed to a monthly amount with the card charge of that day. The rates have changed
+          since, so the card charge today would be different. We still collect the amount they agreed to, and their account page tells
+          them Givezy will ask them before that changes. Ask each donor whether they agree to the new amount. There is no button for
+          that yet: a donor who agrees starts a new monthly donation at today&apos;s amount and cancels this one.
+        </p>
+        {chargeChanged.map((m) => (
+          <div key={m.id} className="border-t border-border py-1.5 first:border-t-0">
+            <Row left={`${m.donor}${m.email ? ` · ${m.email}` : ""} · ${m.charity}`} right={`Since ${formatDate(m.since)}`} />
+            <p className="pt-1 text-xs text-muted">
+              Agreed {formatRand(m.monthCents)} a month, with a card charge of {formatRand(m.agreedChargeCents)}. At today&apos;s rates the card charge would be {formatRand(m.todayChargeCents)}.
+            </p>
           </div>
         ))}
       </Section>

@@ -19,7 +19,11 @@ let files: StoredFile[];
 let charities: string[];
 let steps: { charity_id: string; image_path: string | null }[];
 let actions: { charity_id: string; undo: unknown; details: unknown }[];
-let sends: { charity_id: string; created_at: string }[];
+/** image_path: the picture the email carried ('' none); left out (null) for a send that didn't record it. */
+let sends: { charity_id: string; created_at: string; image_path?: string | null }[];
+/** Before migration 20261207000003: the send log has no picture column. */
+let sendsHavePictures: boolean;
+const sendReads: string[] = [];
 /** Tables (or "list", "remove") that fail, for these charities ("*" for all). */
 let failing: Map<string, Set<string>>;
 let msPerList = 0;
@@ -29,12 +33,17 @@ const fails = (what: string, charityId: string) => failing.get(what)?.has(charit
 
 function table(name: string) {
   const filters: [string, unknown][] = [];
+  const isNull: string[] = [];
+  const within: [string, unknown[]][] = [];
+  let selected = "";
   let after = "";
   let limit = Infinity;
   let desc = false;
   const q: Record<string, unknown> = {
-    select: () => q,
+    select: (cols?: string) => ((selected = cols ?? ""), q),
     eq: (c: string, v: unknown) => (filters.push([c, v]), q),
+    is: (c: string, v: unknown) => (expect(v).toBeNull(), isNull.push(c), q),
+    in: (c: string, v: unknown[]) => (within.push([c, v]), q),
     not: () => q,
     gt: (_c: string, v: string) => ((after = v), q),
     order: (_c: string, o?: { ascending?: boolean }) => ((desc = o?.ascending === false), q),
@@ -46,7 +55,19 @@ function table(name: string) {
       if (name === "charities") rows = [...charities].sort().filter((id) => id > after).map((id) => ({ id }));
       else if (name === "charity_journey_steps") rows = steps.filter((s) => s.charity_id === charityId && s.image_path !== null);
       else if (name === "charity_actions") rows = actions.filter((a) => a.charity_id === charityId);
-      else if (name === "charity_journey_sends") rows = sends.filter((s) => s.charity_id === charityId).sort((a, b) => (desc ? b.created_at.localeCompare(a.created_at) : a.created_at.localeCompare(b.created_at)));
+      else if (name === "charity_journey_sends") {
+        const asks = [selected, ...isNull, ...within.map(([c]) => c)].join(",");
+        sendReads.push(asks);
+        if (!sendsHavePictures && asks.includes("image_path")) {
+          return Promise.resolve({ data: null, error: { code: "42703", message: 'column charity_journey_sends.image_path does not exist' } }).then(ok, bad);
+        }
+        rows = sends
+          .filter((s) => s.charity_id === charityId)
+          .filter((s) => isNull.every((c) => (s[c as "image_path"] ?? null) === null))
+          .filter((s) => within.every(([c, v]) => v.includes(s[c as "image_path"])))
+          .sort((a, b) => (desc ? b.created_at.localeCompare(a.created_at) : a.created_at.localeCompare(b.created_at)));
+        if (!sendsHavePictures) rows = rows.map(({ image_path: _, ...r }) => r);
+      }
       else throw new Error(`unexpected table ${name}`);
       return Promise.resolve({ data: rows.slice(0, limit).map((r) => ({ ...r })), error: null }).then(ok, bad);
     },
@@ -104,6 +125,8 @@ beforeEach(() => {
   steps = [];
   actions = [];
   sends = [];
+  sendsHavePictures = true;
+  sendReads.length = 0;
   failing = new Map();
   msPerList = 0;
   listed.length = 0;
@@ -177,6 +200,67 @@ describe("the nightly clean-up of unused journey pictures", () => {
     picture(1, 10);
     sends = [{ charity_id: charity(1), created_at: new Date(NOW - 10 * DAY - 30 * 60_000).toISOString() }];
     expect(await run()).toMatchObject({ picturesRemoved: 0, keptMaybeSent: 1 });
+  });
+
+  describe("the send log names each email's picture (07/12/2026)", () => {
+    it("removes an old picture when every later email recorded a different picture, or none", async () => {
+      const old = picture(1, 20);
+      const other = picture(1, 30);
+      steps = [{ charity_id: charity(1), image_path: other }];
+      sends = [
+        { charity_id: charity(1), created_at: at(15), image_path: other },
+        { charity_id: charity(1), created_at: at(12), image_path: "" },
+        // Unrecorded, but before the picture was uploaded: it can't have carried it.
+        { charity_id: charity(1), created_at: at(25), image_path: null },
+      ];
+      const r = await run();
+      expect(r).toEqual({ charities: 1, picturesRemoved: 1, keptMaybeSent: 0, failed: 0, finished: true });
+      expect(files.map((f) => f.path)).toEqual([other]);
+      expect(files.map((f) => f.path)).not.toContain(old);
+    });
+
+    it("keeps a picture a send names, however long ago and whatever came after", async () => {
+      const sent = picture(1, 40);
+      sends = [
+        { charity_id: charity(1), created_at: at(35), image_path: sent },
+        { charity_id: charity(1), created_at: at(2), image_path: "" },
+      ];
+      expect(await run()).toMatchObject({ picturesRemoved: 0, keptMaybeSent: 1, failed: 0 });
+      expect(files.map((f) => f.path)).toEqual([sent]);
+    });
+
+    it("keeps a picture when a later send didn't record its picture (logged before the change)", async () => {
+      const maybe = picture(1, 20);
+      sends = [
+        { charity_id: charity(1), created_at: at(15), image_path: null },
+        { charity_id: charity(1), created_at: at(5), image_path: "" },
+      ];
+      expect(await run()).toMatchObject({ picturesRemoved: 0, keptMaybeSent: 1, failed: 0 });
+      expect(files.map((f) => f.path)).toEqual([maybe]);
+    });
+
+    it("a picture many emails named (more than one read) is still found among others", async () => {
+      const busy = picture(1, 20);
+      const quiet = picture(1, 20);
+      const unused = picture(1, 20);
+      sends = [
+        ...Array.from({ length: 1_200 }, (_, i) => ({ charity_id: charity(1), created_at: at(10 - i / 1_000), image_path: busy })),
+        { charity_id: charity(1), created_at: at(3), image_path: quiet },
+      ];
+      expect(await run()).toMatchObject({ picturesRemoved: 1, keptMaybeSent: 2, failed: 0 });
+      expect(files.map((f) => f.path)).toEqual([busy, quiet]);
+      expect(files.map((f) => f.path)).not.toContain(unused);
+    });
+
+    it("before the migration (no picture column) every send counts as unrecorded: the older rule, nothing fails", async () => {
+      sendsHavePictures = false;
+      const beforeSend = picture(1, 20);
+      picture(1, 10);
+      sends = [{ charity_id: charity(1), created_at: at(15), image_path: "" }];
+      expect(await run()).toEqual({ charities: 1, picturesRemoved: 1, keptMaybeSent: 1, failed: 0, finished: true });
+      expect(files.map((f) => f.path)).toEqual([beforeSend]);
+      expect(sendReads.some((r) => r.includes("image_path"))).toBe(true);
+    });
   });
 
   it("never touches logos, covers, photos or other names in the folder, or another charity's folder", async () => {
@@ -263,6 +347,7 @@ describe("the nightly job and the picture sweep", () => {
     vi.doMock("@/lib/ops/alert", () => ({ cronAllowed: () => true, alertGivezy: async (_s: string, lines: string[]) => (alerts.push(lines), "sent") }));
     vi.doMock("@/lib/ops/rest-window", () => ({ jobsResting: () => false, REST_SKIP_LOG: "" }));
     vi.doMock("@/lib/charity/left-over-donors", () => ({ sweepLeftOverDonors: async () => ({ removed: 0, finished: true }) }));
+    vi.doMock("@/lib/charity/invite-sweep", () => ({ sweepExpiredInvites: async () => ({ removed: 0, finished: true }), inviteSweepProblem: () => null }));
     vi.doMock("@/lib/charity/empty-proof-sweep", () => ({ sweepEmptyProofs: async () => ({ charities: 0, proofsRemoved: 0, failed: 0, finished: true }), proofSweepProblem: () => null }));
     vi.doMock("@/lib/ops/vercel-housekeeping", () => ({ runVercelHousekeeping: async () => ({ nightlyBuild: "off", cleanup: { off: true } }), housekeepingProblems: () => [] }));
     vi.doMock("@/lib/charity/journey-picture-sweep", async () => ({ ...(await vi.importActual<object>("@/lib/charity/journey-picture-sweep")), sweepJourneyPictures: sweep }));

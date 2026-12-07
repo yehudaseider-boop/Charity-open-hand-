@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadDonatableCharity } from "./charity";
 import { checkShownTotal, type Quote } from "./quote";
 import { cardChargeRates } from "./card-charge";
+import { insertMonthlyWithAgreedCharge } from "./agreed-card-charge";
 import { issueConfirmationToken, reissueConfirmationToken } from "./confirmation-access";
 import { chargeDayOf, savedCardDonationId } from "./schedule";
 import { cameFromOf } from "./source";
@@ -298,13 +299,14 @@ export async function startDonation(args: {
   const monthly = v.monthly === "on";
   const recurringId = monthly ? randomUUID() : null;
   if (recurringId) {
-    const r = await db.from("recurring_donations").insert({
+    // The card charge the donor sees and agrees to now is saved with it and collected every month (07/12/2026).
+    const r = await insertMonthlyWithAgreedCharge(db, {
       id: recurringId,
       donor_id: donorId,
       charity_id: charity.id,
       amount_cents: fees.amountCents,
       contribution_cents: fees.contributionCents,
-      // Each month's collection covers the card charge too, worked out from the rates of the day.
+      // Each month's collection covers the card charge too: the one agreed now (saved below), the same every month.
       ...(fees.cardChargeCents > 0 ? { covers_card_charge: true } : {}),
       status: "pending",
       wants_18a: want18a,
@@ -314,7 +316,7 @@ export async function startDonation(args: {
       ...(dedication ? { dedication_kind: dedication.kind, dedication_name: dedication.name } : {}),
       gateway: gateway.name,
       charge_day: chargeDayOf(nowDate),
-    });
+    }, fees.cardChargeCents);
     if (r.error) throw r.error;
   }
 

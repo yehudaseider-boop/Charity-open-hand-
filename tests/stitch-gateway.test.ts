@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { stitchGateway, centsToQuantity, quantityToCents, clientToken, forgetTokens, webhookSignature, payerIdFor } = await import("@/lib/gateway/stitch");
+const { stitchGateway, centsToQuantity, quantityToCents, clientToken, forgetTokens, webhookSignature, payerIdFor, stitchPaymentMethods } = await import("@/lib/gateway/stitch");
 const { GatewayError } = await import("@/lib/gateway/types");
 
 type Call = { url: string; body: string; headers: Record<string, string> };
@@ -211,7 +211,8 @@ describe("starting a gift", () => {
     // Single destination inside the split, charity's line only; the rest stays with Givezy. No top-level merchant.
     expect(variables.splitSettlements).toEqual([{ merchantId: "bWVyY2hhbnQvY2hhcml0eQ==", amount: { quantity: "180.00", currency: "ZAR" } }]);
     expect(variables.merchantId).toBeUndefined();
-    expect(variables.paymentMethods).toEqual({ card: { enabled: true }, applePay: { enabled: true }, googlePay: { enabled: true }, eft: { enabled: false } });
+    // Card only at launch (Yehuda, 07/12/2026: platform.ts): the phone wallets and Pay by Bank are off.
+    expect(variables.paymentMethods).toEqual({ card: { enabled: true }, applePay: { enabled: false }, googlePay: { enabled: false }, eft: { enabled: false } });
     expect(variables.payerReference.length).toBeLessThanOrEqual(12);
     expect(variables.beneficiaryReference.length).toBeLessThanOrEqual(20);
     const url = new URL(r.redirectUrl);
@@ -955,5 +956,18 @@ describe("code review 27/11/2026: the split's amount, and several tries under on
       graphqlAnswers.push(none, answer([tx("t1", { __typename: "TransactionSuccess", date: "2026-12-07T10:05:00Z" }), tx("t2", other)]));
       expect(await stitchGateway.verifyTransaction(base.reference)).toMatchObject({ status: "success", gatewayTransactionId: "t1", amountCents: 20_345 });
     }
+  });
+});
+
+describe("payment methods for a once-off gift (one setting in platform.ts)", () => {
+  it("offers card only at launch", () => {
+    expect(stitchPaymentMethods()).toEqual({ card: { enabled: true }, applePay: { enabled: false }, googlePay: { enabled: false }, eft: { enabled: false } });
+  });
+
+  it("follows the setting when it is widened; Pay by Bank stays off, and there is always a way to pay", () => {
+    expect(stitchPaymentMethods(["card", "apple_pay", "google_pay", "eft"])).toEqual({ card: { enabled: true }, applePay: { enabled: true }, googlePay: { enabled: true }, eft: { enabled: false } });
+    expect(stitchPaymentMethods(["apple_pay"])).toEqual({ card: { enabled: false }, applePay: { enabled: true }, googlePay: { enabled: false }, eft: { enabled: false } });
+    expect(stitchPaymentMethods([])).toEqual({ card: { enabled: true }, applePay: { enabled: false }, googlePay: { enabled: false }, eft: { enabled: false } });
+    expect(stitchPaymentMethods(["capitec_pay", "qr"])).toEqual({ card: { enabled: true }, applePay: { enabled: false }, googlePay: { enabled: false }, eft: { enabled: false } });
   });
 });

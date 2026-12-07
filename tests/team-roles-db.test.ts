@@ -34,6 +34,8 @@ const ROLES: Role[] = ["owner", "admin", "finance", "fundraiser", "viewer"];
 const TABLE: Record<string, Role[]> = {
   view: ["owner", "admin", "finance", "fundraiser", "viewer"],
   contact: ["owner", "admin", "finance", "fundraiser"],
+  // The charity's own contact and tax details (migration 20261207000020, Yehuda 07/12/2026).
+  details: ["owner", "admin", "finance", "fundraiser"],
   message: ["owner", "admin", "fundraiser"],
   profile: ["owner", "admin", "fundraiser"],
   receipts: ["owner", "admin", "finance"],

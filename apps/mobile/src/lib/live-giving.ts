@@ -7,7 +7,7 @@ import { DECLINED_REASON } from "@shared/donations/monthly-reasons";
 import type { Gift, Receipt, Recurring } from "../data/giving";
 import { cleanLabel, labelOf } from "@shared/donations/labels";
 import { thankYouNoteToShow } from "@shared/charity/thank-you-note";
-import { monthlyCardChargeAt, type CardChargeRates } from "@shared/fees";
+import { agreedMonthlyCardCharge, monthlyCardChargeAt, savedCardChargeCents, type CardChargeRates } from "@shared/fees";
 import { ddmmyyyy, jhbDay, rand } from "./format";
 
 /**
@@ -44,8 +44,14 @@ export type RecurringRow = {
   amount_cents: number | string;
   /** The donor's extra gift to Givezy, collected with each month. */
   contribution_cents?: number | string | null;
-  /** The donor chose to cover the card charge: each month also collects it, at that month's rates. */
+  /** The donor chose to cover the card charge: each month also collects it. */
   covers_card_charge?: boolean | null;
+  /** The card charge agreed when it was set up, collected every month (07/12/2026). Missing or null for older ones. */
+  card_charge_cents?: number | string | null;
+  /** Set while the provider's rates give another card charge than the one agreed (still the agreed one is collected). */
+  card_charge_changed_at?: string | null;
+  /** Set while Givezy holds it for a disputed payment: the donor can't resume it (the database refuses). */
+  held_reason?: string | null;
   status: string;
   needs_gateway_sync?: boolean;
   /** Tries this month that the card declined (more to come, or it stopped after three). */
@@ -123,13 +129,32 @@ export type RatesAnswer = { known: true; rates: CardChargeRates | null } | { kno
  * The card charge a covered monthly donation collects each month, worked out with the website's own shared helper,
  * or null when it can't be known now (the rates couldn't be fetched). 0 when not covered.
  */
-function cardChargeOf(amountCents: number, contributionCents: number, covers: boolean, rates: RatesAnswer): number | null {
+function cardChargeOf(amountCents: number, contributionCents: number, covers: boolean, rates: RatesAnswer, savedRaw?: unknown): number | null {
   if (!covers) return 0;
+  // The charge agreed when it was set up is what each month collects (07/12/2026): no rates needed.
+  const saved = savedCardChargeCents(savedRaw);
+  if (saved !== null) return saved;
   if (!rates.known) return null;
   try {
     return monthlyCardChargeAt(amountCents, contributionCents, true, rates.rates);
   } catch {
     return null;
+  }
+}
+
+/**
+ * The provider's rates now give another card charge than the one the donor agreed to (07/12/2026): the server's flag,
+ * or today's rates when the phone has them. The agreed one is still what is collected.
+ */
+function cardChargeChangedFor(r: RecurringRow, contributionCents: number, rates: RatesAnswer): boolean {
+  if (r.covers_card_charge !== true || savedCardChargeCents(r.card_charge_cents) === null) return false;
+  if (typeof r.card_charge_changed_at === "string" && r.card_charge_changed_at !== "") return true;
+  if (!rates.known) return false;
+  try {
+    const today = monthlyCardChargeAt(Number(r.amount_cents), contributionCents, true, rates.rates);
+    return agreedMonthlyCardCharge(today, true, r.card_charge_cents).rateChanged;
+  } catch {
+    return false;
   }
 }
 
@@ -141,7 +166,7 @@ export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: 
       const c = one(r.charities);
       const cents = Number(r.amount_cents);
       const contributionCents = Number(r.contribution_cents ?? 0);
-      const cardCharge = cardChargeOf(cents, contributionCents, r.covers_card_charge === true, rates);
+      const cardCharge = cardChargeOf(cents, contributionCents, r.covers_card_charge === true, rates, r.card_charge_cents);
       // With an amount added on our website, what the cover was worked out on: the whole payment when the charity bears
       // the charge on all of it (gift and contribution together, fees.ts monthlyCardChargeAt, as the monthly run collects
       // it), or the gift alone when each side pays its own share (`coverGiftOnly`).
@@ -158,6 +183,8 @@ export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: 
         status: r.status as "active" | "paused" | "cancelled" | "failed",
         syncing: r.needs_gateway_sync === true,
         ...((r.status === "failed" && r.ended_reason === DECLINED_REASON) || (r.status === "active" && Number(r.failed_attempts ?? 0) > 0) ? { needsCard: true } : {}),
+        ...(r.status === "paused" && typeof r.held_reason === "string" && r.held_reason !== "" ? { heldByGivezy: true } : {}),
+        ...((r.status === "active" || r.status === "paused") && cardChargeChangedFor(r, contributionCents, rates) ? { cardChargeChanged: true } : {}),
       };
     });
 }

@@ -58,6 +58,8 @@ import { confirmThen, openSite, openUrl } from "@/lib/open-site";
 import { afterCheckAgain, afterReply, messageOutcome } from "@/lib/give-after";
 import { afterPaymentMessage, afterPaymentTone, cardLabel, centsToInput, checkReady, lastLabel, newAttemptId, newCardNoReplyMessage, paymentStatus, quickAmounts, startPayment, type MessageTone, type ReadyReply, type RememberedDetails } from "@/lib/pay-api";
 import { helpLine } from "@/lib/help";
+import { giveButtonLabel, inGiveWords } from "@/lib/one-tap";
+import { useOneTap } from "@/lib/one-tap-store";
 import { checkingGift, giftOf, inHistory, savedCardStillGoing, settles, snapshotTotal, type GiftSnapshot, type KeepResult, type PendingGift } from "@/lib/pending-gift";
 import { heldBy, personChanged, personOf, restoreChoice, restoreNow, retryOnRelease, sameGiver, startedGift, startUnlessHeld } from "@/lib/shared-phone";
 import { afterPaymentMade, leavePrompt } from "@/lib/give-leave";
@@ -125,6 +127,9 @@ export default function Give() {
   // No connection: said plainly above the button (04/12/2026). The button still works: a phone's network reading can be
   // wrong, so the gift is tried anyway and a real failure gets the usual plain message (see giveOnce).
   const offline = useOffline();
+  // "Give with one tap" (07/12/2026): the person's setting, or the phone's screen reader or accessibility service.
+  // The button and any message about it then say "Give" rather than "Hold to give"; the amount shows as before.
+  const { oneTap } = useOneTap();
   // The pinned footer gives way to the form while the keyboard is up (small phones, 12/11/2026).
   const [keyboardUp, setKeyboardUp] = useState(false);
   useEffect(() => {
@@ -244,8 +249,8 @@ export default function Give() {
   // iPhone VoiceOver often doesn't speak a live region that appears on its own, so each message (what went wrong, "checking
   // your payment", "declined") is also spoken. Android reads the live region itself.
   useEffect(() => {
-    if (message && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message.text);
-  }, [message]);
+    if (message && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(inGiveWords(message.text, oneTap));
+  }, [message, oneTap]);
   const setMessage = (text: string | null, tone: MessageTone | "info" = "error", help = false, signIn = false) => {
     setMessageState(text ? { text, tone, help, signIn } : null);
     setMessageAtEnd(false);
@@ -1692,7 +1697,7 @@ export default function Give() {
                   setMessageAtEnd(contentOffset.y + layoutMeasurement.height >= contentSize.height - 4);
                 }}
               >
-                <Text style={{ fontSize: 16, lineHeight: 23, color: message.tone === "error" ? colors.danger : colors.ink }}>{message.text}</Text>
+                <Text style={{ fontSize: 16, lineHeight: 23, color: message.tone === "error" ? colors.danger : colors.ink }}>{inGiveWords(message.text, oneTap)}</Text>
                 {message.signIn ? <TextLink label="Sign in to see your gifts" onPress={() => { setMessage(null); router.navigate("/account"); }} /> : null}
                 {message.help && !keyboardUp ? <Text variant="label" style={{ marginTop: 4 }}>{helpLine()}</Text> : null}
               </ScrollView>
@@ -1729,7 +1734,7 @@ export default function Give() {
                 {unsettled.charged ? null : <TextLink label="I didn't pay: start again" disabled={busy !== false} onPress={() => setAskingStartAgain(true)} />}
               </>
             ) : (
-              <HoldToGive label={total ? `Hold to give ${rand(total)}${isMonthly ? " every month" : ""}` : "Hold to give"} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null} confirmed={confirmed} onConfirm={give} />
+              <HoldToGive label={giveButtonLabel(total ? rand(total) : null, isMonthly, oneTap)} busyLabel={busy ? buttonLabel : "Giving…"} busy={busy !== false} ready={total !== null} confirmed={confirmed} oneTap={oneTap} onConfirm={give} />
             )}
             {keyboardUp || (unsettled && askingStartAgain) ? null : (
             <Text variant="label" style={styles.footerLine} numberOfLines={heldContribution > 0 ? 4 : 3}>
