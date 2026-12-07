@@ -7,7 +7,7 @@ import { cardChargeChangedWords, DECLINED_REASON } from "@shared/donations/month
 import type { Gift, Receipt, Recurring } from "../data/giving";
 import { cleanLabel, labelOf } from "@shared/donations/labels";
 import { thankYouNoteToShow } from "@shared/charity/thank-you-note";
-import { agreedMonthlyCardCharge, monthlyCardChargeAt, savedCardChargeCents, type CardChargeRates } from "@shared/fees";
+import { agreedMonthlyCardCharge, cardChargeOffer, monthlyCardChargeAt, savedCardChargeCents, type CardChargeOffer, type CardChargeRates } from "@shared/fees";
 import { ddmmyyyy, jhbDay, rand } from "./format";
 
 /**
@@ -159,6 +159,22 @@ function cardChargeChangedFor(r: RecurringRow, contributionCents: number, rates:
   }
 }
 
+/**
+ * The question to ask when the card charge changed since the donor agreed (07/12/2026), the website's rule
+ * (card-charge-choice.ts offerFor): only with today's rates known, while active or paused, and only without an amount
+ * added on our website (the app doesn't name that amount; the website's account page asks those donors).
+ */
+function chargeOfferFor(r: RecurringRow, cents: number, contributionCents: number, rates: RatesAnswer): { chargeOffer: CardChargeOffer } | null {
+  if ((r.status !== "active" && r.status !== "paused") || contributionCents !== 0 || !rates.known || rates.rates === null) return null;
+  try {
+    const today = monthlyCardChargeAt(cents, 0, r.covers_card_charge === true, rates.rates);
+    const offer = cardChargeOffer({ amountCents: cents, contributionCents: 0, covers: r.covers_card_charge === true, savedRaw: r.card_charge_cents }, r.covers_card_charge === true ? today : null);
+    return offer ? { chargeOffer: offer } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: false }): Recurring[] {
   return rows
     // Cancelled ones only show while the payment provider hasn't yet stopped them. A failed one stays so the donor sees why it stopped.
@@ -186,6 +202,7 @@ export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: 
         ...((r.status === "failed" && r.ended_reason === DECLINED_REASON) || (r.status === "active" && Number(r.failed_attempts ?? 0) > 0) ? { needsCard: true } : {}),
         ...(r.status === "paused" && typeof r.held_reason === "string" && r.held_reason !== "" ? { heldByGivezy: true } : {}),
         ...((r.status === "active" || r.status === "paused") && cardChargeChangedFor(r, contributionCents, rates) ? { cardChargeChanged: true } : {}),
+        ...(chargeOfferFor(r, cents, contributionCents, rates) ?? {}),
       };
     });
 }

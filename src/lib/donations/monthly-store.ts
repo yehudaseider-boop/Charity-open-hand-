@@ -73,6 +73,10 @@ export async function holdOtherGateway(db: ReturnType<typeof createAdminClient>,
 
 export function supabaseMonthlyStore(): MonthlyStore {
   const db = createAdminClient();
+  // The card charge choice each due monthly donation was listed with (07/12/2026): it is charged with the amount worked
+  // out from these, so the claim takes it only if they are still the same. A donor who agreed to a new card charge, or
+  // stopped covering it, after it was listed is collected on the next run with the amount as it now stands.
+  const listedAs = new Map<string, { covers: boolean; cents: string | null }>();
   return {
     async due(now, limit) {
       const gateway = getGateway();
@@ -116,10 +120,13 @@ export function supabaseMonthlyStore(): MonthlyStore {
         }
         // The card charge the donor agreed to, the same every month; today's for one set up before it was saved.
         const charge = monthlyChargeOf(r);
+        if (agreedColumns) listedAs.set(r.id, { covers: r.covers_card_charge === true, cents: r.card_charge_cents === null || r.card_charge_cents === undefined ? null : String(r.card_charge_cents) });
         if (agreedColumns) {
-          // The rates changed since they agreed: still the agreed amount, and flagged so they can be asked again.
+          // The rates changed since they agreed: still the agreed amount. Setting the flag is left to the hourly card
+          // charge check (card-charge-sweep.ts), which emails the donor when it sets it; here it is only cleared once
+          // the charge is back to the agreed one.
           const flag = chargeFlagPatch(charge.rateChanged, r.card_charge_changed_at, now, charge.ratesKnown);
-          if (flag) {
+          if (flag && flag.card_charge_changed_at === null) {
             const flagged = await db.from("recurring_donations").update(flag).eq("id", r.id);
             if (flagged.error) console.error("[monthly] could not record that the card charge changed", r.id, flagged.error);
           }
@@ -147,13 +154,20 @@ export function supabaseMonthlyStore(): MonthlyStore {
     async claim(id, now) {
       // Only one run at a time takes a donation: ten minutes between claims.
       const cutoff = new Date(now.getTime() - 10 * 60_000).toISOString();
-      const { data, error } = await db
+      let claim = db
         .from("recurring_donations")
         .update({ last_attempt_at: now.toISOString() })
         .eq("id", id)
         .eq("status", "active")
-        .or(`last_attempt_at.is.null,last_attempt_at.lt.${cutoff}`)
-        .select("id");
+        .or(`last_attempt_at.is.null,last_attempt_at.lt.${cutoff}`);
+      // Only with the card charge choice it was listed with (the amount was worked out from it): a donor's answer in
+      // between leaves it for the next run, which lists it again as it now stands.
+      const as = listedAs.get(id);
+      if (as) {
+        claim = claim.eq("covers_card_charge", as.covers);
+        claim = as.cents === null ? claim.is("card_charge_cents", null) : claim.eq("card_charge_cents", as.cents);
+      }
+      const { data, error } = await claim.select("id");
       if (error) throw new Error(`Could not claim a monthly donation: ${error.message}`);
       return (data ?? []).length > 0;
     },

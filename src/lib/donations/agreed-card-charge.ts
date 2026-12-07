@@ -45,8 +45,8 @@ export function todayChargeOf(r: ChargeRow, rates: CardChargeRates | null = card
 
 /**
  * Show "the card charge has changed since you agreed" for this monthly donation: compared live with today's rates when
- * they are known, so the answer is right even before the monthly run has written the flag (it only writes it for one
- * that is due). With no rates known, the flag stored when they last were is used.
+ * they are known, so the answer is right even before the hourly card charge check (card-charge-sweep.ts) has written
+ * the flag. With no rates known, the flag stored when they last were is used.
  */
 export function chargeChangedNow(r: ChargeRow & { card_charge_changed_at?: string | null }, rates: CardChargeRates | null = cardChargeRates()): boolean {
   if (r.covers_card_charge !== true) return false;

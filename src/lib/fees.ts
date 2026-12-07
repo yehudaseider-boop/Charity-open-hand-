@@ -113,6 +113,32 @@ export function agreedMonthlyCardCharge(todayCents: number | null, covers: boole
   return { cents: saved, rateChanged: saved !== todayCents };
 }
 
+/**
+ * What a monthly donor whose card charge has changed is asked (Yehuda, 07/12/2026): the amount they agreed to, what
+ * covering the charge would come to at today's rates, and what they would pay without covering it. Null when there is
+ * nothing to ask: they don't cover the charge, no charge was saved when they agreed, no rates are known (`todayCents`
+ * null: nothing can be compared), or today's charge is the one they agreed to. All whole cents.
+ */
+export type CardChargeOffer = {
+  agreedChargeCents: number;
+  todayChargeCents: number;
+  /** The gift and contribution, as set up: what they pay if they stop covering the charge. */
+  withoutCoverTotalCents: number;
+  /** What each month collects now, as agreed. */
+  agreedTotalCents: number;
+  /** What each month would collect at today's charge. */
+  newTotalCents: number;
+};
+
+export function cardChargeOffer(r: { amountCents: number; contributionCents: number; covers: boolean; savedRaw: unknown }, todayCents: number | null): CardChargeOffer | null {
+  if (!r.covers || todayCents === null) return null;
+  const saved = savedCardChargeCents(r.savedRaw);
+  if (saved === null || saved === todayCents) return null;
+  const base = r.amountCents + r.contributionCents;
+  if (!Number.isSafeInteger(base) || base <= 0 || !Number.isSafeInteger(todayCents) || todayCents < 0) return null;
+  return { agreedChargeCents: saved, todayChargeCents: todayCents, withoutCoverTotalCents: base, agreedTotalCents: base + saved, newTotalCents: base + todayCents };
+}
+
 export class FeeError extends Error {
   constructor(
     public code: "invalid_amount" | "below_minimum" | "above_maximum" | "contribution_below_minimum" | "contribution_above_maximum",

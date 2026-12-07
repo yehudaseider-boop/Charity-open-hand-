@@ -93,7 +93,7 @@ export const CHECKED_AT_MOST = PAGE * MOST_PAGES;
 /**
  * Active or paused monthly donations whose card charge changed since the donor agreed, longest known first. Compared
  * live: every covered one with a saved charge, today's charge against the agreed one, so a paused one, or one not due
- * since the rates changed, is listed too (the monthly run only writes the flag for one it charges). With no rates known
+ * since the rates changed, is listed too, even before the hourly card charge check has written the flag. With no rates known
  * nothing can be compared, and the flag written while they were is used instead.
  */
 export async function loadChargeChanged(db: AttentionDb, rates: CardChargeRates | null = cardChargeRates()): Promise<ChargeChangedList> {

@@ -18,6 +18,9 @@ import { loadTaxPack } from "@/lib/tax-pack/load";
 import type { TaxPack } from "@/lib/tax-pack/build";
 import { cardChargeChangedWords, DECLINED_REASON, DISPUTE_HELD_WORDS, NEW_CARD_NOT_REUSABLE } from "@/lib/donations/monthly-reasons";
 import { SupportContact } from "@/components/legal";
+import { offerFor } from "@/lib/donations/card-charge-choice";
+import { AGREE_LABEL, CHARGE_ASK_TITLE, chargeAskWords, chargeDoneWords, chargeRefusedWords, STOP_LABEL, stopConfirmWords, stopHintWords } from "@/lib/donations/card-charge-words";
+import { CardChargeChoice, CardChargeUndo } from "./card-charge-buttons";
 import { listS18aToComplete, type GiftNeedingS18a } from "@/lib/donations/s18a-complete";
 import { missingWords } from "@/lib/donations/s18a-details";
 import { S18aDetailsForm } from "@/components/s18a-details-form";
@@ -26,7 +29,7 @@ export const metadata: Metadata = { title: "Account", robots: { index: false, fo
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const viewer = await requireViewer();
-  const { denied, monthly: monthlyResult, m: changedId, receipt: receiptResult } = await searchParams;
+  const { denied, monthly: monthlyResult, m: changedId, receipt: receiptResult, charge: chargeResult, u: undoParam } = await searchParams;
 
   // Only the receipts that belong to this person as a donor (not every receipt
   // of a charity they manage).
@@ -142,6 +145,21 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           </div>
         );
       })() : null}
+      {typeof chargeResult === "string" ? (() => {
+        // The card charge question's answer (07/12/2026): what happened, Undo right after agreeing, or why nothing changed.
+        const changed = typeof changedId === "string" ? (monthlyGifts ?? []).find((g) => g.id === changedId) : undefined;
+        const charity = changed ? ((Array.isArray(changed.charities) ? changed.charities[0] : changed.charities) as { name_en: string } | null) : null;
+        if ((chargeResult === "agreed" || chargeResult === "stopped" || chargeResult === "undone") && changed) {
+          const next = changed.status === "active" && changed.next_charge_at ? formatDate(changed.next_charge_at) : null;
+          return (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-success-soft p-3 text-sm text-success">
+              <p className="min-w-0" dir="auto">{chargeDoneWords(chargeResult, formatRand(monthlyTotal(changed)), charity?.name_en ?? null, next)}</p>
+              {chargeResult === "agreed" && undoParam !== "0" ? <CardChargeUndo id={changed.id} /> : null}
+            </div>
+          );
+        }
+        return <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">{chargeRefusedWords(chargeResult)}{chargeResult === "too_late" ? <> <HelpLine /></> : null}</p>;
+      })() : null}
       {receiptResult === "unavailable" ? <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">That s18A receipt isn&apos;t available. It may have been withdrawn or not be ready yet. Your receipts are listed below.</p> : null}
       {monthlyResult === "error" ? <p role="status" className="rounded-control bg-danger-soft p-3 text-sm text-danger">We couldn&apos;t change that monthly donation. Please try again.</p> : null}
       {monthlyResult === "held" ? <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">{RESUME_REFUSED_HELD} <HelpLine /></p> : null}
@@ -256,6 +274,41 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
                     // Held by Givezy for a disputed payment (07/12/2026): why, that nothing is charged, and how to reach a person, instead of Resume.
                     <p className="mt-2 rounded-control bg-warning-soft p-3 text-warning">{DISPUTE_HELD_WORDS} <HelpLine /></p>
                   ) : null}
+                  {(m.status === "active" || m.status === "paused") ? (() => {
+                    // The rates changed since they agreed (07/12/2026): still the agreed amount until they choose, said
+                    // plainly, with the choice. With no rates known to work out the new amount, only the plain note.
+                    const offer = offerFor(m);
+                    if (offer) {
+                      const charityName = charity?.name_en ?? null;
+                      const contribution = Number(m.contribution_cents);
+                      const [said, until] = chargeAskWords({
+                        gift: formatRand(Number(m.amount_cents)),
+                        contribution: contribution > 0 ? formatRand(contribution) : null,
+                        agreedCharge: formatRand(offer.agreedChargeCents),
+                        todayCharge: formatRand(offer.todayChargeCents),
+                        agreedTotal: formatRand(offer.agreedTotalCents),
+                        newTotal: formatRand(offer.newTotalCents),
+                        withoutCoverTotal: formatRand(offer.withoutCoverTotalCents),
+                      });
+                      return (
+                        <div className="mt-2 space-y-2 rounded-control bg-honey-soft p-3">
+                          <p className="font-display font-bold text-indigo">{CHARGE_ASK_TITLE}</p>
+                          <p>{said}</p>
+                          <p>{until}</p>
+                          <CardChargeChoice
+                            id={m.id}
+                            agreeLabel={AGREE_LABEL(formatRand(offer.newTotalCents))}
+                            agreeSeen={offer.newTotalCents}
+                            stopLabel={STOP_LABEL}
+                            stopSeen={offer.withoutCoverTotalCents}
+                            stopConfirm={stopConfirmWords(formatRand(offer.withoutCoverTotalCents), charityName)}
+                          />
+                          <p className="text-muted" dir="auto">{stopHintWords(formatRand(offer.withoutCoverTotalCents), charityName)}</p>
+                        </div>
+                      );
+                    }
+                    return chargeChangedNow(m) ? <p className="mt-2 rounded-control bg-honey-soft p-3">{cardChargeChangedWords(formatRand(monthlyTotal(m)))}</p> : null;
+                  })() : null}
                   <div className="mt-2 flex flex-wrap gap-3">
                     {(m.status === "failed" && m.ended_reason === DECLINED_REASON) || (m.status === "active" && m.failed_attempts > 0) ? (
                       <Link href={`/monthly/new-card?m=${m.id}`} className="pressable inline-flex min-h-11 items-center rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-brand-contrast">
@@ -270,10 +323,6 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
                       <MonthlyButton id={m.id} status="cancelled" label="Cancel monthly donation" danger confirmText="Cancel this monthly donation for good? We will forget your card and collect nothing more." />
                     )}
                   </div>
-                  {(m.status === "active" || m.status === "paused") && chargeChangedNow(m) ? (
-                    // The rates changed since they agreed (07/12/2026): still the agreed amount, said plainly.
-                    <p className="mt-2 rounded-control bg-honey-soft p-3">{cardChargeChangedWords(formatRand(monthlyTotal(m)))}</p>
-                  ) : null}
                   {needsIdNudge(m, m.first_donation_id ? sourceDetails.get(m.first_donation_id) : null) ? <MonthlyIdForm id={m.id} /> : null}
                 </li>
               );

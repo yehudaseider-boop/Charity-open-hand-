@@ -31,6 +31,8 @@ let monthlies: Monthly[];
 let beforeMigration: boolean;
 let updates: { id: unknown; patch: Record<string, unknown> }[];
 let inserts: Record<string, unknown>[];
+/** The filters each collection claim (setting last_attempt_at) was guarded on. */
+let claims: Record<string, unknown>[];
 const missing = { code: "42703", message: "column recurring_donations.card_charge_cents does not exist" };
 
 const fakeDb = {
@@ -47,6 +49,7 @@ const fakeDb = {
         return { error: null };
       },
       eq: (c: string, v: unknown) => ((f[c] = v), q),
+      is: (c: string, v: unknown) => ((f[`is ${c}`] = v), q),
       neq: () => q,
       not: () => q,
       lte: () => q,
@@ -56,6 +59,10 @@ const fakeDb = {
       limit: () => q,
       maybeSingle: async () => ({ data: table === "donation_checkout_details" ? { email: "donor@example.co.za" } : null, error: null }),
       then: (ok: (v: unknown) => unknown) => {
+        if (table === "recurring_donations" && patch && "last_attempt_at" in patch) {
+          claims.push({ ...f });
+          return Promise.resolve({ data: [{ id: f.id }], error: null }).then(ok);
+        }
         if (table === "recurring_donations" && patch) {
           updates.push({ id: f.id, patch });
           return Promise.resolve({ data: null, error: null }).then(ok);
@@ -107,6 +114,7 @@ beforeEach(() => {
   monthlies = [];
   updates = [];
   inserts = [];
+  claims = [];
 });
 
 describe("the agreed card charge, worked out (shared with the app)", () => {
@@ -193,12 +201,13 @@ describe("the monthly collection (the store's list of what is due)", () => {
     expect(updates).toEqual([]);
   });
 
-  it("a change of rates doesn't change what is collected, and flags the monthly donation", async () => {
+  it("a change of rates doesn't change what is collected; the flag is left to the hourly card charge check, which emails when it sets it", async () => {
     monthlies = [monthly()];
     ratesToday = RATES_B;
     const [r] = await due();
     expect(r.cardChargeCents).toBe(AGREED_A);
-    expect(updates).toEqual([{ id: monthlies[0].id, patch: { card_charge_changed_at: NOW.toISOString() } }]);
+    // Not set here (07/12/2026): setting it is the hourly check's claim to email the donor (card-charge-sweep.ts).
+    expect(updates).toEqual([]);
     // Already flagged: nothing more written. Rates back as agreed: the flag is cleared.
     updates = [];
     monthlies = [monthly({ card_charge_changed_at: "2026-12-01T00:00:00Z" })];
@@ -232,6 +241,32 @@ describe("the monthly collection (the store's list of what is due)", () => {
     const [r] = await due();
     expect(r.cardChargeCents).toBe(0);
     expect(updates).toEqual([]);
+  });
+
+  it("claims a donation only with the card charge choice it was listed with, so an answer in between waits for the next run", async () => {
+    monthlies = [monthly()];
+    const store = supabaseMonthlyStore();
+    await store.due(NOW, 10);
+    await store.claim(monthlies[0].id, NOW);
+    expect(claims).toEqual([expect.objectContaining({ id: monthlies[0].id, status: "active", covers_card_charge: true, card_charge_cents: String(AGREED_A) })]);
+    // Nothing saved (an older one): guarded on "still nothing saved".
+    claims = [];
+    monthlies = [monthly({ card_charge_cents: null })];
+    const older = supabaseMonthlyStore();
+    await older.due(NOW, 10);
+    await older.claim(monthlies[0].id, NOW);
+    expect(claims[0]).toMatchObject({ covers_card_charge: true, "is card_charge_cents": null });
+    expect(claims[0]).not.toHaveProperty("card_charge_cents");
+  });
+
+  it("before the migration has run, the claim adds no card charge guard (there are no columns to guard on)", async () => {
+    beforeMigration = true;
+    monthlies = [monthly()];
+    const store = supabaseMonthlyStore();
+    await store.due(NOW, 10);
+    await store.claim(monthlies[0].id, NOW);
+    expect(claims).toHaveLength(1);
+    expect(Object.keys(claims[0]).filter((k) => k.includes("card_charge"))).toEqual([]);
   });
 
   it("before the migration has run: read without the columns, today's charge as before, nothing written", async () => {
