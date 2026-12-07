@@ -25,7 +25,7 @@ import { useScreenState } from "@/lib/screen-state";
 import { useRequestsOpen } from "@/lib/charity-request";
 import { Bubbles } from "@/components/people";
 import { CauseObject, hasCauseObject } from "@/components/character";
-import { NothingFound, SearchPeek } from "@/components/petal-moments";
+import { NothingFound } from "@/components/petal-moments";
 import { colors, fonts, radius, space, touch } from "@/theme/tokens";
 
 /**
@@ -97,12 +97,15 @@ export default function Discover() {
   const showList = state === "ready" && !noneYet && results.length > 0;
   // The same array between renders unless the list changes, so the list isn't redrawn on every scroll tick (review 24/11/2026).
   const shownList = useMemo(() => (showList ? list : []), [showList, list]);
+  // A search that finds nothing shows a petal (07/12/2026): then one soft shape only, so the page's splashes and the
+  // header's dots and rings step aside.
+  const petalShowing = state !== "loading" && state !== "error" && !noneYet && results.length === 0 && searching;
 
   return (
     <>
       <RefreshDrops active={directory.refreshing} top={insets.top + 6} />
       <FlatList
-        style={styles.screen}
+        style={[styles.screen, petalShowing && styles.plain]}
         // Recycling list (24/11/2026): only the cards on screen (and a little either side) are drawn, so 500 charities cost no more than 20.
         data={shownList}
         keyExtractor={(c) => c.slug}
@@ -147,19 +150,22 @@ export default function Discover() {
         <View style={[styles.gutter, { gap: 14 }]}>
           <View style={styles.hero}>
             <Bubbles
-              items={[
-                { size: 170, color: colors.peach, at: { right: -60, top: -70 } },
-                { size: 14, color: colors.orange, float: true, at: { right: 30, top: 24 } },
-                { size: 22, color: colors.blue, ring: true, float: true, at: { left: width < 360 ? 120 : 150, top: 18 } },
-                { size: 9, color: colors.blue, float: true, at: { right: 118, top: 44 } },
-              ]}
+              items={
+                petalShowing
+                  ? [{ size: 170, color: colors.peach, at: { right: -60, top: -70 } }]
+                  : [
+                      { size: 170, color: colors.peach, at: { right: -60, top: -70 } },
+                      { size: 14, color: colors.orange, float: true, at: { right: 30, top: 24 } },
+                      { size: 22, color: colors.blue, ring: true, float: true, at: { left: width < 360 ? 120 : 150, top: 18 } },
+                      { size: 9, color: colors.blue, float: true, at: { right: 118, top: 44 } },
+                    ]
+              }
             />
             <View style={styles.heroTop}>
               <Text style={styles.title} accessibilityRole="header">
                 Find a <Text style={[styles.title, { color: colors.blue }]}>cause</Text>
               </Text>
             </View>
-            <View>
             <View style={styles.search}>
               <SearchIcon />
               <TextInput
@@ -173,9 +179,6 @@ export default function Discover() {
                 returnKeyType="search"
                 style={styles.searchInput}
               />
-            </View>
-            {/* A petal peeks over the search box's top edge (07/12/2026); it steps aside when a search finds nothing. */}
-            <SearchPeek hide={searching && results.length === 0} />
             </View>
           </View>
           {directory.offlineSince ? <OfflineNote savedAt={directory.offlineSince} /> : null}
@@ -282,6 +285,8 @@ function CauseOfTheWeek({ charity, live }: { charity: Charity; live: boolean }) 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "transparent" },
+  // White over the tab's soft splashes while the nothing-found petal shows.
+  plain: { backgroundColor: colors.cream },
   askRow: { flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: radius.card, borderWidth: 1.5, borderColor: colors.lightPurple, backgroundColor: colors.lilacSoft },
   askTitle: { fontFamily: fonts.display, fontSize: 18, lineHeight: 23, color: colors.navy },
   askLink: { fontFamily: fonts.bodySemibold, fontSize: 16, lineHeight: 22, color: colors.blue },

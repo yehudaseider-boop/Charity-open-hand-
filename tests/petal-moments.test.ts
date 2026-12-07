@@ -1,6 +1,6 @@
 /**
  * Petal moments (07/12/2026): three petals that act at one moment each on the website (the home page's first visit,
- * waiting for a payment, Find a charity's search). Their pictures are used only by those moments, each moment keeps
+ * waiting for a payment, a search on Find a charity that finds nothing). Their pictures are used only by those moments, each moment keeps
  * still for anyone who asks for less motion, the sizes on file match the pictures, and the first-visit check is safe.
  */
 import { execSync } from "node:child_process";
@@ -38,7 +38,7 @@ describe("petal moments", () => {
 
   it("shows a petal at its size divided by one factor, never stretched on its own", () => {
     expect(petalSize("fly-blue")).toEqual({ width: 142, height: 118 });
-    expect(petalSize("peek", 6)).toEqual({ width: 49, height: 36 });
+    expect(petalSize("shrug", 4)).toEqual({ width: 90, height: 79 });
     expect(petalSrc("point")).toBe("/petals/point.webp");
   });
 
@@ -58,8 +58,7 @@ describe("petal moments", () => {
     expect(readFileSync(`${FOLDER}logo-assembly.tsx`, "utf8")).toContain('matchMedia("(prefers-reduced-motion: reduce)")');
     const moving: [string, string[]][] = [
       ["logo-assembly.tsx", ["petal-assemble"]],
-      ["payment-relay.tsx", ["relay-x", "relay-y"]],
-      ["search-peek.tsx", ["peek-rise"]],
+      ["payment-relay.tsx", ["relay-x", "relay-y", "relay-catch-blue", "relay-catch-lilac"]],
       ["nothing-found.tsx", ["nothing-shrug", "nothing-point"]],
     ];
     for (const [file, classes] of moving) {
@@ -74,7 +73,8 @@ describe("petal moments", () => {
   it("puts each moment where it belongs, and nowhere near receipts, admin or the dashboard", () => {
     expect(readFileSync("src/app/page.tsx", "utf8")).toContain("<LogoAssembly />");
     expect(readFileSync("src/app/donate/return/result.tsx", "utf8")).toContain("<PaymentRelay");
-    expect(readFileSync("src/components/charity-search.tsx", "utf8")).toContain("<SearchPeek />");
+    // The search peek came off on 07/12/2026 (design review: product calm, marketing loud).
+    expect(readFileSync("src/components/charity-search.tsx", "utf8")).not.toContain("petal-moments");
     expect(readFileSync("src/app/charities/view.tsx", "utf8")).toContain("<NothingFoundPetal />");
     const users = execSync("git grep -l 'petal-moments/' -- src || true", { encoding: "utf8" }).split("\n").filter(Boolean);
     for (const f of users) expect(/receipt|admin|dashboard/.test(f), f).toBe(false);
@@ -94,7 +94,7 @@ describe("the waiting card's checking", () => {
   it("rests the petals' heart once the page stops checking", () => {
     expect(readFileSync("src/app/donate/return/keep-checking.tsx", "utf8")).toContain("data-checking={checkingState(tries)}");
     const css = readFileSync("src/app/globals.css", "utf8");
-    expect(css).toMatch(/section:has\(\[data-checking="done"\]\) \.relay-moving \.relay-x,\s*section:has\(\[data-checking="done"\]\) \.relay-moving \.relay-y \{\s*animation: none;/);
+    expect(css).toMatch(/section:has\(\[data-checking="done"\]\) \.relay-moving \.relay-x,\s*section:has\(\[data-checking="done"\]\) \.relay-moving \.relay-y,[^{]*\.relay-catch-lilac \{\s*animation: none;/);
   });
 });
 

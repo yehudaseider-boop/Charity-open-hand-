@@ -142,14 +142,19 @@ export function GiftSent({
         </View>
       ) : (
       <View style={[styles.top, { paddingTop: insets.top + 20 }]}>
+        {/* While confirming the relay is the moment, so one soft shape only (07/12/2026): no dots or rings, none over the headline. */}
         <Bubbles
-          items={[
-            { size: 280, color: colors.lilacSoft, at: { left: -140, top: insets.top - 80 } },
-            { size: 220, color: colors.peach, at: { right: -110, top: insets.top + 120 } },
-            { size: 16, color: colors.orange, float: true, at: { left: 34, top: insets.top + 150 } },
-            { size: 30, color: colors.blue, ring: true, float: true, at: { right: 30, top: insets.top + 40 } },
-            { size: 10, color: colors.blue, float: true, at: { right: 70, top: insets.top + 230 } },
-          ]}
+          items={
+            gift.confirming
+              ? [{ size: 280, color: colors.lilacSoft, at: { left: -140, top: insets.top - 80 } }]
+              : [
+                  { size: 280, color: colors.lilacSoft, at: { left: -140, top: insets.top - 80 } },
+                  { size: 220, color: colors.peach, at: { right: -110, top: insets.top + 120 } },
+                  { size: 16, color: colors.orange, float: true, at: { left: 34, top: insets.top + 150 } },
+                  { size: 30, color: colors.blue, ring: true, float: true, at: { right: 30, top: insets.top + 40 } },
+                  { size: 10, color: colors.blue, float: true, at: { right: 70, top: insets.top + 230 } },
+                ]
+          }
         />
         {gift.confirming ? null : (
           <View style={styles.art}>
@@ -308,7 +313,7 @@ const styles = StyleSheet.create({
   sub: { fontFamily: fonts.bodyMedium, fontSize: 16, lineHeight: 23, color: colors.muted },
   body: { paddingHorizontal: space.gutter, gap: 20 },
   // The relay's feet rest on the peach note's top edge, at its right end.
-  relay: { alignSelf: "flex-end", marginRight: 20, marginBottom: -26, zIndex: 1 },
+  relay: { alignSelf: "flex-end", marginRight: 24, marginBottom: -30, zIndex: 1 },
   card: { flexDirection: "row", alignItems: "center", gap: 18, padding: 20, borderRadius: radius.card, backgroundColor: colors.lilacSoft },
   cardKicker: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.blue },
   cardAmount: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 36, color: colors.navy },

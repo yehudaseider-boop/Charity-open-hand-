@@ -14,7 +14,6 @@ export const PETAL_PICTURES = {
   "fly-blue": [426, 353],
   "catch-lilac": [329, 358],
   "catch-blue": [318, 376],
-  peek: [296, 214],
   shrug: [360, 316],
   point: [323, 318],
 } as const satisfies Record<string, readonly [number, number]>;

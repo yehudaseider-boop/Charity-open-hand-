@@ -140,7 +140,7 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
           <p className="max-w-[36rem] text-[clamp(1.0625rem,1.8vw,1.25rem)] leading-relaxed text-white/85">
             Registered South African charities, checked by us before they can take a gift.
           </p>
-          <CharitySearch initial={q} category={category?.slug ?? ""} onBlue peek={!empty} />
+          <CharitySearch initial={q} category={category?.slug ?? ""} onBlue />
           {categories.length > 0 ? (
             <nav aria-label="Causes" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,black_88%,transparent)] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:[mask-image:none]">
               <Link href={causeHref(null, q)} className={chipOnBlue(!category)} aria-current={!category ? "page" : undefined}>All</Link>

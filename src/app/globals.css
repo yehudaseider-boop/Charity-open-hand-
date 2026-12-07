@@ -220,55 +220,86 @@ input[type="radio"] {
 }
 
 /* Petal moments (07/12/2026, components/petal-moments): three petals that act once, at one moment each.
-   1. The home page's first visit: the logo's three petals fly in, meet at the header's logo, shrink into it and fade.
+   1. The home page's first visit: the logo's three petals fly in, meet at the header's logo, shrink into it and fade,
+      with a soft landing (no bouncy overshoot).
       Each petal's path is set by the component (--x0/--y0 off screen, --x1/--y1 just short of the logo, --x2/--y2 the logo). */
 @keyframes petal-assemble {
-  0% { transform: translate(var(--x0), var(--y0)) scale(1) rotate(-8deg); opacity: 0; animation-timing-function: cubic-bezier(0.3, 0.15, 0.45, 1); }
+  0% { transform: translate(var(--x0), var(--y0)) scale(1) rotate(-6deg); opacity: 0; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   12% { opacity: 1; }
-  68% { transform: translate(var(--x1), var(--y1)) scale(0.55) rotate(0deg); opacity: 1; animation-timing-function: ease-in; }
-  100% { transform: translate(var(--x2), var(--y2)) scale(0.08) rotate(0deg); opacity: 0; }
+  64% { transform: translate(var(--x1), var(--y1)) scale(0.55) rotate(0deg); opacity: 1; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  /* Arriving: a tiny squash as it touches the logo (about 4% of its size then), and it settles into it as it fades. */
+  86% { transform: translate(var(--x2), var(--y2)) scale(0.2, 0.19); opacity: 0.7; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  100% { transform: translate(var(--x2), var(--y2)) scale(0.12); opacity: 0; }
 }
 .petal-assemble {
   opacity: 0;
   will-change: transform, opacity;
-  animation: petal-assemble 1150ms linear both;
+  animation: petal-assemble 1150ms both;
 }
-/* 2. Waiting for a payment: a small heart passes from the blue petal's hand to the lilac petal's and back, only while
-      the page is waiting (.relay-moving). Still, the heart rests between them. */
+/* 2. Waiting for a payment: a small heart passes from the blue petal's raised hand to the lilac petal's, at hand height
+      in a low arc, and back, only while the page is checking (.relay-moving). Each pass leaves gently and lands softly,
+      and the petal that catches it gives a tiny squash and settles (at most 3%). One 2.6 second cycle: there, a pause,
+      back, a pause. Still, the heart rests between their hands. --relay-span and --relay-drop are the distance between
+      the two hands (across, and down to the lilac one); --relay-arc how high the heart lifts on the way. */
 .relay-x {
-  transform: translateX(calc(var(--relay-span) / 2));
-}
-.relay-y {
-  transform: translateY(calc(var(--relay-arc) / 2));
+  transform: translate(calc(var(--relay-span) / 2), calc(var(--relay-drop) / 2));
 }
 @keyframes relay-x {
-  from { transform: translateX(0); }
-  to { transform: translateX(var(--relay-span)); }
+  0%, 8% { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  46%, 54% { transform: translate(var(--relay-span), var(--relay-drop)); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  92%, 100% { transform: translate(0, 0); }
 }
 @keyframes relay-y {
-  0%, 100% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
-  50% { transform: translateY(var(--relay-arc)); animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.4); }
+  0%, 8% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
+  17% { transform: translateY(var(--relay-arc)); animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  46%, 54% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
+  63% { transform: translateY(var(--relay-arc)); animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  92%, 100% { transform: translateY(0); }
+}
+/* The catch: a squash as the heart lands, then settle (scaled from the feet, so they stay on the ground). */
+@keyframes relay-catch-lilac {
+  0%, 40% { transform: scale(1); }
+  46% { transform: scale(1.03, 0.97); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  56%, 100% { transform: scale(1); }
+}
+@keyframes relay-catch-blue {
+  0%, 2% { transform: scale(1); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  10%, 86% { transform: scale(1); }
+  92% { transform: scale(1.03, 0.97); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  100% { transform: scale(1); }
+}
+.relay-catch-blue,
+.relay-catch-lilac {
+  transform-origin: 50% 100%;
 }
 .relay-moving .relay-x {
-  animation: relay-x 1300ms ease-in-out infinite alternate;
+  animation: relay-x 2600ms infinite;
 }
 .relay-moving .relay-y {
-  animation: relay-y 1300ms infinite;
+  animation: relay-y 2600ms infinite;
+}
+.relay-moving .relay-catch-blue {
+  animation: relay-catch-blue 2600ms infinite;
+}
+.relay-moving .relay-catch-lilac {
+  animation: relay-catch-lilac 2600ms infinite;
 }
 /* The page has stopped checking by itself (KeepChecking says the payment hasn't come through yet): the heart rests. */
 section:has([data-checking="done"]) .relay-moving .relay-x,
-section:has([data-checking="done"]) .relay-moving .relay-y {
+section:has([data-checking="done"]) .relay-moving .relay-y,
+section:has([data-checking="done"]) .relay-moving .relay-catch-blue,
+section:has([data-checking="done"]) .relay-moving .relay-catch-lilac {
   animation: none;
 }
-/* 3. Find a charity: the petal on the search box rises once from behind its edge; a search that finds nothing shows
-      a shrug that turns into a point at the button beside it. */
-@keyframes peek-rise {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+/* A soft shadow under a petal's feet, so it stands on the card rather than floating on it (an ink-tinted blur). */
+.contact-shadow {
+  position: absolute;
+  height: 8px;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--navy) 20%, transparent), transparent);
+  pointer-events: none;
 }
-.peek-rise {
-  animation: peek-rise 400ms cubic-bezier(0.2, 0.8, 0.2, 1) 350ms both;
-}
+/* 3. Find a charity: a search that finds nothing shows a shrug that turns into a point at "Ask us to add it". */
 @keyframes nothing-out {
   from { opacity: 1; }
   to { opacity: 0; }
@@ -290,7 +321,8 @@ section:has([data-checking="done"]) .relay-moving .relay-y {
   }
   .relay-moving .relay-x,
   .relay-moving .relay-y,
-  .peek-rise,
+  .relay-moving .relay-catch-blue,
+  .relay-moving .relay-catch-lilac,
   .nothing-point {
     animation: none;
   }

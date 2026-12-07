@@ -1,15 +1,14 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, TextLink } from "@/components/button";
 import { FadeUp } from "@/components/fade-up";
 import { CheckIcon } from "@/components/icons";
-import { Logo } from "@/components/logo";
 import { isIphonePreview } from "@/components/preview-chrome";
 import { Bubbles } from "@/components/people";
 import { CauseObject, hasCauseObject } from "@/components/character";
-import { LogoAssembly } from "@/components/petal-moments";
+import { LogoHello } from "@/components/petal-moments";
 import { SkeletonBlock } from "@/components/states";
 import { Text } from "@/components/text";
 import { saveCausePrefs } from "@/lib/cause-prefs";
@@ -34,7 +33,6 @@ const STEPS = 2;
  */
 export default function Welcome() {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
   const directory = useDirectory();
   const p = useLocalSearchParams<{ welcome?: string; step?: string; deleted?: string }>();
   const forced = p.welcome === "1" && (TEST_BUILD || isIphonePreview());
@@ -74,20 +72,12 @@ export default function Welcome() {
       // The For charities page's look (30/10/2026): white, people giving, dots and rings drifting round them,
       // the key words in blue and one orange button.
       <View style={[styles.whiteScreen, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-        <Bubbles
-          items={[
-            { size: 300, color: colors.lilacSoft, at: { left: -140, top: insets.top - 60 } },
-            { size: 240, color: colors.peach, at: { right: -110, top: insets.top + 200 } },
-            { size: 18, color: colors.orange, float: true, at: { left: 40, top: insets.top + 120 } },
-            // On short phones the rings move clear of the headline and the button.
-            { size: 34, color: colors.blue, ring: true, float: true, at: { left: 26, top: insets.top + (height < 760 ? 190 : 300) } },
-            { size: 26, color: colors.blue, float: true, at: { right: 46, top: insets.top + 90 } },
-            { size: 12, color: colors.orange, float: true, at: { right: 34, top: insets.top + 360 } },
-            { size: 44, color: colors.lilac, ring: true, float: true, at: height < 760 ? { right: -12, top: height - insets.bottom - 70 } : { right: -12, top: insets.top + 470 } },
-          ]}
-        />
-        <View style={[styles.gutter, { gap: 14 }]}>
-          <Logo width={130} />
+        {/* One soft shape only (07/12/2026): the petals are the moment here, so no extra dots and rings. */}
+        <Bubbles items={[{ size: 300, color: colors.lilacSoft, at: { left: -140, top: insets.top - 60 } }]} />
+        {/* Above the rest, so the petals fly over the page into the logo. */}
+        <View style={[styles.gutter, { gap: 14, zIndex: 2 }]}>
+          {/* The 3D petals fly into the logo's own shapes and are gone (07/12/2026). */}
+          <LogoHello width={130} at={{ x: space.gutter, y: insets.top + 24 }} />
           {/* After deleting the account in the app (25/11/2026): one short confirmation, then the usual welcome. */}
           {p.deleted === "1" ? (
             <View style={styles.deletedNote} accessibilityRole="alert">
@@ -95,11 +85,8 @@ export default function Welcome() {
             </View>
           ) : null}
         </View>
-        <View style={styles.welcomeArt}>
-          {/* The petals fly in and become the logo (07/12/2026), in place of the heart: one character per screen. Smaller
-              on short phones (iPhone SE), so it never runs into the logo or the headline (12/11/2026). */}
-          <LogoAssembly width={Math.min(230, width - 120, height < 760 ? Math.round(height * 0.26) : 230)} />
-        </View>
+        {/* The space between the logo and the headline stays clean (no picture since 07/12/2026). */}
+        <View style={styles.welcomeArt} />
         <FadeUp style={[styles.gutter, { gap: 14 }]}>
           <Text style={styles.welcomeTitle} accessibilityRole="header">
             Give in a <Text style={[styles.welcomeTitle, { color: colors.blue }]}>few taps</Text>.

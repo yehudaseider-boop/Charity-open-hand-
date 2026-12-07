@@ -2,22 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { SearchPeek } from "@/components/petal-moments/search-peek";
 
 /**
  * The charities search: results update as you type (after a short pause), with a small spinner while they load.
- * Without JavaScript it is still a plain form that searches on Enter or the button. With `peek`, a petal peeks over
- * the box's top edge (petal moments, 07/12/2026; Find a charity leaves it off while a search finds nothing). The form
- * keeps a little more room above it at every width, always, so the petal never touches the line of text above and the
- * box never jumps while someone types.
+ * Without JavaScript it is still a plain form that searches on Enter or the button.
  */
-export function CharitySearch(props: { initial: string; category: string; onBlue?: boolean; peek?: boolean }) {
+export function CharitySearch(props: { initial: string; category: string; onBlue?: boolean }) {
   // A new category starts the box over. A new search only does when it came from elsewhere (for example "See all
   // charities"): rebuilding the box on its own results took the keyboard away mid-word and lost what was typed meanwhile.
   return <SearchBox key={props.category} {...props} />;
 }
 
-function SearchBox({ initial, category, onBlue = false, peek = false }: { initial: string; category: string; onBlue?: boolean; peek?: boolean }) {
+function SearchBox({ initial, category, onBlue = false }: { initial: string; category: string; onBlue?: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState(initial);
   const [sent, setSent] = useState(initial);
@@ -59,15 +55,14 @@ function SearchBox({ initial, category, onBlue = false, peek = false }: { initia
     <form
       role="search"
       action="/charities"
-      className="mt-4 flex max-w-[44rem] gap-2"
+      className="flex max-w-[44rem] gap-2"
       onSubmit={(e) => {
         if (!navigator.onLine) e.preventDefault();
       }}
     >
       {category ? <input type="hidden" name="category" value={category} /> : null}
       <label htmlFor="q" className="sr-only">Search charities</label>
-      <div className="relative flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-[1.125rem] border-2 border-outline bg-surface px-4 shadow-[0_10px_30px_rgba(23,73,181,0.08)] transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand-soft sm:min-h-16 sm:px-5">
-        {peek ? <SearchPeek /> : null}
+      <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-[1.125rem] border-2 border-outline bg-surface px-4 shadow-[0_10px_30px_rgba(23,73,181,0.08)] transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand-soft sm:min-h-16 sm:px-5">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2.4" strokeLinecap="round" aria-hidden className="shrink-0 stroke-brand">
           <circle cx="11" cy="11" r="7" />
           <path d="M20 20l-4-4" />
