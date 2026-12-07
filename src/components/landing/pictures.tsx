@@ -42,6 +42,7 @@ function Panel({ children, caption, className = "" }: { children: React.ReactNod
  * never a card cut in half (30/11/2026). Retake it when the app's Home changes: export the app for the web, open Home
  * (welcome already seen), screenshot at 390 × 704 with deviceScaleFactor 3, save as WebP with a new version number.
  * Served as it is (`unoptimized`), like the other landing screens (gift-story.tsx): sharp, and no paid image resizing.
+ * v3 (07/12/2026, Yehuda): retaken without the old drawn people, which the app's Home no longer shows.
  */
 export function PhonePicture() {
   return (
@@ -52,7 +53,7 @@ export function PhonePicture() {
         {/* A thin white edge inside the frame, so the rounded corners never cut into the app's bottom bar. */}
         <div className="overflow-hidden rounded-[2.75rem] border-[10px] border-navy bg-white p-2 shadow-[0_40px_80px_rgba(14,27,61,0.18)]">
           <Image
-            src="/home/app-home-v2.webp"
+            src="/home/app-home-v3.webp"
             alt="The Givezy app's Home screen, with sample data: give again to a charity you gave to, and a giving goal ring for the tax year."
             width={1170}
             height={2112}
