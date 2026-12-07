@@ -4,6 +4,8 @@ Since 02/12/2026 the test site (test.givezy.co.za) rebuilds only when Yehuda say
 marker) or at the nightly build, not on every push (see CLAUDE.md and `scripts/vercel-ignore-build.sh`). Each deploy
 Yehuda asks for is noted here, newest first.
 
+- **07/12/2026, morning:** Yehuda: "Push deploy". Takes the retaken phone picture on the home page and For donors (the
+  app's Home as it is today, without the old drawn people) to the test site. No database change.
 - **07/12/2026, later:** Yehuda: "Push deploy". Takes the petal changes to the test site: no fly-in on the home page
   (Yehuda: "i hate them flying in"), and a search that finds nothing shows the shrugging petal for 3 seconds before it
   points at "Ask us to add it". No database change. The app part (no fly-in on the welcome, the 3-second shrug, the
