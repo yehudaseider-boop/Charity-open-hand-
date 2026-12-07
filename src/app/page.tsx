@@ -4,7 +4,6 @@ import { JsonLd } from "@/components/json-ld";
 import { ArrowRight, Questions, arrowLink } from "@/components/landing/sections";
 import { PhonePicture } from "@/components/landing/pictures";
 import { LiveWindow } from "@/components/live-window";
-import { LogoAssembly } from "@/components/petal-moments/logo-assembly";
 import { TryAGift } from "@/components/landing/try-a-gift";
 import { Reveal } from "@/components/reveal";
 import { Splash } from "@/components/splash";
@@ -82,8 +81,6 @@ export default function HomePage() {
   return (
     <div className="full-bleed overflow-x-clip">
       {origin() ? <JsonLd data={organisationData(origin())} /> : null}
-      {/* A browser's first visit: the logo's three petals fly in and become the header's logo (petal moments, 07/12/2026). */}
-      <LogoAssembly />
 
       {/* 1. Hero: the promise on the left; on the right, one gift's story with a phone that is real to tap. */}
       <section className="relative overflow-hidden bg-brand text-white">

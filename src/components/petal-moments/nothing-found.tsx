@@ -8,8 +8,8 @@ const BOX = { width: Math.max(SHRUG.width, POINT.width), height: Math.max(SHRUG.
 const SHADOW = Math.round(BOX.width * 0.55);
 
 /**
- * A search on Find a charity that finds nothing (petal moments, 07/12/2026): an orange petal shrugs, then after a
- * moment turns to point down and right, at the button just after it: "Ask us to add it" (the card shows it only for a
+ * A search on Find a charity that finds nothing (petal moments, 07/12/2026): an orange petal shrugs, then after about
+ * 3 seconds turns to point down and right, at the button just after it: "Ask us to add it" (the card shows it only for a
  * typed search, while charity requests are open; otherwise the card keeps its lilac drop).
  * Both pictures sit in one box of fixed size, so nothing moves around them. For anyone who asks their device for less
  * motion it just points (.nothing-* in globals.css). It stands on a soft shadow, like the waiting card's petals.

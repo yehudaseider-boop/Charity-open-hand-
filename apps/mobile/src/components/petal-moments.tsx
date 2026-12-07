@@ -1,26 +1,22 @@
 import { useEffect, useState } from "react";
-import { Animated, Easing, Image, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Image, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { reduceMotion, reduceMotionKnown, whenReduceMotionKnown } from "@/lib/motion";
+import { reduceMotion } from "@/lib/motion";
 import { colors } from "@/theme/tokens";
-import { Logo } from "./logo";
 
 /**
  * The petal moments (Yehuda, 07/12/2026: characters that act, not stand there; polished 07/12/2026 to look premium,
- * not like stickers). The 3D petals made from the logo's three shapes each do one small thing at one moment: on first
- * open they fly into the Givezy logo at the top of the welcome and are gone; while a payment is confirming two of them
- * pass a heart for about a minute; and when a Discover search finds nothing one shrugs, then points at "Ask us to add
- * it". Each moves once, briefly, with a soft landing and no cartoon bounce. With less motion asked for on the phone,
- * each shows its end state (the welcome shows just the logo). Each petal that stands has a soft contact shadow.
- * Decoration only: hidden from screen readers, never pressable, never over words, buttons, fields or amounts.
+ * not like stickers). The 3D petals made from the logo's three shapes each do one small thing at one moment: while a
+ * payment is confirming two of them pass a heart for about a minute, and when a Discover search finds nothing one
+ * shrugs, then points at "Ask us to add it". (The first-open logo hello was taken out on 07/12/2026 after Yehuda tried
+ * it: the welcome keeps its heart.) Each moves briefly, with a soft landing and no cartoon bounce, and shows its end
+ * state when the phone asks for less motion. Each petal that stands has a soft contact shadow. Decoration only: hidden
+ * from screen readers, never pressable, never over words, buttons, fields or amounts.
  *
  * The pictures are cut at the same scale and saved at three times their size on screen, so within a moment every petal
  * is shown at one common factor of its natural size and the petals stay the same size relative to each other.
  */
 const petals = {
-  "fly-lilac": { source: require("../../assets/petals/fly-lilac.webp"), w: 346, h: 338 },
-  "fly-orange": { source: require("../../assets/petals/fly-orange.webp"), w: 346, h: 296 },
-  "fly-blue": { source: require("../../assets/petals/fly-blue.webp"), w: 426, h: 353 },
   "catch-lilac": { source: require("../../assets/petals/catch-lilac.webp"), w: 329, h: 358 },
   "catch-blue": { source: require("../../assets/petals/catch-blue.webp"), w: 318, h: 376 },
   shrug: { source: require("../../assets/petals/shrug.webp"), w: 360, h: 316 },
@@ -57,83 +53,6 @@ function ContactShadow({ width, centre }: { width: number; centre: number }) {
       {ellipse(width * 0.8, 9, 0.06)}
       {ellipse(width * 0.55, 6, 0.1)}
     </>
-  );
-}
-
-/** Whether the logo hello has played in this app session: going back to the welcome never replays it. */
-let assembled = false;
-
-/** Where the logo's three shapes sit in the wordmark (fractions of its width and height). */
-const LOGO_SHAPES = { lilac: [0.82, 0.16], orange: [0.895, 0.18], blue: [0.935, 0.36] } as const;
-const LOGO_RATIO = 2.9988;
-/** The flying petals' one factor. */
-const FLY = 4;
-
-/**
- * Moment 1, first open: the Givezy wordmark, with the lilac, orange and blue petals flying in (from the left, from
- * below, from the right) and shrinking into the logo's own three shapes, then gone; the logo settles very slightly as
- * they land. `at` is where the logo sits on the screen, so the petals can start off its edges. End state, and the whole
- * thing with less motion asked for: just the logo.
- */
-export function LogoHello({ width, at }: { width: number; at: { x: number; y: number } }) {
-  const screen = useWindowDimensions();
-  // On a cold start the phone may not have said yet whether it wants less motion: just the logo until it has.
-  const [mode, setMode] = useState<"waiting" | "still" | "play">(() => (assembled ? "still" : !reduceMotionKnown() ? "waiting" : reduceMotion() ? "still" : "play"));
-  const [t] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (mode !== "waiting") return;
-    let gone = false;
-    void whenReduceMotionKnown().then((less) => {
-      if (!gone) setMode(assembled || less ? "still" : "play");
-    });
-    return () => {
-      gone = true;
-    };
-  }, [mode]);
-  useEffect(() => {
-    if (mode !== "play") return;
-    assembled = true;
-    const run = Animated.timing(t, { toValue: 1, duration: 1700, easing: Easing.linear, useNativeDriver: true });
-    run.start();
-    return () => run.stop();
-  }, [t, mode]);
-  const height = width / LOGO_RATIO;
-  if (mode !== "play") return <Logo width={width} />;
-  const flights = [
-    { name: "fly-lilac", shape: LOGO_SHAPES.lilac, from: (x: number) => ({ x: -(at.x + x + 140), y: 150 }), start: 0 },
-    { name: "fly-orange", shape: LOGO_SHAPES.orange, from: () => ({ x: -30, y: screen.height * 0.42 }), start: 0.08 },
-    { name: "fly-blue", shape: LOGO_SHAPES.blue, from: (x: number) => ({ x: screen.width - at.x - x + 140, y: 110 }), start: 0.16 },
-  ] as const;
-  return (
-    <Animated.View style={{ width, height, transform: [{ scale: t.interpolate({ inputRange: [0, 0.7, 0.8, 0.95, 1], outputRange: [1, 1, 1.035, 1, 1] }) }] }}>
-      <Logo width={width} />
-      {flights.map((f) => {
-        const s = sizeOf(f.name, FLY);
-        const x = f.shape[0] * width;
-        const y = f.shape[1] * height;
-        const from = f.from(x);
-        const arrive = f.start + 0.55;
-        return (
-          <Animated.View
-            key={f.name}
-            {...hidden}
-            style={{
-              position: "absolute",
-              left: x - s.width / 2,
-              top: y - s.height / 2,
-              opacity: t.interpolate({ inputRange: [f.start, f.start + 0.06, arrive - 0.1, arrive], outputRange: [0, 1, 1, 0], extrapolate: "clamp" }),
-              transform: [
-                { translateX: t.interpolate({ inputRange: [f.start, arrive], outputRange: [from.x, 0], easing: LAND, extrapolate: "clamp" }) },
-                { translateY: t.interpolate({ inputRange: [f.start, arrive], outputRange: [from.y, 0], easing: LAND, extrapolate: "clamp" }) },
-                { scale: t.interpolate({ inputRange: [f.start, arrive - 0.28, arrive], outputRange: [1, 0.5, 0.1], extrapolate: "clamp" }) },
-              ],
-            }}
-          >
-            <Petal name={f.name} factor={FLY} />
-          </Animated.View>
-        );
-      })}
-    </Animated.View>
   );
 }
 
@@ -220,7 +139,7 @@ export function PaymentRelay() {
 const NOTHING = 4;
 
 /**
- * Moment 3, a search that finds nothing: the orange petal shrugs, then (after a moment) points down to the right at
+ * Moment 3, a search that finds nothing: the orange petal shrugs for about three seconds, then points down to the right at
  * "Ask us to add it". With `pointAt` off (no way to ask) it only shrugs. With less motion: the pointing petal alone.
  */
 export function NothingFound({ pointAt }: { pointAt: boolean }) {
@@ -228,7 +147,7 @@ export function NothingFound({ pointAt }: { pointAt: boolean }) {
   const [swap] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {
     if (still || !pointAt) return;
-    const run = Animated.timing(swap, { toValue: 1, duration: 360, delay: 900, easing: LAND, useNativeDriver: true });
+    const run = Animated.timing(swap, { toValue: 1, duration: 360, delay: 3000, easing: LAND, useNativeDriver: true });
     run.start();
     return () => run.stop();
   }, [swap, still, pointAt]);

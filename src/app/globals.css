@@ -219,24 +219,9 @@ input[type="radio"] {
   }
 }
 
-/* Petal moments (07/12/2026, components/petal-moments): three petals that act once, at one moment each.
-   1. The home page's first visit: the logo's three petals fly in, meet at the header's logo, shrink into it and fade,
-      with a soft landing (no bouncy overshoot).
-      Each petal's path is set by the component (--x0/--y0 off screen, --x1/--y1 just short of the logo, --x2/--y2 the logo). */
-@keyframes petal-assemble {
-  0% { transform: translate(var(--x0), var(--y0)) scale(1) rotate(-6deg); opacity: 0; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-  12% { opacity: 1; }
-  64% { transform: translate(var(--x1), var(--y1)) scale(0.55) rotate(0deg); opacity: 1; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
-  /* Arriving: a tiny squash as it touches the logo (about 4% of its size then), and it settles into it as it fades. */
-  86% { transform: translate(var(--x2), var(--y2)) scale(0.2, 0.19); opacity: 0.7; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-  100% { transform: translate(var(--x2), var(--y2)) scale(0.12); opacity: 0; }
-}
-.petal-assemble {
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: petal-assemble 1150ms both;
-}
-/* 2. Waiting for a payment: a small heart passes from the blue petal's raised hand to the lilac petal's, at hand height
+/* Petal moments (07/12/2026, components/petal-moments): petals that act at one moment each. (The home page's logo
+   hello came off the same day: Yehuda didn't like the petals flying in.)
+   1. Waiting for a payment: a small heart passes from the blue petal's raised hand to the lilac petal's, at hand height
       in a low arc, and back, only while the page is checking (.relay-moving). Each pass leaves gently and lands softly,
       and the petal that catches it gives a tiny squash and settles (at most 3%). One 2.6 second cycle: there, a pause,
       back, a pause. Still, the heart rests between their hands. --relay-span and --relay-drop are the distance between
@@ -299,7 +284,7 @@ section:has([data-checking="done"]) .relay-moving .relay-catch-lilac {
   background: radial-gradient(closest-side, color-mix(in srgb, var(--navy) 20%, transparent), transparent);
   pointer-events: none;
 }
-/* 3. Find a charity: a search that finds nothing shows a shrug that turns into a point at "Ask us to add it". */
+/* 2. Find a charity: a search that finds nothing shows a shrug that turns into a point at "Ask us to add it". */
 @keyframes nothing-out {
   from { opacity: 1; }
   to { opacity: 0; }
@@ -309,16 +294,12 @@ section:has([data-checking="done"]) .relay-moving .relay-catch-lilac {
   to { opacity: 1; transform: translateY(0); }
 }
 .nothing-shrug {
-  animation: nothing-out 260ms ease-out 900ms both;
+  animation: nothing-out 260ms ease-out 3000ms both;
 }
 .nothing-point {
-  animation: nothing-in 260ms ease-out 900ms both;
+  animation: nothing-in 260ms ease-out 3000ms both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .petal-assembly,
-  .petal-assemble {
-    display: none;
-  }
   .relay-moving .relay-x,
   .relay-moving .relay-y,
   .relay-moving .relay-catch-blue,

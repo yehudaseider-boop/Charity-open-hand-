@@ -1,8 +1,10 @@
+import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { gifts as sampleGifts } from "@/data/giving";
 import type { Charity } from "@/data/sample";
 import { useAccount } from "@/lib/account";
+import { useRequestsOpen } from "@/lib/charity-request";
 import { SEARCH_MAX_LENGTH, useDirectory } from "@/lib/directory";
 import { GIVE_IN_APP, openGiveScreen } from "@/lib/give-entry";
 import { haptic } from "@/lib/haptics";
@@ -12,6 +14,7 @@ import { colors, fonts, radius } from "@/theme/tokens";
 import { CharityImage } from "./charity-image";
 import { BackIcon, SearchIcon } from "./icons";
 import { GiveSheet } from "./give-sheet";
+import { NothingFound } from "./petal-moments";
 import { EmptyState, ErrorState, SkeletonBlock } from "./states";
 import { Text } from "./text";
 
@@ -29,6 +32,13 @@ export function QuickGive({ onDone }: { onDone: () => void }) {
   const again = givenBefore(myGifts, all);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Charity | null>(null);
+  // "Ask us to add a charity", as on Discover: shown only once our server says requests are open.
+  const requestsOpen = useRequestsOpen();
+  const askToAdd = () => {
+    haptic.tap();
+    onDone();
+    router.push({ pathname: "/request-charity", params: query.trim() ? { name: query.trim() } : {} });
+  };
 
   if (chosen) {
     return (
@@ -77,7 +87,15 @@ export function QuickGive({ onDone }: { onDone: () => void }) {
             {matches.slice(0, 8).map((c, i) => <Row key={c.slug} charity={c} live={directory.live} last={i === Math.min(matches.length, 8) - 1} onPress={() => pick(c)} />)}
           </View>
         ) : (
-          <EmptyState title="No charities found" body={`Nothing matches “${query.trim()}”. Try another name, cause or area.`} action={{ label: "Clear search", onPress: () => setQuery("") }} />
+          // The same nothing-found as Discover (07/12/2026): the petal shrugs, then points at "Ask us to add it" when
+          // requests are open; otherwise it only shrugs, above "Clear search".
+          <EmptyState
+            title="No charities found"
+            body={`Nothing matches “${query.trim()}”. Try another name, cause or area.`}
+            lead={<NothingFound pointAt={requestsOpen} />}
+            action={requestsOpen ? { label: "Ask us to add it", onPress: askToAdd } : { label: "Clear search", onPress: () => setQuery("") }}
+            away={requestsOpen ? { label: "Clear search", onPress: () => setQuery("") } : undefined}
+          />
         )
       ) : (
         <>
