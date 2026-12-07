@@ -50,7 +50,7 @@ describe("Givezy characters", () => {
   // dashboard's help button and panel.
   it("shows Givy only in the help assistant, from pictures that exist", () => {
     for (const pose of ["face", "wave", "thinking"]) expect(existsSync(`public/givy/${pose}.webp`), pose).toBe(true);
-    const users = execSync("git grep -l 'givy/' -- src || true", { encoding: "utf8" }).split("\n").filter(Boolean);
+    const users = execSync("git grep -l 'givy/' -- src apps/mobile/src || true", { encoding: "utf8" }).split("\n").filter(Boolean);
     expect(users).toEqual(["src/components/help-assistant.tsx"]);
     expect(readFileSync("src/components/help-assistant.tsx", "utf8")).not.toContain("/brand/splash.png");
   });

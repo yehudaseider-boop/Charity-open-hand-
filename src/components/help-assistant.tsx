@@ -257,7 +257,7 @@ export function HelpAssistant({
               soft ring breathes once on arrival. */}
           <span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-full ring-4 ring-honey/50 animate-[helper-hello_1.6s_ease-out_1] motion-reduce:animate-none" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/givy/face.webp" alt="" aria-hidden width={60} height={60} className="h-[3.4rem] w-[3.4rem] select-none transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3 motion-reduce:transition-none" />
+          <img src="/givy/face.webp" alt="" aria-hidden width={54} height={54} className="h-[3.4rem] w-[3.4rem] select-none transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3 motion-reduce:transition-none" />
         </button>
       ) : null}
 
@@ -330,9 +330,9 @@ export function HelpAssistant({
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img aria-hidden src="/givy/thinking.webp" alt="" width={40} height={40} className="h-10 w-10 shrink-0 select-none" />
                         <span aria-hidden className="flex gap-1">
-                          <span className="h-2 w-2 animate-bounce rounded-full bg-brand/60 [animation-delay:-0.2s]" />
-                          <span className="h-2 w-2 animate-bounce rounded-full bg-brand/60 [animation-delay:-0.1s]" />
-                          <span className="h-2 w-2 animate-bounce rounded-full bg-brand/60" />
+                          <span className="h-2 w-2 animate-bounce rounded-full bg-brand/60 motion-reduce:animate-none [animation-delay:-0.2s]" />
+                          <span className="h-2 w-2 animate-bounce rounded-full bg-brand/60 motion-reduce:animate-none [animation-delay:-0.1s]" />
+                          <span className="h-2 w-2 animate-bounce rounded-full bg-brand/60 motion-reduce:animate-none" />
                         </span>
                         Looking that up
                       </p>
