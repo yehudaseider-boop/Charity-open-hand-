@@ -79,7 +79,7 @@ describe("telling Givezy when the night went wrong (review 03/12/2026)", () => {
     expect(housekeepingProblems({ nightlyBuild: "off", cleanup: { off: true } })).toEqual([]);
     expect(housekeepingProblems({ nightlyBuild: "failed", cleanup: { off: true } })).toEqual([expect.stringMatching(/nightly build was not started: the deploy hook said no.*DEPLOY_HOOK_URL/)]);
     expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { failed: true } })).toEqual([expect.stringMatching(/could not be listed, so none were deleted/)]);
-    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 1, failedDeletes: 2, left: 0 } })).toEqual(["2 old copies of the site could not be deleted tonight. They are tried again on the next nightly run."]);
+    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 1, failedDeletes: 2, left: 0 } })).toEqual(["2 old copies of the site could not be deleted tonight. They are tried again at the next night's clean-up."]);
   });
 
   it("the job alerts Givezy and answers 500 when something failed, and 200 with no alert when all went well", async () => {
@@ -200,7 +200,7 @@ describe("a night that runs out of time is not mistaken for a clean one (review 
     expect(r.cleanup).toEqual({ notReached: true });
     // Only the hook was called: no list, no deletes.
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(housekeepingProblems(r)).toEqual([expect.stringMatching(/^The clean-up of old copies of the site didn't run tonight: the night's job ran out of time/)]);
+    expect(housekeepingProblems(r)).toEqual([expect.stringMatching(/^The 02:45 clean-up of old copies of the site ran out of time before it could list them/)]);
   });
 
   it("the hook never uses up the clean-up's share: its time limit stops 15 seconds before the deadline", async () => {
@@ -237,7 +237,7 @@ describe("a night that runs out of time is not mistaken for a clean one (review 
       }) as unknown as typeof fetch;
       const r = await runVercelHousekeeping({ ...env, DEPLOY_HOOK_URL: "" }, now + 10_000, fetcher);
       expect(r.cleanup).toEqual({ deleted: 0, failedDeletes: 0, left: 1, cutShort: true });
-      expect(housekeepingProblems(r)).toEqual([expect.stringMatching(/didn't get to the end of the list of old copies.*0 were deleted tonight/)]);
+      expect(housekeepingProblems(r)).toEqual([expect.stringMatching(/didn't get to the end of the list of old copies.*None were deleted tonight/)]);
     } finally {
       dateSpy.mockRestore();
     }
@@ -245,7 +245,118 @@ describe("a night that runs out of time is not mistaken for a clean one (review 
 
   it("copies left because time ran out during the deletes are reported too", () => {
     expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 2, failedDeletes: 0, left: 3 } })).toEqual([
-      "The night's job ran out of time before it could delete 3 old copies of the site. They are deleted on the next nightly run.",
+      "The 02:45 clean-up ran out of time before it could delete 3 old copies of the site. 2 were deleted tonight. They stay (stored at a cost) until the next night's clean-up, which carries on.",
     ]);
+    expect(housekeepingProblems({ nightlyBuild: "asked", cleanup: { deleted: 0, failedDeletes: 0, left: 101 } })[0]).toContain("None were deleted tonight.");
+  });
+});
+
+describe("the clean-up in its own run (08/12/2026: 101 copies waiting, none deleted inside the nightly job)", () => {
+  const env = { DEPLOY_HOOK_URL: "https://api.vercel.com/v1/integrations/deploy/prj/abc", VERCEL_API_TOKEN: "t", VERCEL_TEAM_ID: "team_1", VERCEL_PROJECT_ID: "prj_1", VERCEL_DEPLOYMENT_ID: "a" };
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ uid: `d${i}`, created: Date.now() - (i + 1) * DAY, readyState: "READY", target: "production" }));
+
+  it("the nightly job asks only for the build, and says the clean-up is done elsewhere", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => (calls.push(`${init?.method ?? "GET"} ${String(url).split("?")[0]}`), new Response(null, { status: 200 }))) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping(env, Date.now() + 30_000, fetcher, { build: true, cleanup: false });
+    expect(r).toEqual({ nightlyBuild: "asked", cleanup: { elsewhere: true } });
+    expect(calls).toEqual(["POST https://api.vercel.com/v1/integrations/deploy/prj/abc"]);
+    expect(housekeepingProblems(r)).toEqual([]);
+  });
+
+  it("the clean-up run never calls the build hook, and deletes a few at a time until the list is done", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${String(url).split("?")[0]}`);
+      if (String(url).includes("/v6/deployments")) return Response.json({ deployments: many(15), pagination: { next: null } });
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return new Response(null, { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping(env, Date.now() + 30_000, fetcher, { build: false, cleanup: true });
+    expect(r).toEqual({ nightlyBuild: "off", cleanup: { deleted: 12, failedDeletes: 0, left: 0 } });
+    expect(calls.some((c) => c.startsWith("POST"))).toBe(false);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(4);
+  });
+
+  it("stops for the night when the hosting says slow down; the rest wait", async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).includes("/v6/deployments")) return Response.json({ deployments: many(15), pagination: { next: null } });
+      return new Response(null, { status: 429 });
+    }) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping(env, Date.now() + 30_000, fetcher, { build: false, cleanup: true });
+    // Not "failed": the hosting only asked us to wait, so all 12 wait for the next night, and the alert says why.
+    expect(r.cleanup).toEqual({ deleted: 0, failedDeletes: 0, left: 12, slowedDown: true });
+    expect(housekeepingProblems(r)).toEqual(["The hosting asked the 02:45 clean-up to slow down. None were deleted tonight. The other 12 old copies of the site stay (stored at a cost) until the next night's clean-up, which carries on."]);
+  });
+
+  it("a copy already gone (404) counts as deleted, and each delete is written to the log first", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const fetcher = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).includes("/v6/deployments")) return Response.json({ deployments: many(5), pagination: { next: null } });
+      return new Response(null, { status: String(url).includes("/d3?") ? 404 : 200 });
+    }) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping(env, Date.now() + 30_000, fetcher, { build: false, cleanup: true });
+    expect(r.cleanup).toEqual({ deleted: 2, failedDeletes: 0, left: 0 });
+    expect(log.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([["[nightly-cleanup] deleting", "d3", "production"], ["[nightly-cleanup] deleting", "d4", "production"]]);
+    log.mockRestore();
+  });
+});
+
+describe("the two scheduled runs (08/12/2026)", () => {
+  const sweepsFine = () => {
+    vi.doMock("@/lib/charity/left-over-donors", () => ({ sweepLeftOverDonors: async () => ({ removed: 0, finished: true }) }));
+    vi.doMock("@/lib/charity/empty-proof-sweep", () => ({ sweepEmptyProofs: async () => ({ charities: 0, proofsRemoved: 0, failed: 0, finished: true }), proofSweepProblem: () => null }));
+    vi.doMock("@/lib/charity/journey-picture-sweep", () => ({ sweepJourneyPictures: async () => ({ charities: 0, picturesRemoved: 0, keptMaybeSent: 0, failed: 0, finished: true }), pictureSweepProblem: () => null }));
+    vi.doMock("@/lib/charity/invite-sweep", () => ({ sweepExpiredInvites: async () => ({ removed: 0, finished: true }), inviteSweepProblem: () => null }));
+  };
+  const withEverything = () => {
+    vi.stubEnv("DEPLOY_HOOK_URL", "https://api.vercel.com/v1/integrations/deploy/prj/abc");
+    vi.stubEnv("VERCEL_API_TOKEN", "t");
+    vi.stubEnv("VERCEL_TEAM_ID", "team_1");
+    vi.stubEnv("VERCEL_PROJECT_ID", "prj_1");
+  };
+  const recording = (asked: string[]) =>
+    (async (u: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${String(u).split("?")[0]}`);
+      return String(u).includes("/v6/deployments") ? Response.json({ deployments: [], pagination: { next: null } }) : new Response("ok", { status: 201 });
+    }) as typeof fetch;
+
+  it("02:30 asks only for the build, even with the clean-up's settings there; 02:45 only cleans up", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/ops/alert", () => ({ cronAllowed: () => true, alertGivezy: async () => "sent" }));
+    sweepsFine();
+    withEverything();
+    const real = globalThis.fetch;
+    const asked: string[] = [];
+    globalThis.fetch = recording(asked);
+    try {
+      const nightly = await (await import("@/app/api/jobs/nightly/route")).GET(new Request("https://x.test/api/jobs/nightly") as never);
+      expect(nightly.status).toBe(200);
+      expect((await nightly.json()).cleanup).toEqual({ elsewhere: true });
+      expect(asked).toEqual(["POST https://api.vercel.com/v1/integrations/deploy/prj/abc"]);
+      asked.length = 0;
+      const cleanup = await (await import("@/app/api/jobs/nightly-cleanup/route")).GET(new Request("https://x.test/api/jobs/nightly-cleanup") as never);
+      expect(cleanup.status).toBe(200);
+      expect(asked).toEqual(["GET https://api.vercel.com/v6/deployments"]);
+    } finally {
+      globalThis.fetch = real;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("the 02:45 clean-up is off without its key, and refuses a wrong one", async () => {
+    vi.resetModules();
+    let allowed: boolean | null = null;
+    vi.doMock("@/lib/ops/alert", () => ({ cronAllowed: () => allowed, alertGivezy: async () => "sent" }));
+    const { GET } = await import("@/app/api/jobs/nightly-cleanup/route");
+    expect((await GET(new Request("https://x.test/api/jobs/nightly-cleanup") as never)).status).toBe(503);
+    allowed = false;
+    expect((await GET(new Request("https://x.test/api/jobs/nightly-cleanup") as never)).status).toBe(401);
   });
 });

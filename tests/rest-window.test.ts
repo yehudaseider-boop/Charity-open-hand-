@@ -49,6 +49,7 @@ describe("the weekly pause window", () => {
     };
     expect(week("2026-11-30T06:15:00Z", 24 * HOUR)).toEqual(["2026-12-05T06:15:00.000Z"]); // daily, 08:15 Johannesburg
     expect(week("2026-11-30T00:30:00Z", 24 * HOUR)).toEqual(["2026-12-05T00:30:00.000Z"]); // nightly, 02:30 Johannesburg
+    expect(week("2026-11-30T00:45:00Z", 24 * HOUR)).toEqual(["2026-12-05T00:45:00.000Z"]); // nightly-cleanup, 02:45 Johannesburg
     const hourly = week("2026-11-30T00:00:00Z", HOUR);
     expect(hourly).toHaveLength(27);
     expect(hourly[0]).toBe("2026-12-04T15:00:00.000Z");

@@ -8,8 +8,8 @@ import { pictureSweepProblem, sweepJourneyPictures, type PictureSweepResult } fr
 import { inviteSweepProblem, sweepExpiredInvites, type InviteSweepResult } from "@/lib/charity/invite-sweep";
 
 /**
- * Every night at 00:30 UTC (02:30 Johannesburg, vercel.json): the test site's nightly build and the cleanup of old
- * copies on the hosting (lib/ops/vercel-housekeeping.ts, 02/12/2026). Called by the scheduler with
+ * Every night at 00:30 UTC (02:30 Johannesburg, vercel.json): the test site's nightly build
+ * (lib/ops/vercel-housekeeping.ts, 02/12/2026; the clean-up of old copies runs separately at 02:45, nightly-cleanup). Called by the scheduler with
  * `Authorization: Bearer <CRON_SECRET>`; safe to call again. Without CRON_SECRET it is off.
  * Also deletes donor records left with nothing (a donor recorded without an email whose gifts were removed, when that
  * removal could not finish it: lib/charity/left-over-donors.ts, 04/12/2026), for up to 15 seconds a night, then proof
@@ -64,9 +64,10 @@ async function handle(request: NextRequest) {
     console.error("[nightly] expired invitations", e instanceof Error ? e.message : e);
     expiredInvites = { failed: true };
   }
-  // The build and clean-up stop by 50 seconds (each request's own limit is cut to fit), leaving the rest of the minute
-  // for the alert. If the sweep and the hook use it up, the clean-up says so ("notReached") and Givezy is told.
-  const result = { ...(await runVercelHousekeeping(process.env, started + 50_000)), leftOverDonors, emptyProofs, journeyPictures, expiredInvites };
+  // The nightly build, by 50 seconds (the request's own limit is cut to fit), leaving the rest of the minute for the
+  // alert. The clean-up of old copies has its own run at 02:45 (/api/jobs/nightly-cleanup, 08/12/2026): here it never
+  // got enough of the minute to delete anything.
+  const result = { ...(await runVercelHousekeeping(process.env, started + 50_000, fetch, { build: true, cleanup: false })), leftOverDonors, emptyProofs, journeyPictures, expiredInvites };
   // A failure is told to Givezy, as the daily job does, and the run is marked failed in the scheduler's log (review 03/12/2026).
   const problems = housekeepingProblems(result);
   if ("failed" in leftOverDonors) problems.push("Donor records left with nothing (recorded without an email, gifts removed) could not be checked tonight. They are tried again on the next nightly run.");
@@ -76,7 +77,7 @@ async function handle(request: NextRequest) {
   if (pictureProblem) problems.push(pictureProblem);
   const inviteProblem = inviteSweepProblem(expiredInvites);
   if (inviteProblem) problems.push(inviteProblem);
-  if (problems.length) await alertGivezy("the nightly build or clean-up needs a look", problems);
+  if (problems.length) await alertGivezy("the nightly build or sweeps need a look", problems);
   return NextResponse.json(result, { status: problems.length ? 500 : 200, headers: { "Cache-Control": "no-store" } });
 }
 

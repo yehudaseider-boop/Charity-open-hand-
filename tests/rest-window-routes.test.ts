@@ -49,6 +49,7 @@ const routes = {
   daily: (await import("@/app/api/jobs/daily/route")).GET,
   monthly: (await import("@/app/api/jobs/monthly-giving/route")).GET,
   nightly: (await import("@/app/api/jobs/nightly/route")).GET,
+  "nightly-cleanup": (await import("@/app/api/jobs/nightly-cleanup/route")).GET,
 };
 const call = (job: keyof typeof routes, key: string | null = SECRET) =>
   routes[job](new Request(`https://x.test/api/jobs/${job}`, key ? { headers: { authorization: `Bearer ${key}` } } : {}) as never);
@@ -67,7 +68,7 @@ afterEach(() => {
 });
 
 describe("the job routes on a Saturday inside the weekly pause", () => {
-  it.each(["daily", "monthly", "nightly"] as const)("%s answers 200, skipped, and calls nothing", async (job) => {
+  it.each(["daily", "monthly", "nightly", "nightly-cleanup"] as const)("%s answers 200, skipped, and calls nothing", async (job) => {
     // Saturday 05/12/2026: 02:30, 08:15 and 12:00 Johannesburg time.
     for (const at of ["2026-12-05T00:30:00Z", "2026-12-05T06:15:00Z", "2026-12-05T10:00:00Z"]) {
       vi.setSystemTime(new Date(at));
@@ -82,7 +83,7 @@ describe("the job routes on a Saturday inside the weekly pause", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each(["daily", "monthly", "nightly"] as const)("%s still refuses a call without the key", async (job) => {
+  it.each(["daily", "monthly", "nightly", "nightly-cleanup"] as const)("%s still refuses a call without the key", async (job) => {
     vi.setSystemTime(new Date("2026-12-05T10:00:00Z"));
     expect((await call(job, null)).status).toBe(401);
     expect((await call(job, "wrong".repeat(8))).status).toBe(401);
