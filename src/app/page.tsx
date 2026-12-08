@@ -6,7 +6,7 @@ import { PhonePicture } from "@/components/landing/pictures";
 import { LiveWindow } from "@/components/live-window";
 import { TryAGift } from "@/components/landing/try-a-gift";
 import { Reveal } from "@/components/reveal";
-import { Splash } from "@/components/splash";
+import { HelloPetals } from "@/components/petal-moments/hello";
 import { Screen } from "@/components/landing/gift-story";
 import { appLinks } from "@/config/app-links";
 import { platformConfig } from "@/config/platform";
@@ -215,7 +215,9 @@ export default function HomePage() {
         <span aria-hidden className="absolute -right-24 -top-24 h-80 w-80 rounded-full border-[48px] border-honey/20" />
         <span aria-hidden className="absolute -bottom-14 left-[12%] h-32 w-32 rounded-full bg-coral" />
         <Reveal className="relative mx-auto flex max-w-[75rem] flex-col items-start gap-8 px-4 pb-32 pt-24 sm:px-6 md:pb-40 md:pt-32">
-          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-[0_20px_50px_rgba(6,22,70,0.35)] md:h-24 md:w-24"><Splash className="w-12 md:w-14" /></span>
+          {/* Yehuda, 08/12/2026 (design review, option A): the three petals waving, in place of the logo badge. Above the
+              headline on phones and tablets; top right, clear of the headline, from 1024px. */}
+          <HelloPetals className="lg:absolute lg:right-6 lg:top-10" />
           <h2 className="font-display text-[clamp(3rem,6.6vw,6.25rem)] font-extrabold! leading-[0.92] tracking-[-0.045em]! text-white!">
             January is close.
             <br />

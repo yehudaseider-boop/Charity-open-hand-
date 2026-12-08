@@ -51,6 +51,7 @@ describe("petal moments", () => {
     const moving: [string, string[]][] = [
       ["payment-relay.tsx", ["relay-x", "relay-y", "relay-catch-blue", "relay-catch-lilac"]],
       ["nothing-found.tsx", ["nothing-shrug", "nothing-point"]],
+      ["hello.tsx", ["petal-still"]],
     ];
     for (const [file, classes] of moving) {
       const text = readFileSync(`${FOLDER}${file}`, "utf8");
@@ -62,8 +63,13 @@ describe("petal moments", () => {
   });
 
   it("puts each moment where it belongs, and nowhere near receipts, admin or the dashboard", () => {
-    // The logo hello came off on 07/12/2026 (Yehuda didn't like the petals flying in).
-    expect(readFileSync("src/app/page.tsx", "utf8")).not.toContain("petal-moments");
+    // The logo hello came off on 07/12/2026 (Yehuda didn't like the petals flying in): nothing flies in. On 08/12/2026
+    // (design review, option A) the three petals waving came to the home page's close instead, standing still on a
+    // shadow after one soft rise; the home page uses no other petal moment.
+    const home = readFileSync("src/app/page.tsx", "utf8");
+    expect(home).toContain("<HelloPetals");
+    expect(home.match(/petal-moments\/[a-z-]+/g)).toEqual(["petal-moments/hello"]);
+    expect(readFileSync(`${FOLDER}hello.tsx`, "utf8")).toContain("petal-still");
     expect(existsSync(`${FOLDER}logo-assembly.tsx`)).toBe(false);
     expect(readFileSync("src/app/donate/return/result.tsx", "utf8")).toContain("<PaymentRelay");
     // The search peek came off on 07/12/2026 (design review: product calm, marketing loud).
