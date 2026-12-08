@@ -43,8 +43,12 @@ function Panel({ children, caption, className = "" }: { children: React.ReactNod
  * (welcome already seen), screenshot at 390 × 704 with deviceScaleFactor 3, save as WebP with a new version number.
  * Served as it is (`unoptimized`), like the other landing screens (gift-story.tsx): sharp, and no paid image resizing.
  * v3 (07/12/2026, Yehuda): retaken without the old drawn people, which the app's Home no longer shows.
+ * Served at 900 × 1625 (08/12/2026, speed check): it never shows wider than 284 on screen, so 900 is still more than three
+ * times sharp, and 62 KB instead of 92 KB. Make it from the 1170-wide take (app-home-v3.webp): 900 wide, WebP quality 85.
  */
-export function PhonePicture() {
+/** `first`: the picture at the top of the page (For donors), loaded straight away so it shows within 2.5 seconds on a
+ *  phone (speed check, 08/12/2026); lower down (the home page) it waits until it is nearly on screen. */
+export function PhonePicture({ first = false }: { first?: boolean }) {
   return (
     <div className="relative">
       <span aria-hidden className="absolute -left-4 top-10 -z-10 h-40 w-40 rounded-full bg-peach sm:-left-8" />
@@ -53,11 +57,13 @@ export function PhonePicture() {
         {/* A thin white edge inside the frame, so the rounded corners never cut into the app's bottom bar. */}
         <div className="overflow-hidden rounded-[2.75rem] border-[10px] border-navy bg-white p-2 shadow-[0_40px_80px_rgba(14,27,61,0.18)]">
           <Image
-            src="/home/app-home-v3.webp"
+            src="/home/app-home-v3-900.webp"
             alt="The Givezy app's Home screen, with sample data: give again to a charity you gave to, and a giving goal ring for the tax year."
-            width={1170}
-            height={2112}
+            width={900}
+            height={1625}
             unoptimized
+            loading={first ? "eager" : "lazy"}
+            fetchPriority={first ? "high" : "auto"}
             className="block h-auto w-full rounded-[1.75rem]"
           />
         </div>

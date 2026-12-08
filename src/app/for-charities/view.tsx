@@ -205,7 +205,7 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
             {/* Yehuda, 08/12/2026: the three petals waving on the public holding page too, the first thing visitors
                 see. Above the headline on phones and tablets; from 1024px, bottom right beside the words and buttons,
                 clear of the wide headline. Holding page only. */}
-            {soon ? <HelloPetals className="lg:absolute lg:bottom-0 lg:right-0" /> : null}
+            {soon ? <HelloPetals first className="lg:absolute lg:bottom-0 lg:right-0" /> : null}
             <h1 className="font-display text-[clamp(3rem,6.6vw,6rem)] font-extrabold! leading-[0.92] tracking-[-0.045em]! text-white!">
               Get found, get given to,
               <br />

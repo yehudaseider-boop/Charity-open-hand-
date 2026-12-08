@@ -209,3 +209,12 @@ export function staysOnComingSoonHost(url: URL, setting: string | undefined | Ho
 export function comingSoonListable(host: string, setting: string | undefined): boolean {
   return isComingSoonHost(host.replace(/:\d+$/, ""), setting);
 }
+
+/**
+ * The X-Robots-Tag the proxy sends with the coming-soon page (08/12/2026): "noindex, nofollow" on every address but
+ * the coming-soon one, nothing there. The page is built ahead of time and cannot tell the addresses apart, so it says
+ * it may be listed (follow: false); search engines take the stricter of the page and this header.
+ */
+export function comingSoonRobotsHeader(host: string, setting: string | undefined): string | null {
+  return comingSoonListable(host, setting) ? null : "noindex, nofollow";
+}

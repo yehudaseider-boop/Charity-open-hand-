@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { ChromeMark } from "@/components/chrome-mark";
 import { NotifyForm } from "@/components/landing/notify-form";
 import { ForCharities, WhatsAppMark } from "@/app/for-charities/view";
@@ -8,7 +7,7 @@ import { appLinks, charitySignUpOpen, launchListOpen } from "@/config/app-links"
 import { legalConfig } from "@/config/legal";
 import { platformConfig } from "@/config/platform";
 import { whatsAppChat } from "@/lib/whatsapp";
-import { comingSoonHosts, comingSoonListable } from "@/lib/coming-soon";
+import { comingSoonHosts } from "@/lib/coming-soon";
 
 // The public address's page until launch (givezy.co.za; see lib/coming-soon.ts and proxy.ts). Since 01/12/2026 it is
 // the For charities page (Yehuda: "make this the website I love it"; chosen: "Front page for charities"), in its
@@ -23,15 +22,18 @@ const launch = appLinks.launchMonth;
 /** The public address this page is shown on, so the share picture and links point at it, never at the test site. */
 const publicHost = comingSoonHosts(process.env.COMING_SOON_HOSTS)[0];
 
-export async function generateMetadata(): Promise<Metadata> {
-  const listable = comingSoonListable((await headers()).get("host") ?? "", process.env.COMING_SOON_HOSTS);
-  return {
-    ...(publicHost ? { metadataBase: new URL(`https://${publicHost}`), alternates: { canonical: "/" } } : {}),
-    title: { absolute: `${appName}: giving, made easy` },
-    description: `${appName} is a South African giving platform, launching ${launch ?? "soon"}. For charities: donations straight to your own bank account, s18A receipts made for you, and a dashboard that helps you keep your donors.`,
-    robots: listable ? { index: true, follow: false } : { index: false, follow: false },
-  };
-}
+/**
+ * Built ahead of time and served from the hosting's cache, not made on a server for each visit (speed check,
+ * 08/12/2026: the page took about 0.6 seconds longer to start than its twin, For charities). So it cannot read the
+ * address it is shown on: the page says it may be listed, and on every address but the coming-soon one the proxy adds
+ * an X-Robots-Tag "noindex" header, which search engines obey over the page (comingSoonRobotsHeader, src/proxy.ts).
+ */
+export const metadata: Metadata = {
+  ...(publicHost ? { metadataBase: new URL(`https://${publicHost}`), alternates: { canonical: "/" } } : {}),
+  title: { absolute: `${appName}: giving, made easy` },
+  description: `${appName} is a South African giving platform, launching ${launch ?? "soon"}. For charities: donations straight to your own bank account, s18A receipts made for you, and a dashboard that helps you keep your donors.`,
+  robots: { index: true, follow: false },
+};
 
 const footLink = "inline-flex min-h-11 items-center gap-2 text-white/80 underline-offset-4 hover:text-white hover:underline";
 
@@ -55,7 +57,7 @@ export default function ComingSoon() {
           {/* Not a link: this is the only page. */}
           <span className="-ml-1.5 flex items-center rounded-full bg-white px-3 py-1.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt={appName} width={97} height={32} className="h-7 w-auto sm:h-8" />
+            <img src="/brand/logo-400.png" alt={appName} width={97} height={32} className="h-7 w-auto sm:h-8" />
           </span>
           <nav aria-label="Get in touch" className="flex items-center gap-1 sm:gap-2">
             {whatsApp ? (
@@ -96,7 +98,7 @@ export default function ComingSoon() {
           <div className="flex flex-col gap-3">
             <span className="flex w-fit items-center rounded-full bg-white px-3 py-1.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt={appName} width={97} height={32} className="h-7 w-auto" />
+              <img src="/brand/logo-400.png" alt={appName} width={97} height={32} className="h-7 w-auto" />
             </span>
             <p className="text-white/75">Giving, made easy.</p>
           </div>

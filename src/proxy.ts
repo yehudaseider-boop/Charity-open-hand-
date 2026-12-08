@@ -4,7 +4,7 @@ import { CURRENT_PATH_HEADER } from "@/lib/current-path";
 import { SOURCE_PARAM } from "@/lib/donations/source";
 import { FOCUS_COOKIE, FOCUS_SECONDS, focusChange } from "@/lib/focus";
 import { backslashRedirect, canonicalRedirect } from "@/lib/canonical-host";
-import { COMING_SOON_ROUTE, comingSoonAction, holdingChromeRoute, holdingSettings, staysOnComingSoonHost } from "@/lib/coming-soon";
+import { COMING_SOON_ROUTE, comingSoonAction, comingSoonRobotsHeader, holdingChromeRoute, holdingSettings, staysOnComingSoonHost } from "@/lib/coming-soon";
 import { charitySignUpOpen, launchListOpen } from "@/config/app-links";
 import { audienceRedirect } from "@/lib/audience";
 import { hasSignInCookie } from "@/lib/header-viewer";
@@ -36,7 +36,7 @@ export async function proxy(request: NextRequest) {
     const to = request.nextUrl.clone();
     to.pathname = COMING_SOON_ROUTE;
     to.search = "";
-    return NextResponse.rewrite(to);
+    return hideComingSoon(NextResponse.rewrite(to), request);
   }
   // Every page on one address, so a sign-in link always lands where it was asked for.
   // Never from a coming-soon address: its open pages stay on it, so a visitor is never sent on to the test site
@@ -142,6 +142,9 @@ export async function proxy(request: NextRequest) {
     response.cookies.set(FOCUS_COOKIE, focus.set, { httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:", maxAge: FOCUS_SECONDS, path: "/" });
   }
   if (nonceCsp) response.headers.set(nonceCsp.header, nonceCsp.value);
+  // The coming-soon page opened at its own path (the test site's /coming-soon): kept out of search results. Last, as
+  // a sign-in renewal above makes a fresh response.
+  if (request.nextUrl.pathname === COMING_SOON_ROUTE) return hideComingSoon(response, request);
   return response;
 }
 
@@ -160,3 +163,10 @@ export const config = {
   // is no longer skipped (02/12/2026): on a holding address it goes to the front page like any other page.
   matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|home/|logo\\.png$).*)"],
 };
+
+/** The coming-soon page is built ahead of time, so the address it may be listed on is told apart here (08/12/2026). */
+function hideComingSoon(response: NextResponse, request: NextRequest): NextResponse {
+  const robots = comingSoonRobotsHeader(request.nextUrl.hostname, process.env.COMING_SOON_HOSTS);
+  if (robots) response.headers.set("X-Robots-Tag", robots);
+  return response;
+}

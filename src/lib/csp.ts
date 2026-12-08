@@ -72,6 +72,7 @@ const GIVE_PAGE = /^\/c\/[^/]+\/donate(?:\/|$)/;
 export const BUILT_AHEAD = [
   "/",
   "/browse-charities",
+  "/coming-soon",
   "/delete-account",
   "/faq",
   "/for-charities",

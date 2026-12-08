@@ -33,7 +33,7 @@ export default function ForDonorsPage() {
             <a href="#how" className={arrowLink}>How it works<ArrowRight /></a>
           </>
         }
-        picture={<PhonePicture />}
+        picture={<PhonePicture first />}
       />
 
       <StepCards

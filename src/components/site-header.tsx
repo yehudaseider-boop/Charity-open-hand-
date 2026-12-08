@@ -68,7 +68,7 @@ export function SiteHeader() {
         <div className="mx-auto flex min-h-16 max-w-[80rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 sm:min-h-[4.5rem] sm:px-6">
           <Link href="/" prefetch={false} aria-label={`${platformConfig.appName} front page`} className="-ml-1.5 flex shrink-0 items-center rounded-full bg-white px-3 py-1.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt={platformConfig.appName} width={97} height={32} className="h-7 w-auto sm:h-8" />
+            <img src="/brand/logo-400.png" alt={platformConfig.appName} width={97} height={32} className="h-7 w-auto sm:h-8" />
           </Link>
           {whatsApp ? (
             <a href={whatsApp} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-white hover:bg-white/10">

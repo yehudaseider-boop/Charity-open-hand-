@@ -3,7 +3,8 @@
  * "Givezy" should find givezy.co.za, never the test site.
  */
 import { describe, expect, it } from "vitest";
-import { comingSoonListable } from "@/lib/coming-soon";
+import { readFileSync } from "node:fs";
+import { comingSoonListable, comingSoonRobotsHeader } from "@/lib/coming-soon";
 
 describe("the coming-soon page in search results", () => {
   it("may be listed on givezy.co.za", () => {
@@ -15,5 +16,15 @@ describe("the coming-soon page in search results", () => {
       expect(comingSoonListable(host, "givezy.co.za")).toBe(false);
     }
     expect(comingSoonListable("givezy.co.za", undefined)).toBe(false);
+  });
+  it("is built ahead, so the proxy's header hides it: noindex everywhere but givezy.co.za (08/12/2026)", () => {
+    expect(comingSoonRobotsHeader("givezy.co.za", "givezy.co.za")).toBeNull();
+    for (const host of ["test.givezy.co.za", "charity-open-hand.vercel.app", "localhost"]) {
+      expect(comingSoonRobotsHeader(host, "givezy.co.za")).toBe("noindex, nofollow");
+    }
+    expect(comingSoonRobotsHeader("givezy.co.za", undefined)).toBe("noindex, nofollow");
+    const page = readFileSync("src/app/coming-soon/page.tsx", "utf8");
+    expect(page).not.toMatch(/next\/headers|headers\(\)|cookies\(\)/);
+    expect(page).toContain("robots: { index: true, follow: false }");
   });
 });

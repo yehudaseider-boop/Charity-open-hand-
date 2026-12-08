@@ -22,7 +22,7 @@ describe("which pages get the nonce policy (23/11/2026)", () => {
   });
 
   it("every other page is rendered per request, so it is on trial: the nonce policy, reported (06/12/2026)", () => {
-    for (const p of ["/c/northcliff", "/c/northcliff/", "/charities", "/coming-soon", "/demo/dashboard", "/demo/dashboard/donations", "/preview/charity/northcliff", "/accounting", "/administration", "/c/donate", "/c/a/b/donate", "/no-such-page", "/faq/more"]) {
+    for (const p of ["/c/northcliff", "/c/northcliff/", "/charities", "/demo/dashboard", "/demo/dashboard/donations", "/preview/charity/northcliff", "/accounting", "/administration", "/c/donate", "/c/a/b/donate", "/no-such-page", "/faq/more"]) {
       expect(cspPolicyFor(p), p).toBe("trial");
     }
   });
@@ -187,6 +187,25 @@ describe("the proxy's policy headers, per page (06/12/2026)", () => {
     expect(res.headers.get("x-middleware-rewrite")).toContain("/coming-soon");
     expect(res.headers.get("content-security-policy")).toBeNull();
     expect(res.headers.get("content-security-policy-report-only")).toBeNull();
+  });
+
+  it("Coming soon, built ahead since 08/12/2026, is kept out of search results everywhere but its own address", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("COMING_SOON_HOSTS", "givezy.co.za");
+    vi.stubEnv("SITE_URL", "https://test.givezy.co.za");
+    // Its own address: listable, no header (the page itself says index, nofollow).
+    expect((await proxy(new NextRequest("https://givezy.co.za/"))).headers.get("x-robots-tag")).toBeNull();
+    // Another holding address on the same build (fails closed): shown, but hidden from search engines.
+    const other = await proxy(new NextRequest("https://charity-open-hand.vercel.app/"));
+    expect(other.headers.get("x-middleware-rewrite")).toContain("/coming-soon");
+    expect(other.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    // The test site's own /coming-soon, signed in or not: hidden too. Other test-site pages get no such header.
+    expect((await proxy(new NextRequest("https://test.givezy.co.za/coming-soon"))).headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:9");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+    const signedIn = new NextRequest("https://test.givezy.co.za/coming-soon", { headers: { cookie: "sb-x-auth-token=abc" } });
+    expect((await proxy(signedIn)).headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect((await proxy(new NextRequest("https://test.givezy.co.za/faq"))).headers.get("x-robots-tag")).toBeNull();
   });
 
   it("each request gets its own nonce", async () => {
