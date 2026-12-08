@@ -17,6 +17,7 @@ import { SLOTS } from "@/lib/charity/picture-slots";
 import { weekStart } from "@/lib/charity/thank-you";
 import { createPublicClient } from "@/lib/supabase/public";
 import { readPublicCharities } from "@/lib/charity/public-list";
+import { loadEveryPublicCharity } from "@/lib/charity/public-list-cache";
 
 /** What was typed, as typed (spaces tidied, at most 60 characters): kept in the search box and shown in the results line. */
 export function typedQuery(q: unknown): string {
@@ -81,18 +82,22 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
         // Causes whose name the typed words begin, in order ("food", "welfare", "food welfare"; never "men" for
         // "Women"): their charities match too.
         causeIds: search ? categories.filter((c) => matchesCauseName(search, c.name_en)).map((c) => c.id) : [],
+        // One shared copy of the list for every search and cause (security check of 08/12/2026): see
+        // public-list-cache.ts. Not for the plain list: that page is built ahead every 5 minutes (app/browse-charities),
+        // and a 1-minute copy inside it would make it rebuild every minute (review 08/12/2026).
+        every: q || category ? loadEveryPublicCharity<Row> : undefined,
       });
   // Nothing found as typed: the causes one typing slip away ("good" lists "Food and welfare", 01/12/2026, Yehuda: "add
   // typo forgiving everywhere"), said plainly above the list. Only then: forgiving every search would let "south" (a
   // place) list "Children and youth". The app does the same (searchCharitiesForgiving).
   // First, though, charity names and areas one typing slip away ("Nortcliff" finds "Northcliff Meals Fund", 02/12/2026):
-  // a donor who typed a name meant that charity. The whole public list is read for this, as a search naming a cause
-  // already does; the database isn't asked to forgive slips (the app does the same over its own list).
+  // a donor who typed a name meant that charity. This uses the same shared copy of the list as every search (kept a
+  // minute, public-list-cache.ts), so it never reads the database again; the app does the same over its own list.
   let near: string[] = [];
   let nearNames = false;
   // With no typed word long enough to forgive (FORGIVE_FROM_LETTERS), forgiving can't find anything new: the list isn't read.
   if (search && charities.length === 0 && canForgive(search)) {
-    const every = await readPublicCharities<Row>(supabase, { pattern: null, categoryId: category?.id ?? null });
+    const every = await readPublicCharities<Row>(supabase, { pattern: null, categoryId: category?.id ?? null, every: loadEveryPublicCharity<Row> });
     const closeNames = every.filter((r) => matchesSearchForgiving(search, [r.name_en, r.suburb, r.city]));
     if (closeNames.length) {
       charities = closeNames;
