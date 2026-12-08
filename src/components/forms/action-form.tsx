@@ -13,6 +13,10 @@ export const FormStateContext = createContext<FormState>(initialFormState);
  * because React clears a form after an action runs: someone who made one
  * mistake would lose everything they typed.
  */
+const PRIMARY = "pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast disabled:opacity-60";
+const DANGER_QUIET = "inline-flex min-h-11 items-center rounded-control border-2 border-danger/40 bg-surface px-4 text-sm font-semibold text-danger hover:border-danger disabled:opacity-60";
+const DANGER_SOLID = "pressable inline-flex min-h-11 items-center rounded-control bg-danger px-4 text-sm font-semibold text-white disabled:opacity-60";
+
 export function ActionForm({
   action,
   submitLabel,
@@ -23,6 +27,7 @@ export function ActionForm({
   confirmLabel,
   resetOnSuccess = false,
   checkFirst,
+  tone = "primary",
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   submitLabel: string;
@@ -37,6 +42,11 @@ export function ActionForm({
   confirm?: string | ((formData: FormData) => string);
   /** The confirming button's words; default "Yes, " and the submit label. */
   confirmLabel?: string;
+  /**
+   * How the button looks (design pass, 08/12/2026): "primary" is the blue button; "danger" is for taking something
+   * away (removing a person): a quiet red outline, and a solid red "Yes, remove" once confirmed. Looks only.
+   */
+  tone?: "primary" | "danger";
   /** Clear the form after a successful submit (e.g. uploads). */
   resetOnSuccess?: boolean;
   /**
@@ -143,7 +153,7 @@ export function ActionForm({
                   setAsking(null);
                   startTransition(() => dispatch(next.formData));
                 }}
-                className="pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast disabled:opacity-60"
+                className={tone === "danger" ? DANGER_SOLID : PRIMARY}
               >
                 {confirmLabel ?? `Yes, ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`}
               </button>
@@ -157,7 +167,7 @@ export function ActionForm({
           <button
             disabled={pending}
             hidden={Boolean(asking)}
-            className="pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast disabled:opacity-60"
+            className={tone === "danger" ? DANGER_QUIET : PRIMARY}
           >
             {pending ? pendingLabel : submitLabel}
           </button>

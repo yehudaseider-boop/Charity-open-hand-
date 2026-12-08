@@ -125,6 +125,10 @@ h1 {
 .pressable.bg-coral {
   --edge: #d9621c;
 }
+/* The red "Yes, remove" after a confirm (design pass, 08/12/2026) sits on a deeper red edge, not the blue one. */
+.pressable.bg-danger {
+  --edge: #7f1a14;
+}
 .pressable:active {
   transform: translateY(3px);
   box-shadow: 0 1px 0 var(--edge);
