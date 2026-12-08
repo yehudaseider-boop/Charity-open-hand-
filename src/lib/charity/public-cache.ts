@@ -7,6 +7,7 @@ import { isRunning } from "./campaigns";
 import { loadCampaigns, type CampaignRow } from "./campaign-queries";
 import { activeFocus, FOCUS_COLUMNS, type FocusRow } from "./focus";
 import { loadStories } from "./queries";
+import { PUBLIC_LIST_TAG } from "./public-list";
 
 /**
  * What a charity's public page and give page show, kept per charity (24/11/2026). Only public, non-personal reads
@@ -132,6 +133,13 @@ export async function loadPublicFocusToday(slug: string, charityId: string, toda
 
 /** Say that this charity's public pages changed: the next visit reads fresh data. Never throws (a cache that can't be reached must not fail a save). */
 export function revalidateCharitySlugs(...slugs: (string | null | undefined)[]): void {
+  // The shared copy of the public charities list too (security check of 08/12/2026, public-list-cache.ts): a change
+  // that shows on a charity's page shows on its card in the list.
+  try {
+    revalidateTag(PUBLIC_LIST_TAG, { expire: 0 });
+  } catch (e) {
+    console.error("public charity list cache: could not refresh", e);
+  }
   for (const slug of new Set(slugs.filter((s): s is string => Boolean(s)))) {
     try {
       revalidateTag(publicCharityTag(slug), { expire: 0 });

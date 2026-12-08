@@ -6,11 +6,13 @@ import { logAudit } from "@/lib/audit";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { checkCauseName, SUGGESTED_CAUSES, causeSlug } from "@/lib/charity/causes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { revalidatePublicList } from "@/lib/charity/public-list-cache";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const back = (q: Record<string, string>) => `/admin/causes?${new URLSearchParams(q)}`;
 
 function refresh() {
+  revalidatePublicList();
   revalidatePath("/admin/causes");
   revalidatePath("/charities");
   revalidatePath("/browse-charities"); // the plain list is served from this cached twin (see src/proxy.ts)
