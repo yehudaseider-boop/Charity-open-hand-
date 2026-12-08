@@ -296,3 +296,6 @@ const styles = StyleSheet.create({
   chipWithObject: { paddingLeft: 8 },
   questionProblem: { gap: 8, padding: 18, borderRadius: radius.card, backgroundColor: colors.peach },
 });
+
+// A failure in this outer layer gets the designed error screen, never a closed app (crash check 08/12/2026).
+export { AppError as ErrorBoundary } from "@/components/screen-error";

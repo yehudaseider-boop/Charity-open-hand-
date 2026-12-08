@@ -98,6 +98,20 @@ export async function loadPublicOpenCampaigns(slug: string, charityId: string, n
   return (await loadPublicAllCampaigns(slug, charityId)).filter((c) => isRunning(c, now));
 }
 
+/**
+ * The running campaigns for the charity's public page only, where they are a bonus: if they can't be read, this one
+ * visit shows the page without them, and the failure is not kept (crash check 08/12/2026). The give page keeps the
+ * throwing read, so a campaign gift never quietly becomes an ordinary one.
+ */
+export async function loadPublicOpenCampaignsOrNone(slug: string, charityId: string, now: Date = new Date()): Promise<CampaignRow[]> {
+  try {
+    return await loadPublicOpenCampaigns(slug, charityId, now);
+  } catch (e) {
+    console.error("[public] could not read a charity's campaigns", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
 /** The charity's focus row, cached; whether it is showing today is decided on each request. */
 export function loadPublicFocusRow(slug: string, charityId: string): Promise<FocusRow | null> {
   return cachedRead(slug, "focus", async (id: string) => {

@@ -31,15 +31,18 @@ let askedRef = "";
 vi.mock("@/lib/donations/confirm", () => ({
   confirmPayment: async (ref: string) => ((askedRef = ref), confirmCalls++, outcome),
   // Without the donor's credential the page shows only what is saved, and never asks the provider.
-  savedOutcome: async () => outcome,
+  savedOutcome: async () => {
+    if (outcome === "broken") throw new Error("database down");
+    return outcome;
+  },
 }));
 let focusCookie: string | undefined; // set when the donor came from the charity's own link
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7", "x-givezy-path": "/donate/return" }),
   cookies: async () => ({ get: (name: string) => (name === "gz_focus" && focusCookie ? { name, value: focusCookie } : undefined) }),
 }));
-let viewer: { userId: string } | null = null;
-vi.mock("@/lib/auth", () => ({ getViewer: async () => viewer }));
+let viewer: { userId: string } | null | "broken" = null;
+vi.mock("@/lib/auth", () => ({ getViewer: async () => { if (viewer === "broken") throw new Error("account read failed"); return viewer; } }));
 vi.mock("@/lib/rate-limit", () => ({
   hitRateLimit: async () => {
     if (overLimit === "broken") throw new Error("rate limit store down");
@@ -178,6 +181,15 @@ describe("checking with the payment provider", () => {
     outcome = "pending";
     expect(await page({ t: "good-credential" })).toContain("We&#x27;re confirming your payment");
     expect(confirmCalls).toBe(0);
+  });
+
+  it("a database blip after paying shows 'confirming', never the error page (crash check 08/12/2026)", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    viewer = "broken";
+    outcome = "pending";
+    expect(await page({ t: "good-credential" })).toContain("We&#x27;re confirming your payment");
+    outcome = "broken";
+    expect(await page({})).toContain("We&#x27;re confirming your payment");    quiet.mockRestore();
   });
 
   it("under the limit, the donor's own visit checks the payment", async () => {

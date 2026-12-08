@@ -6,6 +6,21 @@ Main sections: Decided; Changes from the brief's starting data model; Charity on
 
 ## Decided
 
+- **Crash check of the website and the phone app (08/12/2026, Yehuda: "make our whole Givezy crash free").** The test site had logged no errors in the 7 days before. A read-through of both found no crash a donor is likely to hit, and these gaps, now closed. Website:
+  - A charity page whose campaigns can't be read shows without them. The give page still shows the error page in that case, on purpose, so a campaign gift never quietly becomes an ordinary one.
+  - A failed read of the signed-in person's own account shows the error page with Try again, instead of sending a donor to the agree page or a charity's team to "not allowed". On the payment return page, the give page and the sign-in page it counts as signed out, so a donor coming back from paying still sees "confirming".
+  - The s18A receipt and charity document downloads, the tax pack spreadsheet and "Download my information" give a plain message instead of a bare error. A receipt or document whose download can't be recorded is not handed out.
+  - A mistyped SITE_URL no longer breaks every page.
+
+  Phone app:
+  - The app's outer layers (start-up, the tabs, the welcome) now have the designed error screen; before, a failure there could close the app.
+  - Pages opened on top of another offer "Go to Home" as well as Try again.
+  - An amount that isn't whole cents shows "R –" instead of taking the screen down.
+  - The delete-account screen no longer gets stuck if the phone's secure storage fails.
+  - The charity-request form shows only text from the server.
+
+  Left for later: opening the app offline with an expired sign-in can show loading for up to about 30 seconds, then the signed-out view (in go-live checklist).
+
 - **Three security fixes from the 08/12/2026 check (08/12/2026, Yehuda: "fix 1, 2 and 4").** (1) The 02:45 clean-up of old copies of the site now deletes nothing when the hosting doesn't say which copy is live (`VERCEL_DEPLOYMENT_ID`), and the morning alert says so: after an Instant Rollback the live copy can be older than the newest three, and only that id protects it (`vercel-housekeeping.ts`). Also keeping the copy the production address points to was not done; it needs one more hosting request and is not needed while the id is always there. (2) Website second-step codes (`src/lib/mfa-guard.ts`): besides 10 tries a quarter of an hour per person, now 30 a day per person and 30 a quarter of an hour per internet address; refused presses don't count towards the day or the address limit, so a pause really ends and one noisy person can't close a shared address. Every wrong code is in the audit log (`user.mfa_wrong_code`, never the code), and the first time an account reaches the daily cap Givezy gets one email that day (`user.mfa_day_limit`). The person sees: "Too many wrong codes today, so this sign-in is paused for 24 hours to keep the account safe. If that wasn't you, email hello@givezy.co.za." (3) The app reviewer's fixed-code sign-in also refuses an account with an income log, outside giving, private notes on gifts, a saved card or a privacy request on the website. Favourites and a typed name are allowed, because a reviewer makes those just by trying the app. The list's suggestion of a reviewer flag in Admin was not needed for this (it would need a database change).
 
 - **Monthly donations find their charity by id, never by web address (08/12/2026, from the go-live list; no decision needed).** Monthly collection (`monthly-store.ts`, `monthly-job.ts`) and "Update my card" (`new-card.ts`) used to look the charity up again by its slug just before charging. A slug cannot change today, but if one ever did, or passed to another charity, a monthly gift could have been checked against, or split to, the wrong charity. Now: `loadDonatableCharityById` (same rule: approved only, same accepting and split-account checks), the due monthly record carries `charityId` and no slug at all (so the slug cannot be used by mistake), and the "Update my card" offer carries `charityId` (the slug stays only for the "start a new monthly donation" link). New-gift entry points still use the slug, which is right: the donor chose that page. Tests fail if either path goes back to the slug. No database change.

@@ -30,7 +30,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   // filled in only when the action sent the person back with a problem, as on the apply page (review 03/12/2026: on a
   // shared device, opening Sign in afresh showed the last person's address for up to the code's lifetime).
   const email = sent ? (sentProofMatches(typed, params.s) ? typed : "") : error ? typed : "";
-  const viewer = await getViewer();
+  // An account that can't be read right now shows the sign-in form, not the error page (review 08/12/2026).
+  const viewer = await getViewer().catch(() => null);
   // The bot check on asking for a sign-in email (23/11/2026): null while it is off.
   const botKey = botCheckSiteKey();
 

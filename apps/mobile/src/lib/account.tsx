@@ -479,10 +479,16 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.auth.getSession();
     return data.session?.access_token ?? null;
   }, [status]);
+  // Never throws (crash check 08/12/2026): a phone whose secure storage failed left delete-account stuck on its
+  // working state. No token asks the person to sign in again, which is the right answer there.
   const deletionToken = useCallback(async () => {
     if (!supabase || !mayDeleteAs(status)) return null;
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
+    try {
+      const { data } = await supabase.auth.getSession();
+      return data.session?.access_token ?? null;
+    } catch {
+      return null;
+    }
   }, [status]);
 
   // Stable, so the delete screen can turn it off when it closes (and only then).

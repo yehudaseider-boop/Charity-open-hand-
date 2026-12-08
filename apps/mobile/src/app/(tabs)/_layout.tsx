@@ -108,3 +108,6 @@ export default function TabsLayout() {
     </View>
   );
 }
+
+// A failure in this outer layer gets the designed error screen, never a closed app (crash check 08/12/2026).
+export { AppError as ErrorBoundary } from "@/components/screen-error";

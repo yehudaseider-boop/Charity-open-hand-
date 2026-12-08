@@ -47,10 +47,18 @@ export async function sendCharityRequest(body: RequestBody, token: string | null
   try {
     const { json } = await fetchPost(endpoint(SITE_URL!), body, token);
     if (json && typeof json === "object" && typeof (json as { ok?: unknown }).ok === "boolean") {
-      const j = json as { ok: boolean; message?: string; existing?: { name: string; slug: string } | null; fieldErrors?: Record<string, string> | null };
+      const j = json as { ok: boolean; message?: unknown; existing?: unknown; fieldErrors?: unknown };
+      // Only text is shown (crash check 08/12/2026): a reply of another shape falls back to our own words.
+      const message = typeof j.message === "string" ? j.message : null;
+      const e = j.existing as { name?: unknown; slug?: unknown } | null | undefined;
+      const existing = e && typeof e.name === "string" && typeof e.slug === "string" ? { name: e.name, slug: e.slug } : null;
+      const fieldErrors =
+        j.fieldErrors && typeof j.fieldErrors === "object"
+          ? Object.fromEntries(Object.entries(j.fieldErrors as Record<string, unknown>).filter((x): x is [string, string] => typeof x[1] === "string"))
+          : null;
       return j.ok
-        ? { ok: true, message: j.message ?? "Thank you. We'll ask them to join Givezy.", existing: j.existing ?? null }
-        : { ok: false, message: j.message ?? CHARITY_REQUEST_MESSAGES.failed, fieldErrors: j.fieldErrors ?? null };
+        ? { ok: true, message: message ?? "Thank you. We'll ask them to join Givezy.", existing }
+        : { ok: false, message: message ?? CHARITY_REQUEST_MESSAGES.failed, fieldErrors };
     }
   } catch {
     // fall through

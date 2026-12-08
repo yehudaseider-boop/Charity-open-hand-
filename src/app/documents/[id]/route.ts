@@ -29,12 +29,22 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/documents/[
   const { data, error } = await supabase.storage.from("charity-documents").createSignedUrl(doc.storage_path, 60);
   if (error || !data) return new NextResponse("Not found", { status: 404 });
 
-  await logAudit({
-    actorUserId: user.id,
-    action: "charity.document_viewed",
-    entityType: "charity_document",
-    entityId: doc.id,
-    details: { charity_id: doc.charity_id },
-  });
+  // Every view is recorded. If the record can't be written, the document isn't handed out, with a plain message
+  // instead of a bare error page (crash check 08/12/2026).
+  try {
+    await logAudit({
+      actorUserId: user.id,
+      action: "charity.document_viewed",
+      entityType: "charity_document",
+      entityId: doc.id,
+      details: { charity_id: doc.charity_id },
+    });
+  } catch (e) {
+    console.error("[documents] view not recorded, so not handed out", e instanceof Error ? e.message : e);
+    return new NextResponse("We couldn't open this document just now. Nothing was changed. Please go back and try again in a minute.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
   return NextResponse.redirect(data.signedUrl);
 }

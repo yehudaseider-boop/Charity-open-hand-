@@ -35,7 +35,13 @@ export async function GET(request: Request) {
   // Givezy signs people in with an emailed code only; a password session gets nothing (src/lib/auth.ts).
   // An expired session gets the sign-in page, not a bare line of text.
   if (!user || (await signedInWithPassword(supabase))) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent("/account/data")}`, request.url), { status: 303 });
-  if (await hitRateLimit("data-export", [`user:${user.id}`], 5, 60)) {
+  // A limit that can't be checked refuses, with the same plain message as a failed read (crash check 08/12/2026).
+  const limited = await hitRateLimit("data-export", [`user:${user.id}`], 5, 60).catch((e: unknown) => {
+    console.error("[data export] limit not checked", e instanceof Error ? e.message : e);
+    return null;
+  });
+  if (limited === null) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+  if (limited) {
     return new NextResponse("Too many downloads. Please try again in an hour.", { status: 429 });
   }
 

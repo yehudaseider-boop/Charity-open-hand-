@@ -51,7 +51,12 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
   // The payment provider adds its own "reference" (the same value) to our address, so a key
   // can arrive twice: take the first.
   const fromParam = first(params.from) === "app";
-  const viewer = await getViewer();
+  // Only for the "signed in" wording and whose link it is: an account that can't be read right now counts as signed
+  // out, so the donor still sees what happened to their payment (review 08/12/2026), never the error page.
+  const viewer = await getViewer().catch((e) => {
+    console.error(e);
+    return null;
+  });
   // Came from a charity's own link: the way on stays with that charity, never "Find a charity".
   const focus = await currentFocus();
   const elsewhere = focus ? { href: `/c/${focus}`, label: "Back to the charity's page" } : { href: "/charities", label: "Find a charity" };
@@ -81,7 +86,11 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
   // A check that fails counts as limited (never as a free pass to ask the payment provider).
   const limited = holdsToken ? await hitRateLimit("return-check", [`ref:${ref}`, ...ipKeys(clientIp(await headers()))], 40, 10).catch((e) => (console.error(e), true)) : false;
   const outcome = !holdsToken
-    ? await savedOutcome(ref)
+    ? // Crash check 08/12/2026: a signed-in donor reopening an old link got the error page if the read failed.
+      await savedOutcome(ref).catch((e) => {
+        console.error(e);
+        return "pending" as const;
+      })
     : limited
       ? // Past the limit we stop asking the payment provider, but still read what is saved: a gift the
         // webhook has settled shows as paid (or declined), never as "still confirming". If even that can't
