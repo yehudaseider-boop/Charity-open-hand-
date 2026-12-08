@@ -39,11 +39,11 @@ Five read-only reviews (sign-in and access, money, web and uploads, personal dat
 - [ ] **Charity search with no match reads every charity** (`src/app/charities/view.tsx`, `src/lib/charity/public-list.ts`): cost and slowness under a scripted flood. Filter a cached list, or a firewall rate rule.
 - [x] **`campaign_progress` takes any number of campaign ids from visitors** (done 08/12/2026 on TEST: only the first 100 ids are read; migration 20261208000001; still to run on live at setup): cap at 100 (migration).
 - [x] **`document_is_bank_letter` answers for any charity's file path** (done 08/12/2026 on TEST: real answer only for a Givezy admin or that charity's own team, anyone else gets "no access"; same migration; still to run on live at setup): limit to the charity's own team (migration).
-- [ ] **Invite contact emails kept forever and not erased** (`charity_invites.contact_email`): clear once used, and on erasure.
-- [ ] **Team "Add person" reveals an unconfirmed sign-up** (`src/lib/charity/team.ts`): give the same answer as a new address.
-- [ ] **Holding page bypass with a server-action header** (`src/lib/coming-soon.ts`): refuse other pages' actions on holding addresses. No data exposed.
-- [ ] **Phone app build tools**: 3 moderate package warnings (expo, @expo/fingerprint, minimatch), build-time only; re-run the audit before the store build (already on this list).
-- [ ] **GitHub's Dependabot alerts are off**: switch on (Settings, Code security).
+- [x] **Invite contact emails kept forever and not erased** (done 08/12/2026, no database change: the address becomes `removed@erased.invalid` when the link is used, unused invitations to a person's address are deleted on erasure and used ones get the stand-in; Admin shows "email removed". Invitations used before today still hold their address on TEST: a one-line tidy, with Yehuda's go) (`charity_invites.contact_email`): clear once used, and on erasure.
+- [x] **Team "Add person" reveals an unconfirmed sign-up** (done 08/12/2026: added like a new address; safe because the website and the database refuse a sign-in made with a password or without the second step, so only the inbox's owner can use it) (`src/lib/charity/team.ts`): give the same answer as a new address.
+- [ ] **Holding page bypass with a server-action header** (`src/lib/coming-soon.ts`): refuse other pages' actions on holding addresses. No data exposed. **08/12/2026: needs one live check first.** Next passes an action that belongs to another page on to that page with a second request; if that request comes back through our holding-page check (likely, not proven), it is already refused and nothing needs building. Check: on the test site, send one action meant for another page and see in the hosting log whether a second request arrives. Then fix only if needed.
+- [ ] **Phone app build tools**: 3 moderate package warnings (expo, @expo/fingerprint, minimatch), build-time only; re-run the audit before the store build (already on this list). Checked 08/12/2026: unchanged; the only automatic fix downgrades Expo (breaking), so wait for an Expo update.
+- [ ] **GitHub's Dependabot alerts are off**: switch on (Settings, Code security). Needs Yehuda (08/12/2026: the session's GitHub access can't change repository settings). Free.
 
 ## Crash check of 08/12/2026: left to do
 

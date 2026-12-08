@@ -7,6 +7,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * in a table no browser can write. A link works once, for 30 days.
  */
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * What an invitation's contact email becomes once it is no longer needed (security check of 08/12/2026): when the link
+ * is used, and when that person's details are erased. The column must hold an address, so it gets the same stand-in the
+ * donor erasure uses. Admin shows "email removed" for it.
+ */
+export const INVITE_EMAIL_REMOVED = "removed@erased.invalid";
+export const inviteEmailRemoved = (email: string | null | undefined) => !email || email.endsWith("@erased.invalid");
 export const isInviteToken = (t: unknown): t is string => typeof t === "string" && /^[A-Za-z0-9_-]{43}$/.test(t);
 
 export async function createInvite(charityName: string, contactEmail: string, invitedBy: string): Promise<string> {
@@ -30,12 +38,15 @@ export async function findOpenInvite(token: string | undefined): Promise<{ id: s
   return { id: data.id, charityName: data.charity_name };
 }
 
-/** Mark the invitation used by this application. Only the first use counts. */
+/**
+ * Mark the invitation used by this application. Only the first use counts. The contact email goes at the same moment:
+ * the charity's own contact details are kept with the charity from here on.
+ */
 export async function claimInvite(token: string, userId: string, charityId: string): Promise<boolean> {
   if (!isInviteToken(token)) return false;
   const { data } = await createAdminClient()
     .from("charity_invites")
-    .update({ used_at: new Date().toISOString(), used_by: userId, charity_id: charityId })
+    .update({ used_at: new Date().toISOString(), used_by: userId, charity_id: charityId, contact_email: INVITE_EMAIL_REMOVED })
     .eq("token_hash", hash(token))
     .is("used_at", null)
     .gt("expires_at", new Date().toISOString())

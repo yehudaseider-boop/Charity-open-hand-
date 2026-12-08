@@ -6,8 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * Charity invitations nobody used, deleted 90 days after they expired (Yehuda 07/12/2026, decision 19, "Charity
  * invitations and POPIA"). An invitation keeps the invited contact's email address; once it can no longer be used
  * (30 days, src/lib/charity/invites.ts) and 90 more days have passed, it is deleted every night (/api/jobs/nightly).
- * A used invitation stays: it shows in Admin which charity it started, and its email address is the charity's own
- * contact (kept with the charity).
+ * A used invitation stays: it shows in Admin which charity it started. Its email address was replaced when the link was
+ * used (security check of 08/12/2026, invites.ts claimInvite); the charity's own contact is kept with the charity.
  *
  * Short, as it shares the nightly job's minute: pages of PAGE, until `deadline`; the rest go the next night. The delete
  * checks again that each one is still unused and long expired. One count-only audit entry (no names or addresses).

@@ -148,7 +148,7 @@ export const NOT_APPROVED_YET = "You can add people once Givezy has approved you
 
 export type AddResult = { ok: true; userId: string; email: string; already: boolean } | { ok: false; message: string };
 
-/** Give someone access as an admin. A new address gets a Givezy sign-in; an unconfirmed one is refused. */
+/** Give someone access as an admin. A new address gets a Givezy sign-in; one that was never confirmed is added the same way. */
 export async function addMember(charityId: string, actorId: string, rawEmail: string, role: Role = "admin"): Promise<AddResult> {
   if (role === "owner") return { ok: false, message: "There is one owner. Add them in another role." };
   const email = rawEmail.trim().toLowerCase();
@@ -159,11 +159,13 @@ export async function addMember(charityId: string, actorId: string, rawEmail: st
   if (charity?.status !== "approved") return { ok: false, message: NOT_APPROVED_YET };
   let { data: profile } = await db.from("profiles").select("id").eq("email", email).maybeSingle();
   if (profile) {
-    // An account someone registered but never confirmed could belong to anyone who typed this email.
+    // A sign-in that was never confirmed gets the same answer as a new address (security check of 08/12/2026: refusing
+    // it told the owner that someone had once started a Givezy sign-in with that email). It is not confirmed here: the
+    // person still has to sign in with the code emailed to that address, and the charity's pages refuse a sign-in
+    // without the second step or made with a password (has_second_step, signed_in_without_password), so whoever started
+    // the unconfirmed sign-in gets nothing from it unless they hold that inbox. Only a failed read is refused.
     const existing = await db.auth.admin.getUserById(profile.id);
-    if (existing.error || !existing.data.user?.email_confirmed_at) {
-      return { ok: false, message: "That email has a Givezy sign-in that was never confirmed. Ask them to sign in once with the emailed code, then add them again." };
-    }
+    if (existing.error || !existing.data.user) return { ok: false, message: "We couldn't add that person just now. Please try again in a minute. Nothing was changed." };
   } else {
     const created = await db.auth.admin.createUser({ email, email_confirm: true });
     if (created.error) return { ok: false, message: "We couldn't set up a sign-in for that email. Check it and try again." };

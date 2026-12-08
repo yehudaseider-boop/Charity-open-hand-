@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { certificateKey } from "@/lib/receipts/review";
 import { ERASE_KEPT_TEXT } from "@/lib/delete-account";
 import { eraseDonorProofs } from "@/lib/charity/gift-proof-store";
+import { INVITE_EMAIL_REMOVED } from "@/lib/charity/invites";
 import { CERTIFICATE_KINDS, TEAM_KINDS, namesFrom, recordedGiftNamesThem, scrubCertificateDetails } from "./scrub-actions";
 
 export type EraseSummary = {
@@ -251,6 +252,29 @@ export async function eraseDonor(args: {
     const { error: e, count } = await db.from("charity_contacts").delete({ count: "exact" }).eq("email", address);
     if (e) throw new Error(`Could not erase: ${e.message}`);
     otherRecords += count ?? 0;
+  }
+  // Invitations Givezy sent to their address to list a charity (security check of 08/12/2026). Admin types the address
+  // as given, so rows are found ignoring case, then kept only when the whole address matches (review 08/12/2026: a "*"
+  // in an address is a wildcard to the database, so the pattern alone could reach other people's), and changed by id.
+  // An unused one goes; a used one stays, as it shows which charity it started, with the address swapped for the
+  // erased stand-in.
+  for (const address of theirEmails) {
+    if (address.endsWith("@erased.invalid")) continue;
+    const exact = address.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+    const found = await allPages((from) => db.from("charity_invites").select("id, contact_email, used_at").ilike("contact_email", exact).order("id").range(from, from + 999));
+    const mine = found.filter((r) => typeof r.contact_email === "string" && r.contact_email.trim().toLowerCase() === address);
+    const unused = mine.filter((r) => !r.used_at).map((r) => r.id as string);
+    const used = mine.filter((r) => r.used_at).map((r) => r.id as string);
+    if (unused.length) {
+      const { error: e, count } = await db.from("charity_invites").delete({ count: "exact" }).in("id", unused).is("used_at", null);
+      if (e) throw new Error(`Could not erase: ${e.message}`);
+      otherRecords += count ?? 0;
+    }
+    if (used.length) {
+      const { error: e, count } = await db.from("charity_invites").update({ contact_email: INVITE_EMAIL_REMOVED }, { count: "exact" }).in("id", used);
+      if (e) throw new Error(`Could not erase: ${e.message}`);
+      otherRecords += count ?? 0;
+    }
   }
   if (email) {
     const exact = email.replace(/[\\%_]/g, (ch) => `\\${ch}`);

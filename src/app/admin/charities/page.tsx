@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Badge } from "@/components/badge";
 import { BilingualName } from "@/components/bilingual-name";
 import { requirePlatformAdmin } from "@/lib/auth";
+import { inviteEmailRemoved } from "@/lib/charity/invites";
 import { readAllPages } from "@/lib/charity/read-pages";
 import { statusLabels, type CharityStatus } from "@/lib/charity/status";
 import { formatDate } from "@/lib/dates";
@@ -50,7 +51,7 @@ export default async function AdminCharitiesPage({ searchParams }: PageProps<"/a
             {invites.map((i) => (
               <li key={i.id} className="flex flex-wrap justify-between gap-2 py-2">
                 <span>
-                  {i.charity_name} <span className="text-muted">({i.contact_email}, {formatDate(i.created_at)})</span>
+                  {i.charity_name} <span className="text-muted">({inviteEmailRemoved(i.contact_email) ? "email removed" : i.contact_email}, {formatDate(i.created_at)})</span>
                 </span>
                 <span className="text-muted">
                   {i.used_at ? (i.charity_id ? <Link href={`/admin/charities/${i.charity_id}`} className="text-brand underline">Started</Link> : "Started") : hasExpired(i.expires_at) ? "Expired" : "Sent"}

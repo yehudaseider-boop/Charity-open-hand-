@@ -30,6 +30,8 @@ let certificateActionRows: Record<string, unknown>[];
 const deletedByDonor: string[] = [];
 /** How many rows a delete or update by address finds, per table (review 03/12/2026: counted as other records). */
 let rowsFound: Record<string, number>;
+/** Invitations the case-ignoring search finds (the database may also return others when the address holds a "*"). */
+let inviteRows: { id: string; contact_email: string; used_at: string | null }[];
 
 vi.mock("@/lib/audit", () => ({ logAudit: async (e: Record<string, unknown>) => void (calls.push("audit"), audits.push(e)) }));
 /** The proof documents step (decision 9, 07/12/2026): the gift ids it was given, and how many it says it deleted. */
@@ -65,6 +67,7 @@ vi.mock("@/lib/supabase/admin", () => ({
           if (from !== 0) return { data: [], error: null };
           if (table === "donors") return { data: (f.user_id ? donorsByUser : donorsByEmail).map((id) => ({ id })), error: null };
           if (table === "donations") return { data: giftRows, error: null };
+          if (table === "charity_invites") return (calls.push(`charity_invites:found:${f.contact_email}`), { data: inviteRows, error: null });
           if (table === "receipt_plan_decisions") return { data: decisionRows, error: null };
           if (table === "charity_actions" && Array.isArray(f.kind) && (f.kind as string[]).includes("certificate_approved")) return { data: certificateActionRows, error: null };
           return { data: [], error: null };
@@ -72,7 +75,15 @@ vi.mock("@/lib/supabase/admin", () => ({
         maybeSingle: async () => ({ data: profile, error: null }),
         delete: () => ({
           // The charities' personal thank-yous to the erased donors: .in("donor_id", ids)
-          in: async (c: string) => (c === "donor_id" && deletedByDonor.push(table), { error: null }),
+          in: (c: string, v: unknown) => {
+            if (c === "donor_id") deletedByDonor.push(table);
+            const done = { error: null };
+            return {
+              // Invitations to their address that were never used, by id: .in("id", ids).is("used_at", null)
+              is: async (c2: string, v2: unknown) => (calls.push(`${table}:deleted:${c}=${JSON.stringify(v)},${c2}=${v2}`), { error: null, count: (v as unknown[]).length }),
+              then: (resolve: (r: typeof done) => void) => resolve(done),
+            };
+          },
           // The rate limiter's rows for an email together with an internet address: .like("key", "<stand-in>|%")
           like: async (c: string, v: unknown) => (calls.push(`${table}:deleted:${c}~${v}`), { error: null }),
           eq: (c1: string, v1: unknown) => ({
@@ -87,7 +98,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         }),
         update: (patch: Record<string, unknown>) => ({
           // receipt_plan_decisions: the private note cleared for all their donor records
-          in: async (c: string, v: unknown) => (calls.push(`${table}:update:${JSON.stringify(patch)}`), updateFilters.push(`${table}:${c}=${JSON.stringify(v)}`), { error: null }),
+          in: async (c: string, v: unknown) => (calls.push(`${table}:update:${JSON.stringify(patch)}`), updateFilters.push(`${table}:${c}=${JSON.stringify(v)}`), { error: null, count: (v as unknown[]).length }),
           eq: async (c: string, v: unknown) => (calls.push(`${table}:update:${JSON.stringify(patch)}`), updateFilters.push(`${table}:${c}=${v}`), { error: null, count: rowsFound[`${table}:update`] ?? 0 }),
         }),
         then: (resolve: (v: { data: unknown[]; error: null }) => void) => {
@@ -149,6 +160,7 @@ beforeEach(() => {
   certificateActionRows = [];
   deletedByDonor.length = 0;
   rowsFound = {};
+  inviteRows = [];
   proofErasure.given = [];
   proofErasure.removed = 0;
   proofErasure.fails = false;
@@ -172,6 +184,8 @@ describe("erasing a donor by their account", () => {
       'charity_requests:update:{"notify_email":null,"consent_version":null}',
       // A charity's imported copy of them (its contact list) goes too, with its tags (20/11/2026).
       "charity_contacts:deleted:email=erin@example.co.za",
+      // Invitations Givezy sent to their address to list a charity (security check 08/12/2026).
+      "charity_invites:found:erin@example.co.za",
       // Their address in the rate limiter, by the limiter's own keyed stand-in (review 23/11/2026).
       ...limitRows("erin@example.co.za"),
       // The database erasure comes after everything that finds them by address or donor record (13/11/2026), so an
@@ -315,6 +329,40 @@ describe("a charity's imported copy of them (20/11/2026)", () => {
   it("the email says so", async () => {
     await eraseDonor({ userId: USER, actorUserId: "admin1" });
     expect(emails[0].text).toMatch(/any copy of your details a charity imported into its own contact list/);
+  });
+});
+
+describe("invitations Givezy sent to their address to list a charity (security check 08/12/2026)", () => {
+  it("deletes the unused ones and swaps the address on used ones for the erased stand-in, by id, before the database erasure", async () => {
+    inviteRows = [
+      { id: "i1", contact_email: "A_B%c@EXAMPLE.co.za", used_at: null },
+      { id: "i2", contact_email: "a_b%c@example.co.za", used_at: "2026-11-01T10:00:00Z" },
+    ];
+    const s = await eraseDonor({ email: "A_B%c@Example.co.za", actorUserId: "admin1" });
+    // Found ignoring case, with "_" and "%" escaped so they match only themselves.
+    expect(calls).toContain("charity_invites:found:a\\_b\\%c@example.co.za");
+    expect(calls).toContain('charity_invites:deleted:id=["i1"],used_at=null');
+    expect(updateFilters).toContain('charity_invites:id=["i2"]');
+    expect(calls.indexOf('charity_invites:update:{"contact_email":"removed@erased.invalid"}')).toBeLessThan(calls.indexOf("rpc"));
+    expect(s.other_records).toBe(2);
+  });
+
+  it("never touches another person's invitation, even when a \"*\" in the address makes the search wider (review 08/12/2026)", async () => {
+    inviteRows = [
+      { id: "mine", contact_email: "*@*.co.za", used_at: null },
+      { id: "theirs", contact_email: "anna@school.co.za", used_at: null },
+      { id: "theirs-used", contact_email: "ben@shul.co.za", used_at: "2026-11-01T10:00:00Z" },
+    ];
+    const s = await eraseDonor({ email: "*@*.co.za", actorUserId: "admin1" });
+    expect(calls.filter((c) => c.startsWith("charity_invites:deleted"))).toEqual(['charity_invites:deleted:id=["mine"],used_at=null']);
+    expect(updateFilters.filter((f) => f.startsWith("charity_invites:"))).toEqual([]);
+    expect(s.other_records).toBe(1);
+  });
+
+  it("skips addresses already erased", async () => {
+    donorEmails = { d1: "erased+d1@erased.invalid" };
+    await eraseDonor({ userId: USER, actorUserId: "admin1" });
+    expect(calls.filter((c) => c.startsWith("charity_invites:found"))).toEqual(["charity_invites:found:erin@example.co.za"]);
   });
 });
 
