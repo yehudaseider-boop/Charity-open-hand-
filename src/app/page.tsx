@@ -194,7 +194,7 @@ export default function HomePage() {
             ] as [string, string, string, string, string, string][]).map(([big, text, ground, bigTone, textTone, dotTone]) => (
               <li key={big} className={`relative flex flex-col justify-between gap-8 overflow-hidden rounded-[2rem] p-8 md:min-h-[20rem] md:p-9 ${ground}`}>
                 <span aria-hidden className={`absolute -right-5 -top-5 h-14 w-14 rounded-full ${dotTone}`} />
-                <span className={`relative font-display text-[clamp(5rem,9vw,8rem)] font-extrabold leading-[0.85] tracking-[-0.05em] ${bigTone}`}>{big}</span>
+                <span className={`relative whitespace-nowrap font-display text-[5rem] font-extrabold leading-[0.85] md:text-[clamp(3.5rem,5.5vw,6.5rem)] tracking-[-0.05em] ${bigTone}`}>{big}</span>
                 <span className={`relative max-w-[22rem] text-[17px] leading-relaxed ${textTone}`}>{text}</span>
               </li>
             ))}

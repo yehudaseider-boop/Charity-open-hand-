@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { pullToRefresh, RefreshDrops } from "@/components/refresh-drops";
 import { StoryDeck } from "@/components/story-deck";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,7 +35,6 @@ import { colors, fonts, radius, space, touch } from "@/theme/tokens";
  */
 export default function Discover() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const status = useStatusCover();
   const demoState = useScreenState();
   const directory = useDirectory();
@@ -155,9 +154,11 @@ export default function Discover() {
                   ? [{ size: 170, color: colors.peach, at: { right: -60, top: -70 } }]
                   : [
                       { size: 170, color: colors.peach, at: { right: -60, top: -70 } },
-                      { size: 14, color: colors.orange, float: true, at: { right: 30, top: 24 } },
-                      { size: 22, color: colors.blue, ring: true, float: true, at: { left: width < 360 ? 120 : 150, top: 18 } },
-                      { size: 9, color: colors.blue, float: true, at: { right: 118, top: 44 } },
+                      { size: 14, color: colors.orange, float: true, at: { right: 30, top: 10 } },
+                      // Kept clear of the headline (design review 08/12/2026: at a fixed spot they sat on "cause"): the ring
+                      // bleeds off the bottom corner below the search box, the two dots sit above the headline's top line.
+                      { size: 22, color: colors.blue, ring: true, float: true, at: { right: -6, bottom: -8 } },
+                      { size: 9, color: colors.blue, float: true, at: { right: 58, top: 8 } },
                     ]
               }
             />
