@@ -1,7 +1,9 @@
 # Givy vs. Paperwork (WhatsApp Status series for charities, v2)
 
 Remade 08/12/2026 after Yehuda's review of the first pilot ("not entertaining", "her voice changes halfway").
-Nothing posted yet.
+All 10 episodes made 08/12/2026 (Yehuda: "go ahead with episodes") and sent to him as WhatsApp copies plus a zip of
+the full-quality files. Nothing posted yet. The host is Givy in his top hat, glasses and cane (Yehuda chose this the same
+day); Drip joins in Ep 7, Ubu in Ep 9, all three in Ep 10. The videos are not in the repository; the source is.
 
 ## Why this shape (research, 08/12/2026)
 
@@ -37,7 +39,7 @@ and voice-colour spread per phrase (old Ep 2: colour spread 344, with a jump at 
 
 | Ep | Title | Givy's trouble | Givezy's fix (real) | Reply |
 |---|---|---|---|---|
-| 1 | February (made) | Buried by a receipt tower | s18A receipts made for you, approve, SARS IT3(d) file | receipts |
+| 1 | February | Buried by a receipt tower | s18A receipts made for you, approve, SARS IT3(d) file | receipts |
 | 2 | Which Smith? | Bank statement full of Smiths | Every gift lands with who gave, how and when | Smith |
 | 3 | The quiet donor | Waiting by a silent phone | Win-back list of donors who stopped giving | quiet |
 | 4 | Thank-you mountain | Writing thank-you cards till his glove cramps | Thank-you with every gift, a personal one in a click | thanks |
@@ -49,3 +51,17 @@ and voice-colour spread per phrase (old Ep 2: colour spread 344, with a jump at 
 | 10 | Your turn | Givy tidies his desk, ready | Book a 15-minute call (founding offer only with the real number from the team file) | call |
 
 Before each one: check the claim against the live For charities page and the team file. Sample screens are labelled.
+
+## Files here
+
+- `givy.html`: all 10 episodes (`?ep=1` to `?ep=10`); shared building blocks (cold open, punchline, the fix on a sample
+  screen, "Sorted.", end card) and one block per episode with Zoe's phrase times.
+- `scripts.json`: Zoe's exact lines for Ep 2 to 10 (Ep 1 is in the pilot notes above). Takes used: Higgsfield audio
+  jobs listed in `mix.py` by file name; all read with `[South African accent][warm, playful]`, stability 0.6.
+- `mix.py`: voice at 0.35 s, the one series music bed under it at -20 dB, and the sound effects on the cue times.
+- `voicecheck.py`: picks the steadiest take.
+- The 30 Givy shots (Higgsfield Seedance 2.0 Mini, then sharpened to 1080p) are listed by job id in the Design lane's
+  working notes; frames come from them with `ffmpeg -vf scale=1080:1920`.
+
+Before posting: Ep 10 names the founding price (R200 a month for the first 10, for life, no percentage, no increases)
+and February launch, both from the team file on 08/12/2026; check they still hold on the day.
