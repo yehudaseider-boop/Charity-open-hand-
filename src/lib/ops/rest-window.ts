@@ -5,7 +5,7 @@
  * was due waits for the first run after 20:00 on Saturday: every job picks up what is due by comparing with the time
  * it runs, never by "today" alone (tests/rest-window.test.ts proves it for monthly gifts).
  *
- * Only the weekly window: there is no yom tov between 06/12/2026 and the January 2027 launch, so no calendar of other
+ * Only the weekly window: there is no yom tov between 06/12/2026 and the February 2027 launch, so no calendar of other
  * days is needed. The rule ends at launch: set JOBS_REST_WINDOW=off then (docs/go-live-checklist.md). This is a working
  * rule, not a product feature: nothing a donor, charity or Admin page sees mentions it beyond "weekly pause".
  *

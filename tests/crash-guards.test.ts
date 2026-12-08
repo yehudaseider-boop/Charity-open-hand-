@@ -19,10 +19,17 @@ describe("the app's amount display", () => {
 });
 
 describe("the app's card-charge answer", () => {
-  it("keeps a saved answer even when the total isn't whole cents: the change is real, and the screen shows R – for it", async () => {
-    const post = vi.fn(async () => ({ status: 200, json: { ok: true, kind: "agreed", totalCents: 206.37, undoable: true } }));
+  it("treats a total that isn't whole cents as a bad answer: the general words, never a broken amount", async () => {
+    for (const bad of [206.37, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 60, "20637"]) {
+      const post = vi.fn(async () => ({ status: 200, json: { ok: true, kind: "agreed", totalCents: bad, undoable: true } }));
+      const r = await answerCardCharge("https://givezy.test", "rec-1", "agree", 20637, "token", post as never);
+      expect(r).toEqual({ ok: false, message: "We couldn't reach Givezy. Please check your connection and try again." });
+    }
+  });
+  it("keeps a whole-cents answer as before", async () => {
+    const post = vi.fn(async () => ({ status: 200, json: { ok: true, kind: "agreed", totalCents: 20637, undoable: true } }));
     const r = await answerCardCharge("https://givezy.test", "rec-1", "agree", 20637, "token", post as never);
-    expect(r).toEqual({ ok: true, kind: "agreed", totalCents: 206.37, undoable: true });
-    if (r.ok) expect(rand(r.totalCents)).toBe("R –");
+    expect(r).toEqual({ ok: true, kind: "agreed", totalCents: 20637, undoable: true });
+    if (r.ok) expect(rand(r.totalCents)).toBe("R206.37");
   });
 });

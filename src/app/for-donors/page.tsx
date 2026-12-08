@@ -67,7 +67,7 @@ export default function ForDonorsPage() {
 
       <Chapter
         title={<>Tax time, without the hunt.</>}
-        body="If a charity is approved to issue s18A receipts, tick “I'd like an s18A receipt” when you give. You get one receipt for all your gifts to that charity each tax year (1 March to the end of February), kept in your account for your tax return."
+        body="Every charity on Givezy is approved to issue s18A receipts. Tick “I'd like an s18A receipt” when you give. You get one receipt for all your gifts to that charity each tax year (1 March to the end of February), kept in your account for your tax return."
         points={[
           { icon: "receipt", title: "One receipt a year from each charity", body: "Not a pile of slips. One clear receipt per charity, per tax year." },
           { icon: "download", title: "Ready when you need it", body: "Download it from your account, any time after the tax year ends." },
@@ -91,7 +91,7 @@ export default function ForDonorsPage() {
 
       <Chapter
         title={<>Every charity is checked by a person.</>}
-        body="Before a charity can take a gift on Givezy, a person looks at its registration documents and bank details. On every charity's page you can see that it's verified, and whether it issues s18A receipts."
+        body="Before a charity can take a gift on Givezy, a person looks at its registration documents and bank details. Givezy lists only charities that SARS has approved to issue s18A receipts, and every charity's page shows that it's verified."
         points={[
           { icon: "building", title: "Registered South African organisations", body: "NPOs and PBOs, with their registration documents checked." },
           { icon: "bank", title: "Paid to the charity's own bank account", body: "Bank details are checked against a bank confirmation letter." },

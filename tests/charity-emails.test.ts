@@ -5,9 +5,7 @@ const base = "https://givezy.test";
 const all = [
   applicationReceivedEmail("c@x.co", "Meals Fund", base),
   newApplicationEmail("me@x.co", "Meals Fund", "id-1", base),
-  approvedEmail("c@x.co", "Meals Fund", "id-1", "ready", base),
-  approvedEmail("c@x.co", "Meals Fund", "id-1", "mandate", base),
-  approvedEmail("c@x.co", "Meals Fund", "id-1", "none", base),
+  approvedEmail("c@x.co", "Meals Fund", "id-1", base),
   sentBackEmail("c@x.co", "Meals Fund", "id-1", "The bank letter is older than 3 months.", base),
   inviteEmail("c@x.co", "Meals Fund", `${base}/apply?invite=abc`),
 ];
@@ -20,12 +18,11 @@ describe("charity sign-up emails", () => {
       expect(m.text + m.subject).not.toMatch(/!|—|Nadiv Lev/);
     }
     expect(all[1].text).toContain(`${base}/admin/charities/id-1`);
-    expect(all[5].text).toContain("The bank letter is older than 3 months.");
-    expect(all[5].text).toContain(`${base}/charity-admin/id-1/application`);
+    expect(all[3].text).toContain("The bank letter is older than 3 months.");
+    expect(all[3].text).toContain(`${base}/charity-admin/id-1/application`);
   });
-  it("only promise s18A receipts when the charity can issue them", () => {
+  it("promise s18A receipts on approval: only charities with s18A approval and a signed mandate are approved", () => {
     expect(all[2].text).toMatch(/s18A receipt will get your charity's receipt, sent through Givezy/);
-    expect(all[4].text).toMatch(/can't issue s18A receipts/);
   });
 });
 
@@ -95,22 +92,16 @@ describe("what the approval and related emails promise about donations (18/11/20
 
   it("the approval email never says donors can give now: giving starts once the bank account is connected", async () => {
     const { approvedEmail } = await import("@/lib/charity/emails");
-    for (const r of ["ready", "mandate", "none"] as const) {
-      const t = text(approvedEmail("c@x.co", "Meals Fund", "id-1", r, "https://s.test"));
-      expect(t).not.toMatch(/donors can give to you now/i);
-      expect(t).toMatch(/Online donations start once we have connected your bank account/);
-    }
+    const t = text(approvedEmail("c@x.co", "Meals Fund", "id-1", "https://s.test"));
+    expect(t).not.toMatch(/donors can give to you now/i);
+    expect(t).toMatch(/Online donations start once we have connected your bank account/);
   });
 
-  it("says the right thing about receipts for each state", async () => {
+  it("says receipts go out under the mandate: only charities with s18A approval and a signed mandate are approved (08/12/2026)", async () => {
     const { approvedEmail } = await import("@/lib/charity/emails");
-    expect(text(approvedEmail("c@x.co", "M", "i", "ready", ""))).toMatch(/will get your charity's receipt, sent through Givezy under your mandate/);
-    expect(text(approvedEmail("c@x.co", "M", "i", "mandate", ""))).toMatch(/signed receipting mandate/);
-    // The application page is locked once approved: never send them there to upload it.
-    expect(text(approvedEmail("c@x.co", "M", "i", "mandate", ""))).toMatch(/we'll email it to you to sign\. Reply with the signed copy/);
-    expect(text(approvedEmail("c@x.co", "M", "i", "mandate", ""))).not.toMatch(/application page/);
-    expect(text(approvedEmail("c@x.co", "M", "i", "mandate", ""))).not.toMatch(/tell us once you have s18A approval/);
-    expect(text(approvedEmail("c@x.co", "M", "i", "none", ""))).toMatch(/tell us once you have s18A approval/);
+    const t = text(approvedEmail("c@x.co", "M", "i", ""));
+    expect(t).toMatch(/will get your charity's receipt, sent through Givezy under your mandate/);
+    expect(t).not.toMatch(/application page|tell us once you have s18A approval/);
   });
 
   it("the reinstated email promises giving only when the charity is connected", async () => {

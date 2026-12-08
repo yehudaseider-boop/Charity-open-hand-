@@ -97,8 +97,7 @@ export function sampleEmails(to: string, base: string): EmailMessage[] {
     // Charities
     applicationReceivedEmail(to, c, base),
     sentBackEmail(to, c, id, "The bank letter is older than three months. Please upload a recent one.", base),
-    approvedEmail(to, c, id, "ready", base),
-    approvedEmail(to, c, id, "mandate", base),
+    approvedEmail(to, c, id, base),
     connectedEmail(to, c, id, base),
     receiptsReadyEmail(to, c, id, base),
     donationReceivedEmail(to, { charityName: c, charityId: id, amountCents: 125_000, monthly: true, campaignTitle: null }, base),

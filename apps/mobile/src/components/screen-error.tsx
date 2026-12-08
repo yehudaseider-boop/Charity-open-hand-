@@ -1,4 +1,4 @@
-import { router, type ErrorBoundaryProps } from "expo-router";
+import { router, usePathname, type ErrorBoundaryProps } from "expo-router";
 import { useContext, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-context";
@@ -14,17 +14,25 @@ import { Text } from "./text";
  * the donor saved is lost (it stays on the phone and on our server). The error's own words are behind
  * "Show details", so a screenshot can still tell us what went wrong without showing code to everyone.
  * Each tab exports this as its `ErrorBoundary`. "Go to Home" is the way off a page that keeps failing (crash check
- * 08/12/2026). The insets are read without needing the app's own wrapper, so this also works when the app's outer
+ * 08/12/2026), offered only where it leads somewhere (see offerHome).
+ */
+export function ScreenError(props: ErrorBoundaryProps) {
+  const path = usePathname();
+  return <ErrorView {...props} offerHome={offerHome(path)} />;
+}
+
+/**
+ * The page itself. The insets are read without needing the app's own wrapper, so this also works when the app's outer
  * layer is what failed (see AppError).
  */
-export function ScreenError({ error, retry }: ErrorBoundaryProps) {
+function ErrorView({ error, retry, offerHome: home }: ErrorBoundaryProps & { offerHome: boolean }) {
   const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const [details, setDetails] = useState(false);
   // Offline, the words say so too, as on the website (review 07/12/2026): the petal alone is hidden from screen readers.
   const offline = useOffline();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.cream }} contentContainerStyle={{ paddingTop: insets.top + 40, paddingHorizontal: space.gutter, paddingBottom: 40 }}>
-      <ErrorState petal body={offline ? "You're offline, so this page didn't open. Nothing you saved is lost. Check your connection and try again." : "This page didn't open properly. Nothing you saved is lost. Please try again."} onRetry={() => void retry()} away={canLeave() ? { label: "Go to Home", onPress: goHome } : undefined} />
+      <ErrorState petal body={offline ? "You're offline, so this page didn't open. Nothing you saved is lost. Check your connection and try again." : "This page didn't open properly. Nothing you saved is lost. Please try again."} onRetry={() => void retry()} away={home ? { label: "Go to Home", onPress: goHome } : undefined} />
       <View style={{ marginTop: 8, gap: 10, alignItems: "center" }}>
         <Text variant="bodyMuted" style={{ textAlign: "center" }}>{helpLine()}</Text>
         {details ? (
@@ -38,10 +46,12 @@ export function ScreenError({ error, retry }: ErrorBoundaryProps) {
 }
 
 /**
- * Only a page opened on top of another (a charity, receipts, give) offers "Go to Home": on a tab, or when the app's
- * outer layer failed, there is nowhere else to go, and the link would do nothing (review 08/12/2026). Never throws.
+ * "Go to Home" is offered only on a page with somewhere to go back to (a charity, receipts, give, or a tab opened after
+ * Home), and never on Home itself, where it would only open the same failing page (review 08/12/2026). The app's outer
+ * layers (AppError) never offer it: Home sits inside them. Never throws.
  */
-function canLeave(): boolean {
+function offerHome(path: string): boolean {
+  if (path === "/home") return false;
   try {
     return router.canGoBack();
   } catch {
@@ -66,7 +76,7 @@ function goHome() {
 export function AppError(props: ErrorBoundaryProps) {
   return (
     <SafeAreaProvider>
-      <ScreenError {...props} />
+      <ErrorView {...props} offerHome={false} />
     </SafeAreaProvider>
   );
 }

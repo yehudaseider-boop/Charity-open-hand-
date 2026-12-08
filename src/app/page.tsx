@@ -189,7 +189,7 @@ export default function HomePage() {
           <ul className="mt-14 grid gap-5 md:grid-cols-3">
             {([
               ["0", "rand of a gift passes through Givezy's bank account. Gifts go straight to the charity's own account.", "bg-brand text-white", "text-white", "text-white/85", "bg-coral"],
-              ["1", "s18A receipt a year from each charity that issues them, checked by the charity before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
+              ["1", "s18A receipt a year from each charity you give to, checked by the charity before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
               ["100%", "of charities are looked at by a person: registration documents and bank details are checked before they can take a gift.", "bg-peach text-navy", "text-brand", "text-navy/80", "bg-honey"],
             ] as [string, string, string, string, string, string][]).map(([big, text, ground, bigTone, textTone, dotTone]) => (
               <li key={big} className={`relative flex flex-col gap-5 overflow-hidden rounded-[2rem] p-8 md:p-9 ${ground}`}>
@@ -219,7 +219,7 @@ export default function HomePage() {
               headline on phones and tablets; top right, clear of the headline, from 1024px. */}
           <HelloPetals className="lg:absolute lg:right-6 lg:top-10" />
           <h2 className="font-display text-[clamp(3rem,6.6vw,6.25rem)] font-extrabold! leading-[0.92] tracking-[-0.045em]! text-white!">
-            February is close.
+            {appLinks.launchMonth ? `${appLinks.launchMonth.split(" ")[0]} is close.` : "Launch is close."}
             <br />
             <span className="text-honey">Be there from day one.</span>
           </h2>

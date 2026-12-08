@@ -291,7 +291,8 @@ export type CardChargeReply = { ok: true; kind: "agreed" | "stopped" | "undone";
  */
 export async function answerCardCharge(site: string, recurringId: string, choice: "agree" | "stop" | "undo", seenCents: number | null, token: string, post: Post = fetchPost): Promise<CardChargeReply> {
   const r = await call<{ ok: boolean; kind?: unknown; totalCents?: unknown; undoable?: unknown; message?: string; reason?: unknown }>(post, api(site, "monthly-charge"), { id: recurringId, choice, ...(seenCents === null ? {} : { seenCents }) }, token);
-  if (r.ok && (r.kind === "agreed" || r.kind === "stopped" || r.kind === "undone") && typeof r.totalCents === "number") return { ok: true, kind: r.kind, totalCents: r.totalCents, undoable: r.undoable === true };
+  // Money is whole cents only: a total that isn't is a bad answer, and gets the general words (review 08/12/2026).
+  if (r.ok && (r.kind === "agreed" || r.kind === "stopped" || r.kind === "undone") && typeof r.totalCents === "number" && Number.isSafeInteger(r.totalCents)) return { ok: true, kind: r.kind, totalCents: r.totalCents, undoable: r.undoable === true };
   return { ok: false, message: r.ok ? NETWORK : (r.message ?? NETWORK), ...(typeof r.reason === "string" ? { reason: r.reason } : {}) };
 }
 

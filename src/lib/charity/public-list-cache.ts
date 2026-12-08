@@ -33,7 +33,12 @@ async function readEvery<T>(): Promise<T[]> {
     // By name, then id: a stable order that ends in a unique column, so no charity is skipped or shown twice between pages.
     db.from("charities").select(PUBLIC_LIST_COLUMNS).eq("status", "approved").order("name_en").order("id").range(from, to),
   );
-  return rows.map((r) => (typeof r.description_en === "string" && r.description_en.length > DESCRIPTION_KEPT ? { ...r, description_en: r.description_en.slice(0, DESCRIPTION_KEPT) } : r)) as T[];
+  return rows.map((r) => (typeof r.description_en === "string" && r.description_en.length > DESCRIPTION_KEPT ? { ...r, description_en: cutDescription(r.description_en) } : r)) as T[];
+}
+
+/** The first DESCRIPTION_KEPT characters, never splitting an emoji or other two-part character into a broken one (review 08/12/2026). */
+export function cutDescription(text: string): string {
+  return Array.from(text).slice(0, DESCRIPTION_KEPT).join("");
 }
 
 const cached = unstable_cache(async () => ({ at: Date.now(), rows: await readEvery<unknown>() }), [CACHE_VERSION, "every-public-charity"], {

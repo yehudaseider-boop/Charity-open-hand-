@@ -329,6 +329,8 @@ section:has([data-checking="done"]) .relay-moving .relay-catch-lilac {
 }
 /* In a section that waits to scroll into view (the home page's hello), the rise starts only once it is in view. */
 [data-reveal="wait"] .petal-still { animation: none; opacity: 0; }
+/* Printed, the petals show even if their section never scrolled into view (review 08/12/2026). */
+@media print { [data-reveal="wait"] .petal-still { opacity: 1 !important; } }
 @media (prefers-reduced-motion: reduce) {
   .petal-still { animation: none; }
 }

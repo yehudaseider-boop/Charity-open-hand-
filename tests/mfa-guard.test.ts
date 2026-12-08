@@ -132,6 +132,25 @@ describe("second-step code limits", () => {
     s.full = ["mfa-code-ip"];
     expect(await redirectOf(verifyCode(form("123456")))).toBe("/mfa?error=busy&next=%2Faccount");
     expect(s.audit).toEqual([]);
-    expect(s.forgotten).toEqual(["mfa-code-row"]);
+    // The press is taken off the day as well as the 15-minute limit.
+    expect(s.forgotten).toEqual(["mfa-code-row", "mfa-code-day-row"]);
+  });
+
+  // Review 08/12/2026: the daily cap says "wrong codes", so it must count only wrong codes.
+  it("a press the address limit refuses doesn't use up the day", async () => {
+    s.full = ["mfa-code-ip"];
+    expect(await codeTryAllowed("u1", "1.2.3.4")).toBe("wait");
+    expect(s.forgotten).toContain("mfa-code-day-row");
+  });
+
+  it("a right code doesn't count towards the day", async () => {
+    s.codeOk = true;
+    expect(await redirectOf(verifyCode(form("123456")))).toBe("/account");
+    expect(s.forgotten).toEqual(["mfa-code-row", "mfa-code-day-row", "mfa-code-ip-row"]);
+  });
+
+  it("a wrong code still counts", async () => {
+    expect(await redirectOf(verifyCode(form("123456")))).toBe("/mfa?error=code&next=%2Faccount");
+    expect(s.forgotten).toEqual([]);
   });
 });

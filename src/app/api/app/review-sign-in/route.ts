@@ -96,6 +96,9 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ ok: true, tokenHash, type: reviewTokenType(link.data?.properties?.verification_type) }, { headers: NO_STORE });
 }
 
+/** Tables of personal records kept under a person's user id (each has a user_id column). */
+const PERSONAL_TABLES = ["maaser_income_entries", "external_giving_entries", "donation_private_notes", "saved_cards", "data_requests"] as const;
+
 /**
  * Whether the account has nothing to protect: not a Givezy admin, managing no charity, and no gifts or ID number under
  * its user or its email. Null when it couldn't be checked.
@@ -104,9 +107,6 @@ export async function POST(request: NextRequest) {
  * giving logged, private notes on gifts, a saved card, or a privacy request. Favourites and a typed name are allowed:
  * a reviewer makes those just by trying the app, and they would lock the reviewer out of the next sign-in.
  */
-/** Tables of personal records kept under a person's user id (each has a user_id column). */
-const PERSONAL_TABLES = ["maaser_income_entries", "external_giving_entries", "donation_private_notes", "saved_cards", "data_requests"] as const;
-
 async function isEmptyDonorAccount(db: ReturnType<typeof createAdminClient>, userId: string, email: string, role: string): Promise<boolean | null> {
   if (role !== "user") return false;
   const [admins, byUser, byEmail] = await Promise.all([

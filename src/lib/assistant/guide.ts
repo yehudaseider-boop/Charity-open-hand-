@@ -136,7 +136,7 @@ If your page isn't approved yet, the Overview shows where your application stand
 - "Bank details saved and checked": Givezy checks the account is in your charity's name. After approval, Givezy adds or changes your bank account for you, with your bank's confirmation letter.
 - "Add your logo and a cover photo" and "Tell donors what you do and where gifts go" (Public profile).
 - "Write your thank-you note" (Thank donors).
-- "Add your SARS details for s18A receipts" (only if you issue s18A receipts; the owner does this).
+- "Add your SARS details for s18A receipts" (the owner does this; Givezy lists only organisations with s18A approval).
 - "Switch on your welcome journey".
 - "Post your first update".
 - "Give your team their own logins" (optional; the owner does this).
@@ -170,11 +170,11 @@ If nothing needs you, it says "Nothing needs you this week." If part of it could
     path: "/charity-admin/[id]/application",
     roles: "Owner and admin; the contact person and bank account steps are the owner's",
     body: `The application has five steps and then Submit. Each step saves when you press Save, so you can stop and come back.
-1. "Your organisation": the name donors will see, your registered legal name, and your NPO or PBO number (and s18A reference number if you have one).
+1. "Your organisation": the name donors will see, your registered legal name, your PBO reference number and your s18A reference number (and your NPO number if you have one). Givezy lists only organisations with s18A approval.
 2. "Registered address": it appears on s18A receipts.
 3. "Contact person": who we email about your application and your page.
 4. "Bank account": where donations are paid. It must be in the organisation's name. Only the last four digits are ever shown.
-5. "Documents": a bank confirmation letter; a PBO approval letter if you gave a PBO number; your s18A approval and signed receipting mandate if you gave an s18A reference. PDFs or clear photos, up to 4 MB each.
+5. "Documents": a bank confirmation letter, your PBO approval letter and your s18A approval letter. The signed receipting mandate can follow: we email it to you to sign. PDFs or clear photos, up to 4 MB each.
 6. Submit: tick the declarations and press "Submit for review".
 
 Submitting can't be taken back, and your details are locked while we review them. A person checks every application by hand within 2 working days and emails your contact person.
@@ -819,7 +819,7 @@ Gifts then show on Donations and the Overview as "Shared link", "WhatsApp", "QR 
     title: "QR poster and give links with an amount",
     path: "/charity-admin/[id]/poster",
     roles: "Everyone in the team, once your charity is approved",
-    body: `A printable A4 poster with your charity's name and a large QR code to your Givezy page, for a notice board, front desk or event table. People point their phone camera at the code and land on your page, ready to give. If you issue s18A receipts, the poster says so.
+    body: `A printable A4 poster with your charity's name and a large QR code to your Givezy page, for a notice board, front desk or event table. People point their phone camera at the code and land on your page, ready to give. The poster says your charity issues s18A receipts.
 
 1. Overview, "Print a QR poster".
 2. Press "Print poster". In the print window, choose "Save as PDF" to email it or send it to a print shop.

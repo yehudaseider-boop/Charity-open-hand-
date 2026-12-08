@@ -12,12 +12,12 @@ import { PROMISE_LINE } from "@/lib/give-flow";
 import { colors, fonts, radius, space } from "@/theme/tokens";
 
 const steps = [
-  { title: "Find a charity", body: "Search by name, cause or area. Every charity page shows whether it issues s18A receipts." },
+  { title: "Find a charity", body: "Search by name, cause or area. Every charity on Givezy is approved to issue s18A receipts." },
   GIVE_IN_APP
     ? { title: "Give in the app", body: "Tap Give and choose the amount. You pay on the payment provider's secure page. We never see or store your card details." }
     : { title: "Give on our website", body: "Tap Give and choose the amount. You pay on a secure payment page. We never see or store your card details." },
   { title: "Back in the app", body: "Sign in with the email you gave with. Every donation, and how you are doing against your giving goal, shows up here." },
-  { title: "Get your s18A receipt", body: "If the charity issues s18A receipts, you get one annual receipt covering all your donations to it." },
+  { title: "Get your s18A receipt", body: "Ask for one when you give, and you get one annual receipt covering all your donations to that charity." },
 ];
 
 /** How it works: four plain steps, then the fee promise, in the For charities page's look (30/10/2026). */

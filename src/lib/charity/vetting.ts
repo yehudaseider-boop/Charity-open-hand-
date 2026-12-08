@@ -61,6 +61,9 @@ const shortName = (label: string) => label.split(":")[0].toLowerCase();
  */
 export function approvalStillToDo(formData: FormData, sameNumber: boolean): string | null {
   const untick = vettingChecks.filter((c) => formData.get(vettingField(c.key)) !== "on").map((c) => shortName(c.label));
+  // Only charities that can issue s18A receipts are listed (Yehuda, 08/12/2026): both receipt ticks are needed too.
+  if (formData.get("confirm_s18a") !== "on") untick.push("the s18A approval");
+  if (formData.get("confirm_mandate") !== "on") untick.push("the signed mandate");
   const fill: string[] = [];
   if (String(formData.get(SPOKE_TO_FIELD) ?? "").replace(/\s+/g, " ").trim().length < SPOKE_TO_MIN) fill.push("who you spoke to, and when");
   if (sameNumber && String(formData.get(SAME_NUMBER_FIELD) ?? "").replace(/\s+/g, " ").trim().length < SAME_NUMBER_MIN) fill.push("why it's fine that another charity has the same number");

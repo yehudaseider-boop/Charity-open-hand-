@@ -14,7 +14,7 @@ export const FormStateContext = createContext<FormState>(initialFormState);
  * mistake would lose everything they typed.
  */
 const PRIMARY = "pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast disabled:opacity-60";
-const DANGER_QUIET = "inline-flex min-h-11 items-center rounded-control border-2 border-danger/40 bg-surface px-4 text-sm font-semibold text-danger hover:border-danger disabled:opacity-60";
+const DANGER_QUIET = "inline-flex min-h-11 items-center rounded-control border-2 border-danger bg-surface px-4 text-sm font-semibold text-danger hover:bg-danger-soft disabled:opacity-60";
 const DANGER_SOLID = "pressable inline-flex min-h-11 items-center rounded-control bg-danger px-4 text-sm font-semibold text-white disabled:opacity-60";
 
 export function ActionForm({

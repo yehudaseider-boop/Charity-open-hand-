@@ -28,11 +28,11 @@ export const metadata: Metadata = { title: "List your charity" };
  */
 
 const papers: { icon: IconName; title: string; body: string; when?: string }[] = [
-  { icon: "building", title: "NPO or PBO number", body: "From your NPO registration certificate (it looks like 123-456 NPO) or your PBO approval letter from SARS. Either one, or both." },
+  { icon: "building", title: "PBO and s18A reference numbers", body: "From your PBO approval letter and your s18A approval letter from SARS. Your NPO number too, if you have one (it looks like 123-456 NPO)." },
   { icon: "bank", title: "Bank confirmation letter", body: "A letter from your bank showing the account is in the organisation's name, with the account number and branch code. Donations are paid into this account." },
   { icon: "user", title: "A contact person", body: "Who we email about your application and your page. You can change it later." },
-  { icon: "shield", title: "PBO approval letter", body: "The SARS letter confirming your PBO status.", when: "If you have PBO status" },
-  { icon: "receipt", title: "s18A approval", body: "The SARS letter that lets you issue s18A receipts. After you apply, we email you our receipting mandate to sign: it lets your receipts go to your donors through Givezy.", when: "Only for s18A receipts" },
+  { icon: "shield", title: "PBO approval letter", body: "The SARS letter confirming your PBO status." },
+  { icon: "receipt", title: "s18A approval", body: "The SARS letter that lets you issue s18A receipts. After you apply, we email you our receipting mandate to sign: it lets your receipts go to your donors through Givezy." },
 ];
 
 export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
@@ -143,7 +143,7 @@ export default async function ApplyPage({ searchParams }: PageProps<"/apply">) {
             </li>
           ))}
         </ul>
-        <p className="text-sm text-muted">Organisations without s18A approval are welcome. Donors can still give; no tax receipts are issued.</p>
+        <p className="text-sm text-muted">Givezy lists only organisations with s18A approval from SARS, so every donor can get an s18A receipt.</p>
       </section>
 
       <section className="mx-auto max-w-[75rem] px-4 pb-24 sm:px-6">

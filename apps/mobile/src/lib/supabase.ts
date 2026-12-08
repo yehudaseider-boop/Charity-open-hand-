@@ -24,8 +24,11 @@ export const supabase: SupabaseClient | null =
       })
     : null;
 
-// Refresh the session only while the app is open.
+// Refresh the session only while the app is open. Started at launch too when the app opens in the front (review
+// 08/12/2026): after an offline start the renewal is what brings the live sign-in back, and on a cold start no change
+// of app state may come to start it. Starting it again is harmless: it replaces the one already running.
 if (supabase) {
+  if (AppState.currentState === "active") void supabase.auth.startAutoRefresh().catch(() => undefined);
   AppState.addEventListener("change", (s) => {
     if (s === "active") supabase.auth.startAutoRefresh();
     else supabase.auth.stopAutoRefresh();

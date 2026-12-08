@@ -57,10 +57,14 @@ describe("searching with the shared copy", () => {
     expect(every).toHaveBeenCalledTimes(4);
   });
 
-  it("the list page passes the shared copy to a search, a cause and the slip-forgiving read, not to the plain list", () => {
+  it("every page built per visit passes the shared copy to both reads; only the page built ahead doesn't", () => {
     const view = readFileSync(new URL("../src/app/charities/view.tsx", import.meta.url), "utf8");
     expect(view.match(/readPublicCharities<Row>\(/g)).toHaveLength(2);
-    expect(view).toContain("every: q || category ? loadEveryPublicCharity<Row> : undefined,");
+    // Not tied to the search or cause (review 08/12/2026): "?q=", "?q=+" and an unknown cause end up as the plain
+    // list but are built per visit, and must not read every charity from the database each time.
+    expect(view).toContain("every: builtAhead ? undefined : loadEveryPublicCharity<Row>,");
+    expect(readFileSync(new URL("../src/app/browse-charities/page.tsx", import.meta.url), "utf8")).toContain("<CharitiesView q=\"\" categorySlug=\"\" builtAhead />");
+    expect(readFileSync(new URL("../src/app/charities/page.tsx", import.meta.url), "utf8")).not.toContain("builtAhead");
     expect(view).toContain("categoryId: category?.id ?? null, every: loadEveryPublicCharity<Row> }");
   });
 });
@@ -81,6 +85,15 @@ describe("the shared copy", () => {
   it("keeps descriptions short (a card shows two or three lines) so more charities fit in one entry", async () => {
     const { DESCRIPTION_KEPT } = await import("@/lib/charity/public-list-cache");
     expect(DESCRIPTION_KEPT).toBe(400);
+  });
+
+  it("cuts a description at 400 characters without breaking an emoji in two (review 08/12/2026)", async () => {
+    const { cutDescription } = await import("@/lib/charity/public-list-cache");
+    expect(cutDescription("a".repeat(500))).toBe("a".repeat(400));
+    // 399 letters then an emoji (two UTF-16 units): kept whole, not cut to half a character.
+    const cut = cutDescription(`${"a".repeat(399)}😀 and more`);
+    expect(cut.endsWith("😀")).toBe(true);
+    expect(cut.isWellFormed()).toBe(true);
   });
 
   it("is cleared at once when a charity's pages change (approved, suspended, edited) and when causes change", async () => {

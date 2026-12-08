@@ -23,11 +23,11 @@ type DemoMarketingSample = ReturnType<typeof demoMarketingSample>;
 // the charity dashboard, with made-up donors and figures.
 
 const needs = [
-  "Your registered name, and NPO or PBO reference number",
+  "Your registered name, PBO and s18A reference numbers",
   "Registered address and a contact person",
   "Your bank account, with a bank confirmation letter",
-  "Your PBO approval letter, if you have PBO status",
-  "For s18A receipts: your s18A approval (we email you our receipting mandate to sign after you apply)",
+  "Your PBO approval letter and your s18A approval letter from SARS",
+  "Our receipting mandate, signed (we email it to you after you apply)",
 ];
 
 /** WhatsApp's own mark, in the colour of the text around it; never shrinks in a wrapping button. */
@@ -364,14 +364,15 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
           </div>
           <div className="relative isolate flex flex-col gap-6 overflow-hidden rounded-[2rem] bg-navy p-7 text-white sm:p-10">
             <span aria-hidden className="pointer-events-none absolute -right-12 -top-12 -z-10 h-40 w-40 rounded-full border-[18px] border-white/10" />
-            <h2 className={`${chapterTitle} text-white!`}>Two ways to join</h2>
+            {/* Only organisations with s18A approval are listed (Yehuda, 08/12/2026: "We only taking with 18A"). */}
+            <h2 className={`${chapterTitle} text-white!`}>For organisations with s18A approval</h2>
             <div className="border-t border-white/20 pt-5">
-              <span className="rounded-full bg-white/15 px-3 py-1 text-[13px] font-bold text-honey">With s18A approval</span>
+              <span className="rounded-full bg-white/15 px-3 py-1 text-[13px] font-bold text-honey">Your mandate</span>
               <p className="mt-3 text-[16px] leading-relaxed text-honey-soft">Sign our receipting mandate and your donors&apos; s18A receipts go to them through Givezy, once a year.</p>
             </div>
             <div className="border-t border-white/20 pt-5">
-              <span className="rounded-full bg-white/15 px-3 py-1 text-[13px] font-bold text-honey">Without s18A approval</span>
-              <p className="mt-3 text-[16px] leading-relaxed text-honey-soft">You&apos;re still welcome. Donors can give; they just don&apos;t get a tax receipt.</p>
+              <span className="rounded-full bg-white/15 px-3 py-1 text-[13px] font-bold text-honey">Every donor</span>
+              <p className="mt-3 text-[16px] leading-relaxed text-honey-soft">Givezy lists only organisations with s18A approval from SARS, so every donor who asks gets an s18A receipt.</p>
             </div>
           </div>
         </div>

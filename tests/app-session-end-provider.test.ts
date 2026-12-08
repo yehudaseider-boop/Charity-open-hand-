@@ -15,6 +15,9 @@ const fake = vi.hoisted(() => ({
   listener: null as null | ((event: string, s: unknown) => void),
   // The phone offline with an expired sign-in: Supabase's sign-out answers with an error and sends no SIGNED_OUT.
   signOutFails: false,
+  // The service's own sign-out waiting behind a renewal that is still trying (offline): it answers when `finishSignOut` is called.
+  signOutHangs: false,
+  finishSignOut: null as null | (() => void),
   // Offline with a sign-in that needs renewing: the check keeps trying (about 30 seconds) until `answer` is called.
   slowCheck: false,
   answer: null as null | ((session: unknown) => void),
@@ -50,6 +53,7 @@ vi.mock("../apps/mobile/src/lib/supabase", () => {
           return { data: { subscription: { unsubscribe() {} } } };
         },
         async signOut() {
+          if (fake.signOutHangs) await new Promise<void>((ok) => (fake.finishSignOut = ok));
           if (fake.signOutFails) return { error: new Error("offline") };
           fake.session = null;
           fake.listener?.("SIGNED_OUT", null);
@@ -69,7 +73,7 @@ vi.mock("../apps/mobile/src/lib/card-rates", () => ({ fetchCardChargeRates: asyn
 
 // Loaded by a path the website's type check doesn't follow: account.tsx pulls in phone-only files (directory, test
 // build) that only the phone app's own type check can read. What the test uses is typed here.
-type Account = { status: string; userId: string | null; signedOutNotice: boolean; dismissSignedOutNotice(): void; signOut(): Promise<void>; setLeaving(on: boolean): void; setDeleteRunning(on: boolean): void };
+type Account = { status: string; userId: string | null; loadError: boolean; fromPhone: boolean; live: { fromCache?: boolean } | null; signedOutNotice: boolean; dismissSignedOutNotice(): void; signOut(): Promise<void>; setLeaving(on: boolean): void; setDeleteRunning(on: boolean): void };
 const accountPath = "../apps/mobile/src/lib/account";
 const { AccountProvider, useAccount } = (await import(/* @vite-ignore */ accountPath)) as {
   AccountProvider: (p: { children?: React.ReactNode }) => React.ReactElement;
@@ -109,6 +113,8 @@ beforeEach(() => {
   fake.session = null;
   fake.listener = null;
   fake.signOutFails = false;
+  fake.signOutHangs = false;
+  fake.finishSignOut = null;
   fake.slowCheck = false;
   fake.answer = null;
   fake.checkDone = Promise.resolve();
@@ -301,10 +307,98 @@ describe("opening the app offline with a sign-in that needs renewing (crash chec
     await act(async () => fake.answer?.(null));
     await send("INITIAL_SESSION", null);
     expect(latest.status).toBe("signed-in");
-    // Back online, the renewal takes over quietly.
+    expect(latest.fromPhone).toBe(true);
+    // The first load had no live sign-in to read with: it failed, and their saved copy stays.
+    expect(latest.loadError).toBe(true);
+    // Back online (the check answers at once), the renewal takes over quietly and their giving loads again.
+    fake.slowCheck = false;
     await send("TOKEN_REFRESHED", session("ann"));
     expect(latest.status).toBe("signed-in");
     expect(latest.userId).toBe("ann");
+    expect(latest.fromPhone).toBe(false);
+    expect(latest.loadError).toBe(false);
+    expect(latest.live).not.toBeNull();
+    expect(latest.live?.fromCache).toBeFalsy();
+  }, 10_000);
+
+  it("Sign out from the stored copy signs out on the phone at once, while the service's own sign-out finishes later", async () => {
+    fake.slowCheck = true;
+    await writeGivingCache("ann", "x");
+    await saveDetails("ann", details("Ann"));
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    await pastTheWait();
+    expect(latest.fromPhone).toBe(true);
+    // The service's sign-out waits behind the renewal still trying: Sign out must not wait for it.
+    fake.signOutHangs = true;
+    let done = false;
+    await act(async () => {
+      void latest.signOut().then(() => (done = true));
+    });
+    await settle();
+    expect(done).toBe(true);
+    expect(latest.status).toBe("signed-out");
+    expect(latest.userId).toBeNull();
+    expect(latest.signedOutNotice).toBe(false);
+    expect(await secureStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+    expect(await loadDetails("ann")).toBeNull();
+    // Much later the service's own sign-out finishes and says SIGNED_OUT: still the person leaving, so no notice.
+    await act(async () => fake.finishSignOut?.());
+    await settle();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(false);
+    // And a renewal that comes through after that never signs them back in.
+    await send("TOKEN_REFRESHED", session("ann"));
+    expect(latest.status).toBe("signed-out");
+  }, 10_000);
+
+  it("a late start-up answer after Sign out from the stored copy never signs them back in (review 08/12/2026)", async () => {
+    fake.slowCheck = true;
+    await writeGivingCache("ann", "x");
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    await pastTheWait();
+    expect(latest.fromPhone).toBe(true);
+    fake.signOutHangs = true;
+    await act(async () => void latest.signOut());
+    await settle();
+    expect(latest.status).toBe("signed-out");
+    // Back online, the start-up check (queued before the sign-out) answers with the renewed sign-in.
+    await act(async () => fake.answer?.(session("ann")));
+    await settle();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.userId).toBeNull();
+    // Still marked as having left on purpose, so a next start never shows them from the phone either.
+    expect(await secureStorage.getItem("nediv-lev.left-on-purpose")).toBe("ann");
+    await act(async () => fake.finishSignOut?.());
+  }, 10_000);
+
+  it("Delete account from the stored copy says to connect first, at once, and that nothing was deleted", async () => {
+    const { offlineCopyProblem } = await import("../apps/mobile/src/lib/delete-account");
+    expect(offlineCopyProblem("check")).toEqual({ title: "We couldn't check your account", message: "We couldn't reach Givezy. Please check your connection and try again. Nothing was deleted." });
+    expect(offlineCopyProblem("press").title).toBe("Your account wasn't deleted");
+    expect(offlineCopyProblem("press").message).toContain("Nothing was deleted, and what you typed is still here.");
+    const source = (await import("node:fs")).readFileSync("apps/mobile/src/app/delete-account.tsx", "utf8");
+    // Both the check and the Delete press answer before asking for a token, which would wait for the connection.
+    for (const at of ["check", "press"]) {
+      const i = source.indexOf(`offlineCopyProblem("${at}")`);
+      expect(i).toBeGreaterThan(-1);
+      expect(source.indexOf("account.fromPhone", i - 200)).toBeLessThan(i);
+      expect(source.indexOf("account.deletionToken()", i)).toBeGreaterThan(i);
+    }
+  });
+
+  it("a provider that is gone (the app's Try again) leaves the phone as it was when a late answer arrives", async () => {
+    fake.slowCheck = true;
+    // Ann's giving copy, and no stored sign-in: a start-up answer would take her copy off the phone.
+    await writeGivingCache("ann", "x");
+    await open();
+    await act(async () => root.unmount());
+    root = createRoot(document.createElement("div"));
+    await act(async () => fake.answer?.(null));
+    await settle();
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBe("x");
   }, 10_000);
 
   it("a sign-in that really ended still signs them out and says so", async () => {

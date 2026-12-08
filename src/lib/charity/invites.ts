@@ -17,11 +17,12 @@ export const INVITE_EMAIL_REMOVED = "removed@erased.invalid";
 export const inviteEmailRemoved = (email: string | null | undefined) => !email || email.endsWith("@erased.invalid");
 export const isInviteToken = (t: unknown): t is string => typeof t === "string" && /^[A-Za-z0-9_-]{43}$/.test(t);
 
+/** The contact email is kept trimmed and in lower case, so erasing that person's details finds it however it was typed. */
 export async function createInvite(charityName: string, contactEmail: string, invitedBy: string): Promise<string> {
   const token = randomBytes(32).toString("base64url");
   const { error } = await createAdminClient()
     .from("charity_invites")
-    .insert({ token_hash: hash(token), charity_name: charityName, contact_email: contactEmail, invited_by: invitedBy });
+    .insert({ token_hash: hash(token), charity_name: charityName, contact_email: contactEmail.trim().toLowerCase(), invited_by: invitedBy });
   if (error) throw error;
   return token;
 }

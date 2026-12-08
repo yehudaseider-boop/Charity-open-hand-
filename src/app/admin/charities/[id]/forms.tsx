@@ -64,12 +64,20 @@ export function ApproveForm({ action, hasS18a, hasMandate, sameNumber = false, v
           hint="At least 10 characters. For example: the other listing is their old, closed one; checked on the NPO register on 22/11/2026. Kept in the audit trail."
         />
       ) : null}
-      {hasS18a ? (
-        <Check name="confirm_s18a">I have confirmed the s18A approval with SARS documents.</Check>
-      ) : null}
-      {hasMandate ? (
-        <Check name="confirm_mandate">The receipting mandate is properly signed. (With s18A, gives the &quot;s18A&quot; badge.)</Check>
-      ) : null}
+      {/* Givezy lists only charities that can issue s18A receipts (Yehuda, 08/12/2026): both are needed to approve. */}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">s18A receipts: both are needed to approve.</legend>
+        {hasS18a ? (
+          <Check name="confirm_s18a">I have confirmed the s18A approval with SARS documents.</Check>
+        ) : (
+          <p className="text-sm text-muted">No s18A reference number yet. Send the application back for it.</p>
+        )}
+        {hasMandate ? (
+          <Check name="confirm_mandate">The receipting mandate is properly signed.</Check>
+        ) : (
+          <p className="text-sm text-muted">No signed receipting mandate uploaded yet. Approve once it is in.</p>
+        )}
+      </fieldset>
     </ActionForm>
   );
 }

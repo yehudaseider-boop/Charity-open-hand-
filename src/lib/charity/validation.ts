@@ -34,16 +34,10 @@ export const organisationSchema = z
     name_en: required("Name donors will see", 120),
     legal_name_en: required("Registered legal name", 200),
     npo_number: optional(40).refine((v) => v === undefined || looksLikeNpoNumber(v), NPO_FORMAT),
-    pbo_number: optional(40).refine((v) => v === undefined || looksLikePboNumber(v), PBO_FORMAT),
-    s18a_reference: optional(40),
-  })
-  .refine((v) => v.npo_number || v.pbo_number, {
-    message: "Enter an NPO number or a PBO reference number",
-    path: ["npo_number"],
-  })
-  .refine((v) => !v.s18a_reference || v.pbo_number, {
-    message: "An s18A-approved organisation must have a PBO reference number",
-    path: ["pbo_number"],
+    // Only organisations SARS has approved to issue s18A receipts are listed (Yehuda, 08/12/2026), and s18A approval
+    // comes with PBO status: both numbers are needed. The NPO number stays optional.
+    pbo_number: required("PBO reference number", 40).refine(looksLikePboNumber, PBO_FORMAT),
+    s18a_reference: required("s18A reference number", 40).refine((v) => v.trim().length > 0, "Enter the s18A reference number"),
   });
 
 export const addressSchema = z.object({

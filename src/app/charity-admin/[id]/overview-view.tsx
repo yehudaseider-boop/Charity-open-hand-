@@ -155,7 +155,6 @@ export function OverviewView(p: OverviewProps) {
         </GettingStarted>
       ) : null}
 
-
       {/* What this tax year's gifts paid for, by the charity's own figure; or how to set one. */}
       {unit && year.paid_cents > 0 && impactTotal(year.paid_cents, unit) ? (
         <p className="rounded-card bg-honey-soft p-4 text-sm sm:p-5">

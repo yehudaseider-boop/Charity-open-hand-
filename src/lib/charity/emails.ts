@@ -16,7 +16,7 @@ export function applicationReceivedEmail(to: string, charityName: string, base =
     text: [
       `Thank you for applying to list ${charityName} on Givezy.`,
       "",
-      `We check every application by hand: your registration, your bank confirmation letter and, if you issue s18A receipts, your approval and mandate. We review it within ${reviewWithin()} and email you as soon as it has been reviewed.`,
+      `We check every application by hand: your registration, your bank confirmation letter, your s18A approval and your receipting mandate. We review it within ${reviewWithin()} and email you as soon as it has been reviewed.`,
       "",
       `You can see your application at any time: ${base}/charity-admin`,
       ...sign,
@@ -40,21 +40,15 @@ export function newApplicationEmail(to: string, charityName: string, charityId: 
   };
 }
 
-/** Where receipts stand at approval: set up, waiting only for the signed mandate, or no s18A approval confirmed yet. */
-export type ReceiptsAtApproval = "ready" | "mandate" | "none";
-
-export function approvedEmail(to: string, charityName: string, charityId: string, receipts: ReceiptsAtApproval, base = site()): EmailMessage {
+/** A charity is approved only with its s18A approval and signed mandate confirmed (Yehuda, 08/12/2026), so receipts are set up. */
+export function approvedEmail(to: string, charityName: string, charityId: string, base = site()): EmailMessage {
   return {
     to,
     subject: `${charityName} is approved on Givezy`,
     text: [
       `Good news: ${charityName} has been approved and is now listed on Givezy.`,
       "",
-      receipts === "ready"
-        ? "Donors who ask for an s18A receipt will get your charity's receipt, sent through Givezy under your mandate."
-        : receipts === "mandate"
-          ? "Your s18A approval is confirmed. To issue s18A receipts we also need your signed receipting mandate: we'll email it to you to sign. Reply with the signed copy and the date you signed it (or tell us if you have sent it already), and we'll set up receipts."
-          : "You can't issue s18A receipts through Givezy yet; tell us once you have s18A approval and we'll set it up.",
+      "Donors who ask for an s18A receipt will get your charity's receipt, sent through Givezy under your mandate.",
       "",
       "A few things help donors find you and give:",
       "1. Add a cover photo and a few words about your work.",
@@ -229,7 +223,7 @@ export function inviteEmail(to: string, charityName: string, link: string): Emai
     text: [
       `We'd like to invite ${charityName} to join Givezy, where people give to local charities in a few taps.`,
       "",
-      "Donations go straight to your bank account, and if you have s18A approval your donors' tax receipts go to them through Givezy.",
+      "Donations go straight to your bank account, and your donors' s18A receipts go to them through Givezy. Givezy lists only organisations with s18A approval from SARS.",
       "",
       `Start your application (your name is already filled in): ${link}`,
       "",

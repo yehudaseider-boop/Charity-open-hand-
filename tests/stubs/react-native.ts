@@ -2,6 +2,8 @@
 export const Platform = { OS: "ios" as string };
 /** Only the shape the app's supabase client uses, so the website's type check can read it without the phone app's packages. */
 export const AppState = {
+  /** The app starts its sign-in renewal at launch when it opens in the foreground (08/12/2026). */
+  currentState: "active" as string,
   addEventListener(_type: "change", _listener: (state: string) => void) {
     return { remove() {} };
   },

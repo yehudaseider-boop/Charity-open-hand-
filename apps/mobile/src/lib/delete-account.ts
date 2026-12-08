@@ -83,6 +83,17 @@ export async function checkDeletion(site: string, token: string, send: Send = fe
   return { kind: "no_answer", message: `${noReplyMessage(status)} Nothing was deleted.` };
 }
 
+/**
+ * The screen shows the phone's stored sign-in, with no live sign-in yet (offline start, review 08/12/2026): nothing is
+ * sent, since the request would only wait for the connection for up to a minute and a half. The same words as a check
+ * that couldn't reach us, said straight away. `at`: the check before the screen, or the Delete press.
+ */
+export function offlineCopyProblem(at: "check" | "press"): { title: string; message: string } {
+  return at === "check"
+    ? { title: "We couldn't check your account", message: `${noReplyMessage(null)} Nothing was deleted.` }
+    : { title: "Your account wasn't deleted", message: `${noReplyMessage(null)} Nothing was deleted, and what you typed is still here.` };
+}
+
 /** Delete the account now. `confirm` is exactly what was typed. `attemptedBefore`: an earlier try got no answer. */
 export async function requestDeletion(site: string, token: string, confirm: string, attemptedBefore = false, send: Send = fetchSend): Promise<DeleteOutcome> {
   let status: number | null = null;

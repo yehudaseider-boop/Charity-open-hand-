@@ -119,7 +119,7 @@ export const charities: Charity[] = [
     causeId: "community",
     area: "Melville",
     photo: "a community hall entrance",
-    issues18a: false,
+    issues18a: true,
     about: [
       "Keeps the hall safe, warm and open for local clubs, classes and meetings, from the roof to the security at the gate.",
       "The groups who use it and their neighbours give towards repairs, cleaning and the yearly insurance.",

@@ -64,7 +64,7 @@ type Row = {
  * built per visit (app/charities/page.tsx). The look follows the landing page (11/11/2026): a big headline over
  * soft lilac and peach splashes, the cause of the week as a blue colour block, and photo-led charity cards.
  */
-export async function CharitiesView({ q, categorySlug }: { q: string; categorySlug: string }) {
+export async function CharitiesView({ q, categorySlug, builtAhead = false }: { q: string; categorySlug: string; builtAhead?: boolean }) {
   const supabase = createPublicClient();
   const categories = await loadCategories();
   const category = categories.find((c) => c.slug === categorySlug);
@@ -82,10 +82,11 @@ export async function CharitiesView({ q, categorySlug }: { q: string; categorySl
         // Causes whose name the typed words begin, in order ("food", "welfare", "food welfare"; never "men" for
         // "Women"): their charities match too.
         causeIds: search ? categories.filter((c) => matchesCauseName(search, c.name_en)).map((c) => c.id) : [],
-        // One shared copy of the list for every search and cause (security check of 08/12/2026): see
-        // public-list-cache.ts. Not for the plain list: that page is built ahead every 5 minutes (app/browse-charities),
-        // and a 1-minute copy inside it would make it rebuild every minute (review 08/12/2026).
-        every: q || category ? loadEveryPublicCharity<Row> : undefined,
+        // One shared copy of the list for every page built per visit (security check of 08/12/2026): see
+        // public-list-cache.ts. Not for the page built ahead every 5 minutes (app/browse-charities): a 1-minute copy
+        // inside it would make it rebuild every minute. Every per-visit page uses it, including ones that end up as the
+        // plain list ("?q=" or a cause that doesn't exist), so no address reads the whole list uncached (review 08/12/2026).
+        every: builtAhead ? undefined : loadEveryPublicCharity<Row>,
       });
   // Nothing found as typed: the causes one typing slip away ("good" lists "Food and welfare", 01/12/2026, Yehuda: "add
   // typo forgiving everywhere"), said plainly above the list. Only then: forgiving every search would let "south" (a

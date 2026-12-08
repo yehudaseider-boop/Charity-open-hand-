@@ -28,6 +28,11 @@ const publicHost = comingSoonHosts(process.env.COMING_SOON_HOSTS)[0];
  * address it is shown on: the page says it may be listed, and on every address but the coming-soon one the proxy adds
  * an X-Robots-Tag "noindex" header, which search engines obey over the page (comingSoonRobotsHeader, src/proxy.ts).
  */
+// Built ahead and kept, but rebuilt at most every hour (review 08/12/2026): it shows For charities' sample figures for
+// today (demoMarketingSample(new Date())) and the footer's year, and a quiet stretch with no new code means no nightly
+// build. The same hour as /for-charities. The proxy's X-Robots-Tag header is unaffected.
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   ...(publicHost ? { metadataBase: new URL(`https://${publicHost}`), alternates: { canonical: "/" } } : {}),
   title: { absolute: `${appName}: giving, made easy` },

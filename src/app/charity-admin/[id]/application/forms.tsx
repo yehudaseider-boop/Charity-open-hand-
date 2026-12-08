@@ -21,10 +21,10 @@ export function OrganisationForm({ action, charity }: {
       <TextField name="legal_name_en" label="Registered legal name" required defaultValue={charity.legal_name_en}
         hint="Exactly as on your NPO or PBO documents. This appears on s18A receipts." />
       <TextField name="npo_number" label="NPO number" defaultValue={charity.npo_number} hint="For example 123-456 NPO" />
-      <TextField name="pbo_number" label="PBO reference number" defaultValue={charity.pbo_number}
-        hint="Enter an NPO number, a PBO number, or both." />
-      <TextField name="s18a_reference" label="s18A reference number" defaultValue={charity.s18a_reference}
-        hint="Only if SARS has approved you to issue s18A receipts." />
+      <TextField name="pbo_number" label="PBO reference number" required defaultValue={charity.pbo_number}
+        hint="From your PBO approval letter from SARS." />
+      <TextField name="s18a_reference" label="s18A reference number" required defaultValue={charity.s18a_reference}
+        hint="From the SARS letter that approves you to issue s18A receipts. Givezy lists only organisations with s18A approval." />
     </ActionForm>
   );
 }

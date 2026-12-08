@@ -14,7 +14,7 @@ import { useStatusCover } from "@/components/status-cover";
 import { Text } from "@/components/text";
 import { sampleDonor } from "@/data/giving";
 import { useAccount } from "@/lib/account";
-import { checkDeletion, deleteNoAnswerMessage, deleteReady, phoneKeysFor, REFUSED_AT_CHECK, requestDeletion, stageAfterRefusal } from "@/lib/delete-account";
+import { checkDeletion, deleteNoAnswerMessage, deleteReady, offlineCopyProblem, phoneKeysFor, REFUSED_AT_CHECK, requestDeletion, stageAfterRefusal } from "@/lib/delete-account";
 import { startAgainAsNewDonor } from "@/lib/first-run";
 import { haptic } from "@/lib/haptics";
 import { useReminder } from "@/lib/reminder";
@@ -77,6 +77,12 @@ export default function DeleteAccount() {
   // The check before anything is typed: can this account be deleted here? Refusals show first, not after typing.
   const check = useCallback(async () => {
     if (preview || !SITE_URL) return;
+    // Shown from the phone's stored sign-in (offline start): said at once, never a long wait for the connection.
+    if (account.fromPhone) {
+      setProblem(offlineCopyProblem("check"));
+      setStage("intro");
+      return;
+    }
     setStage("check");
     setProblem(null);
     const token = await account.deletionToken();
@@ -107,9 +113,10 @@ export default function DeleteAccount() {
     // Started after this render (not inside it), so the screen's states are set from a callback.
     const t = setTimeout(() => void check(), 0);
     return () => clearTimeout(t);
-    // Only when the screen opens or the sign-in changes.
+    // When the screen opens, the sign-in changes, or the live sign-in takes over from the phone's stored copy (then the
+    // real check runs, and "connect first" goes, review 08/12/2026).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn, preview]);
+  }, [signedIn, preview, account.fromPhone]);
 
   // While it runs, the back button waits: leaving half way would hide what happened.
   useEffect(() => {
@@ -162,6 +169,11 @@ export default function DeleteAccount() {
     if (preview || !SITE_URL) {
       await new Promise((r) => setTimeout(r, 900));
       return setStage("done");
+    }
+    // Nothing is sent from the phone's stored sign-in (offline start): it would only wait for the connection.
+    if (account.fromPhone) {
+      setProblem(offlineCopyProblem("press"));
+      return setStage("confirm");
     }
     const token = await account.deletionToken();
     if (!token) {

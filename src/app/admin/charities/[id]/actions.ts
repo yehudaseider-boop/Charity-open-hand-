@@ -43,6 +43,7 @@ import { isMissingFunction } from "@/lib/charity/keeping-donors-queries";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { charityRunUnderway } from "@/lib/receipts/runs";
 import { revalidateCharityPages } from "@/lib/charity/public-cache";
+import { canIssue18a } from "@/lib/charities";
 
 /**
  * After any change here: the admin pages, the lists, and the charity's own page and give page (their cache is
@@ -101,21 +102,18 @@ export async function approveCharity(id: string, _prev: FormState, formData: For
     rejection_reason: null,
   };
 
-  const confirmS18a = formData.get("confirm_s18a") === "on";
-  const confirmMandate = formData.get("confirm_mandate") === "on";
-  if (confirmS18a || confirmMandate) {
-    if (!charity.s18a_reference) return { ok: false, message: "This charity has no s18A reference number." };
+  // Givezy lists only charities that can issue s18A receipts (Yehuda, 08/12/2026): approving confirms both the s18A
+  // approval and the signed mandate, in the same write.
+  if (!charity.s18a_reference) return { ok: false, message: "This charity has no s18A reference number. Send the application back for it." };
+  if (formData.get("confirm_s18a") !== "on" || formData.get("confirm_mandate") !== "on") {
+    return { ok: false, message: "Tick both s18A boxes: Givezy lists only charities that can issue s18A receipts." };
   }
-  if (confirmS18a) {
-    update.is_s18a = true;
-    update.s18a_confirmed_at = now;
-  }
-  if (confirmMandate) {
-    const mandate = documents.filter((d) => d.document_type === "receipting_mandate").at(-1);
-    if (!mandate?.signed_on) return { ok: false, message: "No signed mandate with a signing date has been uploaded." };
-    update.mandate_signed_at = saMidnight(mandate.signed_on);
-    update.mandate_document_path = mandate.storage_path;
-  }
+  const mandate = documents.filter((d) => d.document_type === "receipting_mandate").at(-1);
+  if (!mandate?.signed_on) return { ok: false, message: "No signed mandate with a signing date has been uploaded." };
+  update.is_s18a = true;
+  update.s18a_confirmed_at = now;
+  update.mandate_signed_at = saMidnight(mandate.signed_on);
+  update.mandate_document_path = mandate.storage_path;
 
   // Only if nobody else decided in the meantime.
   const { data, error } = await createAdminClient().from("charities").update(update).eq("id", id).eq("status", "pending_review").eq("updated_at", seen.charityUpdatedAt).select("id");
@@ -131,14 +129,14 @@ export async function approveCharity(id: string, _prev: FormState, formData: For
     entityType: "charity",
     entityId: id,
     details: {
-      s18a_confirmed: confirmS18a,
-      mandate_confirmed: confirmMandate,
+      s18a_confirmed: true,
+      mandate_confirmed: true,
       vetting_checks: vetting.ticked,
       spoke_to: vetting.spokeTo,
       ...(shared.note ? { same_number_as: sameNumber.map((o) => o.id), same_number_note: shared.note } : {}),
     },
   });
-  const emailed = contactEmail ? await notifyCharity(approvedEmail(contactEmail, charity.name_en, id, confirmS18a && confirmMandate ? "ready" : confirmS18a ? "mandate" : "none")) : false;
+  const emailed = contactEmail ? await notifyCharity(approvedEmail(contactEmail, charity.name_en, id)) : false;
   await refresh(id, charity.slug);
   // If the bank details changed while approving, nothing was stamped: connecting then says to check them first.
   // The Decision box goes once the status changes, so the outcome travels in the address to the top of the page (02/12/2026).
@@ -200,11 +198,16 @@ export async function reinstateCharity(id: string, _prev: FormState): Promise<Fo
   const admin = await requirePlatformAdmin();
   const { charity, priv } = await loadCharityForManager(id);
   if (charity.status !== "suspended") return { ok: false, message: "Only suspended charities can be reinstated." };
+  // Listed means able to issue s18A receipts (Yehuda, 08/12/2026): set up s18A receipts again first.
+  if (!canIssue18a(charity)) return { ok: false, message: "This charity can't issue s18A receipts, so it can't be listed. Confirm its s18A approval and signed mandate under s18A receipts first." };
   const { data, error } = await createAdminClient()
     .from("charities")
     .update({ status: "approved", rejection_reason: null })
     .eq("id", id)
     .eq("status", "suspended")
+    // Still able to issue s18A receipts at the moment of the write, not only when the page read it (review 08/12/2026).
+    .eq("is_s18a", true)
+    .not("mandate_signed_at", "is", null)
     .select("id");
   if (error) return failed(error);
   if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Refresh the page to see where it stands." };
@@ -216,21 +219,32 @@ export async function reinstateCharity(id: string, _prev: FormState): Promise<Fo
 
 export async function revokeS18a(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const admin = await requirePlatformAdmin();
-  const { charity } = await loadCharityForManager(id);
+  const { charity, priv } = await loadCharityForManager(id);
   if (!charity.is_s18a) return { ok: false, message: "This charity is not marked s18A." };
   const reason = reasonFrom(formData);
   if (!reason) return { ok: false, fieldErrors: { reason: "Give a reason for the record, at least 5 characters" } };
   // Closes the charity's s18A approval period (the charities_s18a_period trigger, in the same write): gifts paid from
   // now on never go on an s18A receipt, even if s18A is confirmed again later (Yehuda, 23/11/2026). Confirming it
-  // again (setUpReceipts) opens a new period from then.
-  const { error } = await createAdminClient()
+  // again (setUpReceipts) opens a new period from then. Givezy lists only charities that can issue s18A receipts
+  // (Yehuda, 08/12/2026: "hide them at once"): an approved charity is suspended in the same write, which hides its
+  // page, stops new gifts and skips its monthly donations, exactly as Suspend does. Reinstate needs s18A again.
+  const hide = charity.status === "approved";
+  const { data: changed, error } = await createAdminClient()
     .from("charities")
-    .update({ is_s18a: false, s18a_confirmed_at: null })
-    .eq("id", id);
+    .update({ is_s18a: false, s18a_confirmed_at: null, ...(hide ? { status: "suspended", rejection_reason: reason } : {}) })
+    .eq("id", id)
+    // Only from the status the page read: a reinstate at the same moment can't leave it listed without s18A.
+    .eq("status", charity.status)
+    .select("id");
   if (error) return failed(error);
-  await logAudit({ actorUserId: admin.userId, action: "charity.s18a_revoked", entityType: "charity", entityId: id, details: { reason } });
+  if (!changed?.length) return { ok: false, message: "Someone else changed this charity just now. Refresh the page to see where it stands." };
+  await logAudit({ actorUserId: admin.userId, action: "charity.s18a_revoked", entityType: "charity", entityId: id, details: { reason, suspended: hide } });
+  if (hide) await logAudit({ actorUserId: admin.userId, action: "charity.suspended", entityType: "charity", entityId: id, details: { reason, because: "s18a_revoked" } });
+  const emailed = hide && priv?.contact_email ? await notifyCharity(suspendedEmail(priv.contact_email, charity.name_en, id, reason)) : false;
   await refresh(id, charity.slug);
-  return { ok: true, message: "s18A status removed. No new receipts will be issued, and gifts paid from now on never get one, even if s18A is confirmed again." };
+  const removed = "s18A status removed. No new receipts will be issued, and gifts paid from now on never get one, even if s18A is confirmed again.";
+  if (!hide) return { ok: true, message: removed };
+  return { ok: true, message: `${removed} The charity is now suspended: hidden, and it can't receive donations.${!priv?.contact_email ? "" : emailed ? " Its contact has been emailed the reason." : ` ${NOT_EMAILED}`}` };
 }
 
 export async function revealBankAccount(id: string, _prev: FormState): Promise<FormState> {

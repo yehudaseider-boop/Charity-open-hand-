@@ -9,5 +9,5 @@ export const revalidate = 300;
 export const metadata: Metadata = { title: "Charities", alternates: { canonical: "/charities" } };
 
 export default function BrowseCharitiesPage() {
-  return <CharitiesView q="" categorySlug="" />;
+  return <CharitiesView q="" categorySlug="" builtAhead />;
 }

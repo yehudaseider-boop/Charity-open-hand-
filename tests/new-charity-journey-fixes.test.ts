@@ -11,7 +11,7 @@ import { startSchema, START_NAME_MAX } from "@/lib/charity/start-schema";
 const msgs = (r: { success: boolean; error?: { issues: { message: string; path: PropertyKey[] }[] } }, field?: string) =>
   r.success ? [] : (r.error?.issues ?? []).filter((i) => !field || i.path[0] === field).map((i) => i.message);
 
-const org = { name_en: "Meals Fund", legal_name_en: "Meals Fund NPC" };
+const org = { name_en: "Meals Fund", legal_name_en: "Meals Fund NPC", pbo_number: "930012345", s18a_reference: "0930/012/345" };
 
 describe("/apply start form", () => {
   it("an empty or one-letter name asks for the name", () => {
@@ -59,6 +59,17 @@ describe("Organisation step", () => {
         "That doesn't look like a PBO reference number. Copy it from your PBO approval letter from SARS.",
       ]);
     }
+  });
+});
+
+describe("Organisation step: s18A only (Yehuda, 08/12/2026: \"We only taking with 18A\")", () => {
+  it("asks for the PBO and s18A reference numbers; the NPO number is optional", () => {
+    const r = organisationSchema.safeParse({ name_en: org.name_en, legal_name_en: org.legal_name_en });
+    expect(r.success).toBe(false);
+    expect(msgs(r, "pbo_number").length).toBe(1);
+    expect(msgs(r, "s18a_reference").length).toBe(1);
+    expect(organisationSchema.safeParse({ ...org, s18a_reference: "  " }).success).toBe(false);
+    expect(organisationSchema.safeParse(org).success).toBe(true);
   });
 });
 

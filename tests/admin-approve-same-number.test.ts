@@ -27,6 +27,7 @@ async function run(p: Promise<unknown>): Promise<{ ok: boolean; message?: string
 }
 const audits: { action: string; details?: Record<string, unknown> }[] = [];
 let updates = 0;
+const rows: Record<string, unknown>[] = [];
 let same: { id: string; name: string; status: string }[] = [];
 vi.mock("@/lib/auth", () => ({ requirePlatformAdmin: async () => ({ userId: "admin1" }) }));
 vi.mock("@/lib/audit", () => ({ logAudit: async (a: { action: string; details?: Record<string, unknown> }) => void audits.push(a) }));
@@ -35,6 +36,9 @@ vi.mock("@/lib/charity/emails", async (orig) => ({ ...(await orig<object>()), no
 let mailOk = true;
 vi.mock("@/lib/charity/checklist", () => ({ applicationChecklist: () => [], isComplete: () => true }));
 vi.mock("@/lib/charity/same-number", () => ({ charitiesWithSameNumber: async () => same }));
+/** Only charities with s18A approval and a signed mandate are approved (08/12/2026). */
+let s18aRef: string | null = "0930/012/345";
+let mandateDocs: { document_type: string; signed_on: string | null; storage_path: string }[] = [];
 /** What the application looks like now in the database (a change since the page was opened shows as another version). */
 let currentVersion = "v1";
 vi.mock("@/lib/charity/submission-version", async (orig) => ({
@@ -43,9 +47,9 @@ vi.mock("@/lib/charity/submission-version", async (orig) => ({
 }));
 vi.mock("@/lib/charity/queries", () => ({
   loadCharityForManager: async () => ({
-    charity: { id: "c1", slug: "meals", status: "pending_review", npo_number: "930-012", pbo_number: null, s18a_reference: null },
+    charity: { id: "c1", slug: "meals", status: "pending_review", npo_number: "930-012", pbo_number: "930012345", s18a_reference: s18aRef },
     priv: { contact_email: "office@meals.test" },
-    documents: [],
+    documents: mandateDocs,
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -53,7 +57,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: () => {
       const q: Record<string, unknown> = {};
       for (const m of ["eq", "is"]) q[m] = () => q;
-      q.update = () => ((updates++), q);
+      q.update = (row: Record<string, unknown>) => ((updates++), rows.push(row), q);
       q.select = async () => ({ data: [{ id: "c1" }], error: null });
       q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ error: null }).then(ok);
       return q;
@@ -66,6 +70,8 @@ const { charityDecisionNotice } = await import("@/lib/admin/charity-decision-not
 const form = (extra: Record<string, string> = {}) => {
   const f = new FormData();
   for (const c of vettingChecks) f.set(vettingField(c.key), "on");
+  f.set("confirm_s18a", "on");
+  f.set("confirm_mandate", "on");
   f.set(VERSION_FIELD, "v1");
   f.set(SPOKE_TO_FIELD, "Jo Smith, treasurer, by phone on 22/11/2026");
   for (const [k, v] of Object.entries(extra)) f.set(k, v);
@@ -75,9 +81,49 @@ const form = (extra: Record<string, string> = {}) => {
 beforeEach(() => {
   audits.length = 0;
   updates = 0;
+  rows.length = 0;
   same = [];
   mailOk = true;
   currentVersion = "v1";
+  s18aRef = "0930/012/345";
+  mandateDocs = [{ document_type: "receipting_mandate", signed_on: "2026-12-01", storage_path: "c1/mandate.pdf" }];
+});
+
+describe("approving needs s18A approval and a signed mandate (Yehuda, 08/12/2026: \"We only taking with 18A\")", () => {
+  it("refuses without an s18A reference number, and changes nothing", async () => {
+    s18aRef = null;
+    const r = await run(approveCharity("c1", { ok: false }, form()));
+    expect(r).toEqual({ ok: false, message: "This charity has no s18A reference number. Send the application back for it." });
+    expect(updates).toBe(0);
+  });
+
+  it("refuses without both receipt ticks", async () => {
+    for (const missing of ["confirm_s18a", "confirm_mandate"]) {
+      const f = form();
+      f.delete(missing);
+      const r = await run(approveCharity("c1", { ok: false }, f));
+      expect(r.ok, missing).toBe(false);
+    }
+    expect(updates).toBe(0);
+  });
+
+  it("refuses without a signed mandate with a signing date", async () => {
+    mandateDocs = [{ document_type: "receipting_mandate", signed_on: null, storage_path: "c1/mandate.pdf" }];
+    const r = await run(approveCharity("c1", { ok: false }, form()));
+    expect(r).toEqual({ ok: false, message: "No signed mandate with a signing date has been uploaded." });
+    expect(updates).toBe(0);
+  });
+
+  it("approves with both, and the audit trail says both were confirmed", async () => {
+    const r = await run(approveCharity("c1", { ok: false }, form()));
+    expect(r.ok).toBe(true);
+    expect(audits[0].details).toMatchObject({ s18a_confirmed: true, mandate_confirmed: true });
+    // In the same write as the approval: listed means able to issue s18A receipts.
+    const approval = rows.find((r) => r.status === "approved")!;
+    expect(approval).toMatchObject({ is_s18a: true, mandate_document_path: "c1/mandate.pdf" });
+    expect(typeof approval.s18a_confirmed_at).toBe("string");
+    expect(approval.mandate_signed_at).toMatch(/^2026-12-01T00:00:00/);
+  });
 });
 
 describe("approving a charity whose number another charity here also has", () => {

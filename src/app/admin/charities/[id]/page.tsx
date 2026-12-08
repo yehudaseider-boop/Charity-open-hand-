@@ -404,7 +404,7 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
       {charity.is_s18a ? (
         <Card title="Remove s18A status">
           <ReasonForm action={revokeS18a.bind(null, id)} label="Reason (kept on record)" submitLabel="Remove s18A"
-            confirm="Remove s18A status? No new receipts will be issued for this charity, and gifts paid while it is removed never get one, even if s18A is confirmed again." />
+            confirm={`Remove s18A status? No new receipts will be issued for this charity, and gifts paid while it is removed never get one, even if s18A is confirmed again.${charity.status === "approved" ? " Givezy lists only charities with s18A, so it will also be suspended: hidden, no new gifts and its monthly donations skipped, until s18A is set up again and it is reinstated." : ""}`} />
         </Card>
       ) : null}
 

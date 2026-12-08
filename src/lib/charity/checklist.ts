@@ -34,9 +34,10 @@ export type ChecklistItem = {
 };
 
 /**
- * What an application needs before it can be submitted. s18A applicants must also upload their PBO and s18A
- * approvals. The signed receipting mandate is listed but can follow (Yehuda, 25/11/2026: nothing sent charities the
- * mandate, yet it was required to submit): Givezy sends it, and receipts start once it is back and confirmed.
+ * What an application needs before it can be submitted. Every applicant uploads its PBO and s18A approvals: only
+ * organisations approved to issue s18A receipts are listed (Yehuda, 08/12/2026). The signed receipting mandate is
+ * listed but can follow (Yehuda, 25/11/2026: nothing sent charities the mandate, yet it was required to submit):
+ * Givezy sends it, and the charity is approved, and listed, once it is back and confirmed.
  */
 export function applicationChecklist({ charity, priv, documentTypes }: ChecklistInput): ChecklistItem[] {
   const has = (t: DocumentType) => documentTypes.includes(t);
@@ -44,7 +45,7 @@ export function applicationChecklist({ charity, priv, documentTypes }: Checklist
     {
       key: "organisation",
       label: "Organisation details",
-      done: Boolean(charity.name_en && charity.legal_name_en && (charity.npo_number || charity.pbo_number)),
+      done: Boolean(charity.name_en && charity.legal_name_en && charity.pbo_number && charity.s18a_reference),
     },
     {
       key: "address",
@@ -55,15 +56,11 @@ export function applicationChecklist({ charity, priv, documentTypes }: Checklist
     { key: "bank", label: "Bank account", done: Boolean(priv?.bank_set ?? (priv?.bank_account_last4 && priv?.bank_branch_code)) },
     { key: "bank_confirmation", label: "Bank confirmation letter", done: has("bank_confirmation") },
   ];
-  if (charity.pbo_number) {
-    items.push({ key: "pbo_approval", label: "PBO approval letter", done: has("pbo_approval") });
-  }
-  if (charity.s18a_reference) {
-    items.push(
-      { key: "s18a_approval", label: "s18A approval", done: has("s18a_approval") },
-      { key: "receipting_mandate", label: "Signed receipting mandate", done: has("receipting_mandate"), optional: true },
-    );
-  }
+  items.push(
+    { key: "pbo_approval", label: "PBO approval letter", done: has("pbo_approval") },
+    { key: "s18a_approval", label: "s18A approval", done: has("s18a_approval") },
+    { key: "receipting_mandate", label: "Signed receipting mandate", done: has("receipting_mandate"), optional: true },
+  );
   return items;
 }
 
@@ -85,7 +82,7 @@ const STEP_ITEMS: Record<Exclude<ApplicationStep["key"], "submit">, string[]> = 
 export function applicationSteps(items: ChecklistItem[]): ApplicationStep[] {
   const done = (keys: string[]) => items.filter((i) => keys.includes(i.key)).every((i) => i.done || i.optional);
   const steps: ApplicationStep[] = [
-    { key: "organisation", label: "Your organisation", hint: "The name donors will see, your registered legal name, and your NPO or PBO number. About two minutes.", done: done(STEP_ITEMS.organisation) },
+    { key: "organisation", label: "Your organisation", hint: "The name donors will see, your registered legal name, your PBO and s18A reference numbers. About two minutes.", done: done(STEP_ITEMS.organisation) },
     { key: "address", label: "Registered address", hint: "The address on your registration documents. It appears on s18A receipts.", done: done(STEP_ITEMS.address) },
     { key: "contact", label: "Contact person", hint: "Who we email about your application and your page. You can change it later.", done: done(STEP_ITEMS.contact) },
     { key: "bank", label: "Bank account", hint: "Where donations are paid. It must be in the organisation's name. Stored encrypted; only the last four digits are ever shown.", done: done(STEP_ITEMS.bank) },

@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { requireViewer } from "@/lib/auth";
 import { centsToPlain, toCsv } from "@/lib/csv";
@@ -12,14 +13,16 @@ export async function GET(_request: Request, ctx: RouteContext<"/account/tax-pac
   const { year: raw } = await ctx.params;
   const year = parseTaxYear(raw);
   if (!year) return new NextResponse("Not found", { status: 404 });
-  // Signed in and agreed to the current Terms, as for the page (otherwise it sends them to sign in).
-  const viewer = await requireViewer(`/account/tax-pack/${year}`);
-
-  // A read that fails gets a plain message, not a bare error page (crash check 08/12/2026).
+  // A read that fails gets a plain message, not a bare error page (crash check 08/12/2026), the account check included:
+  // reading who is signed in throws when the database can't be read (review 08/12/2026).
   let pack: Awaited<ReturnType<typeof loadTaxPack>>;
   try {
+    // Signed in and agreed to the current Terms, as for the page (otherwise it sends them to sign in).
+    const viewer = await requireViewer(`/account/tax-pack/${year}`);
     pack = await loadTaxPack(viewer.userId, year);
   } catch (e) {
+    // The sign-in redirect is Next's own thrown signal: passed on, never shown as a failure.
+    unstable_rethrow(e);
     console.error("[tax pack] spreadsheet not made", e instanceof Error ? e.message : e);
     return new NextResponse("We couldn't make your tax pack spreadsheet just now. Nothing was changed. Please go back and try again in a minute.", {
       status: 503,
