@@ -47,7 +47,7 @@ Five read-only reviews (sign-in and access, money, web and uploads, personal dat
 
 ## Crash check of 08/12/2026: left to do
 
-- [ ] **App opened offline with an expired sign-in** (`apps/mobile/src/lib/account.tsx`): shows loading for up to about 30 seconds, then the signed-out view instead of the person's saved giving. Give the sign-in check a short time limit and show the saved giving meanwhile.
+- [x] **App opened offline with an expired sign-in** (done 08/12/2026: after 3 seconds the app shows the person signed in from the phone's stored sign-in, with their saved giving; the renewal takes over once online, and a sign-in that really ended still signs out with the notice; reaches phones with the next app build) (`apps/mobile/src/lib/account.tsx`): shows loading for up to about 30 seconds, then the signed-out view instead of the person's saved giving. Give the sign-in check a short time limit and show the saved giving meanwhile.
 - [ ] **Error tracker at live setup** (already decided, see the tidy above): without it, a crash on a real phone or page is only known if someone tells us. Price it before live setup.
 - [ ] **Test on real phones before the store build**: the crash check read the code only. Open the store test build on one iPhone and one Android, with Wi-Fi off, a bad link and a declined card.
 

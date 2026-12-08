@@ -9,7 +9,7 @@ import { POLICY_VERSION } from "@shared/policy";
 import type { Gift, Receipt, Recurring } from "@/data/giving";
 import { toElsewhere, type Elsewhere, type ElsewhereRow } from "./ledger";
 import { cacheKey, forgetGivingCache, givingCacheOwner, writeGivingCache } from "./giving-cache";
-import { clearLeftOnPurpose, forgetOnSignOut, leftOnPurpose, markLeftOnPurpose, refreshSettles, sessionEnd, startupEnd } from "./session-end";
+import { STARTUP_SIGN_IN_WAIT_MS, clearLeftOnPurpose, forgetOnSignOut, leftOnPurpose, markLeftOnPurpose, refreshSettles, sessionEnd, startupEnd, storedSignIn } from "./session-end";
 import { syncGiverType } from "./giver-type";
 import { secureStorage } from "./secure-storage";
 import { fromCache, isMissingColumn, newArrivals, seenFrom, toCache, type Seen, toGifts, toReceipts, toRecurring, type DonationRow, type KindRow, type ReceiptRow, type RecurringRow } from "./live-giving";
@@ -268,7 +268,9 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   }, [realStatus]);
   const [signedOutNotice, setSignedOutNotice] = useState(false);
 
-  const settle = useCallback(async (s: Session | null) => {
+  // `fromPhone`: the stored sign-in shown while the check is still trying (offline start, 08/12/2026). Anything that
+  // asks the server waits behind that same check, so the agreement is not asked then: unknown, as when offline.
+  const settle = useCallback(async (s: Session | null, fromPhone = false) => {
     const run = ++settleRun.current;
     setSession(s);
     if (!s) {
@@ -298,7 +300,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     setDemo(false);
     void secureStorage.removeItem(DEMO_KEY).catch(() => undefined);
     // Already checked for this person in this session: nothing to ask again.
-    if (agreedFor.current === s.user.id) return setStatus("signed-in");
+    if (agreedFor.current === s.user.id || fromPhone) return setStatus("signed-in");
     const agreed = await hasAgreed(s.user.id);
     if (run !== settleRun.current) return;
     if (agreed === false) return setStatus("agreeing");
@@ -310,10 +312,35 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!supabase) return;
+    // Crash check of 08/12/2026: offline, with a sign-in that needs renewing, the check below keeps trying for about
+    // 30 seconds. After a short wait the person is shown as signed in from the phone's stored sign-in, so their saved
+    // giving shows at once; the renewal replaces it when the phone is online (TOKEN_REFRESHED, same person), and a
+    // sign-in that really ended still arrives as SIGNED_OUT and is handled as before.
+    // `checked`: the check answered, or any sign-in event (a sign-out, a renewal) already decided; then the stored
+    // sign-in is never shown in its place (review 08/12/2026).
+    let checked = false;
+    let shownStored = false;
+    const wait = setTimeout(() => {
+      const key = (supabase!.auth as unknown as { storageKey?: string }).storageKey;
+      if (!key || checked) return;
+      void (async () => {
+        const stored = storedSignIn(await secureStorage.getItem(key).catch(() => null));
+        // Someone who pressed Sign out (or deleted their account) whose sign-out didn't finish is never shown again:
+        // on a shared phone the next person would see them (review 08/12/2026).
+        const left = stored ? await leftOnPurpose().catch(() => null) : null;
+        if (checked || !stored || left === stored.user.id || statusNow.current !== "loading") return;
+        shownStored = true;
+        void settle(stored as unknown as Session, true);
+      })();
+    }, STARTUP_SIGN_IN_WAIT_MS);
     supabase.auth
       .getSession()
       .then(async ({ data }) => {
+        checked = true;
+        clearTimeout(wait);
         if (data.session) return settle(data.session);
+        // Still offline after the wait: their saved giving stays on screen until the renewal arrives.
+        if (shownStored) return;
         // A sign-in that ended while the app was closed: its SIGNED_OUT event came before the app listened. Only when
         // the stored sign-in is really gone (offline, it is still there and comes back once online). Read before
         // showing signed out, so a renewal arriving meanwhile already finds the offline start (review 06/12/2026).
@@ -328,8 +355,16 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         if (end.notice) setSignedOutNotice(true);
       })
       // A session that cannot be read counts as signed out, never an endless loading screen.
-      .catch(() => settle(null));
+      .catch(() => {
+        checked = true;
+        clearTimeout(wait);
+        if (!shownStored) void settle(null);
+      });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      // The service's own start-up check ends the same way, offline: no session yet. While the stored sign-in is on
+      // screen that is not news; the renewal or a SIGNED_OUT decides.
+      if (event === "INITIAL_SESSION" && !s && shownStored) return;
+      if (event !== "INITIAL_SESSION") checked = true;
       // A routine token refresh is the same person: no need to re-check anything. After a start-up with no connection
       // (shown as signed out), it is the sign-in coming back: then it is settled like a sign-in.
       // Otherwise (a stray renewal after Sign out, for example) it is ignored: never a session for nobody on screen.
@@ -337,6 +372,12 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         if (!refreshSettles(statusNow.current, offlineStart.current)) {
           const here = statusNow.current === "signed-in" || statusNow.current === "agreeing";
           if (s && here && s.user.id === lastUser.current) {
+            // Shown from the phone after an offline start (or the check couldn't answer): the agreement wasn't asked
+            // yet, so the renewed sign-in is settled in full, which asks it (review 08/12/2026).
+            if (agreedFor.current !== s.user.id && !deleting.current && !leaving.current) {
+              void settle(s);
+              return;
+            }
             setSession(s);
             // The same person's sign-in renewed: the account is still there, so a delete in progress didn't happen
             // (review 06/12/2026); a later ending is theirs to be told about.
@@ -368,7 +409,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       }
       settle(s);
     });
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      clearTimeout(wait);
+      sub.subscription.unsubscribe();
+    };
   }, [settle]);
 
   const userId = session?.user.id ?? null;
@@ -389,6 +433,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     const job = (async () => {
     setRefreshing(true);
     try {
+      // Only with this person's live sign-in (review 08/12/2026): after an offline start the screens show the phone's
+      // stored sign-in, and a read sent before it is renewed would go without it and come back empty, which must
+      // never replace their saved giving. Until then this counts as a load that failed (their copy stays).
+      const { data: live } = await supabase!.auth.getSession();
+      if (live.session?.user.id !== uid) throw new Error("No live sign-in yet");
       // Donations given with this email before signing up join the account.
       await supabase!.rpc("link_my_donations");
       const next = await loadLive(uid);

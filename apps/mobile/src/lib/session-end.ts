@@ -37,6 +37,30 @@ export function startupEnd(o: { storedSession: boolean; owner: string | null; le
 }
 
 /**
+ * How long opening the app waits for the sign-in check before showing the person's saved giving (crash check of
+ * 08/12/2026). Offline with a sign-in that needs renewing, the check keeps trying for about 30 seconds; until now that
+ * meant a loading screen for 30 seconds and then the signed-out view. After this wait the app shows them as signed in,
+ * from the phone's own copy, and the renewal takes over quietly when the phone is back online.
+ */
+export const STARTUP_SIGN_IN_WAIT_MS = 3000;
+
+/**
+ * The person in the phone's stored sign-in, read from the phone alone (no network), or null when there is none or it
+ * can't be read. Only a sign-in that can still be renewed counts (it has a renewal token and a person).
+ */
+export function storedSignIn(raw: string | null): { user: { id: string }; access_token: string; refresh_token: string } | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as { user?: { id?: unknown }; access_token?: unknown; refresh_token?: unknown } | null;
+    if (!v || typeof v.user?.id !== "string" || !v.user.id || typeof v.refresh_token !== "string" || !v.refresh_token) return null;
+    if (typeof v.access_token !== "string") return null;
+    return v as { user: { id: string }; access_token: string; refresh_token: string };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A renewed sign-in. Normally the same person carrying on; but after a start-up with no connection the app shows
  * signed out until the phone renews the sign-in, and that renewal is then the moment to show them as signed in again.
  * Only then (`offlineStart`: start-up found a stored sign-in but no session, and nobody has signed out since): a renewal
