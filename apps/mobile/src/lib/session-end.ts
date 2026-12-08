@@ -45,15 +45,27 @@ export function startupEnd(o: { storedSession: boolean; owner: string | null; le
 export const STARTUP_SIGN_IN_WAIT_MS = 3000;
 
 /**
- * The person in the phone's stored sign-in, read from the phone alone (no network), or null when there is none or it
- * can't be read. Only a sign-in that can still be renewed counts (it has a renewal token and a person).
+ * How long the app may show someone from the phone's stored sign-in without reaching our server (Yehuda, 08/12/2026:
+ * "let's do 55 days"). Their saved gifts and s18A receipts are personal money details: on a shared or lost phone they
+ * are not shown offline for ever. Counted from the last time the phone renewed the sign-in (the stored copy's expiry,
+ * which is about an hour after each renewal). Past it, offline, the app waits for the connection as for any sign-in.
  */
-export function storedSignIn(raw: string | null): { user: { id: string }; access_token: string; refresh_token: string } | null {
+export const STORED_COPY_MAX_DAYS = 55;
+
+/**
+ * The person in the phone's stored sign-in, read from the phone alone (no network), or null when there is none, it
+ * can't be read, or the phone last reached our server more than STORED_COPY_MAX_DAYS ago (or the copy doesn't say
+ * when). Only a sign-in that can still be renewed counts (it has a renewal token and a person).
+ */
+export function storedSignIn(raw: string | null, now = Date.now()): { user: { id: string }; access_token: string; refresh_token: string } | null {
   if (!raw) return null;
   try {
-    const v = JSON.parse(raw) as { user?: { id?: unknown }; access_token?: unknown; refresh_token?: unknown } | null;
+    const v = JSON.parse(raw) as { user?: { id?: unknown }; access_token?: unknown; refresh_token?: unknown; expires_at?: unknown } | null;
     if (!v || typeof v.user?.id !== "string" || !v.user.id || typeof v.refresh_token !== "string" || !v.refresh_token) return null;
     if (typeof v.access_token !== "string") return null;
+    // expires_at is in seconds. No date, or one more than 55 days back: not shown from the phone.
+    if (typeof v.expires_at !== "number" || !Number.isFinite(v.expires_at)) return null;
+    if (now - v.expires_at * 1000 > STORED_COPY_MAX_DAYS * 24 * 60 * 60 * 1000) return null;
     return v as { user: { id: string }; access_token: string; refresh_token: string };
   } catch {
     return null;

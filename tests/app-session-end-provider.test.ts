@@ -289,7 +289,9 @@ describe("the account on a shared phone", () => {
 });
 
 describe("opening the app offline with a sign-in that needs renewing (crash check, 08/12/2026)", () => {
-  const stored = (id: string) => JSON.stringify({ ...session(id), refresh_token: `r-${id}` });
+  // As Supabase saves it: expires_at (seconds) is about an hour after the last renewal.
+  const stored = (id: string, renewedDaysAgo = 0) =>
+    JSON.stringify({ ...session(id), refresh_token: `r-${id}`, expires_at: Math.floor(Date.now() / 1000) + 3600 - renewedDaysAgo * 86_400 });
   const pastTheWait = () => act(async () => { await new Promise((r) => setTimeout(r, 3100)); for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); });
 
   it("shows them signed in from the phone after 3 seconds, not a 30-second loading screen, and keeps their giving", async () => {
@@ -426,12 +428,28 @@ describe("opening the app offline with a sign-in that needs renewing (crash chec
     expect(latest.userId).toBe("ann");
   }, 10_000);
 
+  it("a stored sign-in the phone last renewed over 55 days ago isn't shown offline (Yehuda, 08/12/2026)", async () => {
+    fake.slowCheck = true;
+    await writeGivingCache("ann", "x");
+    await secureStorage.setItem(STORAGE_KEY, stored("ann", 56));
+    await open();
+    await pastTheWait();
+    // Their saved gifts and receipts stay hidden: the app waits for the connection, as for any sign-in.
+    expect(latest.status).toBe("loading");
+    expect(latest.userId).toBeNull();
+    await act(async () => fake.answer?.(null));
+  }, 10_000);
+
   it("with no usable stored sign-in it waits for the check, as before", async () => {
     const { storedSignIn } = await import("../apps/mobile/src/lib/session-end");
     expect(storedSignIn(null)).toBeNull();
     expect(storedSignIn("stored")).toBeNull();
     expect(storedSignIn(JSON.stringify({ user: { id: "ann" }, access_token: "t" }))).toBeNull();
     expect(storedSignIn(stored("ann"))?.user.id).toBe("ann");
+    // 55 days (Yehuda, 08/12/2026): a phone that last reached our server longer ago doesn't show them offline.
+    expect(storedSignIn(stored("ann", 54))?.user.id).toBe("ann");
+    expect(storedSignIn(stored("ann", 56))).toBeNull();
+    expect(storedSignIn(JSON.stringify({ ...JSON.parse(stored("ann")), expires_at: undefined }))).toBeNull();
     fake.slowCheck = true;
     await secureStorage.setItem(STORAGE_KEY, "stored");
     await open();
