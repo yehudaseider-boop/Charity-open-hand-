@@ -29,6 +29,22 @@ All open items were checked against the code and decisions.md. 54 were closed: 1
 
 Decided but still to build: the live nightly settings (keep 10 copies in the launch month needs a setting, today it is fixed at 3), and the leftovers of the 11/11 app check.
 
+## Security check of 08/12/2026: findings to fix
+
+Five read-only reviews (sign-in and access, money, web and uploads, personal data and keys, database and jobs), package audits, a key scan of the whole history and Supabase's security advisor. Nothing critical or high. To fix, most important first:
+- [ ] **Nightly clean-up and a rolled-back site** (`src/lib/ops/vercel-housekeeping.ts`): if `VERCEL_DEPLOYMENT_ID` is missing at runtime, the copy the site runs on after an Instant Rollback can be deleted. Skip the clean-up when it is missing, and also keep the copy the production address points to.
+- [ ] **Second-step code guessing on the website** (`src/app/mfa/actions.ts`): 10 tries per 15 minutes with no daily cap and no record of wrong codes. Log every wrong code, cap per day, alert, and count per internet address too.
+- [ ] **Stitch part refund counted twice** (`src/lib/gateway/stitch.ts`, `src/lib/donations/reverse.ts`): refund events are keyed by the message id, not the refund id, so two messages about one refund would lower the s18A receipt twice. Key by Stitch's refund id; add it to the Stitch refund test.
+- [ ] **Reviewer's fixed-code sign-in** (`src/app/api/app/review-sign-in/route.ts`): the "empty account" check misses the income log, giving elsewhere, private notes, saved cards and favourites. Use an explicit reviewer flag set in Admin instead.
+- [ ] **Charity search with no match reads every charity** (`src/app/charities/view.tsx`, `src/lib/charity/public-list.ts`): cost and slowness under a scripted flood. Filter a cached list, or a firewall rate rule.
+- [ ] **`campaign_progress` takes any number of campaign ids from visitors**: cap at 100 (migration).
+- [ ] **`document_is_bank_letter` answers for any charity's file path**: limit to the charity's own team (migration).
+- [ ] **Invite contact emails kept forever and not erased** (`charity_invites.contact_email`): clear once used, and on erasure.
+- [ ] **Team "Add person" reveals an unconfirmed sign-up** (`src/lib/charity/team.ts`): give the same answer as a new address.
+- [ ] **Holding page bypass with a server-action header** (`src/lib/coming-soon.ts`): refuse other pages' actions on holding addresses. No data exposed.
+- [ ] **Phone app build tools**: 3 moderate package warnings (expo, @expo/fingerprint, minimatch), build-time only; re-run the audit before the store build (already on this list).
+- [ ] **GitHub's Dependabot alerts are off**: switch on (Settings, Code security).
+
 ## Path to launch (04/12/2026)
 
 The lists below are the full record; this is the order. Launch is planned for January 2027 (unclear: no day is set). Live is built last (Yehuda, 17/11 and 19/11/2026): until then everything is tested on TEST. Each line names the detailed item below.
