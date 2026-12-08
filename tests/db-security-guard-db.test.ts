@@ -107,7 +107,44 @@ describe("storage", () => {
     const fn = (await run("select pg_get_functiondef('public.document_is_bank_letter(text)'::regprocedure) as d")).rows[0].d as string;
     expect(fn).toMatch(/bank_confirmation/);
     expect((await run("select public.document_is_bank_letter('00000000-0000-0000-0000-000000000000/bank_confirmation-abc.pdf') as b")).rows[0].b).toBe(true);
-    expect((await run("select public.document_is_bank_letter('00000000-0000-0000-0000-000000000000/logo-abc.png') as b")).rows[0].b).toBe(false);
+  });
+
+  // Security check of 08/12/2026, finding 7 (migration 20261208000001): only Givezy's admins and the charity's own team
+  // get a real answer; anyone else always gets "yes", which in the file rule means no access.
+  it("a bank letter answer is given only to the charity's own team", async () => {
+    const ask = async (path: string) => (await run("select public.document_is_bank_letter($1) as b", [path])).rows[0].b;
+    await run("begin");
+    try {
+      const n = `${Date.now()}`;
+      const c = (await run(
+        "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'Test', 'Test NPC', 'approved') returning id",
+        [`dibl-${n}`, `D${n.slice(-6)}`],
+      )).rows[0].id as string;
+      const other = (await run(
+        "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'Other', 'Other NPC', 'approved') returning id",
+        [`dibl-o-${n}`, `E${n.slice(-6)}`],
+      )).rows[0].id as string;
+      const u = (await run("insert into auth.users (id, email, aud, role) values (gen_random_uuid(), $1, 'authenticated', 'authenticated') returning id", [`dibl${n}@x.test`])).rows[0].id as string;
+      await run("insert into public.charity_admins (charity_id, user_id, role) values ($1, $2, 'owner')", [c, u]);
+      await run("set local role authenticated");
+      await run("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: u, role: "authenticated", aal: "aal2", amr: [{ method: "otp" }] })]);
+      expect(await ask(`${c}/logo-abc.png`)).toBe(false);
+      expect(await ask(`${c}/bank_confirmation-abc.pdf`)).toBe(true);
+      expect(await ask(`${other}/logo-abc.png`)).toBe(true);
+      expect(await ask("not-a-charity/logo-abc.png")).toBe(true);
+      // Without the second step the same person is an outsider here.
+      await run("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: u, role: "authenticated", aal: "aal1", amr: [{ method: "otp" }] })]);
+      expect(await ask(`${c}/logo-abc.png`)).toBe(true);
+    } finally {
+      await run("rollback");
+    }
+  });
+
+  it("campaign progress reads at most 100 campaign ids", async () => {
+    const fn = (await run("select pg_get_functiondef('public.campaign_progress(uuid[])'::regprocedure) as d")).rows[0].d as string;
+    expect(fn).toMatch(/p_campaign_ids\[1:100\]/);
+    const many = Array.from({ length: 150 }, () => "00000000-0000-4000-8000-000000000000");
+    expect((await run("select count(*)::int as n from public.campaign_progress($1::uuid[])", [many])).rows[0].n).toBe(0);
   });
 });
 
