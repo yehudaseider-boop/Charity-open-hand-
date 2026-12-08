@@ -6,7 +6,7 @@ import { PhonePicture } from "@/components/landing/pictures";
 import { LiveWindow } from "@/components/live-window";
 import { TryAGift } from "@/components/landing/try-a-gift";
 import { Reveal } from "@/components/reveal";
-import { Splash } from "@/components/splash";
+import { HelloPetals } from "@/components/petal-moments/hello";
 import { Screen } from "@/components/landing/gift-story";
 import { appLinks } from "@/config/app-links";
 import { platformConfig } from "@/config/platform";
@@ -192,9 +192,9 @@ export default function HomePage() {
               ["1", "s18A receipt a year from each charity that issues them, checked by the charity before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
               ["100%", "of charities are looked at by a person: registration documents and bank details are checked before they can take a gift.", "bg-peach text-navy", "text-brand", "text-navy/80", "bg-honey"],
             ] as [string, string, string, string, string, string][]).map(([big, text, ground, bigTone, textTone, dotTone]) => (
-              <li key={big} className={`relative flex flex-col justify-between gap-8 overflow-hidden rounded-[2rem] p-8 md:min-h-[20rem] md:p-9 ${ground}`}>
+              <li key={big} className={`relative flex flex-col gap-5 overflow-hidden rounded-[2rem] p-8 md:p-9 ${ground}`}>
                 <span aria-hidden className={`absolute -right-5 -top-5 h-14 w-14 rounded-full ${dotTone}`} />
-                <span className={`relative font-display text-[clamp(5rem,9vw,8rem)] font-extrabold leading-[0.85] tracking-[-0.05em] ${bigTone}`}>{big}</span>
+                <span className={`relative whitespace-nowrap font-display text-[5rem] font-extrabold leading-[0.85] md:text-[clamp(3.5rem,5.5vw,6.5rem)] tracking-[-0.05em] ${bigTone}`}>{big}</span>
                 <span className={`relative max-w-[22rem] text-[17px] leading-relaxed ${textTone}`}>{text}</span>
               </li>
             ))}
@@ -215,9 +215,11 @@ export default function HomePage() {
         <span aria-hidden className="absolute -right-24 -top-24 h-80 w-80 rounded-full border-[48px] border-honey/20" />
         <span aria-hidden className="absolute -bottom-14 left-[12%] h-32 w-32 rounded-full bg-coral" />
         <Reveal className="relative mx-auto flex max-w-[75rem] flex-col items-start gap-8 px-4 pb-32 pt-24 sm:px-6 md:pb-40 md:pt-32">
-          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-[0_20px_50px_rgba(6,22,70,0.35)] md:h-24 md:w-24"><Splash className="w-12 md:w-14" /></span>
+          {/* Yehuda, 08/12/2026 (design review, option A): the three petals waving, in place of the logo badge. Above the
+              headline on phones and tablets; top right, clear of the headline, from 1024px. */}
+          <HelloPetals className="lg:absolute lg:right-6 lg:top-10" />
           <h2 className="font-display text-[clamp(3rem,6.6vw,6.25rem)] font-extrabold! leading-[0.92] tracking-[-0.045em]! text-white!">
-            January is close.
+            February is close.
             <br />
             <span className="text-honey">Be there from day one.</span>
           </h2>

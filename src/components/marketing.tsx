@@ -155,7 +155,7 @@ export function BlueCards({ items }: { items: { icon: IconName; title: string; b
           <Bubbles items={["-right-10 -top-10 h-32 w-32 bg-white/10", "right-6 top-20 h-4 w-4 bg-coral", "-bottom-8 right-10 h-20 w-20 border-[10px] border-honey/40"]} />
           <IconCircle name={it.icon} />
           <h3 className="relative mt-2 font-display text-[1.375rem] font-bold leading-tight text-white!">{it.title}</h3>
-          <p className="relative text-[15px] leading-relaxed text-honey-soft">{it.body}</p>
+          <p className="relative text-[15px] leading-relaxed text-honey-soft md:text-[17px]">{it.body}</p>
           <Link href={it.href} className="relative mt-auto inline-flex min-h-11 items-center gap-1 text-[15px] font-bold text-white hover:underline">{it.link}<Arrow /></Link>
         </li>
       ))}
@@ -172,7 +172,7 @@ export function PastelCard({ tone, title, body, children }: { tone: "peach" | "l
         ? ["-left-8 -top-8 h-24 w-24 bg-coral/25", "right-8 top-10 h-5 w-5 bg-coral", "-right-6 bottom-16 h-16 w-16 border-[6px] border-coral/40"]
         : ["-right-8 -top-8 h-24 w-24 bg-brand/15", "left-8 top-12 h-5 w-5 bg-brand", "-left-6 bottom-16 h-16 w-16 border-[6px] border-honey"]} />
       <h3 className="relative font-display text-[1.625rem] font-bold text-brand">{title}</h3>
-      <p className="relative max-w-[24rem] text-[15px] leading-relaxed text-muted">{body}</p>
+      <p className="relative max-w-[24rem] text-[15px] leading-relaxed text-muted md:text-[17px]">{body}</p>
       <div className="relative mt-6 w-full max-w-[22rem] text-left">{children}</div>
     </div>
   );
@@ -190,7 +190,7 @@ export function FeatureCard({ icon, title, body }: { icon: IconName; title: stri
       <IconCircle name={icon} tone="soft" />
       <div className="flex flex-col gap-1">
         <h3 className="text-[17px] font-bold">{title}</h3>
-        <p className="text-[15px] leading-relaxed text-muted">{body}</p>
+        <p className="text-[15px] leading-relaxed text-muted md:text-[17px]">{body}</p>
       </div>
     </li>
   );
@@ -224,7 +224,7 @@ export function Steps({ steps }: { steps: { icon: IconName; title: string; body:
           </span>
           <span className="sr-only">Step {i + 1}: </span>
           <h3 className="mt-2 text-[18px] font-bold">{s.title}</h3>
-          <p className="max-w-[18rem] text-[15px] leading-relaxed text-muted">{s.body}</p>
+          <p className="max-w-[18rem] text-[15px] leading-relaxed text-muted lg:text-[17px]">{s.body}</p>
         </li>
       ))}
     </ol>
@@ -257,7 +257,7 @@ export function Ready({
           <Bubbles items={["-right-12 -bottom-12 h-40 w-40 bg-coral", "right-16 top-8 h-6 w-6 border-[3px] border-honey", "-right-4 top-24 h-10 w-10 bg-white/15"]} />
           <IconCircle name={small.icon} />
           <h3 className="relative mt-2 text-[1.25rem] font-bold text-white!">{small.title}</h3>
-          <p className="relative max-w-[16rem] text-[15px] leading-relaxed text-honey-soft">{small.body}</p>
+          <p className="relative max-w-[16rem] text-[15px] leading-relaxed text-honey-soft md:text-[17px]">{small.body}</p>
           <Link href={small.href} className="relative mt-auto inline-flex min-h-11 items-center gap-1 font-bold text-white hover:underline">{small.link}<Arrow /></Link>
         </div>
         <div className="relative grid items-center gap-6 overflow-hidden rounded-[1.25rem] bg-honey-soft p-7 sm:grid-cols-[1fr_1fr]">
@@ -265,7 +265,7 @@ export function Ready({
           <div className="relative flex flex-col items-start gap-3">
             <IconCircle name={wide.icon} tone="blue" />
             <h3 className="mt-2 text-[1.25rem] font-bold">{wide.title}</h3>
-            <p className="text-[15px] leading-relaxed text-muted">{wide.body}</p>
+            <p className="text-[15px] leading-relaxed text-muted md:text-[17px]">{wide.body}</p>
             <Link href={wide.href} className="inline-flex min-h-11 items-center gap-1 font-bold text-brand hover:underline">{wide.link}<Arrow /></Link>
           </div>
           <div className="relative min-w-0">{wide.picture}</div>

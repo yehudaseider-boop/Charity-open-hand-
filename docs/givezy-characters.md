@@ -145,9 +145,29 @@ Givy came back as the orange petal in a royal blue top hat with a lavender band,
 
 Yehuda approved the same day ("Petals on welcome, cable is fine"), from real app and website screens (artifact **Petals in place**, https://claude.ai/artifact/WVcKgXFb3kJcrQfXqzj1Uv). The petals are Givezy speaking when something isn't right, and once to say hello; the hearts keep every warm giving moment. Three new pictures with the approved open-eyed face, made with the catch and point petals as references (Higgsfield jobs `20d78b9a-e22e-4c35-abb4-c7dfb9fa9257` offline, `31d549f0-a5e1-4d63-b8d6-89e66568d2aa` oops, `a98a810e-83ad-430d-9188-52d47e8dd3d7` hello; background removed, cut at the petals' common scale):
 
-- **Hello** (`apps/mobile/assets/petals/hello.webp`, app only): the three petals waving on the app's first screen, in place of the heart. The only place they appear together.
+- **Hello** (`apps/mobile/assets/petals/hello.webp`, app only): the three petals waving on the app's first screen, in place of the heart. Since 08/12/2026 also at the end of the website's home page (see below); nowhere else together.
 - **Didn't open** (`oops.webp`, lilac, hand on head): a page-level error. App: `ErrorState` with `petal` (screen errors, Discover, Giving, Insights, Receipts, Messages, a charity's page; not Home's list, the quick-give sheet or the give screen). Website: the error page's card (`ErrorPanel` `petal`).
 - **Offline** (`offline.webp`, blue, holding an unplugged cable): the same places when the phone or browser has no connection.
 - **Page not found**: the shrug-then-point petal of Find a charity, just above the way out (app `+not-found`, website `ErrorPanel` `pointer`).
 
 Each stands on a contact shadow at the nothing-found petal's size (factor 4), rises in once (420 ms, a 3% settle, no bounce) and is still for anyone who asks for less motion (app `PetalStill` in `petal-moments.tsx`; website `petal-still.tsx`, `.petal-still` in globals.css). Decoration only.
+
+## Hello on the home page, 08/12/2026
+
+Design review: Yehuda chose option A ("go with A") over the gift heart. The three petals waving (the app's first-screen
+hello, the same open-eyed picture, copied to `public/petals/hello.webp`) replace the round logo badge in the home page's
+close, "February is close. Be there from day one." (launch moved to February on 08/12/2026) Above the headline on phones and tablets, top right and clear of the
+headline from 1024px (checked at 375, 768, 1024, 1440 and 1920 wide). They stand on one deeper contact shadow
+(`.contact-shadow-deep`, as the faint one disappears on blue), arrive once with the error petal's rise and settle
+(`.petal-still`) and are still for anyone who asks for less motion. Nothing flies in (the logo hello stays off). Code:
+`src/components/petal-moments/hello.tsx`, shown at the picture's size divided by 3. The old closed-eye
+`petal-welcome` picture stays retired.
+
+## Hello on the public holding page, 08/12/2026
+
+Yehuda ("yes, put them on the holding page"): the same three waving petals at the top of givezy.co.za's holding page
+(the For charities page in its pre-launch form, `soon`), so every visitor sees them before launch. On phones and tablets
+they stand between the "Launching in South Africa" badge and the headline; from 1024px they sit bottom right beside the
+words and buttons, clear of the wide headline (checked at 320, 375, 768, 1024, 1280, 1440 and 1920 wide: never over the
+headline, badge, words or buttons, no sideways scroll). Holding page only: the test site's For charities page keeps no
+petals. The holding address serves `/petals/` pictures (`src/lib/coming-soon.ts`).

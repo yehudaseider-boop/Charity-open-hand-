@@ -18,6 +18,8 @@ export const PETAL_PICTURES = {
   // Yehuda, 07/12/2026: offline (blue, holding an unplugged cable) and "that didn't open" (lilac, hand on head).
   offline: [422, 350],
   oops: [231, 340],
+  // Yehuda, 08/12/2026: the three petals waving (the app's first-screen hello), once more at the end of the home page.
+  hello: [900, 385],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export type PetalName = keyof typeof PETAL_PICTURES;

@@ -15,6 +15,11 @@ const fake = vi.hoisted(() => ({
   listener: null as null | ((event: string, s: unknown) => void),
   // The phone offline with an expired sign-in: Supabase's sign-out answers with an error and sends no SIGNED_OUT.
   signOutFails: false,
+  // Offline with a sign-in that needs renewing: the check keeps trying (about 30 seconds) until `answer` is called.
+  slowCheck: false,
+  answer: null as null | ((session: unknown) => void),
+  checkDone: Promise.resolve() as Promise<unknown>,
+  agreed: true,
 }));
 
 vi.mock("../apps/mobile/src/lib/supabase", () => {
@@ -24,7 +29,8 @@ vi.mock("../apps/mobile/src/lib/supabase", () => {
       {},
       {
         get(_t, prop) {
-          if (prop === "then") return (ok: (v: unknown) => void) => ok({ data: table === "consents" ? [{ id: "c" }] : [], error: null });
+          // As on a real phone, every query waits behind a sign-in check that is still trying.
+          if (prop === "then") return (ok: (v: unknown) => void) => void fake.checkDone.then(() => ok({ data: table === "consents" ? (fake.agreed ? [{ id: "c" }] : []) : [], error: null }));
           return () => chain(table);
         },
       },
@@ -33,7 +39,12 @@ vi.mock("../apps/mobile/src/lib/supabase", () => {
     supabase: {
       auth: {
         storageKey: "sb-test-auth-token",
-        getSession: async () => ({ data: { session: fake.session } }),
+        getSession: () =>
+          fake.slowCheck
+            ? (fake.answer
+                ? fake.checkDone
+                : (fake.checkDone = new Promise((ok) => (fake.answer = (session: unknown) => ok({ data: { session } })))))
+            : Promise.resolve({ data: { session: fake.session } }),
         onAuthStateChange(cb: (event: string, s: unknown) => void) {
           fake.listener = cb;
           return { data: { subscription: { unsubscribe() {} } } };
@@ -98,6 +109,10 @@ beforeEach(() => {
   fake.session = null;
   fake.listener = null;
   fake.signOutFails = false;
+  fake.slowCheck = false;
+  fake.answer = null;
+  fake.checkDone = Promise.resolve();
+  fake.agreed = true;
   root = createRoot(document.createElement("div"));
 });
 afterEach(() => act(async () => root.unmount()));
@@ -265,4 +280,118 @@ describe("the account on a shared phone", () => {
     expect(latest.status).toBe("signed-out");
     expect(latest.signedOutNotice).toBe(false);
   });
+});
+
+describe("opening the app offline with a sign-in that needs renewing (crash check, 08/12/2026)", () => {
+  const stored = (id: string) => JSON.stringify({ ...session(id), refresh_token: `r-${id}` });
+  const pastTheWait = () => act(async () => { await new Promise((r) => setTimeout(r, 3100)); for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); });
+
+  it("shows them signed in from the phone after 3 seconds, not a 30-second loading screen, and keeps their giving", async () => {
+    fake.slowCheck = true;
+    await writeGivingCache("ann", "x");
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    expect(latest.status).toBe("loading");
+    await pastTheWait();
+    expect(latest.status).toBe("signed-in");
+    expect(latest.userId).toBe("ann");
+    expect(latest.signedOutNotice).toBe(false);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBe("x");
+    // The check gives up (still offline), and the service's own start-up answer says the same: nothing changes.
+    await act(async () => fake.answer?.(null));
+    await send("INITIAL_SESSION", null);
+    expect(latest.status).toBe("signed-in");
+    // Back online, the renewal takes over quietly.
+    await send("TOKEN_REFRESHED", session("ann"));
+    expect(latest.status).toBe("signed-in");
+    expect(latest.userId).toBe("ann");
+  }, 10_000);
+
+  it("a sign-in that really ended still signs them out and says so", async () => {
+    fake.slowCheck = true;
+    await writeGivingCache("ann", "x");
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    await pastTheWait();
+    expect(latest.status).toBe("signed-in");
+    await secureStorage.removeItem(STORAGE_KEY);
+    await send("SIGNED_OUT", null);
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(true);
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBeNull();
+  }, 10_000);
+
+  it("a quick answer wins: nothing stored is shown in its place", async () => {
+    fake.slowCheck = true;
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    await act(async () => fake.answer?.(session("ann")));
+    await settle();
+    expect(latest.status).toBe("signed-in");
+    await pastTheWait();
+    expect(latest.userId).toBe("ann");
+  }, 10_000);
+
+  it("with no usable stored sign-in it waits for the check, as before", async () => {
+    const { storedSignIn } = await import("../apps/mobile/src/lib/session-end");
+    expect(storedSignIn(null)).toBeNull();
+    expect(storedSignIn("stored")).toBeNull();
+    expect(storedSignIn(JSON.stringify({ user: { id: "ann" }, access_token: "t" }))).toBeNull();
+    expect(storedSignIn(stored("ann"))?.user.id).toBe("ann");
+    fake.slowCheck = true;
+    await secureStorage.setItem(STORAGE_KEY, "stored");
+    await open();
+    await pastTheWait();
+    expect(latest.status).toBe("loading");
+    await act(async () => fake.answer?.(null));
+    await settle();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.signedOutNotice).toBe(false);
+  }, 10_000);
+
+  it("never shows someone who pressed Sign out and whose sign-out didn't finish", async () => {
+    const { markLeftOnPurpose } = await import("../apps/mobile/src/lib/session-end");
+    fake.slowCheck = true;
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await markLeftOnPurpose("ann");
+    await open();
+    await pastTheWait();
+    expect(latest.status).toBe("loading");
+    expect(latest.userId).toBeNull();
+  }, 10_000);
+
+  it("a sign-out that arrives before the wait ends is never undone by the stored sign-in", async () => {
+    fake.slowCheck = true;
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    await send("SIGNED_OUT", null);
+    await pastTheWait();
+    expect(latest.status).toBe("signed-out");
+    expect(latest.userId).toBeNull();
+  }, 10_000);
+
+  it("someone who hasn't agreed to the current terms is asked once the renewal comes through", async () => {
+    fake.slowCheck = true;
+    fake.agreed = false;
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    await pastTheWait();
+    expect(latest.status).toBe("signed-in");
+    await act(async () => fake.answer?.(null));
+    await send("TOKEN_REFRESHED", session("ann"));
+    expect(latest.status).toBe("agreeing");
+  }, 10_000);
+
+  it("never replaces their saved giving with an empty read before the sign-in is renewed", async () => {
+    fake.slowCheck = true;
+    await writeGivingCache("ann", "x");
+    await secureStorage.setItem(STORAGE_KEY, stored("ann"));
+    await open();
+    await pastTheWait();
+    // The check gives up (no live sign-in), and the queries answer empty, as an anonymous read would.
+    await act(async () => fake.answer?.(null));
+    await settle();
+    expect(latest.status).toBe("signed-in");
+    expect(await secureStorage.getItem(cacheKey("ann"))).toBe("x");
+  }, 10_000);
 });
