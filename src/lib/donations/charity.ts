@@ -15,6 +15,16 @@ export async function loadDonatableCharity(slug: string) {
   return data ? donatableFrom(data) : null;
 }
 
+/**
+ * The same, found by the charity's id. Money already promised to one charity (a monthly donation, "Update my card")
+ * is always sent with this: an id never changes or passes to another charity, so the payment can only go to the
+ * charity the donor chose, whatever happens to web addresses (08/12/2026).
+ */
+export async function loadDonatableCharityById(id: string) {
+  const { data } = await createAdminClient().from("charities").select(DONATABLE_COLUMNS).eq("id", id).eq("status", "approved").maybeSingle();
+  return data ? donatableFrom(data) : null;
+}
+
 type DonatableRow = {
   id: string; slug: string; name_en: string; status: string; is_verified: boolean; is_s18a: boolean; mandate_signed_at: string | null;
   gateway: string | null; gateway_subaccount_ref: string | null; suggested_amounts_cents: unknown;

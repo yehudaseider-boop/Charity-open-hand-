@@ -30,7 +30,7 @@ const monthly = {
   ended_reason: null,
   first_donation_id: FIRST,
   gateway: "test",
-  charities: { slug: "a-charity", name_en: "A Charity" },
+  charities: { id: "charity-a", slug: "a-charity", name_en: "A Charity" },
 };
 
 // A made-up card charge for the test: 3% of what it is worked out on (the gift, plus any contribution). Never a real rate.
@@ -67,7 +67,16 @@ vi.mock("@/lib/gateway", () => ({
     },
   }),
 }));
-vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharity: async () => ({ acceptingPayments: true, splitAccountRef: null }) }));
+const charityLookups: string[] = [];
+vi.mock("@/lib/donations/charity", () => ({
+  loadDonatableCharity: async () => {
+    throw new Error("a monthly donation's charity is never looked up by its web address");
+  },
+  loadDonatableCharityById: async (id: string) => {
+    charityLookups.push(id);
+    return id === "charity-a" ? { acceptingPayments: true, splitAccountRef: null } : null;
+  },
+}));
 vi.mock("@/lib/donations/monthly-store", () => ({
   createMonthlyGift: async (_r: string, _id: string, money: (typeof stored)[number]) => {
     stored.push(money);
@@ -156,6 +165,24 @@ beforeEach(() => {
   keepFails = false;
   pageMinutes = 120;
   asked.length = 0;
+  charityLookups.length = 0;
+  monthly.charities = { id: "charity-a", slug: "a-charity", name_en: "A Charity" };
+});
+
+describe("the charity is found by its id, never its web address (08/12/2026)", () => {
+  it("looks up the monthly donation's own charity by id before offering or opening a payment page", async () => {
+    expect(await startNewCardPayment(RID, NOW)).toMatchObject({ ok: true });
+    expect(charityLookups.length).toBeGreaterThan(0);
+    expect(new Set(charityLookups)).toEqual(new Set(["charity-a"]));
+  });
+
+  it("a web address now used by another charity changes nothing: no page opens for a charity that is not the donor's", async () => {
+    // The same web address, but the monthly donation belongs to a different (closed) charity.
+    monthly.charities = { id: "charity-b", slug: "a-charity", name_en: "A Charity" };
+    expect(await loadNewCardOffer(RID, NOW)).toEqual({ ok: false, reason: "charity_closed" });
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: false, reason: "charity_closed" });
+    expect(checkouts).toEqual([]);
+  });
 });
 
 describe("Update my card from the phone app", () => {

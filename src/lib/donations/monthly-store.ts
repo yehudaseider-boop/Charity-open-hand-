@@ -2,7 +2,7 @@ import "server-only";
 import { decrypt } from "@/lib/crypto";
 import { withCarriedId, withCarriedTaxNumber } from "./monthly-id-nudge";
 import { confirmPayment } from "./confirm";
-import { loadDonatableCharity } from "./charity";
+import { loadDonatableCharityById } from "./charity";
 import { getEmailTransport } from "@/lib/email";
 import { getGateway } from "@/lib/gateway";
 import { isGatewayDecline, isGatewayNotFound } from "@/lib/gateway/types";
@@ -35,7 +35,7 @@ type DueRow = {
   failed_attempts: number;
   next_charge_at: string;
   first_donation_id: string;
-  charities: { slug: string; name_en: string } | null;
+  charities: { id: string; name_en: string } | null;
 };
 
 function must<T>(r: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
@@ -83,7 +83,7 @@ export function supabaseMonthlyStore(): MonthlyStore {
       const read = (extra: string) =>
         db
           .from("recurring_donations")
-          .select(`id, amount_cents, contribution_cents, covers_card_charge, charge_day, authorization_encrypted, card_last4, last_paid_period, attempt_period, failed_attempts, next_charge_at, first_donation_id, charities(slug, name_en)${extra}`)
+          .select(`id, amount_cents, contribution_cents, covers_card_charge, charge_day, authorization_encrypted, card_last4, last_paid_period, attempt_period, failed_attempts, next_charge_at, first_donation_id, charities(id, name_en)${extra}`)
           .eq("status", "active")
           .eq("gateway", gateway.name)
           .not("authorization_encrypted", "is", null)
@@ -133,7 +133,7 @@ export function supabaseMonthlyStore(): MonthlyStore {
         }
         out.push({
           id: r.id,
-          charitySlug: r.charities.slug,
+          charityId: r.charities.id,
           charityName: r.charities.name_en,
           amountCents: Number(r.amount_cents),
           contributionCents: Number(r.contribution_cents),
@@ -330,7 +330,7 @@ export async function runMonthlyGiving(now = new Date(), deadline?: number): Pro
     now,
     async charge({ reference, r, totalCents }) {
       // Checked again right before charging: the charity may have stopped taking donations since this run began.
-      const charity = await loadDonatableCharity(r.charitySlug);
+      const charity = await loadDonatableCharityById(r.charityId);
       if (!charity?.acceptingPayments) return "not_accepting";
       await gateway.chargeAuthorization({
         reference,
@@ -369,8 +369,8 @@ export async function runMonthlyGiving(now = new Date(), deadline?: number): Pro
       }
       await logAudit({ actorUserId: null, action, entityType: "recurring_donation", entityId: recurringId, details });
     },
-    async charityState(slug) {
-      return { accepting: Boolean((await loadDonatableCharity(slug))?.acceptingPayments) };
+    async charityState(charityId) {
+      return { accepting: Boolean((await loadDonatableCharityById(charityId))?.acceptingPayments) };
     },
     async notifyFailed(r, info) {
       const m = declinedNotice(r, info, now);

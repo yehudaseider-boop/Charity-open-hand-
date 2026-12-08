@@ -12,7 +12,8 @@ import { pausedMsBetween } from "@/lib/ops/rest-window";
 
 export type DueMonthly = {
   id: string;
-  charitySlug: string;
+  /** The charity this monthly donation pays: always found again by this id, never by its web address. */
+  charityId: string;
   charityName: string;
   amountCents: number;
   contributionCents: number;
@@ -84,7 +85,7 @@ export type MonthlyDeps = {
   /** Write a line to the audit log for a person (Admin, Payments and the daily email). Never stops the run. */
   audit?(action: MonthlyAuditAction, recurringId: string, details: Record<string, unknown>): Promise<void>;
   /** Whether the charity can still take donations, and its account at the gateway. */
-  charityState(slug: string): Promise<{ accepting: boolean }>;
+  charityState(charityId: string): Promise<{ accepting: boolean }>;
   notifyFailed(r: DueMonthly, info: { totalCents: number; final: boolean; failedAttempts: number }): Promise<void>;
   now: Date;
   limit?: number;
@@ -263,7 +264,7 @@ export async function runMonthlyCharges(deps: MonthlyDeps): Promise<MonthlySumma
         summary.waiting.push({ id: r.id, reason: "the donor is putting in a new card" });
         continue;
       }
-      if (!(await deps.charityState(r.charitySlug)).accepting) {
+      if (!(await deps.charityState(r.charityId)).accepting) {
         summary.waiting.push({ id: r.id, reason: "the charity is not taking donations right now" });
         continue;
       }

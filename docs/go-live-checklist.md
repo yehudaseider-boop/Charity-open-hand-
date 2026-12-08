@@ -27,7 +27,7 @@ All open items were checked against the code and decisions.md. 54 were closed: 1
 17. The R3 bank check on every bank-detail change: keep it, or drop it.
 18. Focus-card changes email the reviewer, like video changes: yes or no.
 
-Decided but still to build: the live nightly settings (keep 10 copies in the launch month needs a setting, today it is fixed at 3), monthly collections finding the charity by id rather than slug, and the leftovers of the 11/11 app check.
+Decided but still to build: the live nightly settings (keep 10 copies in the launch month needs a setting, today it is fixed at 3), and the leftovers of the 11/11 app check.
 
 ## Path to launch (04/12/2026)
 
@@ -357,7 +357,7 @@ Questions only the charities or their advisers can answer. Bring these up whenev
 - [x] **`CLIENT_IP_HEADER` set to the header the live host really sends**, and checked: when the visitor's address reads as unknown, every limit by address is skipped. *(Closed 08/12/2026, list tidy: duplicate of the CLIENT_IP_HEADER item in section B.)*
 - [ ] **Card testing:** ask Paystack (test mode) whether a declined card on the hosted page produces a webhook or a verify status we can count, and what velocity rules they apply to our account; consider a challenge (for example Turnstile) that switches on when a charity's alarm trips, on the website and the app.
 - [x] **Strict script policy on the dashboards (done in code 23/11/2026, to check on the live host):** a nonce-based Content-Security-Policy (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no inline scripts) from `src/proxy.ts` on every page that handles sign-in, money or personal data (routes listed in `src/lib/csp.ts`: /account, /admin, /charity-admin, /login, /mfa, /auth, /agree, /donate, /c/*/donate, /receipts, /documents, /monthly, /thanks, /news, /launch-list, /apply, /charities/request, /test-gateway). Public pages built ahead of time keep `'unsafe-inline'` (they cannot take a per-request nonce). To tick for good: open the live site, load /login, /account and a give page with the browser console open and confirm no "Refused to execute" messages, and `curl -I` shows one nonce header on those and the static one on /.
-- [ ] **Payment check also compares where the money went** (the subaccount in the provider's answer equals the charity's), and monthly collections load the charity by id, not by slug.
+- [x] **Payment check also compares where the money went** (the subaccount in the provider's answer equals the charity's), and monthly collections load the charity by id, not by slug. *(Done 08/12/2026: the payment check already compared the account (`confirm.ts`); monthly collections and "Update my card" now find the charity by its id (`loadDonatableCharityById`), and the monthly record no longer carries the web address at all. See decisions.md, 08/12/2026.)*
 - [ ] **Paystack test mode before saved cards or monthly collections go on:** a repeated reference on a saved-card charge is refused, and "not found" is consistent straight after a charge.
 - [ ] Guest gifts on a shared phone: say in the Privacy Policy that a guest's waiting gift is remembered on that phone; never host the app's web preview with live settings.
 

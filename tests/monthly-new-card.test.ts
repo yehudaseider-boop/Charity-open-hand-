@@ -83,7 +83,7 @@ describe("the reasons the server writes and the app reads", () => {
 describe("the monthly job", () => {
   it("never tries the old card while the donor is putting in a new one", async () => {
     const r: DueMonthly = {
-      id: ID, charitySlug: "meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 0, chargeDay: 15, authorizationCode: "AUTH_x",
+      id: ID, charityId: "charity-meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 0, chargeDay: 15, authorizationCode: "AUTH_x",
       email: "d@example.co.za", cardLast4: "4081", lastPaidPeriod: "2026-10", attemptPeriod: "2026-11", failedAttempts: 1, nextChargeAt: new Date("2026-11-19T06:00:00Z"),
     };
     const charged: string[] = [];

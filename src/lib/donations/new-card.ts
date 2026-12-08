@@ -8,7 +8,7 @@ import { GatewayError } from "@/lib/gateway/types";
 import { legalConfig } from "@/config/legal";
 import { platformConfig } from "@/config/platform";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { loadDonatableCharity } from "./charity";
+import { loadDonatableCharityById } from "./charity";
 import { issueConfirmationToken } from "./confirmation-access";
 import { createMonthlyGift } from "./monthly-store";
 import { DECLINED_REASON, NEW_CARD_NOT_REUSABLE } from "./monthly-reasons";
@@ -100,6 +100,8 @@ export type NewCardOffer =
   | {
       ok: true;
       recurringId: string;
+      /** The charity this monthly donation pays, found again by this id before any payment page opens. */
+      charityId: string;
       charityName: string;
       charitySlug: string;
       amountCents: number;
@@ -142,14 +144,14 @@ type Row = {
   ended_reason: string | null;
   first_donation_id: string | null;
   gateway: string;
-  charities: { slug: string; name_en: string } | null;
+  charities: { id: string; slug: string; name_en: string } | null;
 };
 
 async function readMonthly(recurringId: string): Promise<Row | null> {
   const read = (extra: string) =>
     createAdminClient()
       .from("recurring_donations")
-      .select(`id, status, amount_cents, contribution_cents, covers_card_charge, card_last4, charge_day, last_paid_period, attempt_period, failed_attempts, last_attempt_at, ended_reason, first_donation_id, gateway, charities(slug, name_en)${extra}`)
+      .select(`id, status, amount_cents, contribution_cents, covers_card_charge, card_last4, charge_day, last_paid_period, attempt_period, failed_attempts, last_attempt_at, ended_reason, first_donation_id, gateway, charities(id, slug, name_en)${extra}`)
       .eq("id", recurringId)
       .maybeSingle();
   // The agreed card charge (07/12/2026); before its migration has run, read without it (today's charge, as before).
@@ -245,7 +247,7 @@ export async function loadNewCardOffer(recurringId: string, now: Date, opts: { f
   // new monthly donation (a different card) is the way on. Never another payment for the month already paid.
   if (r.status === "failed" && r.ended_reason === NEW_CARD_NOT_REUSABLE) return { ok: false, reason: "start_again", charitySlug: r.charities.slug };
   if (!needsNewCard(r, now)) return { ok: false, reason: "not_needed" };
-  const charity = await loadDonatableCharity(r.charities.slug);
+  const charity = await loadDonatableCharityById(r.charities.id);
   if (!charity?.acceptingPayments) return { ok: false, reason: "charity_closed" };
   if (await heldForPerson(r, now)) return { ok: false, reason: "held" };
   if (await busy(r, now)) return { ok: false, reason: "busy" };
@@ -270,6 +272,7 @@ export async function loadNewCardOffer(recurringId: string, now: Date, opts: { f
   return {
     ok: true,
     recurringId: r.id,
+    charityId: r.charities.id,
     charityName: r.charities.name_en,
     charitySlug: r.charities.slug,
     amountCents,
@@ -343,7 +346,7 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   const first = r?.first_donation_id ? await db.from("donation_checkout_details").select("email").eq("donation_id", r.first_donation_id).maybeSingle() : null;
   const email = first?.data?.email as string | undefined;
   if (!email) return { ok: false, reason: "gone" };
-  const charity = await loadDonatableCharity(offer.charitySlug);
+  const charity = await loadDonatableCharityById(offer.charityId);
   if (!charity?.acceptingPayments) return { ok: false, reason: "charity_closed" };
 
   // One payable page at a time (code review 07/12/2026). A page already handed to the donor stays payable at the

@@ -20,7 +20,7 @@ vi.mock("@/lib/donations/card-charge", async (importActual) => {
 // The monthly store's own collaborators: none of them is reached by `due` except the database.
 vi.mock("@/lib/audit", () => ({ logAudit: async () => {} }));
 vi.mock("@/lib/donations/confirm", () => ({ confirmPayment: async () => "paid" }));
-vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharity: async () => null }));
+vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharity: async () => null, loadDonatableCharityById: async () => null }));
 vi.mock("@/lib/email", () => ({ getEmailTransport: () => ({}) }));
 vi.mock("@/lib/gateway", () => ({ getGateway: () => ({ name: "test" }) }));
 vi.mock("@/lib/crypto", () => ({ decrypt: (s: string) => `card:${s}`, encrypt: (s: string) => s }));
@@ -104,7 +104,7 @@ const monthly = (o: Record<string, unknown> = {}): Monthly => ({
   failed_attempts: 0,
   next_charge_at: "2026-12-15T04:00:00Z",
   first_donation_id: "00000000-0000-4000-8000-000000000001",
-  charities: { slug: "meals", name_en: "Meals Fund" },
+  charities: { id: "charity-meals", name_en: "Meals Fund" },
   ...o,
 });
 
@@ -199,6 +199,13 @@ describe("the monthly collection (the store's list of what is due)", () => {
     expect(r.cardChargeCents).toBe(AGREED_A);
     expect(r.amountCents + r.contributionCents + (r.cardChargeCents ?? 0)).toBe(18_000 + 1_000 + 740);
     expect(updates).toEqual([]);
+  });
+
+  it("carries the charity's id, which the collection uses to find it again (never its web address, 08/12/2026)", async () => {
+    monthlies = [monthly()];
+    const [r] = await due();
+    expect(r.charityId).toBe("charity-meals");
+    expect(r).not.toHaveProperty("charitySlug");
   });
 
   it("a change of rates doesn't change what is collected; the flag is left to the hourly card charge check, which emails when it sets it", async () => {

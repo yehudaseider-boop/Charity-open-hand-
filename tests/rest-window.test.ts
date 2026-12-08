@@ -119,7 +119,7 @@ async function simulate(
         .filter((r) => r.status === "active" && r.nextChargeAt.getTime() <= n.getTime())
         .map(
           (r): DueMonthly => ({
-            id: r.id, charitySlug: "meals", charityName: "Meals Fund", amountCents: 10_000, contributionCents: 0, chargeDay: r.chargeDay, authorizationCode: "AUTH",
+            id: r.id, charityId: "charity-meals", charityName: "Meals Fund", amountCents: 10_000, contributionCents: 0, chargeDay: r.chargeDay, authorizationCode: "AUTH",
             email: "d@example.co.za", cardLast4: "4081", lastPaidPeriod: r.lastPaidPeriod, attemptPeriod: r.attemptPeriod, failedAttempts: r.failedAttempts, nextChargeAt: r.nextChargeAt,
           }),
         ),

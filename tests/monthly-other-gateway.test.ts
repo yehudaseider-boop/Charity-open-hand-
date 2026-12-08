@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 const audits: { action: string; entityId: string | null; details?: Record<string, unknown> }[] = [];
 vi.mock("@/lib/audit", () => ({ logAudit: async (e: { action: string; entityId: string | null; details?: Record<string, unknown> }) => void audits.push(e) }));
 vi.mock("@/lib/donations/confirm", () => ({ confirmPayment: async () => "paid" }));
-vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharity: async () => null }));
+vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharity: async () => null, loadDonatableCharityById: async () => null }));
 vi.mock("@/lib/email", () => ({ getEmailTransport: () => ({}) }));
 vi.mock("@/lib/gateway", () => ({ getGateway: () => ({ name: "test" }) }));
 
