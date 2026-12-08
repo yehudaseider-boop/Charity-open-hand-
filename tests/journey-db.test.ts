@@ -133,6 +133,24 @@ describe("the donor journey's tables", () => {
     });
   });
 
+  it("each email's log row names its picture, '' for none, or nothing when not recorded; only a picture in the charity's own folder (migration 20261207000003)", async () => {
+    await tx(async () => {
+      await journey();
+      const e = await enrol(await donor());
+      const path = `${charity}/journey-a0000000-0000-4000-8000-000000000001.jpg`;
+      const log = (position: number, picture: string | null) => run("insert into public.charity_journey_sends (enrolment_id, charity_id, position, image_path) values ($1, $2, $3, $4) returning image_path", [e, charity, position, picture]);
+      expect((await log(1, path)).rows[0].image_path).toBe(path);
+      expect((await log(2, "")).rows[0].image_path).toBe("");
+      expect((await log(3, null)).rows[0].image_path).toBeNull();
+      await refused("insert into public.charity_journey_sends (enrolment_id, charity_id, position, image_path) values ($1, $2, 4, $3)", [e, charity, `a0000000-0000-4000-8000-000000000009/journey-a0000000-0000-4000-8000-000000000001.jpg`], /journey_send_picture/);
+      await refused("insert into public.charity_journey_sends (enrolment_id, charity_id, position, image_path) values ($1, $2, 4, $3)", [e, charity, `${charity}/logo-1.jpg`], /journey_send_picture/);
+      // The new column is as closed as the rest of the table.
+      await as(admin);
+      await refused("select image_path from public.charity_journey_sends", [], /permission denied/);
+      await run("reset role");
+    });
+  });
+
   it("tries are counted, and a donor whose emails can't be delivered is stopped with that reason", async () => {
     await tx(async () => {
       await journey();

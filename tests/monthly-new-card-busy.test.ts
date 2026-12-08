@@ -31,11 +31,11 @@ const monthly = {
   ended_reason: null,
   first_donation_id: FIRST,
   gateway: "test",
-  charities: { slug: "a-charity", name_en: "A Charity" },
+  charities: { id: "charity-a", slug: "a-charity", name_en: "A Charity" },
 };
 
 vi.mock("@/lib/gateway", () => ({ getGateway: () => ({ name: "test" }) }));
-vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharity: async () => ({ acceptingPayments: true, splitAccountRef: null }) }));
+vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharityById: async () => ({ acceptingPayments: true, splitAccountRef: null }) }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {

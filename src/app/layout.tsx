@@ -32,11 +32,22 @@ const bricolage = localFont({
   ],
 });
 
+/** A mistyped SITE_URL leaves out link-preview addresses (and says so) instead of breaking every page (crash check 08/12/2026). */
+function metadataBaseFrom(site: string | undefined): { metadataBase?: URL } {
+  if (!site) return {};
+  try {
+    return { metadataBase: new URL(site) };
+  } catch {
+    console.error("[layout] SITE_URL is not a full address, so link previews have no site address:", site);
+    return {};
+  }
+}
+
 export const metadata: Metadata = {
   title: { default: platformConfig.appName, template: `%s | ${platformConfig.appName}` },
   description: platformConfig.appTagline,
   // Full addresses for link previews (the Givezy logo when a page has no picture of its own).
-  ...(process.env.SITE_URL ? { metadataBase: new URL(process.env.SITE_URL) } : {}),
+  ...metadataBaseFrom(process.env.SITE_URL),
   // The picture comes from each page's opengraph-image (the Givezy share picture), so none is set here.
   openGraph: { siteName: platformConfig.appName, locale: "en_ZA", type: "website" },
   twitter: { card: "summary_large_image" },

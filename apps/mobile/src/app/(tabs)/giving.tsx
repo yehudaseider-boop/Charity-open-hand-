@@ -25,6 +25,7 @@ import { gifts, givenElsewhere as sampleElsewhere, recurring as sampleRecurring,
 import { ddmmyyyy, hhmm, jhbDay, jhbToday, metaLine, rand } from "@/lib/format";
 import { openGiveScreen } from "@/lib/give-entry";
 import { helpLine } from "@/lib/help";
+import { DISPUTE_HELD_WORDS } from "@shared/donations/monthly-reasons";
 import { byCharity, groupByMonth, percentOf, taxYearsGiven } from "@/lib/giving";
 import { goalProgress, knownLabels, MAX_GOALS, monthTiles, type Goal } from "@/lib/goals";
 import { monthDetail } from "@/lib/month-detail";
@@ -39,8 +40,9 @@ import { savedCharities } from "@/lib/live-charities";
 import { useSaved } from "@/lib/saved";
 import { SavedRow } from "@/components/saved-row";
 import { confirmThen, notify, openUrl } from "@/lib/open-site";
-import { requestNewCardPage } from "@/lib/pay-api";
-import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, monthlyAmountSpoken, monthlyWebsiteExtraMark, monthlyWebsiteExtraNote, nextChargeText } from "@/lib/live-giving";
+import { answerCardCharge, requestNewCardPage } from "@/lib/pay-api";
+import { AGREE_LABEL, CHARGE_ASK_TITLE, chargeAskWords, chargeDoneWords, STOP_CONFIRM_NO, STOP_CONFIRM_YES, STOP_LABEL, stopConfirmWords, stopHintWords } from "@shared/donations/card-charge-words";
+import { GIVING_LOAD_ERROR, givingLoadState, monthlyAmountLine, monthlyAmountParts, monthlyAmountSpoken, monthlyChargeChangedNote, monthlyWebsiteExtraMark, monthlyWebsiteExtraNote, nextChargeText } from "@/lib/live-giving";
 import { SITE_URL } from "@/lib/website";
 import { RecordProblem } from "@/components/record-problem";
 import { useStoredRecord } from "@/lib/use-stored-record";
@@ -246,6 +248,36 @@ export default function Giving() {
         },
       });
     });
+  };
+  // The card charge changed since they agreed (07/12/2026): agree to the new amount, stop covering it, or undo an
+  // agreement just made. Our server checks the amount shown again; nothing changes without an answer from it.
+  // Sent once at a time: a quick second tap (before `busy` shows) doesn't send the answer twice.
+  const answering = useRef(false);
+  const answerCharge = async (r: Recurring, choice: "agree" | "stop" | "undo", seenCents: number | null) => {
+    if (busy || answering.current) return;
+    answering.current = true;
+    try {
+      const token = await account.accessToken();
+      if (!SITE_URL || !token) return notify("Not available yet", "This opens once Givezy is live. Nothing was changed.");
+      setBusy(true);
+      setRecurringError(null);
+      if (choice === "undo") setUndo({ text: "Taking it back…" });
+      const a = await answerCardCharge(SITE_URL, r.id, choice, seenCents, token).catch(() => ({ ok: false as const, message: "We couldn't reach Givezy. Please check your connection and try again.", reason: undefined }));
+      setBusy(false);
+      if (!a.ok) {
+        // Too late to undo: a person can still change it, so say how to reach one.
+        const message = a.reason === "too_late" ? `${a.message} ${helpLine()}` : a.message;
+        if (choice === "undo") return setUndo({ text: message });
+        return setRecurringError(message);
+      }
+      setOpen(null);
+      await account.refresh();
+      const next = r.status === "active" && r.nextDate ? ddmmyyyy(r.nextDate) : null;
+      const text = chargeDoneWords(a.kind, rand(a.totalCents), r.charityName, next);
+      setUndo(a.kind === "agreed" && a.undoable ? { text, label: "Undo", run: () => void answerCharge(r, "undo", null) } : { text });
+    } finally {
+      answering.current = false;
+    }
   };
   const changeRecurring = async (id: string, status: "active" | "paused" | "cancelled") => {
     if (busy) return;
@@ -730,7 +762,7 @@ export default function Giving() {
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={{ fontSize: 17, fontFamily: fonts.bodySemibold }}>{r.charityName}</Text>
                         <Text variant="bodyMuted" style={{ fontSize: 16 }}>
-                          {monthlyAmountLine(r)} · {r.status === "failed" ? (r.needsCard ? "Stopped: the card was declined" : "Stopped: start a new monthly donation") : r.needsCard && r.status === "active" ? "Card declined: tap to update" : r.status === "cancelled" ? "Cancelled" : r.status === "paused" ? (r.syncing ? "Pause requested" : "Paused") : r.nextDate ? nextChargeText(r.nextDate, jhbToday()) : "Active"}
+                          {monthlyAmountLine(r)} · {r.status === "failed" ? (r.needsCard ? "Stopped: the card was declined" : "Stopped: start a new monthly donation") : r.needsCard && r.status === "active" ? "Card declined: tap to update" : r.status === "cancelled" ? "Cancelled" : r.status === "paused" ? (r.heldByGivezy ? "Paused by Givezy" : r.syncing ? "Pause requested" : "Paused") : r.nextDate ? nextChargeText(r.nextDate, jhbToday()) : "Active"}
                         </Text>
                         {/* The line above isn't the whole amount when one was added on our website (review 07/12/2026). */}
                         {monthlyWebsiteExtraMark(r) ? <Text variant="label" style={{ color: colors.ink }}>{monthlyWebsiteExtraMark(r)}</Text> : null}
@@ -765,10 +797,35 @@ export default function Giving() {
             <View style={{ gap: 4 }}>
               <Text variant="label">Monthly donation</Text>
               <Text variant="h2">{open.charityName}</Text>
-              <Text variant="bodyMuted">{monthlyAmountLine(open)} · {open.status === "failed" ? "stopped" : open.status === "cancelled" ? "cancelled" : open.status === "paused" ? "paused" : open.nextDate ? nextChargeText(open.nextDate, jhbToday(), true) : "active"}</Text>
+              <Text variant="bodyMuted">{monthlyAmountLine(open)} · {open.status === "failed" ? "stopped" : open.status === "cancelled" ? "cancelled" : open.status === "paused" ? (open.heldByGivezy ? "paused by Givezy" : "paused") : open.nextDate ? nextChargeText(open.nextDate, jhbToday(), true) : "active"}</Text>
               {monthlyAmountParts(open) ? <Text variant="label">Each month: {monthlyAmountParts(open)}.</Text> : null}
               {monthlyWebsiteExtraNote(open) ? <Text variant="label">{monthlyWebsiteExtraNote(open)}</Text> : null}
             </View>
+            {/* The card charge's rates changed since they agreed (07/12/2026): the agreed amount is still what is collected. */}
+            {open.chargeOffer && (open.status === "active" || open.status === "paused") ? (() => {
+              // Asked with the amounts, and answered here (07/12/2026); until they choose, the agreed amount is collected.
+              const o = open.chargeOffer;
+              const [said, until] = chargeAskWords({ gift: rand(open.cents), contribution: null, agreedCharge: rand(o.agreedChargeCents), todayCharge: rand(o.todayChargeCents), agreedTotal: rand(o.agreedTotalCents), newTotal: rand(o.newTotalCents), withoutCoverTotal: rand(o.withoutCoverTotalCents) });
+              return (
+                <View style={styles.chargeAsk}>
+                  <Text style={styles.chargeAskTitle}>{CHARGE_ASK_TITLE}</Text>
+                  <Text>{said}</Text>
+                  <Text>{until}</Text>
+                  {!preview ? (
+                    <>
+                      <Button label={busy ? "Saving…" : AGREE_LABEL(rand(o.newTotalCents))} disabled={busy} onPress={() => void answerCharge(open, "agree", o.newTotalCents)} />
+                      <Button
+                        variant="secondary"
+                        label={STOP_LABEL}
+                        disabled={busy}
+                        onPress={() => confirmThen(stopConfirmWords(rand(o.withoutCoverTotalCents), open.charityName), "", STOP_CONFIRM_YES, () => void answerCharge(open, "stop", o.withoutCoverTotalCents), STOP_CONFIRM_NO)}
+                      />
+                      <Text variant="label">{stopHintWords(rand(o.withoutCoverTotalCents), open.charityName)}</Text>
+                    </>
+                  ) : null}
+                </View>
+              );
+            })() : open.cardChargeChanged && (open.status === "active" || open.status === "paused") ? <Text>{monthlyChargeChangedNote(open)}</Text> : null}
             {!preview ? (
               <>
                 {open.status === "failed" ? (
@@ -803,12 +860,21 @@ export default function Giving() {
                         <Button label={cardBusy ? "Opening…" : "Update card"} disabled={cardBusy} onPress={() => void updateCard(open.id)} />
                       </View>
                     ) : null}
-                    <Button
-                      variant={open.needsCard && open.status === "active" ? "secondary" : undefined}
-                      label={busy ? "Saving…" : open.status === "paused" ? "Resume" : "Pause"}
-                      disabled={busy}
-                      onPress={() => changeRecurring(open.id, open.status === "paused" ? "active" : "paused")}
-                    />
+                    {open.status === "paused" && open.heldByGivezy ? (
+                      // Held by Givezy for a disputed payment (07/12/2026): why, that nothing is charged, and how to
+                      // reach a person, instead of Resume (the server refuses to resume it too).
+                      <View style={{ gap: 10 }}>
+                        <Text>{DISPUTE_HELD_WORDS}</Text>
+                        <Text variant="label">{helpLine()}</Text>
+                      </View>
+                    ) : (
+                      <Button
+                        variant={open.needsCard && open.status === "active" ? "secondary" : undefined}
+                        label={busy ? "Saving…" : open.status === "paused" ? "Resume" : "Pause"}
+                        disabled={busy}
+                        onPress={() => changeRecurring(open.id, open.status === "paused" ? "active" : "paused")}
+                      />
+                    )}
                     <Pressable accessibilityRole="button" onPress={() => setConfirmCancel(true)} style={styles.cancel}>
                       <Text style={[type.button, { color: colors.danger }]}>Cancel monthly donation</Text>
                     </Pressable>
@@ -976,6 +1042,8 @@ const styles = StyleSheet.create({
   stripKicker: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.blue },
   divider: { borderTopWidth: 1, borderTopColor: colors.hairline },
   cancel: { minHeight: touch, alignItems: "center", justifyContent: "center" },
+  chargeAsk: { gap: 10, padding: 16, borderRadius: radius.control, backgroundColor: colors.lilacSoft },
+  chargeAskTitle: { fontFamily: fonts.display, fontSize: 19, lineHeight: 24, color: colors.navy },
   softCard: { gap: 8, padding: 22, borderRadius: radius.card, backgroundColor: colors.lilacSoft, borderWidth: 1.5, borderColor: colors.lightPurple, overflow: "hidden" },
   cardTitle: { fontSize: 24, lineHeight: 30 },
   blueCard: { gap: 8, padding: 22, borderRadius: radius.card, backgroundColor: colors.blue, overflow: "hidden" },

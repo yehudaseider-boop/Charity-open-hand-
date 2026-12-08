@@ -40,9 +40,17 @@ describe("opening a charity's dashboard (every page, and the frame around it)", 
     if (table === "charities") return { data: { id: ID, name_en: "Meals", status: "approved" }, error: null };
     if (table === "charity_private")
       return has(calls, "select", "charity_id, contact_name, contact_email, contact_phone, notify_donations")
-        ? { data: { charity_id: ID, contact_name: "Jo" }, error: null }
+        ? { data: { charity_id: ID, contact_name: "Jo", contact_email: "jo@meals.test", contact_phone: "0821234567" }, error: null }
         : { data: { bank_name: "Bank", bank_account_holder: "Meals", bank_account_last4: "1234", bank_branch_code: "250655", bank_verified_at: null }, error: null };
-    if (table === "charity_documents") return { data: has(calls, "eq", "document_type", "bank_confirmation") ? [{ id: "letter" }] : [], error: null };
+    if (table === "charity_documents") {
+      if (has(calls, "eq", "document_type", "bank_confirmation")) return { data: [{ id: "letter" }], error: null };
+      // A viewer's read: only which kinds are there (the bank letter too).
+      if (has(calls, "select", "document_type")) return { data: [{ document_type: "npo_certificate" }, { document_type: "bank_confirmation" }], error: null };
+      // Everyone else's, as the person (row-level security leaves the bank letter to the owner and finance).
+      const npo = { id: "d1", document_type: "npo_certificate", file_name: "npo.pdf", storage_path: `${ID}/npo_certificate-1.pdf`, signed_on: null, uploaded_at: "2026-11-01T10:00:00Z" };
+      const bank = { id: "d2", document_type: "bank_confirmation", file_name: "bank.pdf", storage_path: `${ID}/bank_confirmation-1.pdf`, signed_on: null, uploaded_at: "2026-11-01T10:00:00Z" };
+      return { data: ["owner", "finance"].includes(role) ? [npo, bank] : [npo], error: null };
+    }
     return { data: [], error: null };
   };
 
@@ -52,8 +60,15 @@ describe("opening a charity's dashboard (every page, and the frame around it)", 
     expect(n).toBe(2);
     // A viewer learns that a bank account and the bank letter are there, never the account itself.
     expect(result.canBank).toBe(false);
-    expect(result.priv).toMatchObject({ bank_set: true, bank_account_last4: null, bank_name: null, contact_name: "Jo" });
+    expect(result.priv).toMatchObject({ bank_set: true, bank_account_last4: null, bank_name: null });
     expect(result.documentTypes).toContain("bank_confirmation");
+    // Nor the charity's own contact person, email or phone (Yehuda, 07/12/2026), only that they are saved.
+    expect(result.canDetails).toBe(false);
+    expect(result.priv).toMatchObject({ contact_name: null, contact_email: null, contact_phone: null, contact_set: true });
+    // Nor the documents themselves ("Yes, hide them", 07/12/2026): only which kinds are uploaded, for the checklist.
+    expect(result.documents).toEqual([]);
+    expect([...result.documentTypes].sort()).toEqual(["bank_confirmation", "npo_certificate"]);
+    expect(sent.filter((x) => x.table === "charity_documents").every((x) => !JSON.stringify(x).includes("file_name"))).toBe(true);
   });
 
   it("gives the owner the bank account, in the same two rounds", async () => {
@@ -62,6 +77,19 @@ describe("opening a charity's dashboard (every page, and the frame around it)", 
     expect(n).toBe(2);
     expect(result.canBank).toBe(true);
     expect(result.priv).toMatchObject({ bank_set: true, bank_account_last4: "1234", bank_name: "Bank" });
+    expect(result.canDetails).toBe(true);
+    expect(result.priv).toMatchObject({ contact_name: "Jo", contact_email: "jo@meals.test", contact_phone: "0821234567", contact_set: true });
+  });
+
+  it("gives finance, fundraisers and admins the charity's own contact details, without the bank for the last two", async () => {
+    for (const role of ["admin", "finance", "fundraiser"]) {
+      answerWith(charity(role));
+      const { result } = await rounds(() => loadCharityForManager(ID));
+      expect([role, result.canDetails, result.priv?.contact_email]).toEqual([role, true, "jo@meals.test"]);
+      // And the documents (the bank letter only to finance, and only its kind to the others).
+      expect([role, result.documents.map((d) => d.file_name)]).toEqual([role, role === "finance" ? ["npo.pdf", "bank.pdf"] : ["npo.pdf"]]);
+      expect(result.documentTypes).toContain("bank_confirmation");
+    }
   });
 
   it("shows a stranger 'not found' and reads nothing about the charity", async () => {

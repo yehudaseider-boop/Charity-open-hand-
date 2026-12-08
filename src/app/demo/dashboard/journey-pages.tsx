@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Card } from "@/components/card";
 import { blueAction, MiniStat, PageHeader, Tabs } from "@/components/dash";
-import { WINBACK_PRESS_CAP } from "@/lib/charity/journey";
+import { WINBACK_PRESS_CAP, WINBACK_SCREEN_CAP } from "@/lib/charity/journey";
+import { winbackFromList, winbackListNote, winbackViewNote } from "@/lib/charity/donor-view";
 import {
   keepingDetails,
   keepingListKey,
@@ -21,8 +22,8 @@ import { plural } from "@/lib/text";
 import type { DemoData } from "./data";
 import { DemoJourney, DemoWinbackAdd, type DemoJourneyKey } from "./journeys";
 import { demoKeepingRows, demoWinbackIds } from "./keeping";
-import { demoIdsInView } from "./donors-view";
-import { DEMO_BASE as base } from "./sample";
+import { demoWinbackFromView } from "./donors-view";
+import { DEMO_BASE as base, DEMO_LAPSED_DAYS } from "./sample";
 
 /**
  * Keeping donors, donor journeys, win-back and activity in the public demo (review 04/12/2026: they said "Not in the
@@ -170,21 +171,35 @@ export function DemoWinbackPage({ data, sp }: { data: DemoData; sp: Sp }) {
   const list = keepingListKey(one(sp.list));
   // Since 07/12/2026 also the donors ticked on the Donors list (list=donors, with the view they were ticked in).
   const fromDonors = one(sp.list) === "donors";
-  const allowed = fromDonors ? demoIdsInView(data, one(sp.view) ?? "") : list === "lybunt" || list === "sybunt" ? demoWinbackIds(data, w, list) : [];
   const ticked = ([] as string[]).concat(sp.d ?? []);
-  const ids = (one(sp.all) === "1" ? allowed : allowed.filter((id) => ticked.includes(id))).slice(0, WINBACK_PRESS_CAP);
+  // As on the live page: from the Donors list only its lapsed donors go; from any list at most the screening cap, and the
+  // note says who else isn't added, and why.
+  const chosenOnly = one(sp.all) === "1" ? undefined : ticked;
+  const screen = fromDonors
+    ? demoWinbackFromView(data, one(sp.view) ?? "", chosenOnly)
+    : list === "lybunt" || list === "sybunt"
+      ? winbackFromList(demoWinbackIds(data, w, list), chosenOnly, WINBACK_SCREEN_CAP)
+      : null;
+  const viewNote = !screen ? "" : fromDonors ? winbackViewNote(screen, DEMO_LAPSED_DAYS, WINBACK_SCREEN_CAP) : winbackListNote("keeping", screen.over, WINBACK_SCREEN_CAP);
+  const ids = (screen?.ids ?? []).slice(0, WINBACK_PRESS_CAP);
   const chosen = ids.map((id) => ({ id, name: data.donor(id)?.name ?? "A donor" }));
   const backHref = fromDonors ? `${base}/donors${one(sp.view) ? `?${(one(sp.view) ?? "").slice(0, 2000)}` : ""}` : `${base}/keeping${list !== "lybunt" || w.key === "last" ? `?${new URLSearchParams({ ...(w.key === "last" ? { year: "last" } : {}), ...(list !== "lybunt" ? { list } : {}) })}` : ""}`;
   return (
     <div className="space-y-5">
       <PageHeader back={<Link href={backHref} className="text-muted hover:text-brand">{fromDonors ? "← Donors" : "← Keeping donors"}</Link>} title="Add to your win-back journey" />
-      {chosen.length === 0 ? (
+      {chosen.length === 0 && viewNote ? (
+        <Card title="Nobody to add">
+          <p className="text-sm text-muted">{viewNote} Nothing was changed.</p>
+          <p className="mt-3"><Link href={backHref} className="font-semibold text-brand underline">Back to the list</Link></p>
+        </Card>
+      ) : chosen.length === 0 ? (
         <Card title="No donors chosen">
           <p className="text-sm text-muted">Tick donors on a &ldquo;not since&rdquo; list, or choose &ldquo;add everyone on this list&rdquo;. Nothing was changed.</p>
           <p className="mt-3"><Link href={backHref} className="font-semibold text-brand underline">Back to the list</Link></p>
         </Card>
       ) : (
         <>
+          {viewNote ? <p className="text-sm text-muted">{viewNote}</p> : null}
           <ul className="flex flex-wrap gap-2 text-sm">
             {chosen.slice(0, 12).map((c) => <li key={c.id} dir="auto" className="rounded-full bg-brand-soft px-3 py-1 text-navy [overflow-wrap:anywhere]">{c.name}</li>)}
             {chosen.length > 12 ? <li className="px-1 py-1 text-muted">and {chosen.length - 12} more</li> : null}

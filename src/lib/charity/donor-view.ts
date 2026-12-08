@@ -8,7 +8,7 @@
 import { donorMatches, safeSearch } from "./dashboard";
 import { SORT_PHRASES, parseDonorSort, type DonorSort } from "./donor-sort";
 import type { SegmentFilters } from "./donor-care-rules";
-import { donorGroup, isDonorGroup, type DonorGroup } from "./insights";
+import { donorGroup, isDonorGroup, lapsedPeriodText, type DonorGroup } from "./insights";
 import { formatRand } from "@/lib/money";
 
 /** The s18A filters the list knows (the same words as s18a-reminder.ts, which isn't dependency-free). */
@@ -117,6 +117,89 @@ export type ViewContext = {
   missing: ReadonlySet<string> | ReadonlyMap<string, unknown>;
 };
 
+/**
+ * This tax year's total as the list shows it: never more than the all-time total (review 07/12/2026). The two come from
+ * different reads (all time only counts gifts with their checkout details; until migration 20261207000002 runs, this
+ * tax year counted every paid gift), so a gift without its details could make "this tax year" the bigger one. Not
+ * known stays not known (null).
+ */
+export function taxYearWithinTotal(taxYearCents: number | null | undefined, totalCents: number): number | null {
+  if (taxYearCents === null || taxYearCents === undefined) return null;
+  return Math.max(0, Math.min(taxYearCents, totalCents));
+}
+
+/** A count for a sentence, with a space between thousands: "5 000". */
+export const countText = (n: number) => n.toLocaleString("en-ZA").replace(/[,\u00a0\u202f]/g, " ");
+
+/**
+ * "Add to win-back journey" from the Donors list (review 07/12/2026): the win-back journey is for lapsed donors, so only
+ * donors in the Lapsed group (no gift in the charity's own lapsed period, `donorGroup`, the same rule as the Lapsed
+ * filter and the "Lapsed" email audience) go through; `recent` counts those left out because they gave in that period.
+ * Then at most `cap` are taken (in the list's order), and `over` counts the lapsed donors past it, so the page can say so
+ * rather than quietly cutting them.
+ */
+export function winbackFromView<T extends Pick<ViewFacts, "donor_id" | "first_paid_at" | "last_paid_at" | "donation_count">>(
+  rows: readonly T[],
+  now: Date,
+  lapsedDays: number,
+  cap: number,
+): { ids: string[]; recent: number; over: number } {
+  const seen = new Set<string>();
+  const lapsed: string[] = [];
+  let recent = 0;
+  for (const d of rows) {
+    const id = d.donor_id.toLowerCase();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (donorGroup(d, now, lapsedDays) === "lapsed") lapsed.push(id);
+    else recent++;
+  }
+  return { ids: lapsed.slice(0, cap), recent, over: Math.max(0, lapsed.length - cap) };
+}
+
+/**
+ * What the win-back page says about the donors in a Donors list view that aren't added: those who gave recently, and
+ * those past the cap. Empty when there are none.
+ */
+export function winbackViewNote(r: { recent: number; over: number }, lapsedDays: number, cap: number): string {
+  const parts: string[] = [];
+  if (r.recent) {
+    parts.push(
+      `${countText(r.recent)} ${r.recent === 1 ? "donor" : "donors"} in this view gave in the last ${lapsedPeriodText(lapsedDays)}, so ${r.recent === 1 ? "isn't" : "aren't"} added: the win-back journey is for donors who haven't given in a while.`,
+    );
+  }
+  if (r.over) {
+    parts.push(
+      `We look at ${countText(cap)} donors at a time, so ${countText(r.over)} more lapsed ${r.over === 1 ? "donor" : "donors"} in this view ${r.over === 1 ? "isn't" : "aren't"} included. To add them, narrow your Donors list with a filter (a tag, for example) and choose all again.`,
+    );
+  }
+  return parts.join(" ");
+}
+
+/**
+ * "Add to win-back journey" from the stopped monthly donors list or a keeping-donors "not since" list: everyone on it
+ * is lapsed by what the list is, so the only screen is the cap. The donors on the list (each once, erased ones without
+ * an id dropped), or only those of `chosen` (ticked) on it, at most `cap` in the list's order; `over` counts those past
+ * it so the page can say so rather than quietly cutting them (07/12/2026, as from the Donors list). The live page and
+ * the demo both use this.
+ */
+export function winbackFromList(ids: readonly (string | null | undefined)[], chosen: readonly unknown[] | undefined, cap: number): { ids: string[]; recent: number; over: number } {
+  const picked = chosen ? new Set(chosen.map((x) => String(x).trim().toLowerCase())) : null;
+  const all = [...new Set(ids.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))].filter((id) => !picked || picked.has(id));
+  return { ids: all.slice(0, cap), recent: 0, over: Math.max(0, all.length - cap) };
+}
+
+/**
+ * What the win-back page says when the stopped monthly donors list or a keeping-donors list is longer than the cap.
+ * These lists have no filter to narrow by, but ticks on a later page of the list are checked on their own, so those
+ * donors can be added that way. Empty when nobody is past the cap.
+ */
+export function winbackListNote(list: "stopped" | "keeping", over: number, cap: number): string {
+  if (!over) return "";
+  const who = list === "stopped" ? `monthly ${over === 1 ? "donor" : "donors"} who stopped in this period` : `${over === 1 ? "donor" : "donors"} on this list`;
+  return `We look at ${countText(cap)} donors at a time, so ${countText(over)} more ${who} ${over === 1 ? "isn't" : "aren't"} included. To add them, tick them on the later pages of the list, after the first ${countText(cap)} donors.`;
+}
+
 /** Whether a donor who gave is in the view. */
 export function inView(d: ViewFacts, v: DonorView, c: ViewContext): boolean {
   if (v.group && donorGroup(d, c.now, c.lapsedDays) !== v.group) return false;
@@ -165,7 +248,7 @@ export function andList(items: readonly string[]): string {
 export function viewSummary(count: number, v: DonorView, names: { tagName?: string | null; groupLabel?: string | null } = {}): { lead: string; rest: string } {
   const words = viewWords(v, names, count === 1);
   const order = SORT_PHRASES[v.sort ?? "usual"];
-  const lead = `${count.toLocaleString("en-ZA").replace(/[,\u00a0\u202f]/g, " ")} ${count === 1 ? "donor" : "donors"}`;
+  const lead = `${countText(count)} ${count === 1 ? "donor" : "donors"}`;
   return { lead, rest: words ? `${words}, ${order}` : order };
 }
 

@@ -1,11 +1,13 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { logAudit } from "@/lib/audit";
 import { signedInWithPassword } from "@/lib/auth";
 import { safeNextPath } from "@/lib/mfa";
 import { SET_UP_EXPIRED, WRONG_SETUP_CODE } from "@/lib/mfa-messages";
-import { hitRateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/client-ip";
+import { codeTryAllowed, recordWrongCode } from "@/lib/mfa-guard";
 import { createClient } from "@/lib/supabase/server";
 
 export type EnrolState = { factorId?: string; qr?: string; secret?: string; error?: string };
@@ -31,6 +33,8 @@ export async function startEnrol(): Promise<EnrolState> {
 
 /** What a mistyped (or out-of-date) code says while setting up: the same key stays, so they can simply try again. */
 const TOO_MANY_TRIES = "Too many tries. Please wait 15 minutes and try again.";
+const LOCKED_FOR_THE_DAY =
+  "Too many wrong codes today, so this sign-in is paused for 24 hours to keep the account safe. If that wasn't you, email hello@givezy.co.za.";
 
 /**
  * Finishes setting up a new authenticator (02/12/2026, real-person test). A wrong code answers in words on the same
@@ -46,7 +50,9 @@ export async function confirmEnrol(formData: FormData): Promise<{ error?: string
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || (await signedInWithPassword(supabase))) redirect(`/login?next=${encodeURIComponent(next)}`);
-  if (await hitRateLimit("mfa-code", [`user:${user.id}`], 10, 15)) return { error: TOO_MANY_TRIES };
+  const allowed = await codeTryAllowed(user.id, clientIp(await headers()));
+  if (allowed === "day") return { error: LOCKED_FOR_THE_DAY };
+  if (allowed === "wait") return { error: TOO_MANY_TRIES };
   const unverified = async () => {
     const { data: factors } = await supabase.auth.mfa.listFactors();
     return (factors?.all ?? []).find((f) => f.id === factorId);
@@ -56,7 +62,11 @@ export async function confirmEnrol(formData: FormData): Promise<{ error?: string
   // Already finished (a second press, or another tab): nothing to check again.
   if (factor.status === "verified") redirect(next);
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
-  if (error) return (await unverified()) ? { error: WRONG_SETUP_CODE } : { expired: true, error: SET_UP_EXPIRED };
+  if (error) {
+    if (!(await unverified())) return { expired: true, error: SET_UP_EXPIRED };
+    await recordWrongCode(user.id, "set_up");
+    return { error: WRONG_SETUP_CODE };
+  }
   await logAudit({ actorUserId: user.id, action: "user.mfa_enrolled", entityType: "user", entityId: user.id }).catch((e) => console.error("[mfa] audit not written", e));
   redirect(next);
 }
@@ -72,13 +82,19 @@ export async function verifyCode(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || (await signedInWithPassword(supabase))) redirect(`/login?next=${encodeURIComponent(next)}`);
-  // A code is six digits: a slow guess is still a guess. Ten tries, then a quarter of an hour.
-  if (await hitRateLimit("mfa-code", [`user:${user.id}`], 10, 15)) back("busy");
+  // A code is six digits: a slow guess is still a guess. Ten tries a quarter of an hour, 30 a day, and a limit per
+  // internet address (mfa-guard.ts).
+  const allowed = await codeTryAllowed(user.id, clientIp(await headers()));
+  if (allowed === "day") back("locked");
+  if (allowed === "wait") back("busy");
   // Whether this code finishes a new authenticator's set-up (an older page's form), or is a sign-in with an existing one.
   const { data: factors } = await supabase.auth.mfa.listFactors();
   const enrolling = (factors?.all ?? []).some((f) => f.id === factorId && f.status === "unverified");
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
-  if (error) back("code");
+  if (error) {
+    await recordWrongCode(user.id, enrolling ? "set_up" : "sign_in");
+    back("code");
+  }
   if (enrolling) {
     await logAudit({ actorUserId: user.id, action: "user.mfa_enrolled", entityType: "user", entityId: user.id }).catch((e) => console.error("[mfa] audit not written", e));
   }

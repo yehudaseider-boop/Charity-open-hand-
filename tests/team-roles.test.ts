@@ -3,7 +3,7 @@
  * activity's plain sentences. The database's copy of the table is checked in team-roles-db.test.ts.
  */
 import { describe, expect, it } from "vitest";
-import { ASSIGNABLE_ROLES, PAGE_PERMISSION, PERMISSIONS, ROLES, ROLE_LABEL, ROLE_SUMMARY, can, isRole, permissionForAction, refusedFor, type Permission, type Role } from "@/lib/charity/permissions";
+import { ASSIGNABLE_ROLES, DETAILS_HIDDEN, PAGE_PERMISSION, PERMISSIONS, ROLES, ROLE_LABEL, ROLE_SUMMARY, can, isRole, permissionForAction, refusedFor, type Permission, type Role } from "@/lib/charity/permissions";
 import { activityLines, actionPhrase, displayName, sentence, shortName } from "@/lib/charity/activity";
 
 /** The table as approved, row by row. */
@@ -17,6 +17,8 @@ const APPROVED: Record<string, Role[]> = {
   "Bank details (change)": ["owner"],
   "Team members and roles": ["owner"],
   "Add donors to the win-back journey": ["owner", "admin"],
+  // Yehuda, 07/12/2026: viewers no longer see the charity's own contact details, tax reference and registration number.
+  "The charity's own contact and tax details": ["owner", "admin", "finance", "fundraiser"],
 };
 const ROW_PERMISSION: Record<string, Permission> = {
   "See dashboard, donors, gifts": "view",
@@ -28,6 +30,7 @@ const ROW_PERMISSION: Record<string, Permission> = {
   "Bank details (change)": "bank_edit",
   "Team members and roles": "owner",
   "Add donors to the win-back journey": "winback",
+  "The charity's own contact and tax details": "details",
 };
 
 describe("the permission table", () => {
@@ -41,6 +44,13 @@ describe("the permission table", () => {
     expect(can("viewer", "view")).toBe(true);
     expect(can("viewer", "contact")).toBe(false);
     for (const r of ["owner", "admin", "finance", "fundraiser"] as Role[]) expect(can(r, "contact")).toBe(true);
+  });
+
+  it("a viewer doesn't see the charity's own contact and tax details, and is told so plainly (07/12/2026)", () => {
+    expect(can("viewer", "details")).toBe(false);
+    expect(refusedFor("details")).toBe(DETAILS_HIDDEN);
+    expect(DETAILS_HIDDEN).toBe("Viewers don't see your charity's contact and tax details. Ask your charity's owner if you need them.");
+    expect(ROLE_SUMMARY.viewer).toMatch(/no tax details/);
   });
 
   it("someone outside the team, or an unknown role, may do nothing", () => {

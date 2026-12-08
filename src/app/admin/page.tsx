@@ -32,6 +32,7 @@ export default async function AdminPage() {
           { href: "/admin/requests", title: "Privacy requests", body: "People asking to correct, delete or stop use of their information" },
           { href: "/admin/featured", title: "Cause of the week", body: "One charity a week at the top of Discover in the app" },
           { href: "/admin/charity-requests", title: "Charity requests", body: "Charities donors asked for that aren't on Givezy yet" },
+          { href: "/admin/emails", title: "Emails with a web address", body: "Charities' emails to donors that mention a web address, to check" },
         ].map((l) => (
           <Link key={l.href} href={l.href} className="block rounded-card border-2 border-border bg-surface p-5 transition hover:border-brand">
             <p className="font-display text-lg font-bold text-indigo">{l.title}</p>

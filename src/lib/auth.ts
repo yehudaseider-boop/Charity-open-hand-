@@ -92,7 +92,15 @@ export const getViewer = cache(async function getViewer(): Promise<Viewer | null
   // can't be checked, or names someone else, is refused too: never let through on a failed check (review 24/11/2026).
   if (!claims || claims.sub !== user.id || usedPassword(claims)) return null;
 
-  const [{ data: profile }, { data: memberships }, { data: agreement }] = early && claims?.sub === user.id ? await early : await viewerRows(supabase, user.id);
+  const [profileRead, membershipsRead, agreementRead] = early && claims?.sub === user.id ? await early : await viewerRows(supabase, user.id);
+  // Crash check 08/12/2026: a failed read used to look like "not agreed, no charities", so a database blip sent a
+  // signed-in donor to the agree page and a charity's team to "not allowed". Now it shows the error page with Try
+  // again. A profile row that isn't there (PGRST116) is not a failure: that person is simply a donor.
+  const failed = (profileRead.error?.code === "PGRST116" ? null : profileRead.error) ?? membershipsRead.error ?? agreementRead.error;
+  if (failed) throw new Error(`Couldn't read the signed-in person's account: ${failed.message}`);
+  const profile = profileRead.data;
+  const memberships = membershipsRead.data;
+  const agreement = agreementRead.data;
 
   const charities = (memberships ?? [])
     .map((m) => m.charities as unknown as Viewer["charities"][number] | null)

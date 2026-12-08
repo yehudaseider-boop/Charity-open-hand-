@@ -49,6 +49,8 @@ describe("the Payments page", () => {
     const html = await page();
     expect(html).toContain("Nothing is stuck");
     expect(html).toContain("No confirmed payments in the last 30 days.");
+    // True whichever way: compared live with today's rates, or (none set) only those flagged earlier (review 07/12/2026).
+    expect(html).toMatch(/None\. Every monthly donation that covers the card charge still has the card charge the donor agreed to at today&#x27;s rates\.|None flagged\. The card-charge rates aren&#x27;t set/);
   });
 
   it("shows stuck payments, unfinished gateway messages, held payments, failed monthly donations and the totals", async () => {
@@ -94,5 +96,34 @@ describe("the Payments page", () => {
   it("never prints the customer details held in a gateway record", async () => {
     tables = { gateway_events: [{ id: "e1", gateway: "paystack", event_type: "payment_succeeded", received_at: ago(45), payload: { data: { reference: "3f9a2c71-0b1d-4e5f-9a8b-123456789abc", customer: { email: "secret@example.co.za" } } } }] };
     expect(await page()).not.toContain("secret@example.co.za");
+  });
+
+  it("lists monthly donations whose card charge changed since the donor agreed, with the donor to ask (07/12/2026)", async () => {
+    tables = {
+      recurring_donations: [
+        {
+          id: "r1", status: "active", amount_cents: 20_000, contribution_cents: 1_000, covers_card_charge: true, card_charge_cents: 700, card_charge_changed_at: ago(60),
+          charities: { name_en: "Meals Fund" }, donors: { email: "sarah@example.co.za", first_name: "Sarah", last_name: "Dube", donor_type: "individual" },
+        },
+      ],
+    };
+    const html = await page();
+    expect(html).toContain("Card charge changed since the donor agreed");
+    expect(html).toContain("Sarah Dube · sarah@example.co.za · Meals Fund");
+    expect(html).toContain("Agreed R217 a month, with a card charge of R7.");
+    expect(html).toMatch(/things? needs? a look/);
+  });
+
+  it("says when the card-charge list stopped at its limit, and never understates the count (review 07/12/2026)", async () => {
+    // The stand-in answers every page with the same full page, so the list reads up to its limit.
+    tables = {
+      recurring_donations: Array.from({ length: 1_000 }, (_, i) => ({
+        id: `r${i}`, status: "active", next_charge_at: null, amount_cents: 20_000, contribution_cents: 0, covers_card_charge: true, card_charge_cents: 1, card_charge_changed_at: null,
+        charities: { name_en: "Meals Fund" }, donors: { email: null, first_name: "Sam", last_name: "Dube", donor_type: "individual" },
+      })),
+    };
+    const html = await page();
+    expect(html).toContain("Only the first 50 000 monthly donations that cover the card charge were checked.");
+    expect(html).toMatch(/At least \d[\d ]* things need a look below\. Not every monthly donation&#x27;s card charge was checked\.|Nothing found, but not every monthly donation&#x27;s card charge was checked/);
   });
 });

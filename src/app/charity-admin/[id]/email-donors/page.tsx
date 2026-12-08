@@ -21,6 +21,7 @@ import { can } from "@/lib/charity/permissions";
 import { viewerRole } from "@/lib/charity/team";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDate } from "@/lib/dates";
+import { ownSiteHosts } from "@/lib/request-origin";
 import { checkAppealAudience, continueAppeal, sendAppealNow, sendTestAppeal } from "./actions";
 import { AppealForm, ContinueForm } from "./forms";
 
@@ -168,6 +169,7 @@ export default async function EmailDonorsPage({ params, searchParams }: PageProp
             initialBody={startBody}
             fromGivy={Boolean(givy)}
             draftId={givy && typeof sp.draft === "string" ? sp.draft : undefined}
+            ownHosts={ownSiteHosts()}
           />
         </Card>
       )}

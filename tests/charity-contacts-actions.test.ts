@@ -1,18 +1,38 @@
 /**
  * The gates on importing a charity's own donor list: owner of an approved charity only, exactly the file that was
- * checked, and the confirmation ticked. Nothing reaches the store otherwise.
+ * checked, and the confirmation ticked. Nothing reaches the store otherwise. Since 07/12/2026 (Yehuda, decision 11) a
+ * real owner on the charity's team: a Givezy platform admin, who counts as owner elsewhere, is refused in plain words.
+ * The real role check runs (src/lib/charity/team.ts), against a stand-in database.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-let owner = true;
+/** The person's place on the charity's team (null: not on it), and whether they are a Givezy platform admin. */
+let teamRole: string | null = "owner";
+let platformAdmin = false;
 let status = "approved";
 const stored: string[] = [];
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
-vi.mock("@/lib/auth", () => ({ requireViewer: async () => ({ userId: "u1", email: "admin@x.co" }) }));
+const viewer = () => ({ userId: "u1", email: "admin@x.co", isPlatformAdmin: platformAdmin, managedCharityIds: ["c1"] });
+vi.mock("@/lib/auth", () => ({ requireViewer: async () => viewer(), getViewer: async () => viewer(), claimedUserId: async () => "u1" }));
+vi.mock("@/lib/audit", () => ({ logAudit: async () => {} }));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    from: (table: string) => {
+      const q: Record<string, unknown> = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: async () => ({
+          data: table === "charity_admins" ? (teamRole ? { role: teamRole } : null) : table === "profiles" ? { role: platformAdmin ? "platform_admin" : "donor" } : null,
+          error: null,
+        }),
+      };
+      return q;
+    },
+  }),
+}));
 vi.mock("@/lib/charity/queries", () => ({ loadCharityForManager: async () => ({ charity: { id: "c1", name_en: "Meals Fund", status }, priv: null }) }));
-vi.mock("@/lib/charity/team", () => ({ isOwner: async () => owner }));
 vi.mock("@/lib/charity/charity-actions", () => ({ recordAction: async () => "a1" }));
 vi.mock("@/lib/charity/donor-care", () => ({ listTags: async () => [] }));
 vi.mock("@/lib/charity/contacts-store", () => ({
@@ -34,14 +54,15 @@ const form = (over: Record<string, string> = {}) => {
 };
 
 beforeEach(() => {
-  owner = true;
+  teamRole = "owner";
+  platformAdmin = false;
   status = "approved";
   stored.length = 0;
 });
 
 describe("importing a charity's own donor list", () => {
   it("an admin who isn't the owner is refused at every step, and nothing reaches the store", async () => {
-    owner = false;
+    teamRole = "admin";
     expect(await checkContactImport("c1", { state: "idle" }, form())).toEqual({ state: "refused", message: "Only your charity's owner can import donors. Nothing was imported." });
     expect(await importContacts("c1", { ok: false }, form())).toEqual({ ok: false, message: "Only your charity's owner can import donors. Nothing was imported." });
     expect(await removeContacts("c1", IMPORT_ID, { ok: false }, new FormData())).toEqual({ ok: false, message: "Only your charity's owner can remove imported donors. Nothing was removed." });
@@ -72,5 +93,30 @@ describe("importing a charity's own donor list", () => {
     await expect(importContacts("c1", { ok: false }, form())).rejects.toThrow(/redirect:.*done=a1/);
     await expect(removeContacts("c1", IMPORT_ID, { ok: false }, new FormData())).rejects.toThrow(/redirect:.*done=a1/);
     expect(stored).toEqual(["import:1:donors.csv", `remove:${IMPORT_ID}`]);
+  });
+
+  it("a Givezy platform admin, who isn't on the charity's team, is refused in plain words at every step (07/12/2026)", async () => {
+    teamRole = null;
+    platformAdmin = true;
+    const { GIVEZY_CANT_IMPORT } = await import("@/lib/charity/team");
+    expect(GIVEZY_CANT_IMPORT).toBe(
+      "Donor lists are imported or removed by the charity's own owner, because they confirm these people gave the charity their details. A Givezy admin can't do it for them. Nothing was changed.",
+    );
+    expect(await checkContactImport("c1", { state: "idle" }, form())).toEqual({ state: "refused", message: GIVEZY_CANT_IMPORT });
+    expect(await importContacts("c1", { ok: false }, form())).toEqual({ ok: false, message: GIVEZY_CANT_IMPORT });
+    expect(await removeContacts("c1", IMPORT_ID, { ok: false }, new FormData())).toEqual({ ok: false, message: GIVEZY_CANT_IMPORT });
+    expect(stored).toEqual([]);
+  });
+
+  it("a Givezy platform admin who is also the charity's real owner may import", async () => {
+    platformAdmin = true;
+    await expect(importContacts("c1", { ok: false }, form())).rejects.toThrow(/redirect:.*done=a1/);
+    expect(stored).toEqual(["import:1:donors.csv"]);
+  });
+
+  it("someone with no place on the team, and no Givezy role, gets the owner-only refusal", async () => {
+    teamRole = null;
+    expect(await importContacts("c1", { ok: false }, form())).toEqual({ ok: false, message: "Only your charity's owner can import donors. Nothing was imported." });
+    expect(stored).toEqual([]);
   });
 });

@@ -147,10 +147,16 @@ async function loadLive(userId: string): Promise<Live> {
     })(),
     (async () => {
       const columns = "id, amount_cents, contribution_cents, status, needs_gateway_sync, failed_attempts, ended_reason, next_charge_at, charities(slug, name_en)";
-      // Whether the donor covers the card charge (readable since migration 20261118120001). A server without that
-      // migration yet refuses the column: read the rest rather than lose the whole list.
-      const withCover = await db.from("recurring_donations").select(`${columns}, covers_card_charge`).in("donor_id", donorIds);
-      return withCover.error ? db.from("recurring_donations").select(columns).in("donor_id", donorIds) : withCover;
+      // Whether the donor covers the card charge (readable since migration 20261118120001) and whether Givezy holds it
+      // for a disputed payment (20261026000001); the card charge agreed when it was set up and whether the rates have
+      // changed since (20261207000011). A server without a migration yet refuses its columns: read the rest rather
+      // than lose the whole list. Only that refusal: offline or any other error shows as a load error (the caller
+      // throws it), never a list read without the columns.
+      const read = (extra: string) => db.from("recurring_donations").select(`${columns}${extra}`).in("donor_id", donorIds);
+      const full = await read(", covers_card_charge, held_reason, card_charge_cents, card_charge_changed_at");
+      if (!full.error || !isMissingColumn(full.error, ["card_charge_cents", "card_charge_changed_at"])) return full;
+      const withCover = await read(", covers_card_charge, held_reason");
+      return withCover.error && isMissingColumn(withCover.error, ["covers_card_charge", "held_reason"]) ? read("") : withCover;
     })(),
     db
       .from("s18a_receipts")
@@ -473,10 +479,16 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.auth.getSession();
     return data.session?.access_token ?? null;
   }, [status]);
+  // Never throws (crash check 08/12/2026): a phone whose secure storage failed left delete-account stuck on its
+  // working state. No token asks the person to sign in again, which is the right answer there.
   const deletionToken = useCallback(async () => {
     if (!supabase || !mayDeleteAs(status)) return null;
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
+    try {
+      const { data } = await supabase.auth.getSession();
+      return data.session?.access_token ?? null;
+    } catch {
+      return null;
+    }
   }, [status]);
 
   // Stable, so the delete screen can turn it off when it closes (and only then).

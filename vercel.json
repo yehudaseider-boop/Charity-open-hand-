@@ -16,6 +16,10 @@
     {
       "path": "/api/jobs/nightly",
       "schedule": "30 0 * * *"
+    },
+    {
+      "path": "/api/jobs/nightly-cleanup",
+      "schedule": "45 0 * * *"
     }
   ]
 }

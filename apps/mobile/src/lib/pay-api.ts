@@ -282,6 +282,19 @@ export async function requestNewCardPage(site: string, recurringId: string, toke
   return { ok: false, message: r.ok ? NETWORK : (r.message ?? NETWORK) };
 }
 
+export type CardChargeReply = { ok: true; kind: "agreed" | "stopped" | "undone"; totalCents: number; undoable: boolean } | { ok: false; message: string; reason?: string };
+
+/**
+ * The donor's answer when the card charge on a monthly donation changed since they agreed (07/12/2026): agree to the
+ * new amount, stop covering the card charge, or undo an agreement just made. `seenCents` is the monthly amount the app
+ * showed for that choice; our server checks it again and changes nothing if it differs.
+ */
+export async function answerCardCharge(site: string, recurringId: string, choice: "agree" | "stop" | "undo", seenCents: number | null, token: string, post: Post = fetchPost): Promise<CardChargeReply> {
+  const r = await call<{ ok: boolean; kind?: unknown; totalCents?: unknown; undoable?: unknown; message?: string; reason?: unknown }>(post, api(site, "monthly-charge"), { id: recurringId, choice, ...(seenCents === null ? {} : { seenCents }) }, token);
+  if (r.ok && (r.kind === "agreed" || r.kind === "stopped" || r.kind === "undone") && typeof r.totalCents === "number") return { ok: true, kind: r.kind, totalCents: r.totalCents, undoable: r.undoable === true };
+  return { ok: false, message: r.ok ? NETWORK : (r.message ?? NETWORK), ...(typeof r.reason === "string" ? { reason: r.reason } : {}) };
+}
+
 /**
  * A short-lived download link for one of the signed-in donor's own s18A receipts (11/11/2026). Our server checks the
  * receipt is theirs and hands back a link to that one PDF that works for 60 seconds, so the donor isn't asked to sign

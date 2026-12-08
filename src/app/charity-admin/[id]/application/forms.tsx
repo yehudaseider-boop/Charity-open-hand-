@@ -3,6 +3,7 @@
 import { ActionForm } from "@/components/forms/action-form";
 import { DateField, FileField, SelectField, TextField } from "@/components/forms/fields";
 import { bankNames, documentTypes } from "@/lib/charity/validation";
+import { DETAILS_HIDDEN } from "@/lib/charity/permissions";
 import type { FormState } from "@/lib/form";
 
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
@@ -56,10 +57,15 @@ export function ContactForm({ action, priv }: {
   );
 }
 
-/** The contact details for an admin who isn't the owner: shown, not editable (only the owner can change them). */
-export function ContactReadOnly({ priv }: {
+/**
+ * The contact details for an admin who isn't the owner: shown, not editable (only the owner can change them). A viewer
+ * doesn't see them at all (Yehuda, 07/12/2026): `hidden` shows the plain line instead.
+ */
+export function ContactReadOnly({ priv, hidden = false }: {
   priv: { contact_name: string | null; contact_email: string | null; contact_phone: string | null } | null;
+  hidden?: boolean;
 }) {
+  if (hidden) return <p className="text-sm text-muted">{DETAILS_HIDDEN}</p>;
   const rows: [string, string | null | undefined][] = [
     ["Full name", priv?.contact_name],
     ["Email", priv?.contact_email],

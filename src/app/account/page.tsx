@@ -8,15 +8,19 @@ import { requireViewer } from "@/lib/auth";
 import { formatDate, taxYearFor, taxYearLabel, taxYearName } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-import { monthlyCardCharge } from "@/lib/donations/card-charge";
+import { AGREED_CHARGE_COLUMNS, chargeChangedNow, isMissingColumnError, monthlyChargeOf } from "@/lib/donations/agreed-card-charge";
 import { MonthlyButton } from "./monthly-button";
-import { isMonthlyChange, monthlyResult as monthlyResultFor } from "@/lib/donations/monthly-result";
+import { isMonthlyChange, monthlyResult as monthlyResultFor, RESUME_REFUSED_HELD } from "@/lib/donations/monthly-result";
 import { MonthlyIdForm } from "./monthly-id-form";
 import { needsIdNudge, type SourceDetails } from "@/lib/donations/monthly-id-nudge";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadTaxPack } from "@/lib/tax-pack/load";
 import type { TaxPack } from "@/lib/tax-pack/build";
-import { DECLINED_REASON, NEW_CARD_NOT_REUSABLE } from "@/lib/donations/monthly-reasons";
+import { cardChargeChangedWords, DECLINED_REASON, DISPUTE_HELD_WORDS, NEW_CARD_NOT_REUSABLE } from "@/lib/donations/monthly-reasons";
+import { SupportContact } from "@/components/legal";
+import { offerFor } from "@/lib/donations/card-charge-choice";
+import { AGREE_LABEL, CHARGE_ASK_TITLE, chargeAskWords, chargeDoneWords, chargeRefusedWords, STOP_LABEL, stopConfirmWords, stopHintWords } from "@/lib/donations/card-charge-words";
+import { CardChargeChoice, CardChargeUndo } from "./card-charge-buttons";
 import { listS18aToComplete, type GiftNeedingS18a } from "@/lib/donations/s18a-complete";
 import { missingWords } from "@/lib/donations/s18a-details";
 import { S18aDetailsForm } from "@/components/s18a-details-form";
@@ -25,7 +29,7 @@ export const metadata: Metadata = { title: "Account", robots: { index: false, fo
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const viewer = await requireViewer();
-  const { denied, monthly: monthlyResult, m: changedId, receipt: receiptResult } = await searchParams;
+  const { denied, monthly: monthlyResult, m: changedId, receipt: receiptResult, charge: chargeResult, u: undoParam } = await searchParams;
 
   // Only the receipts that belong to this person as a donor (not every receipt
   // of a charity they manage).
@@ -40,14 +44,37 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         .order("issued_at", { ascending: false })
     : { data: [], error: null };
 
-  const { data: monthlyGifts, error: monthlyError } = donorIds.length
-    ? await supabase
-        .from("recurring_donations")
-        .select("id, amount_cents, contribution_cents, covers_card_charge, status, next_charge_at, card_last4, ended_reason, failed_attempts, held_reason, wants_18a, first_donation_id, id_number_carry_last4, charities(name_en, slug)")
-        .in("donor_id", donorIds)
-        .in("status", ["active", "paused", "failed"])
-        .order("created_at", { ascending: false })
-    : { data: [], error: null };
+  type MonthlyRow = {
+    id: string;
+    amount_cents: number | string;
+    contribution_cents: number | string;
+    covers_card_charge: boolean | null;
+    /** The card charge agreed when it was set up, and whether the rates have changed since (07/12/2026). */
+    card_charge_cents?: number | string | null;
+    card_charge_changed_at?: string | null;
+    status: string;
+    next_charge_at: string | null;
+    card_last4: string | null;
+    ended_reason: string | null;
+    failed_attempts: number;
+    held_reason: string | null;
+    wants_18a: boolean;
+    first_donation_id: string | null;
+    id_number_carry_last4: string | null;
+    charities: { name_en: string; slug: string } | { name_en: string; slug: string }[] | null;
+  };
+  const readMonthly = (extra: string) =>
+    supabase
+      .from("recurring_donations")
+      .select(`id, amount_cents, contribution_cents, covers_card_charge, status, next_charge_at, card_last4, ended_reason, failed_attempts, held_reason, wants_18a, first_donation_id, id_number_carry_last4, charities(name_en, slug)${extra}`)
+      .in("donor_id", donorIds)
+      .in("status", ["active", "paused", "failed"])
+      .order("created_at", { ascending: false });
+  // The agreed card charge's columns come with a database change (07/12/2026): until it has run, read without them.
+  let monthlyRead = donorIds.length ? await readMonthly(`, ${AGREED_CHARGE_COLUMNS}`) : { data: [], error: null };
+  if (donorIds.length && monthlyRead.error && isMissingColumnError(monthlyRead.error)) monthlyRead = await readMonthly("");
+  const monthlyGifts = monthlyRead.data as unknown as MonthlyRow[] | null;
+  const monthlyError = monthlyRead.error;
   // A section that could not be read says so, rather than looking empty (nothing changed; a refresh tries again).
   const receiptsFailed = Boolean(donorsError || receiptsError);
   const monthlyFailed = Boolean(donorsError || monthlyError);
@@ -118,8 +145,24 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           </div>
         );
       })() : null}
+      {typeof chargeResult === "string" ? (() => {
+        // The card charge question's answer (07/12/2026): what happened, Undo right after agreeing, or why nothing changed.
+        const changed = typeof changedId === "string" ? (monthlyGifts ?? []).find((g) => g.id === changedId) : undefined;
+        const charity = changed ? ((Array.isArray(changed.charities) ? changed.charities[0] : changed.charities) as { name_en: string } | null) : null;
+        if ((chargeResult === "agreed" || chargeResult === "stopped" || chargeResult === "undone") && changed) {
+          const next = changed.status === "active" && changed.next_charge_at ? formatDate(changed.next_charge_at) : null;
+          return (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-success-soft p-3 text-sm text-success">
+              <p className="min-w-0" dir="auto">{chargeDoneWords(chargeResult, formatRand(monthlyTotal(changed)), charity?.name_en ?? null, next)}</p>
+              {chargeResult === "agreed" && undoParam !== "0" ? <CardChargeUndo id={changed.id} /> : null}
+            </div>
+          );
+        }
+        return <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">{chargeRefusedWords(chargeResult)}{chargeResult === "too_late" ? <> <HelpLine /></> : null}</p>;
+      })() : null}
       {receiptResult === "unavailable" ? <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">That s18A receipt isn&apos;t available. It may have been withdrawn or not be ready yet. Your receipts are listed below.</p> : null}
       {monthlyResult === "error" ? <p role="status" className="rounded-control bg-danger-soft p-3 text-sm text-danger">We couldn&apos;t change that monthly donation. Please try again.</p> : null}
+      {monthlyResult === "held" ? <p role="status" className="rounded-control bg-warning-soft p-3 text-sm text-warning">{RESUME_REFUSED_HELD} <HelpLine /></p> : null}
       {denied ? (
         <div className="space-y-2 rounded-control bg-danger-soft p-3 text-sm text-danger">
           <p>You don&apos;t have access to that page with this account{viewer.email ? ` (${viewer.email})` : ""}.</p>
@@ -223,10 +266,49 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
                   <p className="text-muted">
                     {m.status === "active" && m.failed_attempts > 0 ? "Your card was declined this month. We'll try it again, or you can put in a new card. " : null}
                     {m.status === "active" && m.next_charge_at ? `${m.failed_attempts > 0 ? "Next try" : "Next payment"} on ${formatDate(m.next_charge_at)}` : null}
-                    {m.status === "paused" ? (m.held_reason ? "Paused while a payment on it is looked into. Nothing is collected, and Givezy will be in touch. You can still cancel it." : "Paused. Nothing is collected until you resume.") : null}
+                    {m.status === "paused" ? (m.held_reason ? "Paused by Givezy" : "Paused. Nothing is collected until you resume.") : null}
                     {m.status === "failed" ? (m.ended_reason === NEW_CARD_NOT_REUSABLE ? "Stopped: the card you put in can't be used for monthly payments. Start a new monthly donation on the charity's page to carry on." : "Stopped: we could not collect it from your card. Put in a new card to carry it on.") : null}
                     {m.card_last4 && m.status !== "failed" ? ` · Card ending ${m.card_last4}` : null}
                   </p>
+                  {m.status === "paused" && m.held_reason ? (
+                    // Held by Givezy for a disputed payment (07/12/2026): why, that nothing is charged, and how to reach a person, instead of Resume.
+                    <p className="mt-2 rounded-control bg-warning-soft p-3 text-warning">{DISPUTE_HELD_WORDS} <HelpLine /></p>
+                  ) : null}
+                  {(m.status === "active" || m.status === "paused") ? (() => {
+                    // The rates changed since they agreed (07/12/2026): still the agreed amount until they choose, said
+                    // plainly, with the choice. With no rates known to work out the new amount, only the plain note.
+                    const offer = offerFor(m);
+                    if (offer) {
+                      const charityName = charity?.name_en ?? null;
+                      const contribution = Number(m.contribution_cents);
+                      const [said, until] = chargeAskWords({
+                        gift: formatRand(Number(m.amount_cents)),
+                        contribution: contribution > 0 ? formatRand(contribution) : null,
+                        agreedCharge: formatRand(offer.agreedChargeCents),
+                        todayCharge: formatRand(offer.todayChargeCents),
+                        agreedTotal: formatRand(offer.agreedTotalCents),
+                        newTotal: formatRand(offer.newTotalCents),
+                        withoutCoverTotal: formatRand(offer.withoutCoverTotalCents),
+                      });
+                      return (
+                        <div className="mt-2 space-y-2 rounded-control bg-honey-soft p-3">
+                          <p className="font-display font-bold text-indigo">{CHARGE_ASK_TITLE}</p>
+                          <p>{said}</p>
+                          <p>{until}</p>
+                          <CardChargeChoice
+                            id={m.id}
+                            agreeLabel={AGREE_LABEL(formatRand(offer.newTotalCents))}
+                            agreeSeen={offer.newTotalCents}
+                            stopLabel={STOP_LABEL}
+                            stopSeen={offer.withoutCoverTotalCents}
+                            stopConfirm={stopConfirmWords(formatRand(offer.withoutCoverTotalCents), charityName)}
+                          />
+                          <p className="text-muted" dir="auto">{stopHintWords(formatRand(offer.withoutCoverTotalCents), charityName)}</p>
+                        </div>
+                      );
+                    }
+                    return chargeChangedNow(m) ? <p className="mt-2 rounded-control bg-honey-soft p-3">{cardChargeChangedWords(formatRand(monthlyTotal(m)))}</p> : null;
+                  })() : null}
                   <div className="mt-2 flex flex-wrap gap-3">
                     {(m.status === "failed" && m.ended_reason === DECLINED_REASON) || (m.status === "active" && m.failed_attempts > 0) ? (
                       <Link href={`/monthly/new-card?m=${m.id}`} className="pressable inline-flex min-h-11 items-center rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-brand-contrast">
@@ -341,12 +423,15 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   );
 }
 
+/** How to reach a person, under a problem: the shared contact line (email, and WhatsApp when there is one). */
+function HelpLine() {
+  return <>Questions: <SupportContact />.</>;
+}
+
 /**
  * What each month collects: the gift, the contribution to Givezy and, when the donor chose to cover it, the card
- * charge at today's rates (as the monthly run and the confirmation email work it out). The app shows the same.
+ * charge they agreed to (07/12/2026; today's for one set up before that was saved), as the monthly run collects it.
  */
-function monthlyTotal(m: { amount_cents: number | string; contribution_cents: number | string; covers_card_charge?: boolean | null }): number {
-  const amount = Number(m.amount_cents);
-  const contribution = Number(m.contribution_cents);
-  return amount + contribution + monthlyCardCharge(amount, contribution, m.covers_card_charge === true);
+function monthlyTotal(m: { amount_cents: number | string; contribution_cents: number | string; covers_card_charge?: boolean | null; card_charge_cents?: number | string | null }): number {
+  return Number(m.amount_cents) + Number(m.contribution_cents) + monthlyChargeOf(m).cents;
 }

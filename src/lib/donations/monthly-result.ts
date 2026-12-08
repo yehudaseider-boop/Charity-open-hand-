@@ -56,3 +56,7 @@ export function monthlyResultTitle(r: MonthlyResult, charityName: string | null)
   const name = charityName?.replace(/\s+/g, " ").trim();
   return `${r.lead}${name ? ` to ${name}` : ""}${r.end}`;
 }
+
+/** What the account page says when Resume was refused because Givezy holds the monthly donation (07/12/2026). */
+export const RESUME_REFUSED_HELD =
+  "We couldn't resume that monthly donation, so nothing was charged. Givezy has paused it because a payment on it was disputed with your bank, and it stays paused until we have looked into it.";

@@ -17,8 +17,13 @@ export const CHARITY_FIELDS =
 
 export const PRIVATE_FIELDS =
   "charity_id, contact_name, contact_email, contact_phone, bank_name, bank_account_holder, bank_account_last4, bank_branch_code, bank_verified_at, notify_donations";
-/** What every member reads as themselves; the bank columns are closed to browsers (migration 20261110000009). */
+/**
+ * What the dashboard reads for every member, by the server after the access check (07/12/2026; it was read as the
+ * person, but a viewer can no longer read the row: migration 20261207000020). The contact columns are blanked for a role
+ * without "details" (a viewer); the bank columns are closed to browsers (migration 20261110000009).
+ */
 const MEMBER_PRIVATE_FIELDS = "charity_id, contact_name, contact_email, contact_phone, notify_donations";
+const NO_CONTACT = { contact_name: null, contact_email: null, contact_phone: null };
 const BANK_FIELDS = "bank_name, bank_account_holder, bank_account_last4, bank_branch_code, bank_verified_at";
 const NO_BANK = { bank_name: null, bank_account_holder: null, bank_account_last4: null, bank_branch_code: null, bank_verified_at: null };
 
@@ -28,6 +33,8 @@ export type PrivateRow = {
   bank_verified_at: string | null; notify_donations: boolean | null;
   /** A bank account is saved (the account itself is only filled in for the owner and finance). */
   bank_set: boolean;
+  /** A contact person and email are saved (the details themselves are left out for a viewer). */
+  contact_set: boolean;
 };
 
 export type CharityDocument = {
@@ -70,6 +77,9 @@ export const loadCharityForManager = cache(async function loadCharityForManager(
   // that check. Everyone else gets the same shape with the bank left empty, and pages say who can see it.
   // Whether a bank account is saved (for the application's checklist) is known to everyone; the account itself isn't.
   const canBank = can(roleRead.role, "bank_view");
+  // The charity's own contact person, email and phone: everyone but a viewer (Yehuda, 07/12/2026). Whether they are
+  // saved (the application's checklist) is known to everyone, as with the bank account.
+  const canDetails = can(roleRead.role, "details");
 
   // The rest in one trip, side by side (24/11/2026: the bank row and the bank letter used to wait for the others and
   // then for each other, three trips where one does).
@@ -77,23 +87,30 @@ export const loadCharityForManager = cache(async function loadCharityForManager(
     // Gateway and mandate fields are closed to every client, so the server reads
     // the charity row itself, now that it knows this person manages it.
     admin.from("charities").select(CHARITY_FIELDS).eq("id", id).maybeSingle(),
-    supabase.from("charity_private").select(MEMBER_PRIVATE_FIELDS).eq("charity_id", id).maybeSingle(),
-    supabase
-      .from("charity_documents")
-      .select("id, document_type, file_name, storage_path, signed_on, uploaded_at")
-      .eq("charity_id", id)
-      .order("uploaded_at"),
+    admin.from("charity_private").select(MEMBER_PRIVATE_FIELDS).eq("charity_id", id).maybeSingle(),
+    // The documents themselves: everyone but a viewer (Yehuda, 07/12/2026), read as the person (row-level security
+    // decides, and keeps the bank letter to the owner and finance). For a viewer, only which kinds are uploaded (the
+    // checklist), read by the server: that works the same before and after 20261207000021 closes them to viewers.
+    canDetails
+      ? supabase
+          .from("charity_documents")
+          .select("id, document_type, file_name, storage_path, signed_on, uploaded_at")
+          .eq("charity_id", id)
+          .order("uploaded_at")
+      : admin.from("charity_documents").select("document_type").eq("charity_id", id),
     supabase.from("charity_categories").select("category_id").eq("charity_id", id),
     admin.from("charity_private").select(BANK_FIELDS).eq("charity_id", id).maybeSingle(),
     // Which documents are uploaded, for the application's checklist: the bank confirmation letter is only shown to
     // the owner and finance (team roles), but everyone who may submit needs to know it's there.
-    canBank ? null : admin.from("charity_documents").select("id").eq("charity_id", id).eq("document_type", "bank_confirmation").limit(1),
+    canBank || !canDetails ? null : admin.from("charity_documents").select("id").eq("charity_id", id).eq("document_type", "bank_confirmation").limit(1),
   ]);
   if (charity.error) throw charity.error;
   if (!charity.data) notFound();
 
+  if (priv.error) throw priv.error;
   let bank: Record<string, unknown> = NO_BANK;
   let bankSet = false;
+  const contactSet = Boolean(priv.data?.contact_name && priv.data?.contact_email);
   if (priv.data) {
     if (bankRow.error) throw bankRow.error;
     const data = bankRow.data as Record<string, unknown> | null;
@@ -101,8 +118,9 @@ export const loadCharityForManager = cache(async function loadCharityForManager(
     if (canBank) bank = data ?? NO_BANK;
   }
 
-  const documents = (docs.data ?? []) as CharityDocument[];
-  let documentTypes = documents.map((d) => d.document_type);
+  if (docs.error) throw docs.error;
+  const documents = canDetails ? ((docs.data ?? []) as CharityDocument[]) : [];
+  let documentTypes = canDetails ? documents.map((d) => d.document_type) : [...new Set(((docs.data ?? []) as { document_type: DocumentType }[]).map((d) => d.document_type))];
   if (letter) {
     if (letter.error) throw letter.error;
     if (letter.data?.length && !documentTypes.includes("bank_confirmation")) documentTypes = [...documentTypes, "bank_confirmation"];
@@ -111,8 +129,9 @@ export const loadCharityForManager = cache(async function loadCharityForManager(
   return {
     charity: charity.data,
     documentTypes,
-    priv: priv.data ? ({ ...priv.data, ...bank, bank_set: bankSet } as Record<string, unknown> as PrivateRow) : null,
+    priv: priv.data ? ({ ...priv.data, ...(canDetails ? {} : NO_CONTACT), ...bank, bank_set: bankSet, contact_set: contactSet } as Record<string, unknown> as PrivateRow) : null,
     canBank,
+    canDetails,
     documents,
     categoryIds: (cats.data ?? []).map((c) => c.category_id as string),
   };

@@ -1,3 +1,5 @@
+> **Replaced 07/12/2026** by `docs/store-review-notes.md` (draft for Yosef). Kept for its history.
+
 # App review notes (DRAFT, 25/11/2026)
 
 Ready-to-paste text for the "Notes for reviewers" box in App Store Connect (App Review Information) and the Play Console (App access, and the notes field). Draft only: Yehuda reads it, fills in the two placeholders on the day he pastes it, and Yosef checks anything legal.
@@ -27,7 +29,7 @@ The account is a new, empty donor account made for review. It has no gifts, no r
 
 **Support.** hello@givezy.co.za, or WhatsApp 078 616 0489 (South African number). Privacy policy: https://givezy.co.za/privacy
 
-**Donations and the optional contribution.** In this version, donations are made in the browser only. Donors may add an optional contribution to Givezy's running costs on top of their gift; it is clearly separate and can be set to zero.
+**Donations.** In this version, donations are made in the browser only. Donors who come from the app are not offered a contribution to Givezy (since 04/12/2026; only the optional card-charge cover, which goes to the charity).
 
 ---
 

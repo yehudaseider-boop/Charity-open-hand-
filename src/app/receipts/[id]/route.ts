@@ -53,12 +53,19 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/receipts/[id
   const { data, error } = await createAdminClient().storage.from("receipts").createSignedUrl(receipt.pdf_path, 60, { download: true });
   if (error || !data) return unavailable();
 
-  await logAudit({
-    actorUserId: user.id,
-    action: "receipt.downloaded",
-    entityType: "s18a_receipt",
-    entityId: receipt.id,
-    details: { charity_id: receipt.charity_id },
-  });
+  // Every download is recorded. If the record can't be written, the receipt isn't handed out, and the person gets the
+  // same plain "unavailable" message as for any other problem, not a bare error page (crash check 08/12/2026).
+  try {
+    await logAudit({
+      actorUserId: user.id,
+      action: "receipt.downloaded",
+      entityType: "s18a_receipt",
+      entityId: receipt.id,
+      details: { charity_id: receipt.charity_id },
+    });
+  } catch (e) {
+    console.error("[receipts] download not recorded, so not handed out", e instanceof Error ? e.message : e);
+    return unavailable();
+  }
   return NextResponse.redirect(data.signedUrl);
 }

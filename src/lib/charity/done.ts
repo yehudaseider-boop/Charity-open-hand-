@@ -75,7 +75,16 @@ export type ActionKind =
 export const ASK_FIRST: ActionKind[] = ["application_submitted", "thank_you_sent", "donor_thanked", "gifts_removed", "proof_removed", "member_removed", "appeal_sent", "contacts_removed", "certificate_declined", "s18a_reminders_sent", "donors_thanked"];
 
 export type Details = Record<string, string | number | boolean | null | undefined>;
-export type Context = { base: string; publicUrl: string | null; approved: boolean };
+export type Context = {
+  base: string;
+  publicUrl: string | null;
+  approved: boolean;
+  /**
+   * True only for someone who may see the charity's contact details (permission "details": not a viewer, 07/12/2026).
+   * Left out, the sentences don't name the contact's email address or phone number.
+   */
+  details?: boolean;
+};
 /** "Bank confirmation letter" -> "bank confirmation letter", but "NPO registration certificate" stays as it is. */
 export const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
 
@@ -85,6 +94,15 @@ export type Done = { what: string; next: { label: string; href: string } | null 
 const stop = (s: string) => (/[.!?][\u2066-\u2069]*$/.test(s) ? s : `${s}.`);
 
 const quote = (s: unknown) => `"${String(s ?? "").trim() || "it"}"`;
+
+/**
+ * Where donors' replies go: the charity's contact email (recorded with the thank-you), named only for someone who may
+ * see the charity's contact details (not a viewer, 07/12/2026).
+ */
+function replyLine(d: Details, c: Context): string {
+  if (!d.replyTo) return "";
+  return c.details ? ` If they reply, it goes to ${String(d.replyTo)}.` : " If they reply, it goes to your charity's contact email.";
+}
 
 function seePage(c: Context, otherwise: { label: string; href: string }) {
   return c.approved && c.publicUrl ? { label: "See your page as donors see it", href: c.publicUrl } : otherwise;
@@ -161,8 +179,8 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
       return { what: "Your charity's SARS details are saved. They go in your IT3(d) files from now on.", next: { label: "Check your SARS submission again", href: `${c.base}/receipts/sars` } };
     case "contact_saved":
       return c.approved
-        ? { what: `Your contact person is saved. We'll email ${d.email ? String(d.email) : "them"} about your charity.`, next: { label: "Back to your overview", href: c.base } }
-        : { what: `Your contact person is saved. We'll email ${d.email ? String(d.email) : "them"} about your application.`, next: { label: "Next: your bank account", href: app("bank") } };
+        ? { what: `Your contact person is saved. We'll email ${c.details && d.email ? String(d.email) : "them"} about your charity.`, next: { label: "Back to your overview", href: c.base } }
+        : { what: `Your contact person is saved. We'll email ${c.details && d.email ? String(d.email) : "them"} about your application.`, next: { label: "Next: your bank account", href: app("bank") } };
     case "bank_saved":
       return { what: `Your bank account ending ${String(d.last4 ?? "")} is saved. We check it before you go live.`, next: { label: "Next: upload your documents", href: app("documents") } };
     case "document_uploaded":
@@ -211,13 +229,13 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
     }
     case "donor_thanked":
       return {
-        what: `Your thank-you went to ${nameOf(d, "your donor")}.${d.replyTo ? ` If they reply, it goes to ${String(d.replyTo)}.` : ""}`,
+        what: `Your thank-you went to ${nameOf(d, "your donor")}.${replyLine(d, c)}`,
         next: { label: "Back to your donors", href: `${c.base}/donors` },
       };
     case "donors_thanked": {
       // The sentences are written when the thank-yous go (names isolated there), so the panel says exactly what happened.
       const sent = Number(d.sent ?? 0);
-      const reply = sent && d.replyTo ? ` If they reply, it goes to ${String(d.replyTo)}.` : "";
+      const reply = sent ? replyLine(d, c) : "";
       return {
         what: `${sent ? stop(`Your thank-you went to ${String(d.sentNames ?? plural(sent, "donor"))}`) : "Nobody was sent a thank-you."}${reply}${d.leftOut ? ` ${String(d.leftOut)}` : ""}`,
         next: d.laterId && d.laterName
@@ -299,7 +317,7 @@ export function describeDone(kind: ActionKind, d: Details, c: Context): Done {
     case "certificate_declined": {
       const emailed = String(d.emailed ?? "");
       const told =
-        emailed === "sent" ? `We've emailed them to contact you on ${String(d.phone ?? "your number")} or ${String(d.email ?? "your email")}.`
+        emailed === "sent" ? (c.details ? `We've emailed them to contact you on ${String(d.phone ?? "your number")} or ${String(d.email ?? "your email")}.` : "We've emailed them your charity's contact details, so they can contact you.")
         : emailed === "no_address" ? "We have no email address for them, so please contact them yourself."
         : emailed === "unknown" ? "The connection dropped while emailing them, so we can't tell whether it reached them. To be safe it won't be sent again: contact them yourself if you're not sure."
         : "The email to them hasn't gone yet: open the receipt and press Send the email again, or contact them yourself.";

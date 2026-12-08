@@ -31,6 +31,7 @@ export default async function MfaPage({ searchParams }: PageProps<"/mfa">) {
   const error =
     sp.error === "code" ? "That code didn't work. Check the code and try again."
     : sp.error === "busy" ? "Too many tries. Please wait 15 minutes and try again."
+    : sp.error === "locked" ? "Too many wrong codes today, so this sign-in is paused for 24 hours to keep the account safe. If that wasn't you, email hello@givezy.co.za."
     : null;
 
   return (

@@ -11,7 +11,7 @@ import { CharityBadges } from "@/components/charity-badges";
 import { Info } from "@/components/info";
 import { canIssue18a } from "@/lib/charities";
 import { donatableFrom } from "@/lib/donations/charity";
-import { loadListedCharity, loadPublicFocusToday, loadPublicOpenCampaigns, loadPublicStories } from "@/lib/charity/public-cache";
+import { loadListedCharity, loadPublicFocusToday, loadPublicOpenCampaignsOrNone, loadPublicStories } from "@/lib/charity/public-cache";
 import { videoFrom } from "@/lib/charity/video";
 import { sourceTag, withSource } from "@/lib/donations/source";
 import { initials } from "@/lib/charity/initials";
@@ -46,7 +46,7 @@ export async function CharityPageBody({ slug, src, look = "boxes" }: { slug: str
   // focus's dates are checked now too, so neither waits for the cache to expire.
   const donatable = donatableFrom(charity);
   const [{ photos, updates }, campaigns, focus] = await Promise.all([
-    loadPublicStories(charity.slug, charity.id, 5), loadPublicOpenCampaigns(charity.slug, charity.id),
+    loadPublicStories(charity.slug, charity.id, 5), loadPublicOpenCampaignsOrNone(charity.slug, charity.id),
     // The charity's own focus is a bonus: if it can't be read, the page shows without it.
     loadPublicFocusToday(charity.slug, charity.id, jhbToday()),
   ]);

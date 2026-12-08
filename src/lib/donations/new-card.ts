@@ -8,12 +8,13 @@ import { GatewayError } from "@/lib/gateway/types";
 import { legalConfig } from "@/config/legal";
 import { platformConfig } from "@/config/platform";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { loadDonatableCharity } from "./charity";
+import { loadDonatableCharityById } from "./charity";
 import { issueConfirmationToken } from "./confirmation-access";
 import { createMonthlyGift } from "./monthly-store";
 import { DECLINED_REASON, NEW_CARD_NOT_REUSABLE } from "./monthly-reasons";
 import { MAX_ATTEMPTS, addMonths, attemptDonationId, chargeTime, periodOf, type Period } from "./schedule";
-import { monthlyCardCharge } from "./card-charge";
+import { cardChargeRates, monthlyCardCharge } from "./card-charge";
+import { isMissingColumnError, monthlyChargeOf } from "./agreed-card-charge";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 
@@ -99,6 +100,8 @@ export type NewCardOffer =
   | {
       ok: true;
       recurringId: string;
+      /** The charity this monthly donation pays, found again by this id before any payment page opens. */
+      charityId: string;
       charityName: string;
       charitySlug: string;
       amountCents: number;
@@ -130,6 +133,8 @@ type Row = {
   amount_cents: number | string;
   contribution_cents: number | string;
   covers_card_charge?: boolean | null;
+  /** The card charge agreed when it was set up (07/12/2026); missing before its migration, null for older ones. */
+  card_charge_cents?: number | string | null;
   card_last4: string | null;
   charge_day: number;
   last_paid_period: string | null;
@@ -139,15 +144,20 @@ type Row = {
   ended_reason: string | null;
   first_donation_id: string | null;
   gateway: string;
-  charities: { slug: string; name_en: string } | null;
+  charities: { id: string; slug: string; name_en: string } | null;
 };
 
 async function readMonthly(recurringId: string): Promise<Row | null> {
-  const { data, error } = await createAdminClient()
-    .from("recurring_donations")
-    .select("id, status, amount_cents, contribution_cents, covers_card_charge, card_last4, charge_day, last_paid_period, attempt_period, failed_attempts, last_attempt_at, ended_reason, first_donation_id, gateway, charities(slug, name_en)")
-    .eq("id", recurringId)
-    .maybeSingle();
+  const read = (extra: string) =>
+    createAdminClient()
+      .from("recurring_donations")
+      .select(`id, status, amount_cents, contribution_cents, covers_card_charge, card_last4, charge_day, last_paid_period, attempt_period, failed_attempts, last_attempt_at, ended_reason, first_donation_id, gateway, charities(id, slug, name_en)${extra}`)
+      .eq("id", recurringId)
+      .maybeSingle();
+  // The agreed card charge (07/12/2026); before its migration has run, read without it (today's charge, as before).
+  let r = await read(", card_charge_cents");
+  if (r.error && isMissingColumnError(r.error)) r = await read("");
+  const { data, error } = r;
   if (error) throw new Error(`Could not read the monthly donation: ${error.message}`);
   return data as unknown as Row | null;
 }
@@ -237,7 +247,7 @@ export async function loadNewCardOffer(recurringId: string, now: Date, opts: { f
   // new monthly donation (a different card) is the way on. Never another payment for the month already paid.
   if (r.status === "failed" && r.ended_reason === NEW_CARD_NOT_REUSABLE) return { ok: false, reason: "start_again", charitySlug: r.charities.slug };
   if (!needsNewCard(r, now)) return { ok: false, reason: "not_needed" };
-  const charity = await loadDonatableCharity(r.charities.slug);
+  const charity = await loadDonatableCharityById(r.charities.id);
   if (!charity?.acceptingPayments) return { ok: false, reason: "charity_closed" };
   if (await heldForPerson(r, now)) return { ok: false, reason: "held" };
   if (await busy(r, now)) return { ok: false, reason: "busy" };
@@ -246,11 +256,23 @@ export async function loadNewCardOffer(recurringId: string, now: Date, opts: { f
   const amountCents = Number(r.amount_cents);
   const savedContributionCents = Number(r.contribution_cents ?? 0);
   const contributionCents = opts.fromApp ? 0 : savedContributionCents;
-  const cardChargeCents = monthlyCardCharge(amountCents, contributionCents, r.covers_card_charge === true);
-  const monthlyTotalCents = amountCents + savedContributionCents + monthlyCardCharge(amountCents, savedContributionCents, r.covers_card_charge === true);
+  // What later months collect: the card charge the donor agreed to (07/12/2026), or today's for an older one.
+  const rates = cardChargeRates();
+  const agreed = monthlyChargeOf(r, rates);
+  // The agreed charge is what is collected (07/12/2026). This payment carries it when it is the payment they agreed to:
+  // the same contribution, or a charge on the gift alone (`coverGiftOnly`), which leaving out the contribution doesn't
+  // change. When the app leaves out a contribution the charge may have been worked out on, this payment holds less, so
+  // it carries today's charge on what it holds, but never more than the agreed one; with no rates known, the agreed one
+  // (never none when a charge was agreed). `coverGiftOnly` is today's rule, not necessarily the one when they agreed:
+  // either way this stays at or below the agreed charge, never above it and never 0.
+  const sameCharge = contributionCents === savedContributionCents || rates?.coverGiftOnly === true;
+  const cardChargeCents =
+    sameCharge || !rates ? agreed.cents : Math.min(agreed.cents, monthlyCardCharge(amountCents, contributionCents, r.covers_card_charge === true, rates));
+  const monthlyTotalCents = amountCents + savedContributionCents + agreed.cents;
   return {
     ok: true,
     recurringId: r.id,
+    charityId: r.charities.id,
     charityName: r.charities.name_en,
     charitySlug: r.charities.slug,
     amountCents,
@@ -324,7 +346,7 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   const first = r?.first_donation_id ? await db.from("donation_checkout_details").select("email").eq("donation_id", r.first_donation_id).maybeSingle() : null;
   const email = first?.data?.email as string | undefined;
   if (!email) return { ok: false, reason: "gone" };
-  const charity = await loadDonatableCharity(offer.charitySlug);
+  const charity = await loadDonatableCharityById(offer.charityId);
   if (!charity?.acceptingPayments) return { ok: false, reason: "charity_closed" };
 
   // One payable page at a time (code review 07/12/2026). A page already handed to the donor stays payable at the

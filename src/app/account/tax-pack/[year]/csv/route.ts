@@ -15,7 +15,17 @@ export async function GET(_request: Request, ctx: RouteContext<"/account/tax-pac
   // Signed in and agreed to the current Terms, as for the page (otherwise it sends them to sign in).
   const viewer = await requireViewer(`/account/tax-pack/${year}`);
 
-  const pack = await loadTaxPack(viewer.userId, year);
+  // A read that fails gets a plain message, not a bare error page (crash check 08/12/2026).
+  let pack: Awaited<ReturnType<typeof loadTaxPack>>;
+  try {
+    pack = await loadTaxPack(viewer.userId, year);
+  } catch (e) {
+    console.error("[tax pack] spreadsheet not made", e instanceof Error ? e.message : e);
+    return new NextResponse("We couldn't make your tax pack spreadsheet just now. Nothing was changed. Please go back and try again in a minute.", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
   const rows = (pack?.lines ?? []).map((l) => [formatDate(l.paidAt), l.charityName, centsToPlain(l.cents), l.s18a ? "Yes" : "No", l.receipted ? "Yes" : "No", l.label ?? "", l.monthly ? "Yes" : "No", l.dedication ?? ""]);
   return new NextResponse(toCsv(HEADER, rows), {
     headers: {

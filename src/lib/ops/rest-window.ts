@@ -1,7 +1,7 @@
 /**
  * The scheduled jobs' weekly rest window (Yehuda, 06/12/2026: the site's automatic jobs keep running, except over the
  * weekly rest, until launch). From Friday 17:00 to Saturday 20:00 Johannesburg time, the same window as the working
- * rule in CLAUDE.md, the jobs in vercel.json (daily, monthly-giving, nightly) return straight away and do nothing. What
+ * rule in CLAUDE.md, the jobs in vercel.json (daily, monthly-giving, nightly, nightly-cleanup) return straight away and do nothing. What
  * was due waits for the first run after 20:00 on Saturday: every job picks up what is due by comparing with the time
  * it runs, never by "today" alone (tests/rest-window.test.ts proves it for monthly gifts).
  *

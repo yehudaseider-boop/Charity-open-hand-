@@ -47,3 +47,12 @@ describe("monthly donation results", () => {
     }
   });
 });
+
+describe("Resume refused while Givezy holds a monthly donation for a disputed payment (07/12/2026)", async () => {
+  const { RESUME_REFUSED_HELD } = await import("@/lib/donations/monthly-result");
+  it("says what didn't happen and why, plainly", () => {
+    expect(RESUME_REFUSED_HELD).toMatch(/^We couldn't resume that monthly donation, so nothing was charged\./);
+    expect(RESUME_REFUSED_HELD).toMatch(/disputed/);
+    expect(RESUME_REFUSED_HELD).not.toContain("!");
+  });
+});

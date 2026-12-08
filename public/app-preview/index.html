@@ -33,12 +33,13 @@
     <p>This is the real app running with made-up charities and gifts. Tap around: it is what donors will use at launch.</p>
     <p>Nothing here is saved or charged.</p>
   </div>
-  <div class="fit"><div class="phone"><iframe id="app" title="The Givezy app, with sample data" src="/app-preview/app/"></iframe></div></div>
+  <div class="fit"><div class="phone"><iframe id="app" title="The Givezy app, with sample data" src="/app-preview/app/?welcome=1"></iframe></div></div>
 </main>
 <script>
   // On a phone the app fills the screen (no frame, no pretend status bar); on a laptop it sits in an iPhone-shaped frame.
   var phone = window.matchMedia("(max-width: 480px)").matches;
-  document.getElementById("app").src = "/app-preview/app/" + (phone ? "" : "?preview=iphone");
+  // welcome=1: always open on the app's welcome, even for someone who tapped through it before (07/12/2026).
+  document.getElementById("app").src = "/app-preview/app/?welcome=1" + (phone ? "" : "&preview=iphone");
   // On a laptop or tablet the frame shrinks to fit the window, height first, then width (the text beside it goes on windows under 960 wide).
   function fit() {
     var small = window.matchMedia("(max-width: 480px)").matches;

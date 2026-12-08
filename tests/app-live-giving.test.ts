@@ -422,3 +422,87 @@ describe("isMissingColumn: reading without the part-refund columns only when the
     expect(isMissingColumn("offline", cols)).toBe(false);
   });
 });
+
+describe("the card charge the donor agreed to (07/12/2026)", () => {
+  // Made-up rates for the test: 3% + R1, no VAT on top, on the gift only.
+  const rates = { percentPpm: 30_000, fixedCents: 100, vatOnTopPpm: 0, coverGiftOnly: true };
+  const base = { id: "r1", amount_cents: 10_000, contribution_cents: 0, status: "active", next_charge_at: null, charities: charity, covers_card_charge: true };
+
+  it("shows the saved charge, even offline (no rates needed), and never today's in its place", async () => {
+    const { monthlyAmountLine } = await import("../apps/mobile/src/lib/live-giving");
+    const [r] = toRecurring([{ ...base, card_charge_cents: 450 }]);
+    expect(r.cardChargeCents).toBe(450);
+    expect(r.cardChargeUnknown).toBeUndefined();
+    expect(monthlyAmountLine(r)).toBe("R104.50 a month");
+    expect(r.cardChargeChanged).toBeUndefined();
+  });
+
+  it("rates that now give another charge: still the agreed one, and the screen is told so", async () => {
+    const { monthlyCardCharge } = await import("../src/lib/donations/card-charge");
+    const today = monthlyCardCharge(10_000, 0, true, rates);
+    const [r] = toRecurring([{ ...base, card_charge_cents: today + 50 }], { known: true, rates });
+    expect(r.cardChargeCents).toBe(today + 50);
+    expect(r.cardChargeChanged).toBe(true);
+    const [same] = toRecurring([{ ...base, card_charge_cents: today }], { known: true, rates });
+    expect(same.cardChargeChanged).toBeUndefined();
+    // The server's flag counts too, when the phone can't fetch the rates.
+    const [flagged] = toRecurring([{ ...base, card_charge_cents: today, card_charge_changed_at: "2026-12-15T06:30:00Z" }]);
+    expect(flagged.cardChargeChanged).toBe(true);
+  });
+
+  it("no rates known (none set, or another gateway's): never 'changed' on its own, only the server's earlier flag counts (review 07/12/2026)", () => {
+    const [none] = toRecurring([{ ...base, card_charge_cents: 450 }], { known: true, rates: null });
+    expect(none.cardChargeCents).toBe(450);
+    expect(none.cardChargeChanged).toBeUndefined();
+    const [flagged] = toRecurring([{ ...base, card_charge_cents: 450, card_charge_changed_at: "2026-12-15T06:30:00Z" }], { known: true, rates: null });
+    expect(flagged.cardChargeChanged).toBe(true);
+  });
+
+  it("today's rates win over a flag the monthly run left behind, as on the website", async () => {
+    const { monthlyCardCharge } = await import("../src/lib/donations/card-charge");
+    const today = monthlyCardCharge(10_000, 0, true, rates);
+    const [r] = toRecurring([{ ...base, card_charge_cents: today, card_charge_changed_at: "2026-12-15T06:30:00Z" }], { known: true, rates });
+    expect(r.cardChargeChanged).toBeUndefined();
+  });
+
+  it("says the amount agreed to a month in the website's words; with an amount added on our website, no figure that leaves it out", async () => {
+    const { monthlyChargeChangedNote } = await import("../apps/mobile/src/lib/live-giving");
+    const { cardChargeChangedWords } = await import("../src/lib/donations/monthly-reasons");
+    const { formatRand } = await import("../src/lib/money");
+    const [r] = toRecurring([{ ...base, card_charge_cents: 450 }]);
+    // The website's account page names gift + contribution + agreed charge: here R100 + R0 + R4.50.
+    expect(monthlyChargeChangedNote(r)).toBe(cardChargeChangedWords(formatRand(10_450)));
+    expect(monthlyChargeChangedNote(r)).toBe(
+      "The card charge has changed since you agreed to R104.50 a month. We still collect R104.50 a month, as you agreed, and Givezy will ask you before that changes.",
+    );
+    const [extra] = toRecurring([{ ...base, contribution_cents: 1_000, card_charge_cents: 450 }]);
+    expect(monthlyChargeChangedNote(extra)).toBe(cardChargeChangedWords(null));
+  });
+
+  it("an older monthly donation without a saved charge is worked out from today's rates, as before", async () => {
+    const { monthlyCardCharge } = await import("../src/lib/donations/card-charge");
+    const [r] = toRecurring([{ ...base, card_charge_cents: null }], { known: true, rates });
+    expect(r.cardChargeCents).toBe(monthlyCardCharge(10_000, 0, true, rates));
+    expect(r.cardChargeChanged).toBeUndefined();
+    const [offline] = toRecurring([base]);
+    expect(offline.cardChargeUnknown).toBe(true);
+  });
+});
+
+describe("a monthly donation Givezy holds for a disputed payment (07/12/2026)", () => {
+  const base = { id: "r1", amount_cents: 10_000, status: "paused", next_charge_at: null, charities: charity };
+  it("is marked held, so the screen shows why instead of Resume", () => {
+    expect(toRecurring([{ ...base, held_reason: "a payment was disputed" }])[0].heldByGivezy).toBe(true);
+    expect(toRecurring([base])[0].heldByGivezy).toBeUndefined();
+    expect(toRecurring([{ ...base, held_reason: null }])[0].heldByGivezy).toBeUndefined();
+  });
+  it("the words say why, that nothing is charged, and that only Givezy releases it", async () => {
+    const { DISPUTE_HELD_WORDS } = await import("../src/lib/donations/monthly-reasons");
+    // The status above it already says "Paused by Givezy", so the words don't repeat it (review 07/12/2026).
+    expect(DISPUTE_HELD_WORDS).toMatch(/^A payment on it was disputed with your bank \(a chargeback\)\./);
+    expect(DISPUTE_HELD_WORDS).not.toMatch(/Paused by Givezy/);
+    expect(DISPUTE_HELD_WORDS).toMatch(/Nothing will be charged/);
+    expect(DISPUTE_HELD_WORDS).toMatch(/until Givezy has looked into it/);
+    expect(DISPUTE_HELD_WORDS).not.toContain("!");
+  });
+});

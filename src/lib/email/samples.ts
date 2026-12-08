@@ -5,7 +5,7 @@
  * charities will get. Sign-in codes are Supabase's own email and are not here.
  */
 import { confirmationEmail } from "@/lib/donations/confirmation-email";
-import { monthlyFailedEmail } from "@/lib/donations/monthly-email";
+import { cardChargeChangedEmail, monthlyFailedEmail } from "@/lib/donations/monthly-email";
 import { buildReceiptEmail } from "@/lib/receipts/email";
 import { buildDeclineEmail } from "@/lib/receipts/review";
 import type { ReceiptDetails } from "@/lib/receipts/details";
@@ -84,6 +84,8 @@ export function sampleEmails(to: string, base: string): EmailMessage[] {
     addressed(confirmationEmail({ id: SAMPLE.reference, charityName: c, amountCents: 25_000, contributionCents: 0, totalCents: 25_000, paidAt: new Date().toISOString(), wants18a: true, s18aDetailsMissing: true, s18aDetailsDeadline: "31/05/2027", accountUrl: detailsUrl, monthly: { kind: "first", chargeDay: 5, cardLast4: "4242" }, manageUrl: detailsUrl })),
     addressed(monthlyFailedEmail({ charityName: c, totalText: "R250", cardLast4: "4242", final: false, manageUrl: detailsUrl, newCardUrl: `${base}/monthly/new-card` })),
     addressed(monthlyFailedEmail({ charityName: c, totalText: "R250", cardLast4: "4242", final: true, manageUrl: detailsUrl })),
+    // Sample amounts only: never a real rate.
+    addressed(cardChargeChangedEmail({ charityName: c, gift: "R200", contribution: null, agreedTotal: "R206.37", todayCharge: "R7.12", newTotal: "R207.12", withoutCoverTotal: "R200", manageUrl: detailsUrl, helpEmail: "hello@example.org" })),
     addressed(buildReceiptEmail({ details: sampleReceiptDetails(), reference: SAMPLE.receiptReference, siteUrl: base, platformName: platformConfig.appName })),
     addressed(buildDeclineEmail({ donorName: "Thandi Sample", donorType: "individual", charityName: c, taxYear: 2027, totalCents: 250_000, contactPhone: "011 000 0000", contactEmail: "info@example.org", siteUrl: base, platformName: platformConfig.appName })),
     s18aReminderEmail(to, { ...donor, missing: ["id_number", "address"], detailsUrl, deadline: "31/05/2027" }),

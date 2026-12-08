@@ -13,6 +13,7 @@
  * | Bank details, payouts                  |   ✓   |       | view only |            |        |
  * | Team members and roles                 |   ✓   |       |           |            |        |
  * | Add donors to the win-back journey     |   ✓   |   ✓   |           |            |        |
+ * | The charity's contact and tax details, documents |   ✓   |   ✓   |    ✓      |     ✓      |        |
  */
 
 export const ROLES = ["owner", "admin", "finance", "fundraiser", "viewer"] as const;
@@ -26,6 +27,16 @@ export type Permission =
   | "view"
   /** See donors' email addresses, phone numbers and postal addresses. */
   | "contact"
+  /**
+   * See the charity's own contact person, email and phone, its income tax reference and its registration number
+   * (charity_private). Everyone but a viewer (Yehuda, 07/12/2026: "viewers see gifts, not the charity's tax and
+   * registration details"): fundraisers' emails show the reply address, finance needs the tax details for receipts and
+   * the IT3(d), admins the application. The database holds the same line in charity_can(…, 'details'), used by
+   * charity_private's read policy (migration 20261207000020_charity_details_not_for_viewers.sql) and, since Yehuda's
+   * "Yes, hide them" (07/12/2026), the uploaded documents' read policies (20261207000021). The NPO and PBO numbers
+   * stay on the public page.
+   */
+  | "details"
   /** Thank donors, the donor journey, emails to donors (appeals and updates) and notes on donors. */
   | "message"
   /** The public profile, logo, cover, video, focus card, campaigns, photos and updates, thank-you wording. */
@@ -58,6 +69,7 @@ export type Permission =
 const TABLE: Record<Permission, readonly Role[]> = {
   view: ROLES,
   contact: ["owner", "admin", "finance", "fundraiser"],
+  details: ["owner", "admin", "finance", "fundraiser"],
   message: ["owner", "admin", "fundraiser"],
   profile: ["owner", "admin", "fundraiser"],
   receipts: ["owner", "admin", "finance"],
@@ -96,8 +108,13 @@ export const ROLE_SUMMARY: Record<Role, string> = {
   admin: "Everything except the team and the bank account.",
   finance: "s18A receipts, downloads, the bank account and payouts (view only). Can't email donors or change your page.",
   fundraiser: "Thanking and emailing donors, the donor journey and your public page. No receipts, downloads or bank details.",
-  viewer: "Sees the dashboard, donors' names and totals. No contact details, and can't change anything.",
+  viewer: "Sees the dashboard, donors' names and totals. No contact details, no tax details, no documents, and can't change anything.",
 };
+
+/** What a viewer sees where the charity's own contact person, tax reference or registration number would be. */
+export const DETAILS_HIDDEN = "Viewers don't see your charity's contact and tax details. Ask your charity's owner if you need them.";
+/** In place of the charity's uploaded documents for a viewer (Yehuda, 07/12/2026: "Yes, hide them"). */
+export const DOCUMENTS_HIDDEN = "Viewers don't see your charity's documents. Ask your charity's owner if you need one.";
 
 /** The plain refusal a server action returns when someone's role doesn't allow it. Nothing is changed. */
 export function refusedFor(permission: Permission): string {
@@ -121,6 +138,8 @@ export function refusedFor(permission: Permission): string {
       return "Only your charity's owner and admins can add donors to the win-back journey. Nothing was changed.";
     case "contact":
       return "Your role doesn't include donors' contact details. Ask your charity's owner if you need them.";
+    case "details":
+      return DETAILS_HIDDEN;
     case "owner":
       return "Only your charity's owner can do this. Nothing was changed.";
     case "view":

@@ -18,3 +18,12 @@ describe("the receipting mandate can follow after submitting (Yehuda, 25/11/2026
     expect(isComplete(items)).toBe(false);
   });
 });
+
+describe("the contact step for a viewer, who doesn't see the contact details (Yehuda, 07/12/2026)", () => {
+  it("is done when the contact is saved, though the details are left out for them", () => {
+    const hidden = { contact_name: null, contact_email: null, bank_set: true, contact_set: true };
+    expect(applicationChecklist({ charity, priv: hidden, documentTypes: papers } as never).find((i) => i.key === "contact")?.done).toBe(true);
+    const missing = { ...hidden, contact_set: false };
+    expect(applicationChecklist({ charity, priv: missing, documentTypes: papers } as never).find((i) => i.key === "contact")?.done).toBe(false);
+  });
+});

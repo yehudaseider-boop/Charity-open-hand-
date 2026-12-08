@@ -263,7 +263,7 @@ describe("the preview the charity sees", () => {
 });
 
 describe("the dashboard's words for a decision on one receipt", () => {
-  const ctx = { base: "/charity-admin/c1", publicUrl: null, approved: true };
+  const ctx = { base: "/charity-admin/c1", publicUrl: null, approved: true, details: true };
   const kinds = ["certificate_approved", "certificate_edited", "certificate_declined", "certificate_reopened"] as const;
   it("belong on the receipts page; a decline can't be taken back, so the page asks first", () => {
     for (const k of kinds) {
@@ -281,6 +281,10 @@ describe("the dashboard's words for a decision on one receipt", () => {
     expect(approved.what).toBe("You approved the s18A receipt for ⁨Thandi Mokoena⁩, R500 for the 2026/27 tax year. It goes out with your list once Givezy has checked it.");
     expect(approved.next).toEqual({ label: "Next to check: Sipho Ndlovu", href: "/charity-admin/c1/receipts/certificate?year=2027&c=k2" });
     expect(describeDone("certificate_declined", d, ctx).what).toContain("We've emailed them to contact you on 011 555 0101 or office@meals.org.za.");
+    // A viewer (no "details") isn't shown the charity's phone number or email address.
+    const forViewer = describeDone("certificate_declined", d, { ...ctx, details: false }).what;
+    expect(forViewer).toContain("We've emailed them your charity's contact details, so they can contact you.");
+    expect(forViewer).not.toMatch(/011 555|office@/);
     expect(describeDone("certificate_declined", { ...d, emailed: "failed" }, ctx).next).toEqual({ label: "Open the receipt", href: "/charity-admin/c1/receipts/certificate?year=2027&c=k1" });
     expect(describeDone("certificate_edited", d, ctx).what).toContain("corrected the donor's address");
     expect(describeDone("certificate_approved", { ...d, nextKey: undefined }, ctx).next).toEqual({ label: "Back to your list to approve it", href: "/charity-admin/c1/receipts#year-2027" });

@@ -9,7 +9,7 @@ import { contactEmails, importContactsFile, removeContactImport } from "@/lib/ch
 import { listTags } from "@/lib/charity/donor-care";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { fileFingerprint } from "@/lib/charity/recorded-gifts-store";
-import { isOwner } from "@/lib/charity/team";
+import { contactImportRefusal } from "@/lib/charity/team";
 import { isUuid } from "@/lib/ids";
 import type { FormState } from "@/lib/form";
 
@@ -34,12 +34,14 @@ export type ContactPreview =
 
 const MAX_TAGS = 100;
 
-/** Owner of an approved charity: the same check before checking, importing and removing. */
+/**
+ * The charity's own owner (a real place on its team, not a Givezy admin: Yehuda 07/12/2026), of an approved charity:
+ * the same check before checking and importing.
+ */
 async function allowed(charityId: string): Promise<string | null> {
   const { charity } = await loadCharityForManager(charityId);
   if (charity.status !== "approved") return "You can import donors once Givezy has approved your charity. Nothing was imported.";
-  if (!(await isOwner(charityId))) return "Only your charity's owner can import donors. Nothing was imported.";
-  return null;
+  return contactImportRefusal(charityId, "import");
 }
 
 /** Read and check the file against what the charity already has. Writes nothing. */
@@ -111,7 +113,8 @@ export async function importContacts(charityId: string, _prev: FormState, formDa
 export async function removeContacts(charityId: string, importId: string, _prev: FormState, _formData: FormData): Promise<FormState> {
   const viewer = await requireViewer();
   await loadCharityForManager(charityId);
-  if (!(await isOwner(charityId))) return { ok: false, message: "Only your charity's owner can remove imported donors. Nothing was removed." };
+  const refused = await contactImportRefusal(charityId, "remove");
+  if (refused) return { ok: false, message: refused };
   if (!isUuid(importId)) return { ok: false, message: "Nothing to remove." };
   const removed = await removeContactImport(charityId, importId, viewer.userId);
   revalidatePath(`/charity-admin/${charityId}/donors`);

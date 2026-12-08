@@ -34,6 +34,8 @@ const ROLES: Role[] = ["owner", "admin", "finance", "fundraiser", "viewer"];
 const TABLE: Record<string, Role[]> = {
   view: ["owner", "admin", "finance", "fundraiser", "viewer"],
   contact: ["owner", "admin", "finance", "fundraiser"],
+  // The charity's own contact and tax details (migration 20261207000020, Yehuda 07/12/2026).
+  details: ["owner", "admin", "finance", "fundraiser"],
   message: ["owner", "admin", "fundraiser"],
   profile: ["owner", "admin", "fundraiser"],
   receipts: ["owner", "admin", "finance"],
@@ -218,12 +220,13 @@ describe("team roles", () => {
     });
   });
 
-  it("keeps the bank columns from every browser, while every member reads the contact details", async () => {
+  it("keeps the bank columns from every browser, and the contact details from viewers (07/12/2026)", async () => {
     await tx(async () => {
       const { c, people } = await team();
       for (const r of ROLES) {
         await as(people[r]);
-        expect((await one("select contact_name from public.charity_private where charity_id = $1", [c])).contact_name).toBe("Lerato");
+        const rows = (await run("select contact_name from public.charity_private where charity_id = $1", [c])).rows;
+        expect([r, rows.map((x) => x.contact_name)]).toEqual([r, TABLE.details.includes(r) ? ["Lerato"] : []]);
         await refused("select bank_account_last4 from public.charity_private where charity_id = $1", [c]);
         await refused("select bank_name from public.charity_private where charity_id = $1", [c]);
         await reset();
@@ -322,10 +325,12 @@ describe("team roles", () => {
       for (const r of ROLES) {
         await as(people[r]);
         const sees = TABLE.bank_view.includes(r);
+        // A viewer sees no documents at all (20261207000021, Yehuda 07/12/2026).
+        const docs = TABLE.details.includes(r);
         const types = (await run("select document_type from public.charity_documents where charity_id = $1 order by document_type", [c])).rows.map((x) => x.document_type);
-        expect([r, types]).toEqual([r, sees ? ["bank_confirmation", "npo_certificate"] : ["npo_certificate"]]);
+        expect([r, types]).toEqual([r, sees ? ["bank_confirmation", "npo_certificate"] : docs ? ["npo_certificate"] : []]);
         const files = (await run("select name from storage.objects where bucket_id = 'charity-documents' and name in ($1, $2) order by name", [letter, cert])).rows.map((x) => x.name);
-        expect([r, files.includes(letter), files.includes(cert)]).toEqual([r, sees, true]);
+        expect([r, files.includes(letter), files.includes(cert)]).toEqual([r, sees, docs]);
         await reset();
       }
     });

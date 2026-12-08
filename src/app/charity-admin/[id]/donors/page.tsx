@@ -13,6 +13,7 @@ import { loadDonorsWithTaxYear } from "@/lib/charity/dashboard-queries";
 import { loadMonthlyStatusByDonor } from "@/lib/charity/monthly-status";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { formatDate } from "@/lib/dates";
+import { ownSiteHosts } from "@/lib/request-origin";
 import { plural } from "@/lib/text";
 import { donorGroup, donorGroupsFor } from "@/lib/charity/insights";
 import { Card } from "@/components/card";
@@ -272,6 +273,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
             charityName={charity.name_en}
             replyTo={priv?.contact_email ?? null}
             tagNames={tags.map((x) => x.name)}
+            ownHosts={ownSiteHosts()}
             actions={{
               ...(canMessage
                 ? {

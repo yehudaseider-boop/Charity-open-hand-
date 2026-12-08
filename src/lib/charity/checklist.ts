@@ -19,6 +19,8 @@ type ChecklistInput = {
     bank_branch_code: string | null;
     /** Set by loadCharityForManager for every role; the account itself is the owner's and finance's to see. */
     bank_set?: boolean;
+    /** Set by loadCharityForManager for every role; the contact details themselves aren't shown to a viewer. */
+    contact_set?: boolean;
   } | null;
   documentTypes: DocumentType[];
 };
@@ -49,7 +51,7 @@ export function applicationChecklist({ charity, priv, documentTypes }: Checklist
       label: "Registered address",
       done: Boolean(charity.address_line1 && charity.city && charity.postal_code),
     },
-    { key: "contact", label: "Contact person", done: Boolean(priv?.contact_name && priv?.contact_email) },
+    { key: "contact", label: "Contact person", done: Boolean(priv?.contact_set ?? (priv?.contact_name && priv?.contact_email)) },
     { key: "bank", label: "Bank account", done: Boolean(priv?.bank_set ?? (priv?.bank_account_last4 && priv?.bank_branch_code)) },
     { key: "bank_confirmation", label: "Bank confirmation letter", done: has("bank_confirmation") },
   ];

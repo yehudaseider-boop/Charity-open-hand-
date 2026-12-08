@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { runMonthlyGiving } from "@/lib/donations/monthly-store";
+import { sweepCardChargeChanges, type ChargeSweepResult } from "@/lib/donations/card-charge-sweep";
 import { cronAllowed } from "@/lib/ops/alert";
 import { jobsResting, REST_SKIP_LOG } from "@/lib/ops/rest-window";
 
@@ -9,7 +10,8 @@ export const maxDuration = 60;
 /**
  * Collects the monthly donations that are due. A scheduler calls this about once an hour
  * with `Authorization: Bearer <CRON_SECRET>`. Safe to call more often (see monthly-job.ts).
- * Without CRON_SECRET set, the job is switched off.
+ * Without CRON_SECRET set, the job is switched off. Then donors whose card charge has changed since they agreed are
+ * flagged and emailed once (lib/donations/card-charge-sweep.ts, 07/12/2026).
  */
 async function handle(request: NextRequest) {
   const allowed = cronAllowed(request);
@@ -26,7 +28,18 @@ async function handle(request: NextRequest) {
     // Only ids and counts come back: no donor details.
     // No new collection starts after 35 seconds, so the run finishes inside its time limit; the rest wait for the
     // next run (each collection keeps its own reference, and the provider is asked before anything is sent again).
-    return NextResponse.json(await runMonthlyGiving(new Date(), Date.now() + 35_000), { headers: { "Cache-Control": "no-store" } });
+    const started = Date.now();
+    const collected = await runMonthlyGiving(new Date(), started + 35_000);
+    // Then, in the time left (to 50 seconds), donors whose card charge changed since they agreed are flagged and told
+    // once (card-charge-sweep.ts, 07/12/2026). Its failure never fails the collection, and a failed collection skips it: either way it is tried again next hour.
+    let cardCharge: ChargeSweepResult | { failed: true } | { notReached: true } = { notReached: true };
+    if (Date.now() < started + 46_000) {
+      cardCharge = await sweepCardChargeChanges(started + 50_000).catch((e) => {
+        console.error("[monthly] card charge check", e instanceof Error ? e.message : e);
+        return { failed: true as const };
+      });
+    }
+    return NextResponse.json({ ...collected, cardCharge }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("[monthly] run failed", e);
     return new NextResponse("Run failed", { status: 500 });

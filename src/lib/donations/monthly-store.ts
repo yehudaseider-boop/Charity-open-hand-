@@ -2,7 +2,7 @@ import "server-only";
 import { decrypt } from "@/lib/crypto";
 import { withCarriedId, withCarriedTaxNumber } from "./monthly-id-nudge";
 import { confirmPayment } from "./confirm";
-import { loadDonatableCharity } from "./charity";
+import { loadDonatableCharityById } from "./charity";
 import { getEmailTransport } from "@/lib/email";
 import { getGateway } from "@/lib/gateway";
 import { isGatewayDecline, isGatewayNotFound } from "@/lib/gateway/types";
@@ -15,7 +15,7 @@ import { markRetryGone, markRetryUnknown, recordFailedEmail } from "@/lib/email/
 import { wasCutOff } from "@/lib/email/retry-plan";
 import { newCardPendingFor } from "./new-card";
 import { DECLINED_REASON } from "./monthly-reasons";
-import { monthlyCardCharge } from "./card-charge";
+import { AGREED_CHARGE_COLUMNS, chargeFlagPatch, isMissingColumnError, monthlyChargeOf } from "./agreed-card-charge";
 import { canIssue18a } from "@/lib/charities";
 
 type DueRow = {
@@ -23,6 +23,10 @@ type DueRow = {
   amount_cents: number;
   contribution_cents: number;
   covers_card_charge: boolean | null;
+  /** The card charge agreed when it was set up (07/12/2026); missing before its migration, null for older ones. */
+  card_charge_cents?: number | string | null;
+  /** Set while today's rates give another card charge than the one agreed (the donor is to be asked again). */
+  card_charge_changed_at?: string | null;
   charge_day: number;
   authorization_encrypted: string;
   card_last4: string | null;
@@ -31,7 +35,7 @@ type DueRow = {
   failed_attempts: number;
   next_charge_at: string;
   first_donation_id: string;
-  charities: { slug: string; name_en: string } | null;
+  charities: { id: string; name_en: string } | null;
 };
 
 function must<T>(r: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
@@ -69,13 +73,17 @@ export async function holdOtherGateway(db: ReturnType<typeof createAdminClient>,
 
 export function supabaseMonthlyStore(): MonthlyStore {
   const db = createAdminClient();
+  // The card charge choice each due monthly donation was listed with (07/12/2026): it is charged with the amount worked
+  // out from these, so the claim takes it only if they are still the same. A donor who agreed to a new card charge, or
+  // stopped covering it, after it was listed is collected on the next run with the amount as it now stands.
+  const listedAs = new Map<string, { covers: boolean; cents: string | null }>();
   return {
     async due(now, limit) {
       const gateway = getGateway();
-      const rows = must(
-        await db
+      const read = (extra: string) =>
+        db
           .from("recurring_donations")
-          .select("id, amount_cents, contribution_cents, covers_card_charge, charge_day, authorization_encrypted, card_last4, last_paid_period, attempt_period, failed_attempts, next_charge_at, first_donation_id, charities(slug, name_en)")
+          .select(`id, amount_cents, contribution_cents, covers_card_charge, charge_day, authorization_encrypted, card_last4, last_paid_period, attempt_period, failed_attempts, next_charge_at, first_donation_id, charities(id, name_en)${extra}`)
           .eq("status", "active")
           .eq("gateway", gateway.name)
           .not("authorization_encrypted", "is", null)
@@ -85,9 +93,13 @@ export function supabaseMonthlyStore(): MonthlyStore {
           .or(`last_attempt_at.is.null,last_attempt_at.lt.${new Date(now.getTime() - 10 * 60_000).toISOString()}`)
           .order("last_attempt_at", { ascending: true, nullsFirst: true })
           .order("next_charge_at")
-          .limit(limit),
-        "list the monthly donations that are due",
-      ) as unknown as DueRow[];
+          .limit(limit);
+      // The agreed card charge (07/12/2026). Before its migration has run the columns aren't there: read without them,
+      // and every monthly donation is collected with today's charge, as before.
+      let withAgreed = await read(`, ${AGREED_CHARGE_COLUMNS}`);
+      const agreedColumns = !(withAgreed.error && isMissingColumnError(withAgreed.error));
+      if (!agreedColumns) withAgreed = await read("");
+      const rows = must(withAgreed, "list the monthly donations that are due") as unknown as DueRow[];
       await holdOtherGateway(db, gateway.name, now);
       const out: DueMonthly[] = [];
       const unreadable: { id: string; message: string }[] = [];
@@ -106,13 +118,26 @@ export function supabaseMonthlyStore(): MonthlyStore {
           await db.from("recurring_donations").update({ last_attempt_at: now.toISOString() }).eq("id", r.id);
           continue;
         }
+        // The card charge the donor agreed to, the same every month; today's for one set up before it was saved.
+        const charge = monthlyChargeOf(r);
+        if (agreedColumns) listedAs.set(r.id, { covers: r.covers_card_charge === true, cents: r.card_charge_cents === null || r.card_charge_cents === undefined ? null : String(r.card_charge_cents) });
+        if (agreedColumns) {
+          // The rates changed since they agreed: still the agreed amount. Setting the flag is left to the hourly card
+          // charge check (card-charge-sweep.ts), which emails the donor when it sets it; here it is only cleared once
+          // the charge is back to the agreed one.
+          const flag = chargeFlagPatch(charge.rateChanged, r.card_charge_changed_at, now, charge.ratesKnown);
+          if (flag && flag.card_charge_changed_at === null) {
+            const flagged = await db.from("recurring_donations").update(flag).eq("id", r.id);
+            if (flagged.error) console.error("[monthly] could not record that the card charge changed", r.id, flagged.error);
+          }
+        }
         out.push({
           id: r.id,
-          charitySlug: r.charities.slug,
+          charityId: r.charities.id,
           charityName: r.charities.name_en,
           amountCents: Number(r.amount_cents),
           contributionCents: Number(r.contribution_cents),
-          cardChargeCents: monthlyCardCharge(Number(r.amount_cents), Number(r.contribution_cents), r.covers_card_charge === true),
+          cardChargeCents: charge.cents,
           chargeDay: r.charge_day,
           authorizationCode,
           email: details.data.email as string,
@@ -129,13 +154,20 @@ export function supabaseMonthlyStore(): MonthlyStore {
     async claim(id, now) {
       // Only one run at a time takes a donation: ten minutes between claims.
       const cutoff = new Date(now.getTime() - 10 * 60_000).toISOString();
-      const { data, error } = await db
+      let claim = db
         .from("recurring_donations")
         .update({ last_attempt_at: now.toISOString() })
         .eq("id", id)
         .eq("status", "active")
-        .or(`last_attempt_at.is.null,last_attempt_at.lt.${cutoff}`)
-        .select("id");
+        .or(`last_attempt_at.is.null,last_attempt_at.lt.${cutoff}`);
+      // Only with the card charge choice it was listed with (the amount was worked out from it): a donor's answer in
+      // between leaves it for the next run, which lists it again as it now stands.
+      const as = listedAs.get(id);
+      if (as) {
+        claim = claim.eq("covers_card_charge", as.covers);
+        claim = as.cents === null ? claim.is("card_charge_cents", null) : claim.eq("card_charge_cents", as.cents);
+      }
+      const { data, error } = await claim.select("id");
       if (error) throw new Error(`Could not claim a monthly donation: ${error.message}`);
       return (data ?? []).length > 0;
     },
@@ -298,7 +330,7 @@ export async function runMonthlyGiving(now = new Date(), deadline?: number): Pro
     now,
     async charge({ reference, r, totalCents }) {
       // Checked again right before charging: the charity may have stopped taking donations since this run began.
-      const charity = await loadDonatableCharity(r.charitySlug);
+      const charity = await loadDonatableCharityById(r.charityId);
       if (!charity?.acceptingPayments) return "not_accepting";
       await gateway.chargeAuthorization({
         reference,
@@ -337,8 +369,8 @@ export async function runMonthlyGiving(now = new Date(), deadline?: number): Pro
       }
       await logAudit({ actorUserId: null, action, entityType: "recurring_donation", entityId: recurringId, details });
     },
-    async charityState(slug) {
-      return { accepting: Boolean((await loadDonatableCharity(slug))?.acceptingPayments) };
+    async charityState(charityId) {
+      return { accepting: Boolean((await loadDonatableCharityById(charityId))?.acceptingPayments) };
     },
     async notifyFailed(r, info) {
       const m = declinedNotice(r, info, now);

@@ -31,7 +31,15 @@ export async function GivePage({ slug, sp }: { slug: string; sp: Record<string, 
   // ignored quietly and the page starts as usual.
   const link = readGiveLink(sp, platformConfig);
   // The charity and who is looking, at the same time (19/11/2026: one after the other made this the slowest page).
-  const [charity, viewer] = await Promise.all([loadCharity(slug), getViewer()]);
+  const [charity, viewer] = await Promise.all([
+    loadCharity(slug),
+    // Only fills in their email and saved details: if the account can't be read right now, the page still opens and
+    // they type them (review 08/12/2026). The gift itself checks the person again on our server.
+    getViewer().catch((e) => {
+      console.error(e);
+      return null;
+    }),
+  ]);
   if (!charity) notFound();
   // Giving to one of the charity's open campaigns (an ended or unknown one falls back to a normal gift, and says
   // which), and the donor's saved ID, also at the same time.

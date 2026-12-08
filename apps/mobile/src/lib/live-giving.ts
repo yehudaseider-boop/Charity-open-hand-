@@ -3,11 +3,11 @@
  * Pure functions (no React Native), so the website's test suite can check them.
  */
 import { cleanSignInCode } from "@shared/sign-in-code";
-import { DECLINED_REASON } from "@shared/donations/monthly-reasons";
+import { cardChargeChangedWords, DECLINED_REASON } from "@shared/donations/monthly-reasons";
 import type { Gift, Receipt, Recurring } from "../data/giving";
 import { cleanLabel, labelOf } from "@shared/donations/labels";
 import { thankYouNoteToShow } from "@shared/charity/thank-you-note";
-import { monthlyCardChargeAt, type CardChargeRates } from "@shared/fees";
+import { agreedMonthlyCardCharge, cardChargeOffer, monthlyCardChargeAt, savedCardChargeCents, type CardChargeOffer, type CardChargeRates } from "@shared/fees";
 import { ddmmyyyy, jhbDay, rand } from "./format";
 
 /**
@@ -44,8 +44,14 @@ export type RecurringRow = {
   amount_cents: number | string;
   /** The donor's extra gift to Givezy, collected with each month. */
   contribution_cents?: number | string | null;
-  /** The donor chose to cover the card charge: each month also collects it, at that month's rates. */
+  /** The donor chose to cover the card charge: each month also collects it. */
   covers_card_charge?: boolean | null;
+  /** The card charge agreed when it was set up, collected every month (07/12/2026). Missing or null for older ones. */
+  card_charge_cents?: number | string | null;
+  /** Set while the provider's rates give another card charge than the one agreed (still the agreed one is collected). */
+  card_charge_changed_at?: string | null;
+  /** Set while Givezy holds it for a disputed payment: the donor can't resume it (the database refuses). */
+  held_reason?: string | null;
   status: string;
   needs_gateway_sync?: boolean;
   /** Tries this month that the card declined (more to come, or it stopped after three). */
@@ -123,11 +129,47 @@ export type RatesAnswer = { known: true; rates: CardChargeRates | null } | { kno
  * The card charge a covered monthly donation collects each month, worked out with the website's own shared helper,
  * or null when it can't be known now (the rates couldn't be fetched). 0 when not covered.
  */
-function cardChargeOf(amountCents: number, contributionCents: number, covers: boolean, rates: RatesAnswer): number | null {
+function cardChargeOf(amountCents: number, contributionCents: number, covers: boolean, rates: RatesAnswer, savedRaw?: unknown): number | null {
   if (!covers) return 0;
+  // The charge agreed when it was set up is what each month collects (07/12/2026): no rates needed.
+  const saved = savedCardChargeCents(savedRaw);
+  if (saved !== null) return saved;
   if (!rates.known) return null;
   try {
     return monthlyCardChargeAt(amountCents, contributionCents, true, rates.rates);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The provider's rates now give another card charge than the one the donor agreed to (07/12/2026), the same rule as
+ * the website's account page (agreed-card-charge.ts chargeChangedNow): compared with today's rates when the phone has
+ * them; otherwise (not fetched, or none known) the server's flag. The agreed one is still what is collected.
+ */
+function cardChargeChangedFor(r: RecurringRow, contributionCents: number, rates: RatesAnswer): boolean {
+  if (r.covers_card_charge !== true || savedCardChargeCents(r.card_charge_cents) === null) return false;
+  const flagged = typeof r.card_charge_changed_at === "string" && r.card_charge_changed_at !== "";
+  if (!rates.known || rates.rates === null) return flagged;
+  try {
+    const today = monthlyCardChargeAt(Number(r.amount_cents), contributionCents, true, rates.rates);
+    return agreedMonthlyCardCharge(today, true, r.card_charge_cents).rateChanged;
+  } catch {
+    return flagged;
+  }
+}
+
+/**
+ * The question to ask when the card charge changed since the donor agreed (07/12/2026), the website's rule
+ * (card-charge-choice.ts offerFor): only with today's rates known, while active or paused, and only without an amount
+ * added on our website (the app doesn't name that amount; the website's account page asks those donors).
+ */
+function chargeOfferFor(r: RecurringRow, cents: number, contributionCents: number, rates: RatesAnswer): { chargeOffer: CardChargeOffer } | null {
+  if ((r.status !== "active" && r.status !== "paused") || contributionCents !== 0 || !rates.known || rates.rates === null) return null;
+  try {
+    const today = monthlyCardChargeAt(cents, 0, r.covers_card_charge === true, rates.rates);
+    const offer = cardChargeOffer({ amountCents: cents, contributionCents: 0, covers: r.covers_card_charge === true, savedRaw: r.card_charge_cents }, r.covers_card_charge === true ? today : null);
+    return offer ? { chargeOffer: offer } : null;
   } catch {
     return null;
   }
@@ -141,7 +183,7 @@ export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: 
       const c = one(r.charities);
       const cents = Number(r.amount_cents);
       const contributionCents = Number(r.contribution_cents ?? 0);
-      const cardCharge = cardChargeOf(cents, contributionCents, r.covers_card_charge === true, rates);
+      const cardCharge = cardChargeOf(cents, contributionCents, r.covers_card_charge === true, rates, r.card_charge_cents);
       // With an amount added on our website, what the cover was worked out on: the whole payment when the charity bears
       // the charge on all of it (gift and contribution together, fees.ts monthlyCardChargeAt, as the monthly run collects
       // it), or the gift alone when each side pays its own share (`coverGiftOnly`).
@@ -158,6 +200,9 @@ export function toRecurring(rows: RecurringRow[], rates: RatesAnswer = { known: 
         status: r.status as "active" | "paused" | "cancelled" | "failed",
         syncing: r.needs_gateway_sync === true,
         ...((r.status === "failed" && r.ended_reason === DECLINED_REASON) || (r.status === "active" && Number(r.failed_attempts ?? 0) > 0) ? { needsCard: true } : {}),
+        ...(r.status === "paused" && typeof r.held_reason === "string" && r.held_reason !== "" ? { heldByGivezy: true } : {}),
+        ...((r.status === "active" || r.status === "paused") && cardChargeChangedFor(r, contributionCents, rates) ? { cardChargeChanged: true } : {}),
+        ...(chargeOfferFor(r, cents, contributionCents, rates) ?? {}),
       };
     });
 }
@@ -219,6 +264,17 @@ export function monthlyAmountParts(r: Pick<Recurring, "cents" | "cardChargeCents
  */
 export function monthlyWebsiteExtraNote(r: Pick<Recurring, "contributionCents">): string | null {
   return (r.contributionCents ?? 0) > 0 ? "Each month also includes an amount you added on our website. Your account there shows the full monthly total." : null;
+}
+
+/**
+ * What the app says when the card charge's rates changed since the donor agreed (07/12/2026): the website's words, with
+ * the amount they agreed to a month, as the website's account page names it. With an amount added on our website the
+ * app doesn't name the full monthly total (04/12/2026; the note above sends them to the website for it), so it says
+ * "the amount you agreed to" instead of naming a figure that would leave that amount out.
+ */
+export function monthlyChargeChangedNote(r: Pick<Recurring, "cents" | "cardChargeCents" | "cardChargeUnknown" | "contributionCents">): string {
+  const named = (r.contributionCents ?? 0) === 0 && !r.cardChargeUnknown && (r.cardChargeCents ?? 0) > 0;
+  return cardChargeChangedWords(named ? rand(r.cents + (r.cardChargeCents ?? 0)) : null);
 }
 
 export function toReceipts(rows: ReceiptRow[]): Receipt[] {

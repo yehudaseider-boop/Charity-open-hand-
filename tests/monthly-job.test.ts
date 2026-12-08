@@ -7,7 +7,7 @@ import type { CollectionOutcome, DueMonthly, MonthlyDeps, MonthlyStore } from "@
 
 const NOW = new Date("2026-11-15T06:30:00Z"); // 08:30 in Johannesburg, 15 November
 const row = (o: Partial<DueMonthly> = {}): DueMonthly => ({
-  id: "rec1", charitySlug: "meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 2_000, chargeDay: 15,
+  id: "rec1", charityId: "charity-meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 2_000, chargeDay: 15,
   authorizationCode: "AUTH_x", email: "d@example.co.za", cardLast4: "4081", lastPaidPeriod: "2026-10", attemptPeriod: null, failedAttempts: 0,
   nextChargeAt: new Date("2026-11-15T06:00:00Z"), ...o,
 });
@@ -38,6 +38,7 @@ let stopsAtCharge = false;
 /** Amounts saved on an existing attempt (the store's record of it), by donation id. */
 const savedAmounts = new Map<string, { amountCents: number; contributionCents: number; cardChargeCents: number; totalCents: number }>();
 const dropped: string[] = [];
+const charityAsked: string[] = [];
 /** The monthly donation a donation row belongs to, when not rec1 (null: a once-off gift), by donation id. */
 const owners = new Map<string, string | null>();
 const audits: { action: string; id: string; details: Record<string, unknown> }[] = [];
@@ -75,7 +76,10 @@ function deps(now: Date = NOW): MonthlyDeps {
       world.attempts.set(ref, o === "paid" ? "paid" : o === "failed" || o === "closed_unpaid" ? "failed" : "pending");
       return o;
     },
-    charityState: async () => ({ accepting }),
+    charityState: async (charityId) => {
+      charityAsked.push(charityId);
+      return { accepting };
+    },
     isNotFound: (e) => e instanceof Error && /not found/i.test(e.message),
     isDeclined: (e) => e instanceof Error && /^refused/.test(e.message),
     audit: async (action, id, details) => void audits.push({ action, id, details }),
@@ -84,6 +88,7 @@ function deps(now: Date = NOW): MonthlyDeps {
 }
 
 beforeEach(() => {
+  charityAsked.length = 0;
   world = { due: [row()], attempts: new Map(), active: true, born: NOW, claimed: new Set(), paid: [], failures: [], rescheduled: [], unreadable: [] };
   confirmWith = () => "paid";
   charges.length = 0;
@@ -754,6 +759,11 @@ describe("review 20/11/2026: sending again and a charity that stops mid-run", ()
       expect(charges).toEqual([{ reference: second, total: 20_000 }]);
       expect(s.paid).toBe(1);
     });
+  });
+
+  it("asks about the monthly donation's charity by its id, never its web address (08/12/2026)", async () => {
+    await runMonthlyCharges(deps());
+    expect(charityAsked).toEqual(["charity-meals"]);
   });
 
   it("a charity that stops taking donations just before the charge: nothing sent, the attempt removed, no try counted", async () => {

@@ -45,7 +45,7 @@ const page = (opened: string, status: string, url: string | null = "https://pay.
 /** The monthly job at `now`, with the real hold: which references it charged. */
 async function runJob(now: Date): Promise<string[]> {
   const r: DueMonthly = {
-    id: RID, charitySlug: "meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 0, chargeDay: 15, authorizationCode: "AUTH_x",
+    id: RID, charityId: "charity-meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 0, chargeDay: 15, authorizationCode: "AUTH_x",
     email: "d@example.co.za", cardLast4: "4081", lastPaidPeriod: "2026-10", attemptPeriod: "2026-11", failedAttempts: 1, nextChargeAt: new Date(now.getTime() - 3_600_000),
   };
   const charged: string[] = [];

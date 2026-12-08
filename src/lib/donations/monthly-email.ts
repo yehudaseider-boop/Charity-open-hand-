@@ -36,3 +36,40 @@ export function monthlyFailedEmail(d: {
   lines.push("", "Givezy");
   return { subject: d.final ? `Your monthly donation to ${d.charityName} has stopped` : `We could not collect your monthly donation to ${d.charityName}`, text: lines.join("\n") };
 }
+
+/**
+ * Told once when the card charge on a monthly donation changes after the donor agreed to their amount (Yehuda,
+ * 07/12/2026, wording agreed from the mockup). Nothing changes unless they say so: the agreed amount is still
+ * collected. Amounts come in already formatted ("R207.12"). The way to reach a person is the support address (a reply
+ * goes to the sending address, which nobody reads). The app is named only without a contribution to Givezy: the app
+ * asks only those donors (it names no contribution).
+ */
+export function cardChargeChangedEmail(d: {
+  charityName: string;
+  gift: string;
+  /** The contribution to Givezy on it, or null when there is none. */
+  contribution: string | null;
+  agreedTotal: string;
+  todayCharge: string;
+  newTotal: string;
+  withoutCoverTotal: string;
+  manageUrl?: string;
+  helpEmail?: string | null;
+}) {
+  const gives = d.contribution ? `${d.gift} a month, with ${d.contribution} to Givezy,` : `${d.gift} a month`;
+  const lines = [
+    "Hi,",
+    "",
+    `You give ${d.charityName} ${gives} and chose to cover the card charge, so you agreed to ${d.agreedTotal} a month.`,
+    "",
+    `The card charge has changed. Covering it now costs ${d.todayCharge}, so it would be ${d.newTotal} a month.`,
+    "",
+    `Nothing changes unless you say so. We keep collecting ${d.agreedTotal} a month until you choose.`,
+    "",
+    ...(d.manageUrl ? ["Choose on your account:", d.manageUrl, ""] : []),
+    `${d.manageUrl ? "There" : "On your Givezy account"} you can agree to ${d.newTotal} a month, or stop covering the card charge and pay ${d.withoutCoverTotal} a month (${d.charityName} then pays the card charge).${d.contribution ? "" : " You can also choose in the Givezy app (Progress tab)."}`,
+  ];
+  if (d.helpEmail) lines.push("", `Questions? Email us at ${d.helpEmail} and a person will help.`);
+  lines.push("", "Givezy");
+  return { subject: "The card charge on your monthly donation has changed", text: lines.join("\n") };
+}

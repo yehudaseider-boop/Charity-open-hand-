@@ -1,7 +1,12 @@
 import { formatRand } from "@shared/money";
 
-/** Rand for display: whole Rand drop the cents ("R1 250", "R30"); anything with cents shows them ("R34.57"). */
+/**
+ * Rand for display: whole Rand drop the cents ("R1 250", "R30"); anything with cents shows them ("R34.57"). Display
+ * only, so an amount that isn't a whole number of cents (a bad reply, a missing value) shows "R –" rather than
+ * taking the whole screen down (crash check 08/12/2026). Money sums never go through here.
+ */
 export function rand(cents: number): string {
+  if (!Number.isSafeInteger(cents)) return "R –";
   return formatRand(cents);
 }
 

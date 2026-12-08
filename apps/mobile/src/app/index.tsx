@@ -1,6 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, TextLink } from "@/components/button";
 import { FadeUp } from "@/components/fade-up";
@@ -12,6 +12,7 @@ import { CauseObject, hasCauseObject } from "@/components/character";
 import { factorForWidth, PetalStill } from "@/components/petal-moments";
 import { SkeletonBlock } from "@/components/states";
 import { Text } from "@/components/text";
+import { supabase } from "@/lib/supabase";
 import { saveCausePrefs } from "@/lib/cause-prefs";
 import { useDirectory } from "@/lib/directory";
 import { GIVER_TYPES, saveGiverType, type GiverType } from "@/lib/giver-type";
@@ -29,7 +30,7 @@ const STEPS = 2;
  * and which causes matter to you), each skippable, then straight to the charities, those you chose first.
  * A giving goal is asked about once, after the first gift (see GiftSent). Shown once per phone.
  * `?welcome=1&step=2` shows it again for design review (step 0 is the welcome). Only in test builds and the web
- * preview (?preview=iphone), never in the store app (20/11/2026): there a link could replay it and overwrite the
+ * preview (?preview=iphone, and the website's sample-data app preview, which always opens with it), never in the store app (20/11/2026): there a link could replay it and overwrite the
  * causes a donor picked.
  */
 export default function Welcome() {
@@ -37,7 +38,10 @@ export default function Welcome() {
   const { width, height } = useWindowDimensions();
   const directory = useDirectory();
   const p = useLocalSearchParams<{ welcome?: string; step?: string; deleted?: string }>();
-  const forced = p.welcome === "1" && (TEST_BUILD || isIphonePreview());
+  // The website's app preview (a browser build with sample data only, no database) also opens on the welcome every
+  // time (Yehuda, 07/12/2026: the preview skipped it for anyone who had tapped through once).
+  const samplePreview = Platform.OS === "web" && supabase === null;
+  const forced = p.welcome === "1" && (TEST_BUILD || isIphonePreview() || samplePreview);
   const [seen, setSeen] = useState<boolean | null>(forced ? false : null);
   const [step, setStep] = useState(() => (forced ? Math.min(STEPS, Math.max(0, Number(p.step) || 0)) : 0));
   const [giver, setGiver] = useState<GiverType | null>(null);
@@ -292,3 +296,6 @@ const styles = StyleSheet.create({
   chipWithObject: { paddingLeft: 8 },
   questionProblem: { gap: 8, padding: 18, borderRadius: radius.card, backgroundColor: colors.peach },
 });
+
+// A failure in this outer layer gets the designed error screen, never a closed app (crash check 08/12/2026).
+export { AppError as ErrorBoundary } from "@/components/screen-error";

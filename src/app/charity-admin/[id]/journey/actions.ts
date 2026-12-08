@@ -197,7 +197,7 @@ export async function addWinback(charityId: string, source: WinbackSource, donor
   // Only donors on the named list now (worked out again here, whatever ids the page sent), screened, then capped.
   let onList: string[];
   try {
-    onList = await winbackListDonors(charityId, source);
+    onList = await winbackListDonors(charityId, source, donorIds);
   } catch (e) {
     console.error("[journey] win-back list not read", e instanceof Error ? e.message : e);
     return { ok: false, message: "We couldn't read that list just now, so nobody was added. Please try again in a moment." };
@@ -236,7 +236,8 @@ export type PictureUpload = { ok: true; path: string; url: string } | { ok: fals
  * A picture for a journey email (23/11/2026): checked (who, their role, a real JPG, PNG or WebP of 4 MB or less),
  * re-encoded without hidden details such as where the photo was taken, made at most 1 200 px on a side, and put in
  * the charity's own public folder. Nothing in the journey changes until its emails are saved with it. A picture that
- * is never saved stays in the folder, as a logo replaced on the profile does (kept for Undo there).
+ * is never saved, or is later removed or replaced, is deleted by the nightly clean-up once it is a week old and no
+ * journey email, Undo or possibly-sent email can have it (lib/charity/journey-picture-sweep.ts, 07/12/2026).
  */
 export async function uploadJourneyPicture(charityId: string, formData: FormData): Promise<PictureUpload> {
   const viewer = await requireViewer();

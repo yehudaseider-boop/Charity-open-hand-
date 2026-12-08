@@ -3,6 +3,7 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { RemoveButton } from "@/components/forms/remove-button";
 import { masked } from "@/lib/mask";
 import { SafeForm } from "@/components/forms/safe-form";
+import { DETAILS_HIDDEN } from "@/lib/charity/permissions";
 
 type Row = [label: string, value: React.ReactNode];
 
@@ -39,7 +40,7 @@ export function OrganisationSummary({ c }: {
   );
 }
 
-export function PrivateSummary({ p, hideBank = false }: {
+export function PrivateSummary({ p, hideBank = false, hideContact = false }: {
   p: {
     contact_name: string | null; contact_email: string | null; contact_phone: string | null;
     bank_name: string | null; bank_account_holder: string | null; bank_account_last4: string | null;
@@ -47,22 +48,27 @@ export function PrivateSummary({ p, hideBank = false }: {
   } | null;
   /** The bank account is for the owner and finance only (team roles, 10/11/2026). */
   hideBank?: boolean;
+  /** The charity's contact details aren't shown to a viewer (Yehuda, 07/12/2026). */
+  hideContact?: boolean;
 }) {
-  if (hideBank) {
-    return (
-      <Rows rows={[
+  const contact: Row[] = hideContact
+    ? [["Contact details", DETAILS_HIDDEN]]
+    : [
         ["Contact person", p?.contact_name],
         ["Contact email", p?.contact_email],
         ["Contact phone", p?.contact_phone],
+      ];
+  if (hideBank) {
+    return (
+      <Rows rows={[
+        ...contact,
         ["Bank account", "Shown to your charity's owner and finance only"],
       ]} />
     );
   }
   return (
     <Rows rows={[
-      ["Contact person", p?.contact_name],
-      ["Contact email", p?.contact_email],
-      ["Contact phone", p?.contact_phone],
+      ...contact,
       ["Bank", p?.bank_name],
       ["Account holder", p?.bank_account_holder],
       ["Account number", p?.bank_account_last4 ? masked(p.bank_account_last4) : null],

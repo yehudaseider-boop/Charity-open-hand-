@@ -6,3 +6,10 @@ export const AppState = {
     return { remove() {} };
   },
 };
+/** The screen reader check the app's "Give with one tap" reads (lib/one-tap-store.ts): never on in tests. */
+export const AccessibilityInfo = {
+  isScreenReaderEnabled: async (): Promise<boolean> => false,
+  addEventListener(_type: "screenReaderChanged", _listener: (on: boolean) => void) {
+    return { remove() {} };
+  },
+};

@@ -105,6 +105,33 @@ export async function viewerAddsProof(charityId: string): Promise<{ ok: boolean;
   return { ok: !refused, givezy: refused === GIVEZY_CANT_ADD_PROOF };
 }
 
+/**
+ * Importing a donor list, and removing an import, need a real owner on the charity's team (Yehuda 07/12/2026, decision
+ * 11): the owner ticks "these people gave our charity their details" for the charity, so a Givezy admin can't do it
+ * on its behalf, though Givezy counts as an owner everywhere else.
+ */
+export const GIVEZY_CANT_IMPORT =
+  "Donor lists are imported or removed by the charity's own owner, because they confirm these people gave the charity their details. A Givezy admin can't do it for them. Nothing was changed.";
+
+/** The line a Givezy admin sees on a charity's Import donors page instead of the import form. */
+export const GIVEZY_IMPORT_NOTE =
+  "Donor lists are imported by the charity's own owner, because they confirm these people gave the charity their details. A Givezy admin can't import or remove them for the charity.";
+
+/** For importing or removing donor contacts: null when the person is the charity's own owner, else the refusal. */
+export async function contactImportRefusal(charityId: string, verb: "import" | "remove"): Promise<string | null> {
+  const viewer = await getViewer();
+  const role = viewer ? await memberRole(charityId, viewer.userId, { teamOnly: true }) : null;
+  if (role === "owner") return null;
+  if (viewer?.isPlatformAdmin && !role) return GIVEZY_CANT_IMPORT;
+  return verb === "import" ? "Only your charity's owner can import donors. Nothing was imported." : "Only your charity's owner can remove imported donors. Nothing was removed.";
+}
+
+/** May the signed-in person import donors here (the page's view of contactImportRefusal)? */
+export async function viewerImportsContacts(charityId: string): Promise<{ ok: boolean; givezy: boolean }> {
+  const refused = await contactImportRefusal(charityId, "import");
+  return { ok: !refused, givezy: refused === GIVEZY_CANT_IMPORT };
+}
+
 export async function listTeam(charityId: string): Promise<Member[]> {
   const db = createAdminClient();
   const { data, error } = await db.from("charity_admins").select("user_id, role, created_at").eq("charity_id", charityId).order("created_at");
@@ -121,7 +148,7 @@ export const NOT_APPROVED_YET = "You can add people once Givezy has approved you
 
 export type AddResult = { ok: true; userId: string; email: string; already: boolean } | { ok: false; message: string };
 
-/** Give someone access as an admin. A new address gets a Givezy sign-in; an unconfirmed one is refused. */
+/** Give someone access as an admin. A new address gets a Givezy sign-in; one that was never confirmed is added the same way. */
 export async function addMember(charityId: string, actorId: string, rawEmail: string, role: Role = "admin"): Promise<AddResult> {
   if (role === "owner") return { ok: false, message: "There is one owner. Add them in another role." };
   const email = rawEmail.trim().toLowerCase();
@@ -132,11 +159,13 @@ export async function addMember(charityId: string, actorId: string, rawEmail: st
   if (charity?.status !== "approved") return { ok: false, message: NOT_APPROVED_YET };
   let { data: profile } = await db.from("profiles").select("id").eq("email", email).maybeSingle();
   if (profile) {
-    // An account someone registered but never confirmed could belong to anyone who typed this email.
+    // A sign-in that was never confirmed gets the same answer as a new address (security check of 08/12/2026: refusing
+    // it told the owner that someone had once started a Givezy sign-in with that email). It is not confirmed here: the
+    // person still has to sign in with the code emailed to that address, and the charity's pages refuse a sign-in
+    // without the second step or made with a password (has_second_step, signed_in_without_password), so whoever started
+    // the unconfirmed sign-in gets nothing from it unless they hold that inbox. Only a failed read is refused.
     const existing = await db.auth.admin.getUserById(profile.id);
-    if (existing.error || !existing.data.user?.email_confirmed_at) {
-      return { ok: false, message: "That email has a Givezy sign-in that was never confirmed. Ask them to sign in once with the emailed code, then add them again." };
-    }
+    if (existing.error || !existing.data.user) return { ok: false, message: "We couldn't add that person just now. Please try again in a minute. Nothing was changed." };
   } else {
     const created = await db.auth.admin.createUser({ email, email_confirm: true });
     if (created.error) return { ok: false, message: "We couldn't set up a sign-in for that email. Check it and try again." };

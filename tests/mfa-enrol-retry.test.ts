@@ -12,7 +12,11 @@ vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw Object.as
 vi.mock("@/lib/audit", () => ({ logAudit: async () => {} }));
 vi.mock("@/lib/auth", () => ({ signedInWithPassword: async () => false }));
 const limited = vi.hoisted(() => ({ on: false }));
-vi.mock("@/lib/rate-limit", () => ({ hitRateLimit: async () => limited.on }));
+// Only the 15-minute limit per person here; the daily cap and the per-address limit are in mfa-guard.test.ts.
+vi.mock("@/lib/rate-limit", () => ({ hitRateLimit: async (bucket: string) => limited.on && bucket === "mfa-code", ipKeys: () => ["ip:x"], forgetAttempts: async () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/ops/alert", () => ({ alertGivezy: async () => "skipped" }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 
 const FACTOR = "11111111-1111-1111-1111-111111111111";
 const mfa = vi.hoisted(() => ({

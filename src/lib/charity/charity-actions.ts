@@ -147,7 +147,8 @@ export async function undoAction(charityId: string, id: string, userId: string, 
   const needs = row.undo.type === "journey_enrolments" && row.kind !== "journey_winback_added" ? "owner" : permissionForAction(row.kind);
   // s18A receipt decisions are the charity team's own, also when taken back (decision 1a, 30/11/2026). So is proof:
   // only the charity adds or removes it, and taking "proof added" back removes it (Yehuda, 07/12/2026: "Charity only").
-  const teamOnly = needs === "receipts" || row.kind === "proof_added";
+  // A donor list import too: only the charity's own owner imports or removes one (Yehuda, 07/12/2026).
+  const teamOnly = needs === "receipts" || row.kind === "proof_added" || row.kind === "contacts_imported";
   if (!can(await memberRole(charityId, userId, { teamOnly }), needs)) return { ok: false, why: "owner", row };
 
   const db = createAdminClient();

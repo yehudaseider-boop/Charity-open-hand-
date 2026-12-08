@@ -5,7 +5,7 @@
  * collect. Opened from the email or the website, the payment is as the monthly donation was set up. The database,
  * the charity, the payment provider and the card charge are stand-ins.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 process.env.ENCRYPTION_KEY = Buffer.alloc(32, 5).toString("base64");
@@ -30,12 +30,16 @@ const monthly = {
   ended_reason: null,
   first_donation_id: FIRST,
   gateway: "test",
-  charities: { slug: "a-charity", name_en: "A Charity" },
+  charities: { id: "charity-a", slug: "a-charity", name_en: "A Charity" },
 };
 
 // A made-up card charge for the test: 3% of what it is worked out on (the gift, plus any contribution). Never a real rate.
+// `rates.giftOnly`: the charge is worked out on the gift alone (each side pays its own share, `coverGiftOnly`).
+// `rates.none`: no rates known today (none set, or another gateway's).
+const rates = vi.hoisted(() => ({ giftOnly: false, none: false }));
 vi.mock("@/lib/donations/card-charge", () => ({
-  monthlyCardCharge: (amount: number, contribution: number, covers: boolean) => (covers ? Math.round((amount + contribution) * 0.03) : 0),
+  cardChargeRates: () => (rates.none ? null : { percentPpm: 30_000, fixedCents: 0, vatOnTopPpm: 0, ...(rates.giftOnly ? { coverGiftOnly: true } : {}) }),
+  monthlyCardCharge: (amount: number, contribution: number, covers: boolean) => (covers ? Math.round((rates.giftOnly ? amount : amount + contribution) * 0.03) : 0),
 }));
 
 let gifts: Record<string, unknown>[];
@@ -63,7 +67,16 @@ vi.mock("@/lib/gateway", () => ({
     },
   }),
 }));
-vi.mock("@/lib/donations/charity", () => ({ loadDonatableCharity: async () => ({ acceptingPayments: true, splitAccountRef: null }) }));
+const charityLookups: string[] = [];
+vi.mock("@/lib/donations/charity", () => ({
+  loadDonatableCharity: async () => {
+    throw new Error("a monthly donation's charity is never looked up by its web address");
+  },
+  loadDonatableCharityById: async (id: string) => {
+    charityLookups.push(id);
+    return id === "charity-a" ? { acceptingPayments: true, splitAccountRef: null } : null;
+  },
+}));
 vi.mock("@/lib/donations/monthly-store", () => ({
   createMonthlyGift: async (_r: string, _id: string, money: (typeof stored)[number]) => {
     stored.push(money);
@@ -152,6 +165,24 @@ beforeEach(() => {
   keepFails = false;
   pageMinutes = 120;
   asked.length = 0;
+  charityLookups.length = 0;
+  monthly.charities = { id: "charity-a", slug: "a-charity", name_en: "A Charity" };
+});
+
+describe("the charity is found by its id, never its web address (08/12/2026)", () => {
+  it("looks up the monthly donation's own charity by id before offering or opening a payment page", async () => {
+    expect(await startNewCardPayment(RID, NOW)).toMatchObject({ ok: true });
+    expect(charityLookups.length).toBeGreaterThan(0);
+    expect(new Set(charityLookups)).toEqual(new Set(["charity-a"]));
+  });
+
+  it("a web address now used by another charity changes nothing: no page opens for a charity that is not the donor's", async () => {
+    // The same web address, but the monthly donation belongs to a different (closed) charity.
+    monthly.charities = { id: "charity-b", slug: "a-charity", name_en: "A Charity" };
+    expect(await loadNewCardOffer(RID, NOW)).toEqual({ ok: false, reason: "charity_closed" });
+    expect(await startNewCardPayment(RID, NOW)).toEqual({ ok: false, reason: "charity_closed" });
+    expect(checkouts).toEqual([]);
+  });
 });
 
 describe("Update my card from the phone app", () => {
@@ -187,6 +218,56 @@ describe("Update my card from the email or the website", () => {
     expect(r).toMatchObject({ ok: true });
     expect(checkouts[0]).toMatchObject({ totalCents: 21_630, lines: { charityCents: 20_630, contributionCents: 1_000 } });
     expect(checkouts[0].returnUrl).not.toMatch(/from=app/);
+  });
+});
+
+describe("Update my card after the card-charge rates changed (07/12/2026)", () => {
+  // Agreed when the rates were higher: R7 on R200 + R10. Today's made-up rate (3%) gives R6.30.
+  beforeEach(() => void Object.assign(monthly, { card_charge_cents: 700 }));
+  afterEach(() => void delete (monthly as Record<string, unknown>).card_charge_cents);
+
+  it("charges the saved card charge, not today's, and says later months collect the agreed amount", async () => {
+    const offer = await loadNewCardOffer(RID, NOW);
+    expect(offer).toMatchObject({ ok: true, contributionCents: 1_000, cardChargeCents: 700, totalCents: 21_700, monthlyTotalCents: 21_700 });
+    expect(await startNewCardPayment(RID, NOW)).toMatchObject({ ok: true });
+    expect(stored).toEqual([{ amountCents: 20_000, contributionCents: 1_000, cardChargeCents: 700, totalCents: 21_700 }]);
+    expect(checkouts[0]).toMatchObject({ totalCents: 21_700, lines: { charityCents: 20_700, contributionCents: 1_000 } });
+    expect(monthlyUpdates).toEqual([]);
+  });
+
+  it("from the app (no contribution on this payment): this payment's charge is worked out on what it holds; later months stay as agreed", async () => {
+    const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+    expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 600, totalCents: 20_600, monthlyTotalCents: 21_700 });
+  });
+
+  it("from the app, when the charge is on the gift alone: leaving out the contribution doesn't change it, so the agreed charge is paid", async () => {
+    rates.giftOnly = true;
+    try {
+      const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+      // Agreed R7; today's rate on the gift alone would give R6, but this payment is the one they agreed to.
+      expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 700, totalCents: 20_700, monthlyTotalCents: 21_700 });
+      expect(await startNewCardPayment(RID, NOW, { fromApp: true })).toMatchObject({ ok: true });
+      expect(stored).toEqual([{ amountCents: 20_000, contributionCents: 0, cardChargeCents: 700, totalCents: 20_700 }]);
+    } finally {
+      rates.giftOnly = false;
+    }
+  });
+
+  it("from the app with no rates known today: the agreed charge, never none (review 07/12/2026)", async () => {
+    rates.none = true;
+    try {
+      const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+      expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 700, totalCents: 20_700, monthlyTotalCents: 21_700 });
+    } finally {
+      rates.none = false;
+    }
+  });
+
+  it("from the app when today's rates are higher than agreed: never more than the agreed charge", async () => {
+    // Agreed R5 when the rates were lower; today's made-up 3% on the gift alone is R6.
+    Object.assign(monthly, { card_charge_cents: 500 });
+    const offer = await loadNewCardOffer(RID, NOW, { fromApp: true });
+    expect(offer).toMatchObject({ ok: true, contributionCents: 0, cardChargeCents: 500, totalCents: 20_500, monthlyTotalCents: 21_500 });
   });
 });
 

@@ -73,7 +73,7 @@ describe("monthly donations and the app", async () => {
     await runMonthlyCharges({
       now,
       store: {
-        due: async () => ({ rows: [{ id: "6f52c335-dd9e-4ee2-8843-7eee93fceb76", charitySlug: "meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 1_000, cardChargeCents: cover, chargeDay: 15, authorizationCode: "AUTH", email: "d@example.co.za", cardLast4: "4081", lastPaidPeriod: "2026-10", attemptPeriod: null, failedAttempts: 0, nextChargeAt: new Date("2026-11-15T04:00:00Z") }], unreadable: [] }),
+        due: async () => ({ rows: [{ id: "6f52c335-dd9e-4ee2-8843-7eee93fceb76", charityId: "charity-meals", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 1_000, cardChargeCents: cover, chargeDay: 15, authorizationCode: "AUTH", email: "d@example.co.za", cardLast4: "4081", lastPaidPeriod: "2026-10", attemptPeriod: null, failedAttempts: 0, nextChargeAt: new Date("2026-11-15T04:00:00Z") }], unreadable: [] }),
         claim: async () => true,
         attemptStatus: async () => null,
         stillActive: async () => true,

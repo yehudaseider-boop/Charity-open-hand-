@@ -9,7 +9,8 @@ vi.mock("server-only", () => ({}));
 let user: { id: string } | null = { id: "u1" };
 let receipt: Record<string, unknown> | null = null;
 let amr: { method: string }[] = [{ method: "otp" }];
-vi.mock("@/lib/audit", () => ({ logAudit: async () => undefined }));
+let auditFails = false;
+vi.mock("@/lib/audit", () => ({ logAudit: async () => { if (auditFails) throw new Error("audit down"); } }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user } }), getClaims: async () => ({ data: { claims: { amr } } }) },
@@ -34,6 +35,7 @@ beforeEach(() => {
   user = { id: "u1" };
   receipt = null;
   amr = [{ method: "otp" }];
+  auditFails = false;
 });
 afterEach(() => {
   delete process.env.SITE_URL;
@@ -70,5 +72,14 @@ describe("an unavailable receipt", () => {
   it("hands out an issued receipt", async () => {
     receipt = { id: ID, charity_id: CHARITY, status: "issued", pdf_path: "r.pdf" };
     expect(sentTo(await open())).toBe("https://files.test/r.pdf");
+  });
+});
+
+describe("a download that can't be recorded (crash check 08/12/2026)", () => {
+  it("is not handed out, and goes back with the plain notice instead of a bare error page", async () => {
+    receipt = { id: ID, charity_id: CHARITY, status: "issued", pdf_path: "r.pdf" };
+    expect(sentTo(await open())).toBe("https://files.test/r.pdf");
+    auditFails = true;
+    expect(sentTo(await open())).toBe("https://givezy.test/account?receipt=unavailable");
   });
 });

@@ -11,6 +11,7 @@ import { ChevronIcon, GivingIcon, ReceiptsIcon } from "@/components/icons";
 import { Bubbles } from "@/components/people";
 import { Character } from "@/components/character";
 import { SettingsGroup } from "@/components/settings-group";
+import { OneTapSetting } from "@/components/one-tap-setting";
 import { useReminder } from "@/lib/reminder";
 import { dayName } from "@/lib/reminders";
 import { Agree, SignIn } from "@/components/sign-in";
@@ -176,6 +177,8 @@ export default function Account() {
                 cells={[{ label: "Payday reminder", value: reminder.settings?.on && reminder.settings.day ? (reminder.settings.day === "last" ? "Last day" : dayName(reminder.settings.day)) : "Off", onPress: () => router.push("/reminder") }]}
               />
             ) : null}
+            {/* "Give with one tap" (07/12/2026): a setting for this phone, signed in or out. */}
+            <OneTapSetting />
             <SettingsGroup title="App" cells={support} />
             <SettingsGroup
               title="Your information"
@@ -209,6 +212,7 @@ export default function Account() {
             ) : (
               <SignIn />
             )}
+            <OneTapSetting />
             <SettingsGroup title="App" cells={support} />
           </>
         )}

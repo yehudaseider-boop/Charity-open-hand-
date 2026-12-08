@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { loadPublicDonatable, loadPublicOpenCampaigns } from "@/lib/charity/public-cache";
+import { loadPublicDonatable, loadPublicOpenCampaignsOrNone } from "@/lib/charity/public-cache";
 import { GivePage } from "./give-page";
 
 /**
@@ -20,7 +20,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/c/[
   // No such charity: the page is Page not found, and its tab says so (review 04/12/2026: it said "Donate").
   if (!charity) return { title: "Page not found" };
   const sp = await searchParams;
-  const campaign = typeof sp.campaign === "string" ? (await loadPublicOpenCampaigns(charity.slug, charity.id)).find((c) => c.id === sp.campaign) : undefined;
+  const campaign = typeof sp.campaign === "string" ? (await loadPublicOpenCampaignsOrNone(charity.slug, charity.id)).find((c) => c.id === sp.campaign) : undefined;
   const title = campaign ? `${campaign.title}: give to ${charity.name_en}` : `Give to ${charity.name_en}`;
   const description = campaign?.description?.slice(0, 200) ?? `Give to ${charity.name_en} on Givezy.`;
   return { title: `Give to ${charity.name_en}`, description, openGraph: { title, description, siteName: "Givezy", locale: "en_ZA", type: "website", images: [{ url: "/logo.png" }] } };
