@@ -65,6 +65,15 @@ describe("the nightly job", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("deletes nothing when the hosting doesn't say which copy is live, and says so (security check 08/12/2026)", async () => {
+    // After a rollback the live copy can be older than the newest three; without its id it could be deleted.
+    const fetcher = vi.fn(async () => new Response(null, { status: 200 })) as unknown as typeof fetch;
+    const r = await runVercelHousekeeping({ ...env, DEPLOY_HOOK_URL: "", VERCEL_DEPLOYMENT_ID: "" }, Date.now() + 30_000, fetcher);
+    expect(r).toEqual({ nightlyBuild: "off", cleanup: { noLiveId: true } });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(housekeepingProblems(r).join(" ")).toMatch(/deleted nothing.*VERCEL_DEPLOYMENT_ID/);
+  });
+
   it("only calls a hook on the hosting's own address", async () => {
     const fetcher = vi.fn(async () => new Response(null, { status: 200 })) as unknown as typeof fetch;
     const r = await runVercelHousekeeping({ DEPLOY_HOOK_URL: "https://evil.example/hook" }, Date.now() + 30_000, fetcher);
@@ -172,7 +181,7 @@ describe("the nightly build's deploy hook (07/12/2026)", () => {
 });
 
 describe("a night that runs out of time is not mistaken for a clean one (review 07/12/2026)", () => {
-  const env = { DEPLOY_HOOK_URL: "https://api.vercel.com/v1/integrations/deploy/prj/abc", VERCEL_API_TOKEN: "t", VERCEL_TEAM_ID: "team_1", VERCEL_PROJECT_ID: "prj_1" };
+  const env = { DEPLOY_HOOK_URL: "https://api.vercel.com/v1/integrations/deploy/prj/abc", VERCEL_API_TOKEN: "t", VERCEL_TEAM_ID: "team_1", VERCEL_PROJECT_ID: "prj_1", VERCEL_DEPLOYMENT_ID: "live" };
   const timeout = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");
 
   it("a hook call that timed out is not tried again, and is reported as asked but not confirmed", async () => {
@@ -320,6 +329,7 @@ describe("the two scheduled runs (08/12/2026)", () => {
     vi.stubEnv("VERCEL_API_TOKEN", "t");
     vi.stubEnv("VERCEL_TEAM_ID", "team_1");
     vi.stubEnv("VERCEL_PROJECT_ID", "prj_1");
+    vi.stubEnv("VERCEL_DEPLOYMENT_ID", "dpl_live");
   };
   const recording = (asked: string[]) =>
     (async (u: string, init?: RequestInit) => {

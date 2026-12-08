@@ -99,7 +99,14 @@ export async function POST(request: NextRequest) {
 /**
  * Whether the account has nothing to protect: not a Givezy admin, managing no charity, and no gifts or ID number under
  * its user or its email. Null when it couldn't be checked.
+ *
+ * Security check 08/12/2026: it also refuses an account with anything personal kept on the website: income or outside
+ * giving logged, private notes on gifts, a saved card, or a privacy request. Favourites and a typed name are allowed:
+ * a reviewer makes those just by trying the app, and they would lock the reviewer out of the next sign-in.
  */
+/** Tables of personal records kept under a person's user id (each has a user_id column). */
+const PERSONAL_TABLES = ["maaser_income_entries", "external_giving_entries", "donation_private_notes", "saved_cards", "data_requests"] as const;
+
 async function isEmptyDonorAccount(db: ReturnType<typeof createAdminClient>, userId: string, email: string, role: string): Promise<boolean | null> {
   if (role !== "user") return false;
   const [admins, byUser, byEmail] = await Promise.all([
@@ -112,6 +119,15 @@ async function isEmptyDonorAccount(db: ReturnType<typeof createAdminClient>, use
     return null;
   }
   if ((admins.count ?? 0) > 0) return false;
+  const personal = await Promise.all(
+    PERSONAL_TABLES.map((t) => db.from(t).select("user_id", { count: "exact", head: true }).eq("user_id", userId)),
+  );
+  const failed = personal.find((p) => p.error);
+  if (failed) {
+    console.error("[review sign-in] could not check the account's records", failed.error?.message);
+    return null;
+  }
+  if (personal.some((p) => (p.count ?? 0) > 0)) return false;
   const donors = [...(byUser.data ?? []), ...(byEmail.data ?? [])] as { id: string; id_number_encrypted: string | null }[];
   if (donors.some((d) => d.id_number_encrypted)) return false;
   if (donors.length === 0) return true;

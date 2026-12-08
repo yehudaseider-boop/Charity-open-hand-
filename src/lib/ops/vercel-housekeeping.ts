@@ -60,6 +60,11 @@ export type HousekeepingResult = {
     /** The night's time ran out before the first list of copies was read: nothing was looked at or deleted. */
     | { notReached: true }
     /**
+     * The hosting didn't say which copy this job runs in (VERCEL_DEPLOYMENT_ID), so nothing was deleted: after a
+     * rollback the live copy can be older than the newest three, and only that id protects it (security check 08/12/2026).
+     */
+    | { noLiveId: true }
+    /**
      * cutShort: the list was not read to the end (time or the page limit ran out), so older copies wait for the next
      * night. slowedDown: the hosting asked us to slow down (429), so the rest (counted in left) wait for the next night.
      */
@@ -116,6 +121,11 @@ export async function runVercelHousekeeping(
   const team = env.VERCEL_TEAM_ID ?? "";
   const project = env.VERCEL_PROJECT_ID ?? "";
   if (!token || !team || !project) return { nightlyBuild, cleanup: { off: true } };
+  const liveId = env.VERCEL_DEPLOYMENT_ID ?? "";
+  if (!liveId) {
+    console.error("[nightly-cleanup] no VERCEL_DEPLOYMENT_ID: nothing deleted, so a rolled-back live copy is never at risk");
+    return { nightlyBuild, cleanup: { noLiveId: true } };
+  }
   const headers = { Authorization: `Bearer ${token}` };
   const timeLeft = () => deadline - Date.now();
   try {
@@ -141,7 +151,7 @@ export async function runVercelHousekeeping(
     }
     const cutShort = until !== null;
     // The list comes newest first, so a part list still holds the newest copies and the rule keeps the right ones.
-    const doomed = deploymentsToDelete(list, { liveId: env.VERCEL_DEPLOYMENT_ID, now: Date.now() });
+    const doomed = deploymentsToDelete(list, { liveId, now: Date.now() });
     let deleted = 0;
     let failedDeletes = 0;
     let slowedDown = false;
@@ -194,6 +204,8 @@ export function housekeepingProblems(r: HousekeepingResult): string[] {
   const was = (n: number) => (n === 0 ? "None were deleted tonight." : `${n} ${n === 1 ? "was" : "were"} deleted tonight.`);
   if ("failed" in c) {
     out.push("The old copies of the site on the hosting could not be listed, so none were deleted tonight. They stay (and are stored at a cost) until a night it works. Check VERCEL_API_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID.");
+  } else if ("noLiveId" in c) {
+    out.push("The 02:45 clean-up deleted nothing: the hosting didn't say which copy of the site is live (VERCEL_DEPLOYMENT_ID was missing), and without it an older live copy (after a rollback) could have been deleted. The old copies stay (stored at a cost) until a night it is there. Check that the hosting's system environment variables are switched on for the project.");
   } else if ("notReached" in c) {
     out.push("The 02:45 clean-up of old copies of the site ran out of time before it could list them. Nothing was deleted and nothing else is affected. The old copies stay (and are stored at a cost) until the next night's clean-up, which tries again. If this happens night after night, the clean-up needs more time.");
   } else if ("deleted" in c) {

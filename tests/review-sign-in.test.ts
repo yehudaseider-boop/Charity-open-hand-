@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isReviewSignIn, reviewSignIn, reviewTokenType } from "@/lib/review-sign-in";
 
-type Fail = "profile" | "admins" | "donors" | "gifts" | "limits" | null;
+type Fail = "profile" | "admins" | "donors" | "gifts" | "limits" | "personal" | null;
 const state = vi.hoisted(() => ({
   limitedIp: false,
   wrongCodesFull: false,
@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
   charities: 0,
   donors: [] as { id: string; id_number_encrypted: string | null }[],
   gifts: 0,
+  /** Rows per personal table under the user (security check 08/12/2026). */
+  personal: {} as Record<string, number>,
   fail: null as Fail,
   audits: [] as string[],
   wrongCounted: 0,
@@ -38,6 +40,7 @@ vi.mock("@/lib/rate-limit", () => ({
   ipKeys: (ip: string) => (state.noKeys ? [] : [`ip:${ip}`]),
 }));
 const err = { message: "timeout" };
+const PERSONAL = vi.hoisted(() => ["maaser_income_entries", "external_giving_entries", "donation_private_notes", "saved_cards", "data_requests"]);
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     auth: {
@@ -55,6 +58,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       q.eq = () => {
         if (table === "charity_admins") return Promise.resolve(state.fail === "admins" ? { count: null, error: err } : { count: state.charities, error: null });
         if (table === "donors") return Promise.resolve(state.fail === "donors" ? { data: null, error: err } : { data: state.donors, error: null });
+        if (PERSONAL.includes(table)) return Promise.resolve(state.fail === "personal" ? { count: null, error: err } : { count: state.personal[table] ?? 0, error: null });
         return q;
       };
       q.in = () => Promise.resolve(state.fail === "gifts" ? { count: null, error: err } : { count: state.gifts, error: null });
@@ -72,7 +76,7 @@ const CODE = "48213907";
 beforeEach(() => {
   vi.stubEnv("REVIEW_SIGN_IN_EMAIL", EMAIL);
   vi.stubEnv("REVIEW_SIGN_IN_CODE", CODE);
-  Object.assign(state, { limitedIp: false, wrongCodesFull: false, role: "user", profileId: "u-review", linkUserId: "u-review", verificationType: "magiclink", charities: 0, donors: [], gifts: 0, fail: null, audits: [], wrongCounted: 0, ipCounted: 0, links: [], noKeys: false });
+  Object.assign(state, { limitedIp: false, wrongCodesFull: false, role: "user", profileId: "u-review", linkUserId: "u-review", verificationType: "magiclink", charities: 0, donors: [], gifts: 0, personal: {}, fail: null, audits: [], wrongCounted: 0, ipCounted: 0, links: [], noKeys: false });
 });
 
 describe("the reviewer's settings", () => {
@@ -197,12 +201,20 @@ describe("the reviewer's sign-in", () => {
     expect(state.links).toEqual([]);
     expect(state.audits.every((a) => a === "auth.review_sign_in_refused")).toBe(true);
   });
+  it("never signs in an account with income or outside giving logged, private notes, a saved card or a privacy request (security check 08/12/2026)", async () => {
+    for (const table of PERSONAL) {
+      state.personal = { [table]: 1 };
+      expect((await ask({ email: EMAIL, code: CODE })).status).toBe(401);
+    }
+    expect(state.links).toEqual([]);
+    expect(state.audits.every((a) => a === "auth.review_sign_in_refused")).toBe(true);
+  });
   it("signs in an account that gave nothing yet, even with a donor record", async () => {
     state.donors = [{ id: "d1", id_number_encrypted: null }];
     expect((await ask({ email: EMAIL, code: CODE })).status).toBe(200);
   });
   it("refuses, and makes no token, when any of those checks can't be done", async () => {
-    for (const fail of ["profile", "admins", "donors", "gifts"] as const) {
+    for (const fail of ["profile", "admins", "donors", "gifts", "personal"] as const) {
       state.fail = fail;
       state.donors = [{ id: "d1", id_number_encrypted: null }];
       expect((await ask({ email: EMAIL, code: CODE })).status).toBe(503);
