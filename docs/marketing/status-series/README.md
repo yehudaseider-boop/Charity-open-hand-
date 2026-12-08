@@ -29,7 +29,13 @@ episode in Yehuda's own voice.
 - **Voice: decided (Yehuda, 08/12/2026): Zoe.** A female preset voice on ElevenLabs v4 via Higgsfield, voice ID
   `d0374db1-44b9-4f05-939e-0a9ae9dbbe6a`, with direction tags at the start of every line, such as
   `[South African accent][excited]` (she is not South African without them). Use the same voice and tags in every
-  episode. The pilot's Ep 1 and 2 still use the stand-in (Ainsley) and need re-voicing in Zoe (under 1 credit each).
+  episode. Ep 1 and 2 were re-voiced in Zoe on 08/12/2026 (about 1.4 credits for both) and sent to Yehuda
+  (`givezy-ep1-zoe.mp4`, `givezy-ep2-zoe.mp4` and WhatsApp copies). Those files and Zoe's voice tracks were not
+  added to the repository; the history copy (41e4599) still has the Ainsley versions. Zoe's timings, if they're ever
+  rebuilt: Ep 1 voice placed at 0.6s, `V={hook:0,find:3.17,pick:4.17,done:5.09,lands:5.81,ready:8.28,reply:9.56,end:12.2}`,
+  `DUR=15.4`, and the four Ep 1 scene cuts at `V.find`, `V.lands`, `V.ready` instead of fixed seconds; Ep 2 voice at
+  0.35s, `?ep=2&dur=16.8&v={"donation":0,"smith":1.29,"which":2.21,"bank":3.28,"will":5.2,"gifts":6.36,"guess":9.83,"reply":11.12,"end":14.37}`.
+  Zoe's lines are the same words as before, with `[South African accent][excited]` (Ep 2 opens `[puzzled, playful]`).
 - **Ep 3 to 10.** About 150 to 200 Higgsfield credits.
 - **Launch month: decided, February 2027** (Yehuda, 08/12/2026; no day set yet). No episode names a date until the day is set.
 - The plush heart clip (gift with a red ribbon) was not used: red is not a Givezy colour. Remake without it.
