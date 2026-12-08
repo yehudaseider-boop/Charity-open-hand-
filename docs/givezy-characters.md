@@ -162,3 +162,12 @@ headline from 1024px (checked at 375, 768, 1024, 1440 and 1920 wide). They stand
 (`.petal-still`) and are still for anyone who asks for less motion. Nothing flies in (the logo hello stays off). Code:
 `src/components/petal-moments/hello.tsx`, shown at the picture's size divided by 3. The old closed-eye
 `petal-welcome` picture stays retired.
+
+## Hello on the public holding page, 08/12/2026
+
+Yehuda ("yes, put them on the holding page"): the same three waving petals at the top of givezy.co.za's holding page
+(the For charities page in its pre-launch form, `soon`), so every visitor sees them before launch. On phones and tablets
+they stand between the "Launching in South Africa" badge and the headline; from 1024px they sit bottom right beside the
+words and buttons, clear of the wide headline (checked at 320, 375, 768, 1024, 1280, 1440 and 1920 wide: never over the
+headline, badge, words or buttons, no sideways scroll). Holding page only: the test site's For charities page keeps no
+petals. The holding address serves `/petals/` pictures (`src/lib/coming-soon.ts`).

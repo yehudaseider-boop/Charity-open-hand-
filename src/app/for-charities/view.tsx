@@ -4,6 +4,7 @@ import { Floating, Icon } from "@/components/marketing";
 import { platformConfig } from "@/config/platform";
 import { LiveWindow } from "@/components/live-window";
 import { Reveal } from "@/components/reveal";
+import { HelloPetals } from "@/components/petal-moments/hello";
 import { AudienceSwitch } from "@/components/audience-switch";
 import { ROLE_LABEL, ROLE_SUMMARY, type Role } from "@/lib/charity/permissions";
 import { ChecklistPicture, DashboardPicture, UpdatePicture } from "@/components/landing/pictures";
@@ -200,7 +201,11 @@ export function ForCharities({ soon = false, join = "/apply", joinExternal = fal
           ) : (
             <div className="self-start"><AudienceSwitch current="charity" /></div>
           )}
-          <div className="flex min-w-0 flex-col items-start gap-6">
+          <div className="relative flex min-w-0 flex-col items-start gap-6">
+            {/* Yehuda, 08/12/2026: the three petals waving on the public holding page too, the first thing visitors
+                see. Above the headline on phones and tablets; from 1024px, bottom right beside the words and buttons,
+                clear of the wide headline. Holding page only. */}
+            {soon ? <HelloPetals className="lg:absolute lg:bottom-0 lg:right-0" /> : null}
             <h1 className="font-display text-[clamp(3rem,6.6vw,6rem)] font-extrabold! leading-[0.92] tracking-[-0.045em]! text-white!">
               Get found, get given to,
               <br />

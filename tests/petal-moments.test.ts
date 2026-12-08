@@ -42,7 +42,8 @@ describe("petal moments", () => {
     const untracked = execSync("git ls-files --others --exclude-standard -- src", { encoding: "utf8" }).split("\n").filter(Boolean);
     const all = [...hits, ...untracked.filter((f) => /petals\/|petalSrc/.test(readFileSync(f, "utf8")))];
     expect(all.length).toBeGreaterThan(0);
-    for (const f of all) expect(f.startsWith(FOLDER), f).toBe(true);
+    // The holding address's list of pictures it serves names the folder, not a picture (08/12/2026).
+    for (const f of all.filter((f) => f !== "src/lib/coming-soon.ts")) expect(f.startsWith(FOLDER), f).toBe(true);
   });
 
   it("keeps every moment still for anyone who asks for less motion", () => {
@@ -70,6 +71,12 @@ describe("petal moments", () => {
     expect(home).toContain("<HelloPetals");
     expect(home.match(/petal-moments\/[a-z-]+/g)).toEqual(["petal-moments/hello"]);
     expect(readFileSync(`${FOLDER}hello.tsx`, "utf8")).toContain("petal-still");
+    // Also on 08/12/2026 (Yehuda): the same hello at the top of the public holding page only (For charities, `soon`),
+    // and the holding address serves their picture.
+    const forCharities = readFileSync("src/app/for-charities/view.tsx", "utf8");
+    expect(forCharities).toMatch(/\{soon \? <HelloPetals [^>]*\/> : null\}/);
+    expect(forCharities.match(/<HelloPetals/g)).toHaveLength(1);
+    expect(readFileSync("src/lib/coming-soon.ts", "utf8")).toContain('pathname.startsWith("/petals/")');
     expect(existsSync(`${FOLDER}logo-assembly.tsx`)).toBe(false);
     expect(readFileSync("src/app/donate/return/result.tsx", "utf8")).toContain("<PaymentRelay");
     // The search peek came off on 07/12/2026 (design review: product calm, marketing loud).

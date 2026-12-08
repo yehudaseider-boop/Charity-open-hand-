@@ -160,6 +160,8 @@ function isAllowedFile(pathname: string): boolean {
     // The Givezy characters and cause objects the pre-launch For charities page shows (06/12/2026), and the email hearts.
     pathname.startsWith("/characters/") ||
     pathname.startsWith("/causes/") ||
+    // The three waving petals at the top of the holding page (08/12/2026).
+    pathname.startsWith("/petals/") ||
     pathname.startsWith("/email/") ||
     STATIC_FILE.test(pathname)
   );
