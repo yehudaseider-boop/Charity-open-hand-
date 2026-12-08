@@ -1,0 +1,51 @@
+# Givy vs. Paperwork (WhatsApp Status series for charities, v2)
+
+Remade 08/12/2026 after Yehuda's review of the first pilot ("not entertaining", "her voice changes halfway").
+Nothing posted yet.
+
+## Why this shape (research, 08/12/2026)
+
+- A recurring character with a flaw, doing the same thing every episode, beats one-off ads. System1 calls these
+  "fluent devices" ("Fluent Devices 2", system1group.com). Fewer than 1% of B2B ads use a character, and those that do
+  got almost double the brand recognition (LinkedIn B2B Institute, "Central Casting"; one source).
+- Givy's flaw: he can't stand charity admin. Each episode, one real headache buries him, and Givezy sorts it.
+- Same every episode: cold open with Givy in trouble (the problem in words in the first second), the orange
+  "Givy vs. Paperwork · Ep N" badge stamped on, the real Givezy screen (sample, labelled), "Sorted." stamped on Givy
+  looking smug, then the blue end card: Reply "<word>", the white logo, "Ep N of 10 · Next: ...".
+- Words on screen carry the whole story (works with the sound off). Text stays inside the safe zone (y 285 to 1635).
+
+## Voice (fixes the drift)
+
+Zoe (ElevenLabs v4 preset `d0374db1-44b9-4f05-939e-0a9ae9dbbe6a`), one take of the whole script with ONE direction
+for the whole read (`[South African accent][warm, playful]`); never change the direction mid-read (that is what made
+her voice change in the old Ep 2). Make 3 to 5 takes and keep the steadiest: `voicecheck.py take.mp3` prints pitch
+and voice-colour spread per phrase (old Ep 2: colour spread 344, with a jump at "Givezy will"; new pilot take: 115).
+
+## Making an episode (about 45 to 50 Higgsfield credits)
+
+1. Givy shots: Seedance 2.0 Mini, 9:16, 5 s, no audio, genre comedy, the two petal reference images (Higgsfield media
+   `8f3b4403-eba6-4b42-b05d-6b29213f96eb`, `dad16b73-d3ff-4ca1-bc6e-458d2b136922`), miniature set: white desk,
+   soft pale lilac backdrop. Make two takes of the key shot. About 5 credits each.
+2. Sharpen the shots you use: Higgsfield upscale (bytedance, 1080p, preset aigc).
+3. Voice (above) and a music bed (ElevenLabs Music, about 104 BPM, playful pizzicato and marimba).
+4. Frames: `ffmpeg -i shot.mp4 -vf scale=1080:1920 -q:v 2 frames/<name>/%03d.jpg`; build the episode block in
+   `givy.html` (Ep 1 is the pattern); phrase times from `ffmpeg -af silencedetect`.
+5. Mix with the CMO skill's `mix_audio.py` (music at -20 dB), add the sound effects, render with `render.py`
+   (`--query "ep=N"`), check frames from the MP4.
+
+## The 10 episodes (each one real feature; nothing invented)
+
+| Ep | Title | Givy's trouble | Givezy's fix (real) | Reply |
+|---|---|---|---|---|
+| 1 | February (made) | Buried by a receipt tower | s18A receipts made for you, approve, SARS IT3(d) file | receipts |
+| 2 | Which Smith? | Bank statement full of Smiths | Every gift lands with who gave, how and when | Smith |
+| 3 | The quiet donor | Waiting by a silent phone | Win-back list of donors who stopped giving | quiet |
+| 4 | Thank-you mountain | Writing thank-you cards till his glove cramps | Thank-you with every gift, a personal one in a click | thanks |
+| 5 | Where's the money? | Guarding a piggy bank | Donations go straight to the charity's bank; Givezy never holds the money | money |
+| 6 | The QR poster | Shouting bank details at a crowd | The charity's page, link and QR poster: donors give in a few taps | poster |
+| 7 | Every month | Chasing the same donors every month | Monthly donations you can see | monthly |
+| 8 | The spreadsheet | Fighting a spreadsheet that keeps growing | Bring your donor list in (import) | import |
+| 9 | Too many cooks | Password on a sticky note, everyone has it | Team roles: each person sees only their part | team |
+| 10 | Your turn | Givy tidies his desk, ready | Book a 15-minute call (founding offer only with the real number from the team file) | call |
+
+Before each one: check the claim against the live For charities page and the team file. Sample screens are labelled.
