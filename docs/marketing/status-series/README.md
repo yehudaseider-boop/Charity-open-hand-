@@ -4,16 +4,13 @@ Short vertical videos for Yehuda's WhatsApp Status, for charities that have save
 every episode ("Givezy · Ep N"). Planned: 10 episodes, 2 a week from launch. Made 08/12/2026 (pilot, Ep 1 and 2).
 Nothing posted yet. Log line in the Givezy team file, 08/12/2026.
 
-## What is here
+## Where the files are
 
-| Path | What |
-| --- | --- |
-| `out/givezy-ep1.mp4`, `out/givezy-ep2.mp4` | Finished 1080x1920 videos with sound |
-| `out/*-whatsapp.mp4` | 720 wide copies under 1 MB, for Status |
-| `series.html` | The source: `?ep=1` or `?ep=2`. Everything is drawn from time `t` (CMO motion method) |
-| `clips/host-wave.mp4`, `clips/host-shrug.mp4` | The host petal clips (Higgsfield, Seedance 2.0 Mini, 9:16 720p). Reusable in every episode |
-| `audio/` | Voiceover (Ainsley, a stand-in), music beds, final mixes, and the four voice tests |
-| `img/`, `fonts/` | Real app screens (sample charity), dashboard rows (demo dashboard, made-up donors), logo, fonts |
+Yehuda downloaded the finished videos (08/12/2026). The media and source files were taken out of the repository the
+same day to keep it light; they are still in this folder's git history (commit 41e4599) if they're ever needed:
+`out/` (finished MP4s and WhatsApp copies), `series.html` (the source, `?ep=1` / `?ep=2`), `clips/` (host petal clips:
+Higgsfield Seedance 2.0 Mini, 9:16 720p, reusable in every episode), `audio/` (stand-in voice Ainsley, music beds,
+mixes, four voice tests), `img/` and `fonts/`. Restore with `git checkout 41e4599 -- docs/marketing/status-series`.
 
 ## Episodes
 
@@ -38,7 +35,7 @@ episode in Yehuda's own voice.
 
 ## Rebuild or change an episode
 
-The render tools are in the givezy-ultimate-cmo skill (`scripts/render.py`, `mix_audio.py`, `contact_sheet.py`).
+Restore the files first (above). The render tools are in the givezy-ultimate-cmo skill (`scripts/render.py`, `mix_audio.py`, `contact_sheet.py`).
 The clip frames are not stored; make them from the clips first:
 
 ```bash
