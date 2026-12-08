@@ -183,3 +183,21 @@ describe("review fixes of 19/11/2026", () => {
     expect(staysOnComingSoonHost(new URL("https://givezy.co.za/privacy"), undefined, true)).toBe(false);
   });
 });
+
+describe("a server action passed on to another page (security check 08/12/2026, finding 10)", () => {
+  // When a request carries an action that belongs to another page, Next.js sends a second request to that page, to
+  // the server's own address (seen in a local run on 08/12/2026: the second request came back through the proxy with
+  // the server's address, not the visitor's). Every address but the test site's own holds until launch, so that second
+  // request gets the holding rules and a page that is closed there refuses it: the action never runs.
+  const holding = { hosts: undefined, siteUrl: "https://test.givezy.co.za", launched: undefined };
+  const open = { signUp: true, policies: true, launchList: true };
+  for (const host of ["localhost", "127.0.0.1", "givezy.co.za", "charity-open-hand-abc123.vercel.app"]) {
+    it(`refuses the passed-on request at ${host} for a page the holding address keeps closed`, () => {
+      expect(comingSoonAction(new URL(`https://${host}/charities/request`), "POST", holding, true, open, true)).toBe("not-found");
+      expect(comingSoonAction(new URL(`https://${host}/account/data`), "POST", holding, true, open, true)).toBe("not-found");
+    });
+  }
+  it("only the test site's own address runs it, where the whole site is open anyway", () => {
+    expect(comingSoonAction(new URL("https://test.givezy.co.za/charities/request"), "POST", holding, true, open, true)).toBe("pass-through");
+  });
+});
