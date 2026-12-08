@@ -38,23 +38,28 @@ export function AdminNav() {
   const isActive = (t: { href: string; exact?: boolean }) => (t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(`${t.href}/`));
   return (
     <nav aria-label="Admin" className="print:hidden">
-      {/* Phone and tablet: one row that scrolls sideways inside itself. */}
-      <ul ref={row} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden">
-        {groups.flatMap((g) => g.tabs).map((t) => {
-          const active = isActive(t);
-          return (
-            <li key={t.href} className="shrink-0">
-              <Link
-                href={t.href}
-                aria-current={active ? "page" : undefined}
-                className={`inline-block rounded-full border-2 px-4 py-2 text-sm font-semibold transition ${active ? "border-brand bg-brand text-white" : "border-outline bg-surface text-navy hover:border-brand"}`}
-              >
-                {t.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {/* Phone and tablet: one row that scrolls sideways inside itself. A soft fade at the right edge says there is
+          more, so a tab cut off there reads as "scroll", not as broken (design review 08/12/2026); the row ends with room
+          to spare, so the last tab clears the fade. */}
+      <div className="relative -mx-4 lg:hidden">
+        <ul ref={row} className="flex gap-2 overflow-x-auto pb-1 pl-4 pr-12">
+          {groups.flatMap((g) => g.tabs).map((t) => {
+            const active = isActive(t);
+            return (
+              <li key={t.href} className="shrink-0">
+                <Link
+                  href={t.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-block rounded-full border-2 px-4 py-2 text-sm font-semibold transition ${active ? "border-brand bg-brand text-white" : "border-outline bg-surface text-navy hover:border-brand"}`}
+                >
+                  {t.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-bg to-transparent" />
+      </div>
       {/* Laptop: grouped, down the side. */}
       <div className="hidden space-y-6 lg:block">
         {groups.map((g) => (

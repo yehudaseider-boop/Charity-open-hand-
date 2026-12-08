@@ -316,24 +316,26 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
       </Card>
 
       {(charity.status === "approved" || charity.status === "suspended") && (!canIssue18a(charity) || noReferenceNumber) ? (
-        <Card title="s18A receipts">
-          {canIssue18a(charity) ? (
-            <p className="mb-3 text-sm text-warning">
-              Set up, but the charity&apos;s SARS reference number is missing, so every s18A receipt would be refused. Enter the s18A reference number from the SARS letter and press Save.
-            </p>
-          ) : (
-            <p className="mb-3 text-sm text-muted">
-              Not set up yet{charity.is_s18a ? ": s18A is confirmed, the mandate isn't" : charity.mandate_signed_at ? ": the mandate is confirmed, s18A isn't" : ""}.
-              When the charity sends its SARS letter and signed mandate, add them under Documents, then confirm here.
-            </p>
-          )}
-          <ReceiptsForm
-            action={setUpReceipts.bind(null, id)}
-            reference={charity.s18a_reference}
-            s18aDone={charity.is_s18a}
-            mandateDone={Boolean(charity.mandate_signed_at)}
-          />
-        </Card>
+        <div id="s18a-receipts" className="scroll-mt-24">
+          <Card title="s18A receipts">
+            {canIssue18a(charity) ? (
+              <p className="mb-3 text-sm text-warning">
+                Set up, but the charity&apos;s SARS reference number is missing, so every s18A receipt would be refused. Enter the s18A reference number from the SARS letter and press Save.
+              </p>
+            ) : (
+              <p className="mb-3 text-sm text-muted">
+                Not set up yet{charity.is_s18a ? ": s18A is confirmed, the mandate isn't" : charity.mandate_signed_at ? ": the mandate is confirmed, s18A isn't" : ""}.
+                When the charity sends its SARS letter and signed mandate, add them under Documents, then confirm here.
+              </p>
+            )}
+            <ReceiptsForm
+              action={setUpReceipts.bind(null, id)}
+              reference={charity.s18a_reference}
+              s18aDone={charity.is_s18a}
+              mandateDone={Boolean(charity.mandate_signed_at)}
+            />
+          </Card>
+        </div>
       ) : null}
 
       <Card title="Charity admins">
@@ -398,13 +400,26 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
       ) : null}
       {charity.status === "suspended" ? (
         <Card title="Reinstate">
-          <SimpleForm action={reinstateCharity.bind(null, id)} submitLabel="Reinstate charity" confirm="Make this charity public again?" />
+          {/* Said before pressing, not after (design review 08/12/2026): Givezy lists only charities that can issue s18A
+              receipts, and reinstateCharity refuses the rest. */}
+          {canIssue18a(charity) ? (
+            <SimpleForm action={reinstateCharity.bind(null, id)} submitLabel="Reinstate charity" confirm="Make this charity public again?" />
+          ) : (
+            <p className="text-sm text-navy">
+              Not yet: Givezy lists only charities that can issue s18A receipts. Confirm its s18A approval and signed mandate under{" "}
+              <a href="#s18a-receipts" className="text-brand underline">s18A receipts</a> first, then reinstate it here.
+            </p>
+          )}
         </Card>
       ) : null}
       {charity.is_s18a ? (
         <Card title="Remove s18A status">
+          {/* A short question and one line per effect, and a button that names the suspension (design review 08/12/2026). */}
           <ReasonForm action={revokeS18a.bind(null, id)} label="Reason (kept on record)" submitLabel="Remove s18A"
-            confirm={`Remove s18A status? No new receipts will be issued for this charity, and gifts paid while it is removed never get one, even if s18A is confirmed again.${charity.status === "approved" ? " Givezy lists only charities with s18A, so it will also be suspended: hidden, no new gifts and its monthly donations skipped, until s18A is set up again and it is reinstated." : ""}`} />
+            confirm={charity.status === "approved"
+              ? "Remove s18A and suspend this charity?\nNo new s18A receipts. Gifts paid while s18A is off never get one, even if it is confirmed again.\nGivezy lists only charities with s18A, so it is hidden, takes no new gifts and its monthly donations are skipped until s18A is set up again and you reinstate it."
+              : "Remove s18A status?\nNo new s18A receipts. Gifts paid while s18A is off never get one, even if it is confirmed again."}
+            confirmLabel={charity.status === "approved" ? "Yes, remove and suspend" : undefined} />
         </Card>
       ) : null}
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SupportContact } from "@/components/legal";
+import { legalConfig } from "@/config/legal";
 import { Notice } from "@/components/card";
 import { OverviewView } from "./overview-view";
 import { requireViewer } from "@/lib/auth";
@@ -34,6 +35,32 @@ function quiet(what: string, e: unknown): null {
   return null;
 }
 
+/** What a charity that can't issue s18A receipts still has to send to be listed again: only what is missing. */
+function s18aStillNeeded(c: { is_s18a: boolean; mandate_signed_at: string | null }): string {
+  if (!c.is_s18a && c.mandate_signed_at === null) return "To list you again we need two things: your SARS s18A approval letter and your signed receipting mandate.";
+  if (!c.is_s18a) return "To list you again we need your SARS s18A approval letter.";
+  return "To list you again we need your signed receipting mandate.";
+}
+
+/** Whether the reason Givezy gave already asks for the s18A approval and the mandate, so the card doesn't say it twice. */
+function reasonAsksForBoth(reason: string | null): boolean {
+  return Boolean(reason && /s18A approval/i.test(reason) && /mandate/i.test(reason));
+}
+
+/** The one next step for a suspended charity: a button that starts the email to Givezy, or the contact details. */
+function SuspendedNextStep({ name, s18a }: { name: string; s18a: boolean }) {
+  const email = legalConfig.supportEmail;
+  if (!email) return <p className="mt-2">To sort this out, <SupportContact />.</p>;
+  const subject = s18a ? `s18A documents for ${name}` : `Suspended: ${name}`;
+  return (
+    <p className="mt-3">
+      <a href={`mailto:${email}?subject=${encodeURIComponent(subject)}`} className="pressable inline-flex min-h-11 items-center rounded-control bg-brand px-4 text-sm font-semibold text-brand-contrast">
+        {s18a ? "Email us your s18A documents" : "Email us to sort it out"}
+      </a>
+    </p>
+  );
+}
+
 export default async function CharityDashboardPage({ params }: PageProps<"/charity-admin/[id]">) {
   const { id } = await params;
   await requireViewer(`/charity-admin/${id}`);
@@ -44,11 +71,15 @@ export default async function CharityDashboardPage({ params }: PageProps<"/chari
     return (
       <div className="space-y-4">
         <h1 className="font-display text-2xl text-indigo">Overview</h1>
-        <Notice tone="danger">
-          <p className="font-medium">Your page is paused</p>
-          <p className="mt-1">While it is paused, your page is hidden and donors can&apos;t give to you. Monthly donations aren&apos;t collected. Your past donations and receipts are kept.</p>
+        {/* One name for this state, the badge's (design review 08/12/2026), and one next step: what to send, and a button
+            to send it. A charity suspended because it can't issue s18A receipts is told the two things that list it again. */}
+        <Notice tone="warning">
+          <p className="font-medium">Your page is suspended</p>
+          <p className="mt-1">Your page is hidden, donors can&apos;t give to you and monthly donations aren&apos;t collected. Your past donations and receipts are kept.</p>
           {charity.rejection_reason ? <p className="mt-2 whitespace-pre-line">The reason: {charity.rejection_reason}</p> : null}
-          <p className="mt-2">To sort this out, <SupportContact />.</p>
+          {/* Said once: not again when the reason already asks for both (as the 08/12/2026 s18A-only change's does). */}
+          {canIssue18a(charity) || reasonAsksForBoth(charity.rejection_reason) ? null : <p className="mt-2">{s18aStillNeeded(charity)}</p>}
+          <SuspendedNextStep name={charity.name_en} s18a={!canIssue18a(charity)} />
         </Notice>
         <p className="text-sm">
           <Link href={`${base}/donations`} className="text-brand underline">Your donations</Link>

@@ -179,7 +179,7 @@ If nothing needs you, it says "Nothing needs you this week." If part of it could
 
 Submitting can't be taken back, and your details are locked while we review them. A person checks every application by hand within 2 working days and emails your contact person.
 
-Statuses: "Draft", "Waiting for review", "Approved", "Changes needed" (the reason is shown; make the changes and submit again) and "Suspended" (your page is paused: it is hidden, donors can't give and monthly donations aren't collected; past donations and receipts are kept. Contact Givezy to sort it out).
+Statuses: "Draft", "Waiting for review", "Approved", "Changes needed" (the reason is shown; make the changes and submit again) and "Suspended" (your page is hidden, donors can't give and monthly donations aren't collected; past donations and receipts are kept. Contact Givezy to sort it out).
 
 After approval, only the owner can change the contact person, on this page.`,
   },

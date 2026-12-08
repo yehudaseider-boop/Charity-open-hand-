@@ -82,9 +82,9 @@ export function ApproveForm({ action, hasS18a, hasMandate, sameNumber = false, v
   );
 }
 
-export function ReasonForm({ action, label, submitLabel, confirm }: { action: Action; label: string; submitLabel: string; confirm?: string }) {
+export function ReasonForm({ action, label, submitLabel, confirm, confirmLabel }: { action: Action; label: string; submitLabel: string; confirm?: string; confirmLabel?: string }) {
   return (
-    <ActionForm action={action} submitLabel={submitLabel} confirm={confirm}>
+    <ActionForm action={action} submitLabel={submitLabel} confirm={confirm} confirmLabel={confirmLabel}>
       <TextArea name="reason" label={label} required rows={3} minLength={5} maxLength={2000} hint="At least 5 characters." />
     </ActionForm>
   );

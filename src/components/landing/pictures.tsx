@@ -199,7 +199,8 @@ export function SecurePagePicture() {
       <Panel caption="A sample of the payment provider's secure card page.">
         <div className="flex items-center gap-2 rounded-full bg-honey-soft px-4 py-2 text-[13px] text-muted">
           <Icon name="lock" className="shrink-0 stroke-success" size={16} />
-          <span className="truncate">The payment provider&apos;s secure page</span>
+          {/* Short enough to fit a 375px phone whole (design review 08/12/2026: it was cut off). */}
+          <span className="truncate">Secure payment page</span>
         </div>
         <div aria-hidden className="mt-5 flex flex-col gap-2.5">
           <span className="h-11 rounded-[1rem] border-[1.5px] border-border" />
@@ -218,7 +219,10 @@ export function CheckedPicture() {
       <span aria-hidden className="absolute -left-2 -top-6 -z-10 h-28 w-28 rounded-full bg-brand sm:-left-8" />
       <span aria-hidden className="absolute -bottom-4 right-8 -z-10 h-16 w-16 rounded-full bg-peach" />
       <Panel caption="A sample charity card with its Verified and s18A badges.">
-        <div aria-hidden className="h-24 rounded-[1.25rem] bg-peach" />
+        {/* The cover holds the kitchen's cause object (design review 08/12/2026: it was an empty peach block). */}
+        <div aria-hidden className="flex h-24 items-center justify-end overflow-hidden rounded-[1.25rem] bg-peach pr-4">
+          <Image src="/causes/food-and-welfare.webp" alt="" width={600} height={600} sizes="96px" className="h-24 w-24 object-contain" />
+        </div>
         <div className="-mt-7 ml-4 flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-white bg-brand font-display text-[1rem] font-bold text-white">CK</div>
         <div className="mt-3 flex items-center justify-between gap-3">
           <p className="font-display text-[1.25rem] font-bold">A community kitchen</p>

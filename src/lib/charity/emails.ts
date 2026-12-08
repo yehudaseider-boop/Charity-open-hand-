@@ -67,9 +67,9 @@ export function approvedEmail(to: string, charityName: string, charityId: string
 export function suspendedEmail(to: string, charityName: string, charityId: string, reason: string, base = site()): EmailMessage {
   return {
     to,
-    subject: `${charityName} is paused on Givezy`,
+    subject: `${charityName} is suspended on Givezy`,
     text: [
-      `We have paused ${charityName} on Givezy. While it is paused, your page is hidden and donors can't give to you. Monthly donations to you are not collected.`,
+      `We have suspended ${charityName} on Givezy. While it is suspended, your page is hidden and donors can't give to you. Monthly donations to you are not collected.`,
       "",
       "The reason:",
       reason,

@@ -71,8 +71,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       {typeof sp.refused === "string" && Object.hasOwn(removeRefused, sp.refused) ? <Notice>{removeRefused[sp.refused]}</Notice> : null}
 
       {charity.status === "suspended" ? (
-        <Notice tone="danger">
-          <p className="font-medium">Your page is paused, so donors can&apos;t give to you right now.</p>
+        <Notice tone="warning">
+          <p className="font-medium">Your page is suspended, so donors can&apos;t give to you right now.</p>
           {charity.rejection_reason ? <p className="mt-1 whitespace-pre-line">The reason: {charity.rejection_reason}</p> : null}
         </Notice>
       ) : null}
