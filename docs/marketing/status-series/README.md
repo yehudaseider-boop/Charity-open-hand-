@@ -26,11 +26,12 @@ episode in Yehuda's own voice.
 
 ## Open decisions (Yehuda)
 
-- **Voice.** The stock voices are not reliably South African. Plan: clone a South African woman's voice (with her
-  permission) for every episode, and optionally Yehuda's voice for founder moments. Re-voicing an episode costs under
-  1 credit; scene timings follow the new read.
+- **Voice: decided (Yehuda, 08/12/2026): Zoe.** A female preset voice on ElevenLabs v4 via Higgsfield, voice ID
+  `d0374db1-44b9-4f05-939e-0a9ae9dbbe6a`, with direction tags at the start of every line, such as
+  `[South African accent][excited]` (she is not South African without them). Use the same voice and tags in every
+  episode. The pilot's Ep 1 and 2 still use the stand-in (Ainsley) and need re-voicing in Zoe (under 1 credit each).
 - **Ep 3 to 10.** About 150 to 200 Higgsfield credits.
-- **Launch month.** The team file says January 2027, Yehuda said February. No episode names a month.
+- **Launch month: decided, February 2027** (Yehuda, 08/12/2026; no day set yet). No episode names a date until the day is set.
 - The plush heart clip (gift with a red ribbon) was not used: red is not a Givezy colour. Remake without it.
 
 ## Rebuild or change an episode
