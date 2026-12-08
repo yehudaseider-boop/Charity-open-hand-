@@ -63,7 +63,7 @@ export function Chapter({
               {points.map((p) => (
                 <li key={p.title} className="flex flex-col gap-1 border-t-2 border-honey/50 pt-4">
                   <span className="text-[17px] font-bold">{p.title}</span>
-                  <span className="text-[15px] leading-relaxed text-muted">{p.body}</span>
+                  <span className="text-[15px] leading-relaxed text-muted md:text-[17px]">{p.body}</span>
                 </li>
               ))}
             </ul>
@@ -90,7 +90,7 @@ export function StepCards({ id, title, lead, steps }: { id?: string; title: Reac
             <span aria-hidden className="font-display text-[3rem] font-extrabold leading-none text-brand">{i + 1}</span>
             <span className="sr-only">Step {i + 1}: </span>
             <h3 className="font-display text-[1.375rem] font-bold leading-tight">{s.title}</h3>
-            <p className="text-[15px] leading-relaxed text-muted">{s.body}</p>
+            <p className="text-[15px] leading-relaxed text-muted md:text-[17px]">{s.body}</p>
           </li>
         ))}
       </ol>
@@ -115,7 +115,7 @@ export function BlueBlock({ id, title, body, points, children }: { id?: string; 
             <li key={p.title} className="flex flex-col gap-2 border-t border-white/25 pt-5">
               <Icon name={p.icon} className="stroke-white" size={22} />
               <h3 className="text-[17px] font-bold text-white!">{p.title}</h3>
-              <p className="text-[15px] leading-relaxed text-honey-soft">{p.body}</p>
+              <p className="text-[15px] leading-relaxed text-honey-soft md:text-[17px]">{p.body}</p>
             </li>
           ))}
         </ul>
@@ -133,7 +133,7 @@ function AskAPerson() {
   const email = legalConfig.supportEmail;
   if (!wa && !email) return null;
   return (
-    <p className="mt-2 max-w-[22rem] text-[15px] leading-relaxed text-muted">
+    <p className="mt-2 max-w-[22rem] text-[15px] leading-relaxed text-muted md:text-[16px]">
       Still have a question?{" "}
       {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand underline underline-offset-4">WhatsApp us</a> : null}
       {wa && email ? " or " : null}

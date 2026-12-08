@@ -192,7 +192,7 @@ export default function HomePage() {
               ["1", "s18A receipt a year from each charity that issues them, checked by the charity before it goes out.", "bg-honey-soft text-navy", "text-brand", "text-navy/80", "bg-peach"],
               ["100%", "of charities are looked at by a person: registration documents and bank details are checked before they can take a gift.", "bg-peach text-navy", "text-brand", "text-navy/80", "bg-honey"],
             ] as [string, string, string, string, string, string][]).map(([big, text, ground, bigTone, textTone, dotTone]) => (
-              <li key={big} className={`relative flex flex-col justify-between gap-8 overflow-hidden rounded-[2rem] p-8 md:min-h-[20rem] md:p-9 ${ground}`}>
+              <li key={big} className={`relative flex flex-col gap-5 overflow-hidden rounded-[2rem] p-8 md:p-9 ${ground}`}>
                 <span aria-hidden className={`absolute -right-5 -top-5 h-14 w-14 rounded-full ${dotTone}`} />
                 <span className={`relative whitespace-nowrap font-display text-[5rem] font-extrabold leading-[0.85] md:text-[clamp(3.5rem,5.5vw,6.5rem)] tracking-[-0.05em] ${bigTone}`}>{big}</span>
                 <span className={`relative max-w-[22rem] text-[17px] leading-relaxed ${textTone}`}>{text}</span>
