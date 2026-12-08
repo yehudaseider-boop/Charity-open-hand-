@@ -141,6 +141,18 @@ Rules for all of them: each petal moves once, briefly (only the relay repeats, w
 
 Givy came back as the orange petal in a royal blue top hat with a lavender band, round thin ink glasses and an ink cane (Yehuda chose option A of three: glasses and a wave; B was a monocle, C a lilac cane mid-stride). Three pictures, the same character: `public/givy/face.webp` (the round help button and the panel header), `wave.webp` (the panel's hello), `thinking.webp` (beside "Looking that up"). Copies in `docs/characters/givy-orange-*.webp`. Made with the pointing petal and the orange petal as references, so his face matches the other petals; the hat, glasses and cane set him apart from the orange petal that shrugs and points. Only on the charity dashboard; never in the donor app.
 
+## Names: Givy, Ubu and Drip, 08/12/2026
+
+Yehuda ("yes lock in Ubu and Drip"): the lavender petal is **Ubu** (from ubuntu: a proudly South African name, easy to
+say; the calm one who keeps the others together); the blue petal is **Drip** ("every drop counts": the small, regular
+giver, a natural fit for monthly giving). **Givy** stays the orange petal in the blue top hat, round glasses and cane.
+The plain orange petal (shrug and point) has no name of its own. Use the names in videos, marketing and anywhere the
+petals are named; the pictures and their places are unchanged.
+
+Givy also hosts the charity WhatsApp Status series "Givy vs. Paperwork" (Yehuda, 08/12/2026: the host wears Givy's hat,
+glasses and cane so charities meet the same helper they later see on their dashboard). Charity-facing only, like the
+dashboard; never in donor marketing or the donor app. Plan: `docs/marketing/status-series/givy/README.md`.
+
 ## Petals that speak, 07/12/2026
 
 Yehuda approved the same day ("Petals on welcome, cable is fine"), from real app and website screens (artifact **Petals in place**, https://claude.ai/artifact/WVcKgXFb3kJcrQfXqzj1Uv). The petals are Givezy speaking when something isn't right, and once to say hello; the hearts keep every warm giving moment. Three new pictures with the approved open-eyed face, made with the catch and point petals as references (Higgsfield jobs `20d78b9a-e22e-4c35-abb4-c7dfb9fa9257` offline, `31d549f0-a5e1-4d63-b8d6-89e66568d2aa` oops, `a98a810e-83ad-430d-9188-52d47e8dd3d7` hello; background removed, cut at the petals' common scale):
