@@ -12,7 +12,7 @@
  * Which page gets which (cspPolicyFor):
  *  - "nonce": every page that handles sign-in, money or personal data (NONCE_AREAS and the give page). Enforced.
  *  - "trial": every other page rendered per request (a charity's page, a search of the charities list, the demo
- *    dashboard, a charity's preview, Coming soon opened at its own address, ...). Enforced: the static policy. Also sent: the nonce policy as
+ *    dashboard, a charity's preview, ...). Enforced: the static policy. Also sent: the nonce policy as
  *    Content-Security-Policy-Report-Only, so the browser reports what the nonce policy would block without blocking it.
  *    CSP_PUBLIC_PAGES=enforce (set nowhere yet) makes the nonce policy the enforced one on these pages too.
  *  - "static": the pages built ahead of time (BUILT_AHEAD) and files that are not pages. The static policy only: giving

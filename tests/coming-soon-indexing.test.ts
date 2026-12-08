@@ -25,6 +25,6 @@ describe("the coming-soon page in search results", () => {
     expect(comingSoonRobotsHeader("givezy.co.za", undefined)).toBe("noindex, nofollow");
     const page = readFileSync("src/app/coming-soon/page.tsx", "utf8");
     expect(page).not.toMatch(/next\/headers|headers\(\)|cookies\(\)/);
-    expect(page).toContain("robots: { index: true, follow: false }");
+    expect(page).toMatch(/robots:\s*\{\s*index:\s*true,\s*follow:\s*false\s*\}/);
   });
 });
