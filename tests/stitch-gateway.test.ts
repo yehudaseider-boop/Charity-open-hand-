@@ -762,6 +762,10 @@ describe("refunds, disputes and saved-card events", () => {
     expect(await send(refundEvent("FAILURE"))).toMatchObject({ type: "other" });
     graphqlAnswers.push(byId({ __typename: "CardTransaction", id: "rf-1", amount: { quantity: "1", currency: "ZAR" }, state: { __typename: "TransactionSuccess" } }));
     expect(await send(refundEvent("SUCCESS", "SOMETHING_NEW"))).toMatchObject({ type: "other" });
+    // A kind Stitch doesn't name, with no record at Stitch yet (perhaps a wallet refund): kept and tried again, never
+    // finished as "nothing", since later messages about it are now the same stored event (review 08/12/2026).
+    graphqlAnswers.push(byId(null));
+    await expect(send(refundEvent("SUCCESS", "SOMETHING_NEW"))).rejects.toBeInstanceOf(GatewayError);
   });
 
   it("if Stitch can't be reached for the lookup, the event is not taken (it will be sent again)", async () => {
@@ -849,7 +853,7 @@ describe("code review 27/11/2026: refund and dispute events are stored before th
 
   it("reading the event asks Stitch nothing: the event can be stored first, and says it still needs a lookup", async () => {
     const r = await read(refundEvent());
-    expect(r).toMatchObject({ type: "refund_processed", reference: null, needsLookup: true, eventId: "transaction:msg_s", raw: { transactionId: "rf-1" } });
+    expect(r).toMatchObject({ type: "refund_processed", reference: null, needsLookup: true, eventId: "transaction-success:rf-1", raw: { transactionId: "rf-1" } });
     const d = await read(dispute, "msg_d");
     expect(d).toMatchObject({ type: "dispute_opened", reference: null, needsLookup: true, raw: { disputeId: "dsp_1", transactionId: "tx-9" } });
     // A successful transaction of a kind Stitch doesn't name may be a refund: looked up too.
@@ -858,6 +862,22 @@ describe("code review 27/11/2026: refund and dispute events are stored before th
     expect(await read({ type: "transaction", id: "t", data: { id: "x", type: "CARD", status: "SUCCESS", externalReference: base.reference } })).not.toHaveProperty("needsLookup", true);
     expect(await read({ ...refundEvent(), data: { ...refundEvent().data, status: "FAILURE" } })).not.toHaveProperty("needsLookup", true);
     expect(calls).toHaveLength(0);
+  });
+
+  it("two messages about one refund are one event; two refunds are two (security check 08/12/2026)", async () => {
+    // Stored under the refund's own id, so a second message about the same part refund finds the first and the s18A
+    // receipt is lowered once. A different refund on the same gift is its own event.
+    const first = await read(refundEvent(), "msg_1");
+    const again = await read(refundEvent(), "msg_2");
+    expect(first?.eventId).toBe("transaction-success:rf-1");
+    expect(again?.eventId).toBe(first?.eventId);
+    const other = await read({ ...refundEvent(), data: { ...refundEvent().data, id: "rf-2" } }, "msg_3");
+    expect(other?.eventId).toBe("transaction-success:rf-2");
+    // The id stays the same once Stitch has been asked about it.
+    graphqlAnswers.push(byId({ __typename: "CardRefundTransaction", id: "rf-1", amount: { quantity: "50.00", currency: "ZAR" }, state: { __typename: "TransactionSuccess" }, paymentInitiationRequest: { externalReference: base.reference } }));
+    expect((await stitchGateway.completeWebhook!(again!)).eventId).toBe("transaction-success:rf-1");
+    // Other events keep the message's own id: a payment's "pending" and "completed" messages must stay apart.
+    expect((await read(dispute, "msg_d"))?.eventId).toBe("dispute.created:msg_d");
   });
 
   it("the lookup then finishes it, from what Stitch says", async () => {

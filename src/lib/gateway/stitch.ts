@@ -516,7 +516,11 @@ async function completeStitchEvent(event: WebhookEvent): Promise<WebhookEvent> {
     const saidRefund = /REFUND/.test(String(raw.transactionKind ?? ""));
     const found = await lookUpById(id, SCOPE_REFUND);
     // Stitch has no such transaction: a refund it named is still a refund, held for a person (no reference).
-    if (!found) return done(saidRefund ? { type: "refund_processed", reference: null } : { type: "other", reference: null });
+    if (!found && saidRefund) return done({ type: "refund_processed", reference: null });
+    // A successful transaction of a kind Stitch doesn't name (a wallet refund can come this way) that Stitch has no record
+    // of yet: kept unfinished and tried again, listed for a person meanwhile (review 08/12/2026). Now that the event is
+    // stored under the transaction's own id, finishing it as "nothing" would drop every later message about it.
+    if (!found) throw new GatewayError(`Stitch has no record of transaction ${id} yet: the message is kept, not handled, and tried again.`);
     if (REFUND_TYPENAMES.has(String(found.__typename ?? ""))) {
       const state = found.state?.__typename ?? "";
       // A refund that failed at Stitch gave nothing back, so it changes nothing: finished as a failed refund, recorded for a
@@ -769,7 +773,7 @@ export const stitchGateway: PaymentGateway = {
     // The message's own id (stable across Stitch's retries, different for every message): the body's id may be the
     // payment's own, shared by a first "pending" event and the later "completed" one, which would then be dropped as a
     // repeat. Dispute events have no id of their own at all.
-    const eventId = `${type}:${id}`;
+    let eventId = `${type}:${id}`;
     let reference: string | null = null;
     let kind: WebhookEvent["type"] = "other";
     // A refund's amount and currency come only from the lookup at Stitch (completeWebhook), never from the message.
@@ -800,6 +804,10 @@ export const stitchGateway: PaymentGateway = {
         kind = /REFUND/.test(kindSaid) ? "refund_processed" : "other";
         needsLookup = true;
         extra.transactionId = d.id;
+        // Security check 08/12/2026: keyed by the transaction itself, not the message. Two different messages about one
+        // successful refund (Stitch sending it again under a new message id) are then one stored event, so a part
+        // refund is never taken off the s18A receipt twice. Only a SUCCESS reaches here, so one transaction is one event.
+        eventId = `transaction-success:${d.id}`;
         extra.transactionKind = kindSaid || null;
       }
     } else if (type === "payment-consent-request") {

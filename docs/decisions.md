@@ -6,6 +6,8 @@ Main sections: Decided; Changes from the brief's starting data model; Charity on
 
 ## Decided
 
+- **A Stitch part refund is counted once, however many messages Stitch sends about it (08/12/2026, from the security check; Yehuda: "start on that").** Each successful Stitch transaction message other than a payment (refunds, and kinds Stitch doesn't name) is now stored under the transaction's own id, not the message's. A second message about the same refund finds the first, so the s18A receipt is lowered once. Payment and dispute messages keep the message's own id, so a payment's "pending" and "completed" messages stay apart. A transaction of a kind Stitch doesn't name that Stitch has no record of yet is kept open and tried again, listed for a person, rather than closed as "nothing to do". Paystack already stored refunds by the refund's own id. The test database had no Stitch rows under the old key (checked 08/12/2026), so nothing needed tidying.
+
 - **Crash check of the website and the phone app (08/12/2026, Yehuda: "make our whole Givezy crash free").** The test site had logged no errors in the 7 days before. A read-through of both found no crash a donor is likely to hit, and these gaps, now closed. Website:
   - A charity page whose campaigns can't be read shows without them. The give page still shows the error page in that case, on purpose, so a campaign gift never quietly becomes an ordinary one.
   - A failed read of the signed-in person's own account shows the error page with Try again, instead of sending a donor to the agree page or a charity's team to "not allowed". On the payment return page, the give page and the sign-in page it counts as signed out, so a donor coming back from paying still sees "confirming".
