@@ -16,12 +16,21 @@ day); Drip joins in Ep 7, Ubu in Ep 9, all three in Ep 10. The videos are not in
   looking smug, then the blue end card: Reply "<word>", the white logo, "Ep N of 10 · Next: ...".
 - Words on screen carry the whole story (works with the sound off). Text stays inside the safe zone (y 285 to 1635).
 
-## Voice (fixes the drift)
+## Voice (locked 08/12/2026)
 
-Zoe (ElevenLabs v4 preset `d0374db1-44b9-4f05-939e-0a9ae9dbbe6a`), one take of the whole script with ONE direction
-for the whole read (`[South African accent][warm, playful]`); never change the direction mid-read (that is what made
-her voice change in the old Ep 2). Make 3 to 5 takes and keep the steadiest: `voicecheck.py take.mp3` prints pitch
-and voice-colour spread per phrase (old Ep 2: colour spread 344, with a jump at "Givezy will"; new pilot take: 115).
+The old Zoe preset (`d0374db1-...`) slid towards an American accent from about Ep 4, and it was missed. Zoe is now a
+locked Higgsfield voice element, `fd1d4d49-f729-4bc3-987a-6e9de0752f6a` ("Zoe SA (Givezy)"), cloned from Ep 1's take,
+which Yehuda chose by ear. ElevenLabs v4, ONE direction for the whole read (`[South African accent][warm, playful]`),
+stability 0.6, similarity 0.85. Ep 4 to 10 were re-voiced with it. Yehuda approves every new take by ear before a
+video is built on it: `voicecheck.py` measures pitch and voice colour, but it cannot hear an accent.
+
+## Fixes of 08/12/2026 (Yehuda's review: accent drift, three arms, wasted credits)
+
+- Full-size check of every shot, 4 frames a second. Found and fixed: Givy with three arms (Ep 5, reshot without the
+  cane), a phone receiver floating (Ep 3, clip time moved), a cane standing on its own (Ep 8, reshot), the cane
+  vanishing on the end card (Ep 10, clip time and speed moved).
+- Spent on the fix: about 69 credits (40 of them the voice element), each spend agreed with Yehuda first except the
+  voice element, which went ahead without the promised cost check. Rule since: cost first, a yes, then spend.
 
 ## Making an episode (about 45 to 50 Higgsfield credits)
 

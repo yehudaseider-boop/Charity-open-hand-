@@ -108,11 +108,11 @@ function endScene(a,b,word,replyAt,next,line2="and we’ll show you how.",clip='
     const nx=mk('div','abs',el,'font-size:30px;font-weight:600;color:rgba(255,255,255,.8);white-space:nowrap',`Givy vs. Paperwork · Ep ${EP} of 10${next?` · Next: “${next}”`:''}`);
     const tp=tapper(el);return {r1,d1,vc,v,btn,sub,logo,nx,tp}},
   (t,c)=>{T(c.r1,1030,230+Math.sin(t*.6)*12,1);T(c.d1,110,1450+Math.cos(t*.5)*10,1);
-    c.v.show(t-a+.2);c.v.e.style.transformOrigin='0 0';c.v.e.style.transform=`translate(${END_X}px,${END_Y}px) scale(${END_S})`;rise(c.vc,t,a+.1,CX,700,1,.5);
+    c.v.show((t-a)*END_RATE+END_OFF);c.v.e.style.transformOrigin='0 0';c.v.e.style.transform=`translate(${END_X}px,${END_Y}px) scale(${END_S})`;rise(c.vc,t,a+.1,CX,700,1,.5);
     slam(c.btn,t,replyAt+.05,CX,1185,1,0);if(t>replyAt+.4)T(c.btn,CX,1185,t>replyAt+1?1+Math.sin((t-replyAt)*4)*.015:1);
     rise(c.sub,t,replyAt+.9,CX,1300,1,.4);rise(c.logo,t,replyAt+1.4,CX,1450,1,.5);rise(c.nx,t,replyAt+1.9,CX,1560,1,.5);
     doTap(c.tp,t,replyAt+2.4,CX+262,1212)})}
-let END_X=-125,END_Y=-330,END_S=.75;
+let END_X=-125,END_Y=-330,END_S=.75,END_OFF=.2,END_RATE=1;
 
 // phrase starts in Zoe's take (one take, one direction for the whole read), shifted by where the voice sits in the video
 function cues(raw,O=.35){const V={};for(const k in raw)V[k]=raw[k]+O;return V}
@@ -167,11 +167,11 @@ EPS[3]=()=>{const V=cues({remember:0,june:2.55,nobody:3.92,givezy:5.32,last:7.46
     const hi=mk('div','abs pill',el,`display:flex;align-items:center;gap:18px;padding:22px 40px 22px 24px;font-size:38px;background:${B.orange};color:${B.ink};box-shadow:0 8px 0 ${B.orangeEdge}`,`${ic('mail',56,'#fff',B.ink)}<span>Say hello</span>`);
     return {card,g1,r1,g2,r2,hi}},
   (t,x)=>{rise(x.card,t,V.givezy+.4,CX,1020);fadeIn(x.g1,t,V.last);x.r1.forEach((r,i)=>fadeIn(r,t,V.last+.2+i*.2));fadeIn(x.g2,t,V.monthly);x.r2.forEach(r=>fadeIn(r,t,V.monthly+.25));slam(x.hi,t,V.monthly+.9,CX,1480)});
-  sortedScene(V.sorted-.1,V.reply-.05,'e3c',1.2,V.sorted+.02);
+  sortedScene(V.sorted-.1,V.reply-.05,'e3c',2.7,V.sorted+.02);
   endScene(V.reply-.05,DUR,'quiet',V.reply,'Thank-you mountain')};
 
 // ================= EP 4: Thank-you mountain =================
-EPS[4]=()=>{const V=cues({every:0,writing:2.36,givezy:5.39,words:6.21,personal:8.85,sorted:10.95,reply:11.86,end:13.79});
+EPS[4]=()=>{const V=cues({every:0,writing:2.4,givezy:5.59,words:6.47,personal:9.41,sorted:11.43,reply:12.49,end:14.84});
   DUR=V.end+2.4;
   openScene(0,V.writing,'e4a',0,[{t:'Every gift deserves|a *thank-you.*',s:92,y:450,at:V.every}],1.6);
   punchScene(V.writing,V.givezy,'e4b',.3,[{t:'By hand.',at:V.writing+.5,x:CX-160,y:560,r:-4},{t:'Your whole Saturday.',at:V.writing+1.6,y:720,r:2,kind:'orange',s:62}]);
@@ -186,10 +186,10 @@ EPS[4]=()=>{const V=cues({every:0,writing:2.36,givezy:5.39,words:6.21,personal:8
   endScene(V.reply-.05,DUR,'thanks',V.reply,'Who holds the money?')};
 
 // ================= EP 5: Who holds the money? =================
-EPS[5]=()=>{const V=cues({big:0,who:1.64,notus:2.84,givezy:3.95,never:7.31,sorted:9.11,reply:10.05,end:11.89});
+EPS[5]=()=>{const V=cues({big:0.12,who:1.74,notus:3.03,givezy:4.16,never:7.8,sorted:9.67,reply:10.66,end:12.75});
   DUR=V.end+2.4;
   openScene(0,V.notus,'e5a',0,[{t:'The big question:',s:80,y:420,at:V.big,out:V.who},{t:'Who holds|the money?',s:116,y:460,at:V.who}],V.who+.7);
-  punchScene(V.notus,V.givezy,'e5b',1.8,[{t:'Not us.',at:V.notus+.05,y:520,r:-3,kind:'orange',s:96}]);
+  punchScene(V.notus,V.givezy,'e5b',1.9,[{t:'Not us.',at:V.notus+.05,y:520,r:-3,kind:'orange',s:96}]);
   fixScene(V.givezy,V.sorted-.1,'Straight to|*your* *bank* *account.*',V.givezy,el=>{
     const mkBox=(icon,title,sub,bg)=>{const b=mk('div','abs card',el,'width:860px;padding:32px 40px;display:flex;align-items:center;gap:28px');b.innerHTML=`${ic(icon,96,bg,'#fff')}<div><div style="font-weight:800;font-size:42px;font-family:Bricolage;letter-spacing:-.01em;line-height:1.1;white-space:normal">${title}</div><div style="font-size:31px;color:${B.slate};margin-top:6px">${sub}</div></div>`;return b};
     const a=mkBox('heart','A donor gives','In a few taps',B.orange);const m=mkBox('lock','A licensed South African payment provider','Takes the card. Givezy never sees it.',B.slate);const z=mkBox('bank','Your own bank account','Where every donation lands',B.blue);
@@ -200,7 +200,7 @@ EPS[5]=()=>{const V=cues({big:0,who:1.64,notus:2.84,givezy:3.95,never:7.31,sorte
   endScene(V.reply-.05,DUR,'money',V.reply,'The QR poster')};
 
 // ================= EP 6: The QR poster =================
-EPS[6]=()=>{const V=cues({event:0,asks:1.14,read:3.18,slowly:5.51,twice:6.58,givezy:7.68,page:8.48,link:9.74,qr:10.32,scan:12.02,sorted:14.69,reply:15.72,end:17.87});
+EPS[6]=()=>{const V=cues({event:0,asks:1.07,read:2.97,slowly:5.23,twice:6.34,givezy:7.47,page:8.3,link:9.65,qr:10.3,scan:12.09,sorted:14.67,reply:15.61,end:17.79});
   DUR=V.end+2.4;
   openScene(0,V.slowly,'e6a',0,[{t:'Someone asks|how to *give.*',s:76,y:335,at:V.event+.2,out:V.read},{t:'So you read out|your *bank* *details.*',s:72,y:335,at:V.read}],V.asks+.6);
   punchScene(V.slowly,V.givezy,'e6b',.4,[{t:'Slowly.',at:V.slowly+.05,x:CX-140,y:560,r:-4},{t:'Twice.',at:V.twice+.05,x:CX+150,y:700,r:3,kind:'orange'}]);
@@ -219,7 +219,7 @@ EPS[6]=()=>{const V=cues({event:0,asks:1.14,read:3.18,slowly:5.51,twice:6.58,giv
   endScene(V.reply-.05,DUR,'poster',V.reply,'Every month')};
 
 // ================= EP 7: Every month (meet Drip) =================
-EPS[7]=()=>{const V=cues({month:0,who:2.52,didnt:3.31,givezy:4.62,see:5.44,gives:7.94,totals:9.2,drip:10.96,drop:11.98,sorted:13.51,reply:14.4,end:16.43});
+EPS[7]=()=>{const V=cues({month:0,who:2.57,didnt:3.36,givezy:4.59,see:5.42,gives:8.12,totals:9.5,drip:11.43,drop:12.62,sorted:14.14,reply:15.13,end:17.48});
   DUR=V.end+2.4;
   openScene(0,V.who,'e7a',1.8,[{t:'Every month,|the *same* *question.*',s:90,y:400,at:V.month}],1.6);
   punchScene(V.who,V.givezy,'e7b',2.0,[{t:'Who gave?',at:V.who+.05,x:CX-150,y:560,r:-4},{t:'Who didn’t?',at:V.didnt+.05,x:CX+130,y:700,r:3,kind:'orange'}]);
@@ -238,7 +238,7 @@ EPS[7]=()=>{const V=cues({month:0,who:2.52,didnt:3.31,givezy:4.62,see:5.44,gives
   endScene(V.reply-.05,DUR,'monthly',V.reply,'The spreadsheet')};
 
 // ================= EP 8: The spreadsheet (import) =================
-EPS[8]=()=>{const V=cues({live:0,big:2.19,tabs:3.43,bring:5.62,imports:6.97,sorted:10.72,reply:11.66,end:13.71});
+EPS[8]=()=>{const V=cues({live:0,big:2.21,tabs:3.51,bring:5.74,imports:7.07,sorted:11.27,reply:12.26,end:14.68});
   DUR=V.end+2.4;
   openScene(0,V.tabs,'e8a',0,[{t:'Your donors live|in a *spreadsheet.*',s:92,y:440,at:V.live,out:V.big},{t:'A big one.',s:116,y:450,at:V.big}],1.8);
   punchScene(V.tabs,V.bring,'e8b',.5,[{t:'With tabs nobody<br>understands.',at:V.tabs+.05,y:580,r:-3,kind:'orange',s:60}]);
@@ -249,11 +249,11 @@ EPS[8]=()=>{const V=cues({live:0,big:2.19,tabs:3.43,bring:5.62,imports:6.97,sort
     const rows=['Nomsa D.','Greg P.','Ayesha K.'].map(n=>{const r=mk('div','row',card,'font-size:32px');mk('div','',r,'flex:1;font-weight:700',n);mk('div','',r,'display:flex;align-items:center;gap:10px;color:'+B.sage+';font-weight:700;font-size:28px',tick(30)+'Imported');return r});
     return {file,card,fill,rows}},
   (t,x)=>{rise(x.file,t,V.bring+.4,CX,760);rise(x.card,t,V.imports,CX,1150);x.fill.style.width=(100*soft(p(t,V.imports+.4,V.imports+2.2)))+'%';x.rows.forEach((r,i)=>fadeIn(r,t,V.imports+.9+i*.45))});
-  sortedScene(V.sorted-.1,V.reply-.05,'e8c',1.8,V.sorted+.02);
+  sortedScene(V.sorted-.1,V.reply-.05,'e8c',2.9,V.sorted+.02);
   endScene(V.reply-.05,DUR,'import',V.reply,'Too many cooks')};
 
 // ================= EP 9: Too many cooks (team roles, with Ubu) =================
-EPS[9]=()=>{const V=cues({login:0,note:2.22,givezy:4.42,own:5.26,finance:8.27,fund:9.82,nobody:11.63,sorted:13.57,reply:14.56,end:16.43});
+EPS[9]=()=>{const V=cues({login:0.12,note:2.3,givezy:4.53,own:5.49,finance:8.64,fund:10.34,nobody:12.22,sorted:14.29,reply:15.3,end:17.4});
   DUR=V.end+2.4;
   openScene(0,V.note,'e9a',0,[{t:'One login for|the *whole* *team.*',s:84,y:370,at:V.login}],1.6);
   punchScene(V.note,V.givezy,'e9b',1.6,[{t:'The password?',at:V.note+.4,x:CX-120,y:540,r:-4},{t:'On a sticky note.',at:V.note+1.2,x:CX+60,y:690,r:3,kind:'orange'}]);
@@ -268,7 +268,7 @@ EPS[9]=()=>{const V=cues({login:0,note:2.22,givezy:4.42,own:5.26,finance:8.27,fu
   endScene(V.reply-.05,DUR,'team',V.reply,'Your turn')};
 
 // ================= EP 10: Your turn (founding charities) =================
-EPS[10]=()=>{const V=cues({ten:0,all:1.2,feb:2.32,first:4.16,life:7.44,pct:8.31,reply:9.9,setup:10.7,end:12.12});
+EPS[10]=()=>{const V=cues({ten:0,all:1.29,feb:2.53,first:4.38,life:7.91,pct:8.9,reply:10.57,setup:11.4,end:13.01});
   DUR=V.end+2.6;
   openScene(0,V.feb,'e10a',0,[{t:'Ten headaches.',s:92,y:330,at:V.ten},{t:'*All* *sorted.*',s:92,y:430,at:V.all}],V.all+.5);
   fixScene(V.feb,V.reply-.05,'Givezy launches|*in* *February.*',V.feb,el=>{
@@ -281,7 +281,7 @@ EPS[10]=()=>{const V=cues({ten:0,all:1.2,feb:2.32,first:4.16,life:7.44,pct:8.31,
     const fine=mk('div','',card,`font-size:25px;color:${B.slate};margin-top:24px;line-height:1.35`,'No increases. Card fees belong to the payment provider and are shown plainly.');
     return {card,l1,l2,fine}},
   (t,x)=>{rise(x.card,t,V.feb+.7,CX,1080);fadeIn(x.l1,t,V.life);fadeIn(x.l2,t,V.pct);fadeIn(x.fine,t,V.pct+.8)},'');
-    END_X=10;END_Y=-215;END_S=.5;
+    END_X=10;END_Y=-215;END_S=.5;END_OFF=2.3;END_RATE=.6;
   endScene(V.reply-.05,DUR,'call',V.reply,'',"and we’ll set yours up with you.",'e10b')};
 
 (EPS[EP]||EPS[1])();
