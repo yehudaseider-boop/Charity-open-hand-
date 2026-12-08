@@ -30,8 +30,8 @@ let seq = 0;
 const stamp = () => `${++seq}-${Date.now()}`;
 async function charity(name: string, status = "approved", extra: { description?: string; city?: string } = {}) {
   const { id } = await one(
-    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, description_en, city, status)
-     values ($1, $2, $3, $3 || ' NPC', $4, $5, $6::public.charity_status) returning id`,
+    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, description_en, city, status, is_s18a, s18a_reference, mandate_signed_at)
+     values ($1, $2, $3, $3 || ' NPC', $4, $5, $6::public.charity_status, true, 's18A/TEST', now()) returning id`,
     [`sa-${stamp()}`, `S${seq}${String(Date.now()).slice(-5)}`, name, extra.description ?? null, extra.city ?? null, status],
   );
   return id as string;

@@ -83,7 +83,7 @@ describe("the charity lists blank contact details exactly as before", () => {
   it("show email and phone to the owner; to a viewer, no phone and only an erased donor's placeholder email", async () => {
     await tx(async () => {
       const { id: c } = await one(
-        `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'C', 'C NPC', 'approved') returning id`,
+        `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at) values ($1, $2, 'C', 'C NPC', 'approved', true, 's18A/TEST', now()) returning id`,
         [`l-${stamp()}`, `L${String(Date.now()).slice(-6)}${seq}`],
       );
       const owner = await user();

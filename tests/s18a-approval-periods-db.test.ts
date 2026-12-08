@@ -33,10 +33,12 @@ let seq = 0;
 const stamp = () => `${++seq}-${Date.now()}`;
 async function charity(over: { s18a?: boolean; confirmed?: string | null; mandate?: string | null } = {}) {
   const s18a = over.s18a ?? true;
+  const mandate = over.mandate === undefined ? "2026-03-09T00:00:00+02:00" : over.mandate;
   const { id } = await one(
     `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, s18a_confirmed_at, mandate_signed_at)
-     values ($1, $2, 'Test', 'Test NPC', 'approved', $3, 's18A/1', $4, $5) returning id`,
-    [`ap-${stamp()}`, `A${seq}${String(Date.now()).slice(-5)}`, s18a, over.confirmed ?? null, over.mandate === undefined ? "2026-03-09T00:00:00+02:00" : over.mandate],
+     values ($1, $2, 'Test', 'Test NPC', $6::public.charity_status, $3, 's18A/1', $4, $5) returning id`,
+    // Listed only when it can issue s18A receipts (08/12/2026, the database refuses otherwise): else suspended.
+    [`ap-${stamp()}`, `A${seq}${String(Date.now()).slice(-5)}`, s18a, over.confirmed ?? null, mandate, s18a && mandate ? "approved" : "suspended"],
   );
   return id as string;
 }
@@ -89,8 +91,8 @@ describe("s18A approval periods", () => {
     await tx(async () => {
       const c = await charity({ confirmed: null, mandate: "2026-03-09T00:00:00+02:00" });
       const d = await donor();
-      // "Remove s18A status" (revokeS18a): the open period is closed now.
-      await run("update public.charities set is_s18a = false, s18a_confirmed_at = null where id = $1", [c]);
+      // "Remove s18A status" (revokeS18a): the open period is closed now, and the charity is suspended with it.
+      await run("update public.charities set is_s18a = false, s18a_confirmed_at = null, status = 'suspended' where id = $1", [c]);
       let p = await periods(c);
       expect(p).toHaveLength(1);
       expect((await one("select ended_at = now() as now from public.charity_s18a_periods where charity_id = $1", [c])).now).toBe(true);
@@ -99,6 +101,7 @@ describe("s18A approval periods", () => {
 
       // Approved again, with an s18A confirmation dated in the gap: the new period still starts now.
       await run("update public.charities set is_s18a = true, s18a_confirmed_at = '2026-07-01T00:00:00+02:00' where id = $1", [c]);
+      await run("update public.charities set status = 'approved' where id = $1", [c]);
       p = await periods(c);
       expect(p).toHaveLength(2);
       expect((await one("select started_at = now() as now from public.charity_s18a_periods where charity_id = $1 and ended_at is null", [c])).now).toBe(true);

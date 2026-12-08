@@ -78,7 +78,7 @@ describe("charity_donor_list_all", () => {
 
   it("gives an empty list, not nothing, for a charity with no donors", async () => {
     await tx(async () => {
-      await run("insert into public.charities (id, slug, name_en, legal_name_en, status, quickgive_code) values ('11111111-2222-4333-8444-000000000001', 'empty-test', 'Empty test', 'Empty test NPC', 'approved', 'EMPTYT01')");
+      await run("insert into public.charities (id, slug, name_en, legal_name_en, status, quickgive_code, is_s18a, s18a_reference, mandate_signed_at) values ('11111111-2222-4333-8444-000000000001', 'empty-test', 'Empty test', 'Empty test NPC', 'approved', 'EMPTYT01', true, 's18A/TEST', now())");
       await run("insert into public.charity_admins (charity_id, user_id, role) values ('11111111-2222-4333-8444-000000000001', $1, 'admin')", [admin]);
       await as(admin);
       expect((await run("select public.charity_donor_list_all('11111111-2222-4333-8444-000000000001') as all")).rows[0].all).toEqual([]);

@@ -36,8 +36,8 @@ let seq = 0;
 const stamp = () => `${++seq}-${Date.now()}`;
 async function charity(status = "approved") {
   const { id } = await one(
-    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, impact_unit_cents, impact_unit_one, impact_unit_many)
-     values ($1, $2, 'Hillside Soup Kitchen', 'Hillside NPC', $3, 5000, 'meal', 'meals') returning id`,
+    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, impact_unit_cents, impact_unit_one, impact_unit_many, is_s18a, s18a_reference, mandate_signed_at)
+     values ($1, $2, 'Hillside Soup Kitchen', 'Hillside NPC', $3, 5000, 'meal', 'meals', true, 's18A/TEST', now()) returning id`,
     [`pca-${stamp()}`, `P${seq}${String(Date.now()).slice(-5)}`, status],
   );
   // Pictures live in the charity's own folder. Set by the server here (not recorded: no signed-in person).

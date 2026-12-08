@@ -26,7 +26,7 @@ async function tx(fn: () => Promise<void>) {
   await run("begin");
   try {
     await run(
-      "insert into public.charities (id, slug, name_en, legal_name_en, status, quickgive_code) values ($1, 'changeover-test', 'Changeover test', 'Changeover test NPC', 'approved', 'CHANGE01')",
+      "insert into public.charities (id, slug, name_en, legal_name_en, status, quickgive_code, is_s18a, s18a_reference, mandate_signed_at) values ($1, 'changeover-test', 'Changeover test', 'Changeover test NPC', 'approved', 'CHANGE01', true, 's18A/TEST', now())",
       [CHARITY],
     );
     await run("insert into public.charity_admins (charity_id, user_id, role) values ($1, $2, 'admin')", [CHARITY, admin]);

@@ -29,7 +29,7 @@ const stamp = () => `${++seq}-${Date.now()}`;
 async function charityWithList(emails: string[]) {
   const { id: owner } = await one("insert into auth.users (id, email, aud, role) values (gen_random_uuid(), $1, 'authenticated', 'authenticated') returning id", [`e${stamp()}@x.test`]);
   const { id: charity } = await one(
-    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'C', 'C NPC', 'approved') returning id`,
+    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at) values ($1, $2, 'C', 'C NPC', 'approved', true, 's18A/TEST', now()) returning id`,
     [`e-${stamp()}`, `E${String(Date.now()).slice(-6)}${seq}`],
   );
   await run("insert into public.charity_admins (charity_id, user_id, role) values ($1, $2, 'owner')", [charity, owner]);

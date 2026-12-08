@@ -106,8 +106,11 @@ async function main() {
         quickgive_code: "hall",
         name_en: "Glenhazel Community Hall Trust (Test)",
         legal_name_en: "Glenhazel Community Hall Trust (Test)",
-        description_en: "Upkeep of the community hall used by local groups. Not s18A-approved. Fictional test charity.",
+        // s18A since 08/12/2026: Givezy lists only charities that can issue s18A receipts (the database refuses others).
+        description_en: "Upkeep of the community hall used by local groups. Fictional test charity.",
         npo_number: "TEST-NPO-0003",
+        pbo_number: "TEST-PBO-0003",
+        s18a_reference: "TEST-PBO-0003",
         address_line1: "3 Test Road",
         suburb: "Glenhazel",
         city: "Johannesburg",
@@ -115,7 +118,9 @@ async function main() {
         status: "approved",
         is_verified: true,
         verified_at: now,
-        is_s18a: false,
+        is_s18a: true,
+        s18a_confirmed_at: now,
+        mandate_signed_at: now,
         approved_at: now,
       },
     ]).select("id, slug"),
@@ -191,7 +196,7 @@ async function main() {
     }),
   );
 
-  console.log("Seeded: 3 charities (1 non-s18A), 5 categories, 2 donors, 4 users.");
+  console.log("Seeded: 3 charities (all s18A), 5 categories, 2 donors, 4 users.");
 }
 
 main().catch((e) => {

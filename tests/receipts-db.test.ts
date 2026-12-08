@@ -30,8 +30,9 @@ async function charity(over: { s18a?: boolean; mandate?: string | null } = {}) {
   const mandate = over.mandate === undefined ? "2026-03-09T00:00:00+02:00" : over.mandate;
   const { id } = await one(
     `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at)
-     values ($1, $2, 'Test', 'Test NPC', 'approved', $3, $4, $5) returning id`,
-    [`t-${n}-${Date.now()}`, `T${n}${String(Date.now()).slice(-5)}`, over.s18a ?? true, (over.s18a ?? true) ? "s18A/1" : null, mandate],
+     values ($1, $2, 'Test', 'Test NPC', $6::public.charity_status, $3, $4, $5) returning id`,
+    // Listed only when it can issue s18A receipts (08/12/2026, the database refuses otherwise): else suspended.
+    [`t-${n}-${Date.now()}`, `T${n}${String(Date.now()).slice(-5)}`, over.s18a ?? true, (over.s18a ?? true) ? "s18A/1" : null, mandate, (over.s18a ?? true) && mandate ? "approved" : "suspended"],
   );
   return id as string;
 }

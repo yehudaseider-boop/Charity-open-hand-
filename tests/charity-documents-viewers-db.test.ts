@@ -38,7 +38,7 @@ async function user(role: "user" | "platform_admin" = "user") {
 }
 async function charity() {
   const { id } = await one(
-    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'C', 'C NPC', 'approved') returning id`,
+    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at) values ($1, $2, 'C', 'C NPC', 'approved', true, 's18A/TEST', now()) returning id`,
     [`c-${stamp()}`, `R${String(Date.now()).slice(-6)}${seq}`],
   );
   await run(

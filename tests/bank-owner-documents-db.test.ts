@@ -35,8 +35,8 @@ let seq = 0;
 const stamp = () => `${++seq}-${Date.now()}`;
 async function charity(status = "approved", subaccount: string | null = "ACCT_old") {
   const { id } = await one(
-    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, gateway, gateway_subaccount_ref)
-     values ($1, $2, 'Test', 'Test NPC', $3, $4, $5) returning id`,
+    `insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, gateway, gateway_subaccount_ref, is_s18a, s18a_reference, mandate_signed_at)
+     values ($1, $2, 'Test', 'Test NPC', $3, $4, $5, true, 's18A/TEST', now()) returning id`,
     [`bod-${stamp()}`, `B${seq}${String(Date.now()).slice(-5)}`, status, subaccount ? "test" : null, subaccount],
   );
   await run(

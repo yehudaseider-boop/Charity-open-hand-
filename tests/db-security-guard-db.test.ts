@@ -117,11 +117,11 @@ describe("storage", () => {
     try {
       const n = `${Date.now()}`;
       const c = (await run(
-        "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'Test', 'Test NPC', 'approved') returning id",
+        "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at) values ($1, $2, 'Test', 'Test NPC', 'approved', true, 's18A/TEST', now()) returning id",
         [`dibl-${n}`, `D${n.slice(-6)}`],
       )).rows[0].id as string;
       const other = (await run(
-        "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'Other', 'Other NPC', 'approved') returning id",
+        "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at) values ($1, $2, 'Other', 'Other NPC', 'approved', true, 's18A/TEST', now()) returning id",
         [`dibl-o-${n}`, `E${n.slice(-6)}`],
       )).rows[0].id as string;
       const u = (await run("insert into auth.users (id, email, aud, role) values (gen_random_uuid(), $1, 'authenticated', 'authenticated') returning id", [`dibl${n}@x.test`])).rows[0].id as string;

@@ -114,7 +114,7 @@ describe("charity_donor_tax_year_totals and charity_donor_list_all with a tax ye
       // A charity of their own, owned by the seeded donor: they manage it, but not the Meals charity.
       const other = (
         await run(
-          "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'Other', 'Other NPC', 'approved') returning id",
+          "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at) values ($1, $2, 'Other', 'Other NPC', 'approved', true, 's18A/TEST', now()) returning id",
           [`tax-other-${Date.now()}`, `T${String(Date.now()).slice(-6)}`],
         )
       ).rows[0].id;
@@ -127,7 +127,7 @@ describe("charity_donor_tax_year_totals and charity_donor_list_all with a tax ye
     await tx(async () => {
       const other = (
         await run(
-          "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status) values ($1, $2, 'Other', 'Other NPC', 'approved') returning id",
+          "insert into public.charities (slug, quickgive_code, name_en, legal_name_en, status, is_s18a, s18a_reference, mandate_signed_at) values ($1, $2, 'Other', 'Other NPC', 'approved', true, 's18A/TEST', now()) returning id",
           [`tax-other2-${Date.now()}`, `U${String(Date.now()).slice(-6)}`],
         )
       ).rows[0].id;
