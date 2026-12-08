@@ -156,7 +156,7 @@ Each stands on a contact shadow at the nothing-found petal's size (factor 4), ri
 
 Design review: Yehuda chose option A ("go with A") over the gift heart. The three petals waving (the app's first-screen
 hello, the same open-eyed picture, copied to `public/petals/hello.webp`) replace the round logo badge in the home page's
-close, "January is close. Be there from day one." Above the headline on phones and tablets, top right and clear of the
+close, "February is close. Be there from day one." (launch moved to February on 08/12/2026) Above the headline on phones and tablets, top right and clear of the
 headline from 1024px (checked at 375, 768, 1024, 1440 and 1920 wide). They stand on one deeper contact shadow
 (`.contact-shadow-deep`, as the faint one disappears on blue), arrive once with the error petal's rise and settle
 (`.petal-still`) and are still for anyone who asks for less motion. Nothing flies in (the logo hello stays off). Code:

@@ -39,7 +39,7 @@ describe("the app button", () => {
   it("starts with no store links and the confirmed launch month", () => {
     expect(appLinks.appStoreUrl).toBeNull();
     expect(appLinks.playStoreUrl).toBeNull();
-    expect(appLinks.launchMonth).toBe("January 2027");
+    expect(appLinks.launchMonth).toBe("February 2027");
     // The launch list is new personal data: off until its migration runs, with Yehuda's yes.
     expect(appLinks.launchListOpen).toBe(false);
   });

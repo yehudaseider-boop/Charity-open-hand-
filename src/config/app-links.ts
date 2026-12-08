@@ -6,8 +6,8 @@
 export const appLinks: { appStoreUrl: string | null; playStoreUrl: string | null; launchMonth: string | null; launchListOpen: boolean; charityRequestsOpen: boolean } = {
   appStoreUrl: null,
   playStoreUrl: null,
-  /** Shown as written on the landing page: "Launching in South Africa, January 2027." */
-  launchMonth: "January 2027",
+  /** Shown as written on the landing page: "Launching in South Africa, February 2027." (Moved from January by Yehuda, 08/12/2026.) */
+  launchMonth: "February 2027",
   /**
    * "Notify me at launch" (src/lib/launch-list.ts). Off until migration 20261110000012_launch_list.sql is on the
    * database and Yehuda says yes (new personal data, POPIA). Off, the giver's door says the app is coming soon instead.

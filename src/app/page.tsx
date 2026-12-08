@@ -219,7 +219,7 @@ export default function HomePage() {
               headline on phones and tablets; top right, clear of the headline, from 1024px. */}
           <HelloPetals className="lg:absolute lg:right-6 lg:top-10" />
           <h2 className="font-display text-[clamp(3rem,6.6vw,6.25rem)] font-extrabold! leading-[0.92] tracking-[-0.045em]! text-white!">
-            January is close.
+            February is close.
             <br />
             <span className="text-honey">Be there from day one.</span>
           </h2>

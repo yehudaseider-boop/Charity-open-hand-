@@ -53,7 +53,7 @@ Five read-only reviews (sign-in and access, money, web and uploads, personal dat
 
 ## Path to launch (04/12/2026)
 
-The lists below are the full record; this is the order. Launch is planned for January 2027 (unclear: no day is set). Live is built last (Yehuda, 17/11 and 19/11/2026): until then everything is tested on TEST. Each line names the detailed item below.
+The lists below are the full record; this is the order. Launch is planned for February 2027 (moved from January by Yehuda, 08/12/2026; no day is set). Live is built last (Yehuda, 17/11 and 19/11/2026): until then everything is tested on TEST. Each line names the detailed item below.
 
 **(a) Blocking launch, waiting on Yehuda**
 1. Make the live Supabase project and a live Vercel project on paid plans; cost in Rand first. `docs/live-setup-brief.md`; "Hosting: Vercel"; "Supabase Pro".
