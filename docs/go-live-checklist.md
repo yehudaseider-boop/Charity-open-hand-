@@ -43,7 +43,7 @@ Five read-only reviews (sign-in and access, money, web and uploads, personal dat
 - [x] **Team "Add person" reveals an unconfirmed sign-up** (done 08/12/2026: added like a new address; safe because the website and the database refuse a sign-in made with a password or without the second step, so only the inbox's owner can use it) (`src/lib/charity/team.ts`): give the same answer as a new address.
 - [x] **Holding page bypass with a server-action header** (`src/lib/coming-soon.ts`): checked 08/12/2026 (Yehuda's yes), nothing to build. Next passes an action meant for another page on in a second request to the server's own address; a local run showed that request comes back through our proxy. Every address but the test site's own holds until launch, so a page the holding address keeps closed refuses it. Only the test site's own address would run it, where the whole site is open anyway. Pinned by a test in `tests/coming-soon.test.ts`. Not proven on the hosting itself (the sites can't be reached from the build sessions), but every address the second request could use is covered.
 - [ ] **Phone app build tools**: 3 moderate package warnings (expo, @expo/fingerprint, minimatch), build-time only; re-run the audit before the store build (already on this list). Checked 08/12/2026: unchanged; the only automatic fix downgrades Expo (breaking), so wait for an Expo update.
-- [ ] **GitHub's Dependabot alerts are off**: switch on (Settings, Code security). Needs Yehuda (08/12/2026: the session's GitHub access can't change repository settings). Free.
+- [x] **GitHub's Dependabot alerts are off**: switch on (Settings, Code security). Yehuda, 08/12/2026: already on, nothing to change.
 
 ## Crash check of 08/12/2026: left to do
 
