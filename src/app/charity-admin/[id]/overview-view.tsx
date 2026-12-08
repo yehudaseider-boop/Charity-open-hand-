@@ -120,21 +120,7 @@ export function OverviewView(p: OverviewProps) {
         </section>
       ) : null}
 
-      {/* What needs a person this week, first, above Getting started (CRM step 17; moved up 02/12/2026, unslop review). Shown once the first donation is in. */}
-      {all.paid_count > 0 ? <ThisWeekCard items={todo} unavailable={todoUnavailable} base={base} /> : null}
-
-      {/* Getting started: ticks itself off; once all is set it says so once and can be put away. */}
-      {start.length ? (
-        <GettingStarted items={start} progress={progress} storageKey={`gz_start_done_${base}`}>
-          <div className="mt-4 border-t border-border pt-3 text-sm">
-            <p className="mb-2">Share your Givezy page with your supporters:</p>
-            <ShareLinks url={publicLink} message={`Give to ${charityName} on Givezy:`} />
-            <Link href={`${base}/poster#link-builder`} className="flex min-h-11 items-center text-brand underline">Make a give link or QR code with an amount</Link>
-            {/* The QR poster and the website button are the buttons at the top of the page (not repeated here, 02/12/2026). */}
-          </div>
-        </GettingStarted>
-      ) : null}
-
+      {/* The money first (design pass, 08/12/2026): what came in is what a charity opens the dashboard to see. */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi strong href={`${base}/donations?status=paid&period=this-month`} label="This month so far" value={formatRand(month.paid_cents)} note={`${plural(month.paid_count, "donation")} · last month ${formatRand(prev.paid_cents)}`} trend={chart.slice(-6).map((m) => m.amountCents)} />
         <Kpi href={`${base}/donations?status=paid&period=this-tax-year`} label={`${taxYearName(taxYear.taxYear)} tax year`} value={formatRand(year.paid_cents)} note={plural(year.paid_count, "donation")} trend={monthsFrom(chart, taxStart).map((m) => m.amountCents)} />
@@ -153,6 +139,22 @@ export function OverviewView(p: OverviewProps) {
         Amounts are the donations only. Any contribution a donor chose to add for Givezy is not included. The payment provider&apos;s card fee comes off each donation before it reaches your bank.
         {" "}{taxYearLabel(taxYear.taxYear)}.
       </p>
+
+      {/* What needs a person this week, first, above Getting started (CRM step 17; moved up 02/12/2026, unslop review). Shown once the first donation is in. */}
+      {all.paid_count > 0 ? <ThisWeekCard items={todo} unavailable={todoUnavailable} base={base} /> : null}
+
+      {/* Getting started: ticks itself off; once all is set it says so once and can be put away. */}
+      {start.length ? (
+        <GettingStarted items={start} progress={progress} storageKey={`gz_start_done_${base}`}>
+          <div className="mt-4 border-t border-border pt-3 text-sm">
+            <p className="mb-2">Share your Givezy page with your supporters:</p>
+            <ShareLinks url={publicLink} message={`Give to ${charityName} on Givezy:`} />
+            <Link href={`${base}/poster#link-builder`} className="flex min-h-11 items-center text-brand underline">Make a give link or QR code with an amount</Link>
+            {/* The QR poster and the website button are the buttons at the top of the page (not repeated here, 02/12/2026). */}
+          </div>
+        </GettingStarted>
+      ) : null}
+
 
       {/* What this tax year's gifts paid for, by the charity's own figure; or how to set one. */}
       {unit && year.paid_cents > 0 && impactTotal(year.paid_cents, unit) ? (
@@ -320,11 +322,14 @@ export function OverviewView(p: OverviewProps) {
 
         <Card lights title="s18A receipts">
           {receipts ? (
-            <p className="text-sm">
-              {formatRand(year.receipt_requested_cents)} of this tax year&apos;s paid donations asked for an s18A receipt.
-              Receipts are issued after the tax year ends on {formatDate(taxYear.end)}.{" "}
-              <Link href={`${base}/receipts`} className="text-brand underline">See receipts</Link>
-            </p>
+            <div className="text-sm">
+              {/* The figure big, like the tiles above (design pass, 08/12/2026); the same words under it. */}
+              <p className="font-display text-3xl font-bold text-indigo">{formatRand(year.receipt_requested_cents)}</p>
+              <p className="mt-1">
+                of this tax year&apos;s paid donations asked for an s18A receipt. Receipts are issued after the tax year ends on {formatDate(taxYear.end)}.
+              </p>
+              <Link href={`${base}/receipts`} className="hit mt-3 inline-block font-semibold text-brand underline">See receipts</Link>
+            </div>
           ) : (
             <p className="text-sm text-muted">
               Your charity can&apos;t issue s18A receipts yet: it needs confirmed s18A approval and a signed receipting mandate. Donors are told this when they give.

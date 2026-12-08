@@ -110,7 +110,7 @@ export function GettingStarted({
             {!i.done && i.can && i.href ? (
               <Link
                 href={i.href}
-                className="pressable inline-flex min-h-11 shrink-0 items-center rounded-control bg-brand px-4 text-sm font-bold text-white"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-control border-2 border-outline bg-surface px-4 text-sm font-bold text-brand hover:border-brand"
                 aria-label={`${i.label}: open`}
               >
                 Open
