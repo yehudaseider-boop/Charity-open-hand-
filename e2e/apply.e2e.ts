@@ -83,26 +83,30 @@ describe.skipIf(!canSignIn)("a charity filling in its application", () => {
     expect(text).not.toMatch(BROKEN);
   });
 
-  it("asks for an NPO or PBO number, and keeps what was typed", async () => {
+  // Since 08/12/2026 Givezy lists only organisations with s18A approval: the PBO and s18A numbers are both needed.
+  it("asks for the PBO and s18A numbers, and keeps what was typed", async () => {
     await page.goto(step("organisation"), { waitUntil: "networkidle" });
     await page.getByLabel("Name donors will see").fill(APPLY_ROBOT_CHARITY);
     await page.getByLabel("Registered legal name").fill(APPLY_ROBOT_CHARITY);
     await page.getByLabel("NPO number").fill("");
     await page.getByLabel("PBO reference number").fill("");
     await page.getByLabel("s18A reference number").fill("");
-    await save("Save", { message: /Enter an NPO number or a PBO reference number/ });
+    await save("Save", { message: /Enter the PBO reference number/ });
+    await page.getByText(/Enter the s18A reference number/).first().waitFor();
     expect(await page.getByLabel("Name donors will see").inputValue()).toBe(APPLY_ROBOT_CHARITY);
   });
 
-  it("refuses an s18A reference without a PBO number", async () => {
+  it("refuses a PBO number that isn't one", async () => {
     await page.getByLabel("NPO number").fill("000-000 NPO");
+    await page.getByLabel("PBO reference number").fill("hello");
     await page.getByLabel("s18A reference number").fill("TEST-18A");
-    await save("Save", { message: /must have a PBO reference number/ });
+    await save("Save", { message: /doesn't look like a PBO reference number/ });
   });
 
   it("saves the organisation step and says so", async () => {
-    await page.getByLabel("s18A reference number").fill("");
     await page.getByLabel("NPO number").fill("000-000 NPO");
+    await page.getByLabel("PBO reference number").fill("PBO 000 000 001");
+    await page.getByLabel("s18A reference number").fill("TEST-18A");
     await save("Save", { saved: true });
     await page.getByText(/Your organisation details are saved/).first().waitFor();
     expect(await page.locator("body").innerText()).not.toMatch(BROKEN);

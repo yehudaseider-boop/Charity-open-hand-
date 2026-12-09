@@ -21,3 +21,15 @@ describe("empty dashboard forms", () => {
     expect(bank).toContain("Enter the branch code");
   });
 });
+
+describe("a missing box's message keeps a short form as written (09/12/2026: it read \"pbo\" and \"s18a\")", () => {
+  it("says PBO and s18A, and still lower-cases an ordinary first word", () => {
+    const r = organisationSchema.safeParse({ name_en: "", legal_name_en: "x", pbo_number: "", s18a_reference: "" });
+    expect(r.success).toBe(false);
+    const messages = r.success ? [] : r.error.issues.map((i) => i.message);
+    expect(messages).toContain("Enter the PBO reference number");
+    expect(messages).toContain("Enter the s18A reference number");
+    expect(messages).toContain("Enter the name donors will see");
+    expect(messages.join(" ")).not.toMatch(/\bpbo\b|s18a /);
+  });
+});

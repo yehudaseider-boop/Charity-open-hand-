@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { normaliseSaPhone, SA_PHONE } from "@/lib/phone";
-import { normaliseLineBreaks } from "@/lib/text";
+import { lowerFirst, normaliseLineBreaks } from "@/lib/text";
 
 const tooLong = (max: number) => `Please keep it to ${max.toLocaleString("en-ZA").replace(/[\s,]/g, " ")} characters or fewer`;
 const optional = (max = 200) => z.string().max(max, tooLong(max)).optional();
 const required = (label: string, max = 200) =>
   z
-    .string({ error: (issue) => (issue.input === undefined ? `Enter the ${label.toLowerCase()}` : undefined) })
-    .min(1, `Enter the ${label.toLowerCase()}`)
+    .string({ error: (issue) => (issue.input === undefined ? `Enter the ${lowerFirst(label)}` : undefined) })
+    .min(1, `Enter the ${lowerFirst(label)}`)
     .max(max, tooLong(max));
 
 /**

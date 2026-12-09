@@ -31,3 +31,9 @@ export const EMAIL_MESSAGES = {
   empty: "Enter your email address.",
   invalid: "Enter a valid email address.",
 } as const;
+
+/**
+ * A label inside a sentence: its first word in lower case ("Enter the city"), but a short form kept as written ("the
+ * PBO reference number", "the s18A reference number"; 09/12/2026 a form message read "pbo" and "s18a").
+ */
+export const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);

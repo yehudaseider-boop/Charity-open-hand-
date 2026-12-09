@@ -1,4 +1,4 @@
-import { isolate, plural } from "@/lib/text";
+import { isolate, lowerFirst, plural } from "@/lib/text";
 import { reviewWithin } from "@/lib/charity/review-time";
 import { taxYearName } from "@/lib/dates";
 import { REMINDER_SKIPS, reminderOutcome } from "@/lib/charity/s18a-reminder";
@@ -86,7 +86,7 @@ export type Context = {
   details?: boolean;
 };
 /** "Bank confirmation letter" -> "bank confirmation letter", but "NPO registration certificate" stays as it is. */
-export const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
+export { lowerFirst };
 
 export type Done = { what: string; next: { label: string; href: string } | null };
 
