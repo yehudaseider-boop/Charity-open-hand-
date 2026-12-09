@@ -251,7 +251,7 @@ export function supabaseMonthlyStore(): MonthlyStore {
  * One month's gift of a monthly donation, pending, with the donor's details, consent times and label
  * copied from its first gift. Used by the monthly job and by "Update my card".
  */
-export async function createMonthlyGift(recurringId: string, donationId: string, m: { amountCents: number; contributionCents: number; cardChargeCents?: number; totalCents: number }): Promise<void> {
+export async function createMonthlyGift(recurringId: string, donationId: string, m: { amountCents: number; contributionCents: number; cardChargeCents?: number; totalCents: number }): Promise<{ cutCents: number }> {
   const db = createAdminClient();
   const rec = must(await db.from("recurring_donations").select("donor_id, charity_id, campaign_id, wants_18a, is_anonymous, message, dedication_kind, dedication_name, gateway, first_donation_id, id_number_carry_encrypted, id_number_carry_last4, receipt_identity_carry").eq("id", recurringId).maybeSingle(), "read the monthly donation");
   const first = must(await db.from("donations").select("popia_consent_at, age_confirmed_at, came_from").eq("id", rec.first_donation_id).maybeSingle(), "read the first donation");
@@ -324,6 +324,7 @@ export async function createMonthlyGift(recurringId: string, donationId: string,
     await db.from("donations").delete().eq("id", donationId).eq("status", "pending");
     throw e;
   }
+  return { cutCents };
 }
 
 /** The real job: Supabase store, the active gateway, the confirmation check and email. */

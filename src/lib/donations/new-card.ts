@@ -1,5 +1,4 @@
 import "server-only";
-import { savedCut } from "./platform-fee";
 import { paymentLines } from "@/lib/fees";
 import { encrypt, signLink } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
@@ -389,7 +388,7 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
   }
 
   const donationId = crypto.randomUUID();
-  await createMonthlyGift(recurringId, donationId, { amountCents: offer.amountCents, contributionCents: offer.contributionCents, cardChargeCents: offer.cardChargeCents, totalCents: offer.totalCents });
+  const { cutCents } = await createMonthlyGift(recurringId, donationId, { amountCents: offer.amountCents, contributionCents: offer.contributionCents, cardChargeCents: offer.cardChargeCents, totalCents: offer.totalCents });
   // From here, anything that goes wrong closes this gift as failed (nothing was charged), so it never holds
   // the monthly donation up.
   try {
@@ -406,8 +405,6 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
     if (consent.error) throw new Error(`Could not record the authorisation: ${consent.error.message}`);
     const token = await issueConfirmationToken(donationId);
     const site = process.env.SITE_URL ?? "";
-    // Givezy's cut as saved with this month's gift (0 while the platform fee is off).
-    const cutCents = await savedCut(donationId);
     const { redirectUrl } = await getGateway().createCheckout({
       reference: donationId,
       totalCents: offer.totalCents,

@@ -80,6 +80,7 @@ vi.mock("@/lib/donations/charity", () => ({
 vi.mock("@/lib/donations/monthly-store", () => ({
   createMonthlyGift: async (_r: string, _id: string, money: (typeof stored)[number]) => {
     stored.push(money);
+    return { cutCents: 0 };
   },
 }));
 /** What the payment provider says about the held page's gift when asked. */

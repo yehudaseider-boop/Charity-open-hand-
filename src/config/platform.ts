@@ -58,10 +58,10 @@ export const platformConfig = {
     on: false as boolean,
     /**
      * The database change that adds the founding mark and each donation's cut (20261209000001_platform_fee.sql) has
-     * been applied where this code runs. Turn on once it has, and before `on`. Separate from `on` (code review
+     * been applied where this code runs (TEST: 09/12/2026, Yehuda's "go"). Turn on once it has, and before `on`. Separate from `on` (code review
      * 09/12/2026): a gift already started with a cut is still checked and charged with that cut after `on` goes off.
      */
-    columnsReady: false as boolean,
+    columnsReady: true as boolean,
     /** 5% as parts per million. */
     ratePpm: 50_000,
     /** The rate already includes VAT: nothing is added on top. */

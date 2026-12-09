@@ -61,7 +61,15 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
   const submission = isUuid(id) ? await readSubmissionVersion(id) : null;
   const { charity, priv, documents } = await loadCharityForManager(id);
   // The founding mark (platform fee, 09/12/2026). Null before its database change, or if it can't be read.
-  const foundingRow = cutColumnsReady() ? await createAdminClient().from("charities").select("is_founding").eq("id", id).maybeSingle() : null;
+  const foundingRow = cutColumnsReady()
+    ? await (async () => {
+        try {
+          return await createAdminClient().from("charities").select("is_founding").eq("id", id).maybeSingle();
+        } catch {
+          return null;
+        }
+      })()
+    : null;
   const founding = !foundingRow || foundingRow.error || !foundingRow.data ? null : foundingRow.data.is_founding === true;
   const bankCheck = bankCheckLines(await loadBankCheck(id));
   const supabase = await createClient();

@@ -453,7 +453,7 @@ export async function startDonation(args: {
     throw e;
   }
 
-  if (savedToken) return chargeSavedCard({ donationId, savedToken, v, fees, charity, token: confirmationToken, resumed: false });
+  if (savedToken) return chargeSavedCard({ donationId, savedToken, v, fees, charity, token: confirmationToken, resumed: false, cutCents });
 
   try {
     const site = process.env.SITE_URL ?? "";
@@ -568,6 +568,8 @@ async function chargeSavedCard(a: {
   token: string;
   /** A retry sending the charge its first try never sent. */
   resumed: boolean;
+  /** Givezy's cut as just saved with the gift; left out on a retry, when it is read from the gift. */
+  cutCents?: number;
 }): Promise<StartResult> {
   const db = createAdminClient();
   const gateway = getGateway();
@@ -608,7 +610,7 @@ async function chargeSavedCard(a: {
   };
   // The cut saved with the gift, so a retried charge splits the same way as the first try. Read before anything is
   // sent: if it can't be read, nothing is charged.
-  const lines = paymentLines({ ...a.fees, cutCents: await savedCut(a.donationId) });
+  const lines = paymentLines({ ...a.fees, cutCents: a.cutCents ?? (await savedCut(a.donationId)) });
   try {
     const { status } = await gateway.chargeAuthorization({
       reference: a.donationId,
