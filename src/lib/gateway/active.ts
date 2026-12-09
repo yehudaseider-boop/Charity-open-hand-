@@ -19,3 +19,14 @@ export function cardRatesApply(ratesFor: string | null, active: string = activeG
   if (!ratesFor) return false;
   return active === ratesFor || active === "test";
 }
+
+/**
+ * The payment provider as the Privacy policy and Terms name it (09/12/2026): the legal pages must name who handles the
+ * payment, and only this folder may name a gateway. The test gateway moves no real money and stands in for whichever
+ * real one is chosen, so the test site names both until one is live.
+ */
+export function providerNameForPolicy(active: string = activeGatewayName()): string {
+  if (active === "stitch") return "Stitch";
+  if (active === "paystack") return "Paystack";
+  return "Paystack or Stitch";
+}

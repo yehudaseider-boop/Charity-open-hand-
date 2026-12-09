@@ -13,6 +13,11 @@ export const legalConfig = {
   registrationNumber: "2026/944212/07" as string | null,
   /** Registered address. */
   address: "12 Mansion Street, Glenhazel, Johannesburg, Gauteng, 2192" as string | null,
+  /**
+   * Directors, as the ECT Act (s43) asks a website to list office bearers. From the legal doc of 09/12/2026; whether
+   * to keep them on the Terms is on Yosef's sign-off list (point 6).
+   */
+  directors: ["Yehudah Leib Seider", "Josef Menachem Zimbler"] as readonly string[],
   /** POPIA Information Officer: name and contact email. */
   informationOfficer: { name: null as string | null, email: null as string | null },
   /** Where people send privacy requests and complaints (Yehuda, 16/11/2026: the one Givezy mailbox). */

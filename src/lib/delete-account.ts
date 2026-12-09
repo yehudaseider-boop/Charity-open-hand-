@@ -64,6 +64,7 @@ export const DELETED_LIST: readonly string[] = [
   "Your saved card, and any ID or income tax number we hold, unless one is on an s18A receipt (see below)",
   "Your monthly donations: they are cancelled and never charged again",
   "Messages and private labels you added to gifts, your saved charities and the giving you logged yourself",
+  "The name of anyone you gave in honour or memory of, and any notes, tags or reminders a charity kept about you",
   "Any copy of your details a charity imported into its own contact list on Givezy",
 ];
 
@@ -80,7 +81,7 @@ export const KEPT_LIST: readonly string[] = [
   "Any s18A receipt already issued to you",
   "For a donation on an issued s18A receipt: the name, ID or income tax number, registration number and address the charity must report to SARS",
 ];
-export const KEPT_WHY = "Tax law requires us to keep these records for as long as that law says, and no longer. We use them for nothing else.";
+export const KEPT_WHY = "Tax law requires us to keep these records for at least five years from the end of the tax year they belong to (longer if SARS is auditing them), and we keep them no longer than it requires. We use them for nothing else.";
 export const TAKES_HOW_LONG = "It happens straight away. We email you a confirmation when it's done.";
 export const CANT_UNDO = "This can't be undone. You can always start a new account later, but it will be empty.";
 
@@ -117,7 +118,7 @@ export function deletionEmail(support: string | null): { subject: string; text: 
     text: [
       "Hello,",
       "As you asked in the Givezy app, we have deleted your account and the information that identifies you.",
-      "What we deleted: your sign-in, your name, phone number and address, your saved card, and the messages and labels you added to gifts. Any monthly donations were cancelled, so you will not be charged again.",
+      "What we deleted: your sign-in, your name, phone number and address, your saved card, the messages and labels you added to gifts, your saved charities and the giving you logged yourself. Any monthly donations were cancelled, so you will not be charged again.",
       `What we kept, and why: ${ERASE_KEPT_TEXT}`,
       support ? `If this wasn't you, or you have a question, reply to this email or contact ${support}.` : "If this wasn't you, or you have a question, reply to this email and a person will help.",
       "Givezy",

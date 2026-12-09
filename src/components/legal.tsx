@@ -7,7 +7,7 @@ export function DraftNotice() {
   if (legalConfig.reviewedByLegal) return null;
   return (
     <p className="rounded-control bg-warning-soft p-3 text-sm text-warning">
-      Draft for legal review. Not yet in force. Items marked [to be confirmed] still need to be supplied.
+      Draft for legal review. Not yet in force.
     </p>
   );
 }
@@ -115,5 +115,23 @@ export function SupportContact() {
       <a href={`mailto:${email}`} className="text-brand underline">{email}</a>
       {whatsApp ? <> or {whatsApp}</> : null}
     </>
+  );
+}
+
+/**
+ * A short table on a legal page (who gets what and why, how long we keep it), drawn as stacked rows so it reads at
+ * 375px without scrolling sideways (09/12/2026).
+ */
+export function LegalRows({ rows }: { rows: { title: React.ReactNode; body: React.ReactNode; note?: React.ReactNode }[] }) {
+  return (
+    <dl className="divide-y divide-border overflow-hidden rounded-control border border-border">
+      {rows.map((r, i) => (
+        <div key={i} className="space-y-0.5 p-3">
+          <dt className="font-semibold text-indigo">{r.title}</dt>
+          <dd>{r.body}</dd>
+          {r.note ? <dd className="text-muted">{r.note}</dd> : null}
+        </div>
+      ))}
+    </dl>
   );
 }

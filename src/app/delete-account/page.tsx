@@ -30,7 +30,7 @@ export default function DeleteAccountInfoPage() {
         <ol className="list-decimal space-y-1 pl-5">
           <li>Open the Givezy app and tap Account.</li>
           <li>Under Your information, tap Delete my account.</li>
-          <li>Read what is deleted and what is kept, then type DELETE to confirm.</li>
+          <li>Read what is deleted and what is kept, then type DELETE, or your email address, to confirm.</li>
         </ol>
         <p>{TAKES_HOW_LONG} If you signed in more than ten minutes ago, we first email you a new code, to make sure it is you.</p>
       </Section>
@@ -48,7 +48,7 @@ export default function DeleteAccountInfoPage() {
               , or on WhatsApp on <a className="text-brand underline" href={chat} rel="noopener">{legalConfig.supportWhatsApp}</a>
             </>
           ) : null}
-          . Say that you want your account deleted. We check that the message is from you, then delete it and email you to confirm. We aim to reply within 5 working days.
+          . Say that you want your account deleted. We check that the message is from you, then delete it and email you to confirm. We aim to reply within 5 working days, and delete your account within 30 days.
         </p>
         <p>
           If you can sign in on this website, you can also ask from <Link href="/account/data/delete" className="text-brand underline">Your information</Link>.
