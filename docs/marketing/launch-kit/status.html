@@ -94,34 +94,34 @@ function rise(el,t,a,d=.5,dy=60,sc=1){const k=oc(p(t,a,d));el.style.opacity=k;el
 function scene(id,t,a,b){const on=t>=a&&t<b;$(id).style.display=on?'block':'none';return on}
 // circle wipe into a scene
 function wipe(id,t,a,d=.55,x='50%',y='100%'){const k=io(p(t,a,d));$(id).style.clipPath=`circle(${k*150}% at ${x} ${y})`}
+// Cue times: Zoe's phrases (voice placed at 0.35 s). s18A take: "Pick an amount" 3.6, "and it's done" 5.93,
+// "Give before" 8.19, "Tap the link" 12.19. Other take: 3.68, 5.99, 8.18, 11.27.
+const CUE=S18?{b:3.6,done:5.93,c:8.19,d:12.19}:{b:3.68,done:5.99,c:8.18,d:11.27};
 window.seek=function(t){
-  // A 0-3.4
-  if(scene('A',t,0,3.4+.6)){
+  const B=CUE.b-.3,C=CUE.c-.3,D=CUE.d-.3,T=CUE.done;
+  if(scene('A',t,0,B+.6)){
     const k=back(p(t,.15,.7));$('aCard').style.transform=`scale(${.6+.4*k})`;$('aCard').style.opacity=oc(p(t,.15,.3));
     $('aHeart').style.transform=`translateY(${Math.sin(t*2.2)*10}px) rotate(${Math.sin(t*1.7)*2}deg)`;
-    rise($('aName'),t,.7);rise($('aLine'),t,1.2);
+    rise($('aName'),t,.7);rise($('aLine'),t,1.45);
   }
-  // B 3.4-8.6
-  if(scene('B',t,3.4,8.6+.6)){
-    wipe('B',t,3.4);rise($('bHead'),t,3.75);
-    const k=oc(p(t,4.0,.6));$('bCard').style.opacity=k;$('bCard').style.transform=`translateY(${(1-k)*120}px)`;
-    const sel=t<5.0?0:(t<5.6?1:2);['c1','c2','c3'].forEach((c,i)=>$(c).classList.toggle('on',t>=5.0&&i===1));
-    const press=p(t,6.6,.18),rel=p(t,6.78,.18);$('bBtn').style.transform=`translateY(${(press-rel)*10}px)`;$('bBtn').style.boxShadow=`0 ${10-(press-rel)*10}px 0 var(--oedge)`;
-    const tk=p(t,6.55,.5);$('tap').style.opacity=t>6.55&&t<7.05?1-tk:0;$('tap').style.transform=`scale(${.4+tk*.9})`;
-    const dn=oc(p(t,7.2,.4));$('bForm').style.opacity=1-dn;$('bDone').style.opacity=dn;$('bDone').style.transform=`scale(${.92+.08*back(p(t,7.2,.5))})`;
+  if(scene('B',t,B,C+.6)){
+    wipe('B',t,B);rise($('bHead'),t,B+.35);
+    const k=oc(p(t,B+.6,.6));$('bCard').style.opacity=k;$('bCard').style.transform=`translateY(${(1-k)*120}px)`;
+    ['c1','c2','c3'].forEach((c,i)=>$(c).classList.toggle('on',t>=CUE.b+.7&&i===1));
+    const press=p(t,T-.3,.18),rel=p(t,T-.12,.18);$('bBtn').style.transform=`translateY(${(press-rel)*10}px)`;$('bBtn').style.boxShadow=`0 ${10-(press-rel)*10}px 0 var(--oedge)`;
+    const tk=p(t,T-.35,.5);$('tap').style.opacity=t>T-.35&&t<T+.15?1-tk:0;$('tap').style.transform=`scale(${.4+tk*.9})`;
+    const dn=oc(p(t,T,.4));$('bForm').style.opacity=1-dn;$('bDone').style.opacity=dn;$('bDone').style.transform=`scale(${.92+.08*back(p(t,T,.5))})`;
   }
-  // C 8.6-11.8
-  if(scene('C',t,8.6,11.8+.6)){
-    wipe('C',t,8.6,.55,'50%','0%');
-    const k=back(p(t,8.85,.7));$('cHeart').style.transform=`scale(${.5+.5*k}) translateY(${Math.sin(t*2.2)*10}px)`;$('cHeart').style.opacity=oc(p(t,8.85,.3));
-    rise($('cHead'),t,9.25);rise($('cSub'),t,9.9);
+  if(scene('C',t,C,D+.6)){
+    wipe('C',t,C,.55,'50%','0%');
+    const k=back(p(t,C+.25,.7));$('cHeart').style.transform=`scale(${.5+.5*k}) translateY(${Math.sin(t*2.2)*10}px)`;$('cHeart').style.opacity=oc(p(t,C+.25,.3));
+    rise($('cHead'),t,C+.5);rise($('cSub'),t,C+1.3);
   }
-  // D 11.8-15
-  if(scene('D',t,11.8,99)){
-    wipe('D',t,11.8);
-    const k=back(p(t,12.1,.6));$('dCard').style.transform=`scale(${.6+.4*k}) rotate(${(1-k)*-6}deg)`;$('dCard').style.opacity=oc(p(t,12.1,.3));
-    rise($('dHead'),t,12.45);rise($('dLink'),t,12.9);rise($('dSafe'),t,13.2);rise($('dLogo'),t,13.4,.5,30);
-    const pu=t>13.6?1+.04*Math.sin((t-13.6)*5):1;$('dUrl').style.transform=`scale(${pu})`;
+  if(scene('D',t,D,99)){
+    wipe('D',t,D);
+    const k=back(p(t,D+.3,.6));$('dCard').style.transform=`scale(${.6+.4*k}) rotate(${(1-k)*-6}deg)`;$('dCard').style.opacity=oc(p(t,D+.3,.3));
+    rise($('dHead'),t,D+.45);rise($('dLink'),t,D+1.0);rise($('dSafe'),t,D+1.3);rise($('dLogo'),t,D+1.5,.5,30);
+    const pu=t>D+1.8?1+.04*Math.sin((t-D-1.8)*5):1;$('dUrl').style.transform=`scale(${pu})`;
   }
 };
 if(!location.search.includes('render')){let s=performance.now();(function f(n){seek(((n-s)/1000)%DURATION);requestAnimationFrame(f)})(s)}

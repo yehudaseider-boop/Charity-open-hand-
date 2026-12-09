@@ -31,8 +31,13 @@ receipts get the versions without the 28 February lines.
 `status.html` (rendered with the CMO skill's `render.py`): the charity's name, "is now on Givezy"; a sample give screen
 (labelled "Sample shown") with a tap and "Thank you"; "Give before 28 February" (or "Give once, or every month" with
 `s18a=0`); "Tap the link to give" with the link and "Givezy never sees your card details"; the white logo. The giving
-hearts only (Givy is for charities). Music: the series bed at -16 LUFS, no voice yet (a Zoe line, without the charity's
-name so one take serves every charity, is about 3 credits and needs Yehuda's ear first).
+hearts only (Givy is for charities). Zoe (locked voice element, approved by Yehuda by ear 09/12/2026), one take per version, without the charity's name so
+the same take serves every charity:
+- s18A (job `d414d998-9f51-4a0b-b9e1-0ba7b84126af`): "Good news. You can now give on Givezy. Pick an amount, pay on a
+  secure page, and it's done, in a few taps. Give before the twenty-eighth of February, and it counts for this tax
+  year. Tap the link to give."
+- Other (job `5bff31a5-59bf-4eb2-bdda-eb82971d0f5c`): the same with "Give once, or every month. It's up to you."
+Voice at 0.35 s over the series music bed (-20 dB), mixed to -14 LUFS; the scenes follow her phrases (`CUE` in the file).
 Query: `name=`, `link=`, `s18a=0`. Pictures: `public/characters/heart-*.webp` into `img/`, fonts and the white logo as in
 the Givy series folder.
 
