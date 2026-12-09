@@ -68,3 +68,4 @@ Yehuda asks for is noted here, newest first.
   fixes on the give journey, and the blue keyboard focus outline to the test site.
 - **02/12/2026:** Yehuda: "Deploy". Takes today's work to the test site: the 12 code review fixes, the Stitch fixes, the
   seven fresh-review fixes and the break-it pass fixes (donor, new charity, admin), plus the production build fix.
+- **09/12/2026:** Yehuda: "Deploy". Takes today's work to the test site: contributions to Givezy switched off, and "Give every month" moved up next to the amount on the give form.
