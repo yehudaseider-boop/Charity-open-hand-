@@ -10,7 +10,7 @@ https://claude.ai/artifact/NVSNwHoTGnyNBrUwLhvTUt (private to Yehuda). The appro
 | Family | What it is | Where it goes | Never |
 | --- | --- | --- | --- |
 | **Cause objects** | A soft 3D clay object for each cause, no face, with a small heart on it | Wherever a cause is a label or a filter: Pick a cause on Find a charity, cause chips, charity cards, the app's cause filter on Discover and its first-open causes question | As a character that talks |
-| **Hearts** | A plush 3D heart character with a face, gloves and a prop | The warm giving moments: after a gift is confirmed, a goal reached, a monthly donation set up, a thank-you from a charity, the s18A receipt arriving | Errors, empty pages, labels |
+| **Hearts** | A smooth vinyl 3D heart character (the same finish and face as the petals, since 09/12/2026) with gloves and a prop | The warm giving moments: after a gift is confirmed, a goal reached, a monthly donation set up, a thank-you from a charity, the s18A receipt arriving | Errors, empty pages, labels |
 | **Petals** | Plush 3D characters whose bodies are the three petal shapes of the Givezy logo (lavender, orange, blue) | Givezy talking to you: the app welcome and first-open screens, empty pages, nothing found, errors, help and Givy, offline, loading | Cause labels, the logo itself |
 
 The logo is unchanged: the petals are characters made from its shapes, never a replacement for the mark (the logo's
@@ -183,3 +183,17 @@ they stand between the "Launching in South Africa" badge and the headline; from 
 words and buttons, clear of the wide headline (checked at 320, 375, 768, 1024, 1280, 1440 and 1920 wide: never over the
 headline, badge, words or buttons, no sideways scroll). Holding page only: the test site's For charities page keeps no
 petals. The holding address serves `/petals/` pictures (`src/lib/coming-soon.ts`).
+
+## Hearts remade to match the family, 09/12/2026
+
+Yehuda: the plush (fuzzy) hearts did not match the mascots ("it must match and be exactly the same"). All six hearts
+were remade in the mascots' smooth matte-satin vinyl and with the family face (open oval navy eyes with a highlight, a
+small open smile, rosy cheeks), keeping each heart's colour, pose, prop and card. He chose this version (D) over one
+that kept the closed-eye smile. Made with Seedream 5.5 as edits of the old pictures, with the approved heart (job
+`a28d6633-5530-4f75-8014-648ee4ea3e74`) and the three waving petals (`public/petals/hello.webp`) as references. Jobs:
+first gift `a28d6633-...`, gift confirmed `3d90977a-59f5-4b8d-8bc0-7b6a4cebe187`, goal `b46d3083-f0a3-4274-9e5e-42bb0889b308`,
+monthly `a1597caa-0ce7-4734-933d-5fca4642910a` (the first try had purple arms and legs and was remade), receipt
+`a2eeb85e-fb47-48f3-b592-b4fd987d2029`, thank-you `1bfd5f64-67a4-4993-bd61-8bdc664cfb6d`. Each checked at full size
+(two hands, props whole, one colour), the white outside the card made transparent, saved at 900 x 900 under the same
+names in `public/characters`, `apps/mobile/assets/characters` and `docs/characters`, so no code changed. Reference for
+the vinyl finish: Givy and the waving petals, never the old plain blue `petal-givy.webp` (it is not one of the mascots).
