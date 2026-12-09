@@ -257,11 +257,18 @@ export default function Giving() {
     if (busy || answering.current) return;
     answering.current = true;
     try {
-      const token = await account.accessToken();
-      if (!SITE_URL || !token) return notify("Not available yet", "This opens once Givezy is live. Nothing was changed.");
+      if (!SITE_URL) return notify("Not available yet", "This opens once Givezy is live. Nothing was changed.");
+      // Shown straight away: getting the sign-in can wait on a slow connection.
       setBusy(true);
       setRecurringError(null);
       if (choice === "undo") setUndo({ text: "Taking it back…" });
+      const token = await account.accessToken().catch(() => null);
+      if (!token) {
+        setBusy(false);
+        const message = "We couldn't check that you're signed in. Check your connection, or sign in again, then try again. Nothing was changed.";
+        if (choice === "undo") return setUndo({ text: message });
+        return setRecurringError(message);
+      }
       const a = await answerCardCharge(SITE_URL, r.id, choice, seenCents, token).catch(() => ({ ok: false as const, message: "We couldn't reach Givezy. Please check your connection and try again.", reason: undefined }));
       setBusy(false);
       if (!a.ok) {

@@ -47,8 +47,8 @@ export default async function FlaggedEmailsPage() {
                   {e.subject ? <span className="font-normal text-navy" dir="auto">: {e.subject}</span> : null}
                 </p>
                 <ul className="space-y-0.5">
-                  {(e.addresses.length ? e.addresses : ["Something that looks like a web address"]).map((a) => (
-                    <li key={a} dir="auto" className="font-mono text-xs text-navy [overflow-wrap:anywhere]">{a}</li>
+                  {(e.addresses.length ? e.addresses : ["Something that looks like a web address"]).map((a, j) => (
+                    <li key={`${j}-${a}`} dir="auto" className="font-mono text-xs text-navy [overflow-wrap:anywhere]">{a}</li>
                   ))}
                 </ul>
               </li>

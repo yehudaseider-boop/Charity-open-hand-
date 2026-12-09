@@ -24,7 +24,18 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/documents/[
     .eq("id", id)
     .maybeSingle();
   if (!doc) return new NextResponse("Not found", { status: 404 });
-  if (!can(await viewerRole(doc.charity_id as string), "details")) return new NextResponse("Not found", { status: 404 });
+  let mayView: boolean;
+  try {
+    mayView = can(await viewerRole(doc.charity_id as string), "details");
+  } catch (e) {
+    // The role couldn't be read (a short database hiccup): a plain message, never a bare error page.
+    console.error("[documents] role not read", e instanceof Error ? e.message : e);
+    return new NextResponse("We couldn't open this document just now. Nothing was changed. Please go back and try again in a minute.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+  if (!mayView) return new NextResponse("Not found", { status: 404 });
 
   const { data, error } = await supabase.storage.from("charity-documents").createSignedUrl(doc.storage_path, 60);
   if (error || !data) return new NextResponse("Not found", { status: 404 });

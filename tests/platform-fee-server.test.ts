@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 const reads: string[] = [];
 let rows: Record<string, Record<string, unknown> | null> = {};
 let failRead = false;
+let readError: { code?: string; message: string } | null = null;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
@@ -15,7 +16,7 @@ vi.mock("@/lib/supabase/admin", () => ({
           return q;
         },
         eq: () => q,
-        maybeSingle: async () => (failRead ? { data: null, error: { message: "column does not exist" } } : { data: rows[table] ?? null, error: null }),
+        maybeSingle: async () => (readError ? { data: null, error: readError } : failRead ? { data: null, error: { message: "column does not exist" } } : { data: rows[table] ?? null, error: null }),
       };
       return q;
     },
@@ -29,12 +30,13 @@ vi.mock("@/config/platform", async (orig) => {
   return { ...real, platformConfig: { ...real.platformConfig, platformFee: fee } };
 });
 
-const { cutForGift, savedCut } = await import("@/lib/donations/platform-fee");
+const { cutForGift, savedCut, isMissingCutColumnError } = await import("@/lib/donations/platform-fee");
 
 beforeEach(() => {
   reads.length = 0;
   rows = {};
   failRead = false;
+  readError = null;
   fee.on = false;
   fee.columnsReady = false;
 });
@@ -75,6 +77,31 @@ describe("platform fee on the server", () => {
     fee.columnsReady = true;
     rows.donations = { givezy_cut_cents: 500 };
     expect(await savedCut("d1")).toBe(500);
+  });
+});
+
+describe("a database without the platform fee's change (live before its migration)", () => {
+  it("a saved cut reads as 0 there, so monthly collections and charges carry on", async () => {
+    fee.columnsReady = true;
+    readError = { code: "42703", message: 'column donations.givezy_cut_cents does not exist' };
+    expect(await savedCut("d1")).toBe(0);
+    readError = { code: "PGRST204", message: "Could not find the 'givezy_cut_cents' column of 'donations' in the schema cache" };
+    expect(await savedCut("d1")).toBe(0);
+  });
+
+  it("any other failure is never hidden", async () => {
+    fee.columnsReady = true;
+    readError = { code: "08006", message: "connection failure" };
+    await expect(savedCut("d1")).rejects.toThrow();
+    readError = { code: "42703", message: "column donations.other_thing does not exist" };
+    await expect(savedCut("d1")).rejects.toThrow();
+  });
+
+  it("only a missing cut or founding column counts", () => {
+    expect(isMissingCutColumnError({ code: "42703", message: "column charities.is_founding does not exist" })).toBe(true);
+    expect(isMissingCutColumnError({ code: "42703", message: "column x does not exist" })).toBe(false);
+    expect(isMissingCutColumnError(null)).toBe(false);
+    expect(isMissingCutColumnError("givezy_cut_cents")).toBe(false);
   });
 });
 

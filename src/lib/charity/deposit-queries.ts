@@ -1,5 +1,5 @@
 import "server-only";
-import { cutColumnsReady } from "@/lib/donations/platform-fee";
+import { cutColumnsReady, isMissingCutColumnError } from "@/lib/donations/platform-fee";
 import { donorName } from "@/lib/charity/dashboard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -116,12 +116,17 @@ async function giftsFor(charityId: string, ids: string[]): Promise<Map<string, G
   const db = createAdminClient();
   const found = [...out.keys()];
   for (let i = 0; i < found.length; i += 200) {
-    const { data, error } = await db
-      .from("donations")
-      // Givezy's cut once its database change is applied (whatever the fee's switch says now).
-      .select((cutColumnsReady() ? "id, processing_charge_cents, givezy_cut_cents" : "id, processing_charge_cents") as "id, processing_charge_cents")
-      .eq("charity_id", charityId)
-      .in("id", found.slice(i, i + 200));
+    const readCharges = (withCut: boolean) =>
+      db
+        .from("donations")
+        // Givezy's cut once its database change is applied (whatever the fee's switch says now).
+        .select((withCut ? "id, processing_charge_cents, givezy_cut_cents" : "id, processing_charge_cents") as "id, processing_charge_cents")
+        .eq("charity_id", charityId)
+        .in("id", found.slice(i, i + 200));
+    let read = await readCharges(cutColumnsReady());
+    // A database without the platform fee's change yet: no gift there has a cut.
+    if (read.error && isMissingCutColumnError(read.error)) read = await readCharges(false);
+    const { data, error } = read;
     if (error) throw error;
     for (const d of data ?? []) {
       const gift = out.get(d.id as string);

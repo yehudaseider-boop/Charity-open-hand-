@@ -1,5 +1,5 @@
 import "server-only";
-import { cutColumnsReady } from "./platform-fee";
+import { cutColumnsReady, isMissingCutColumnError } from "./platform-fee";
 import { logAudit } from "@/lib/audit";
 import { alertGivezy } from "@/lib/ops/alert";
 import { taxYearFor } from "@/lib/dates";
@@ -80,12 +80,18 @@ export type ConfirmOptions = {
 export async function confirmPayment(reference: string, opts: ConfirmOptions = {}): Promise<ConfirmOutcome> {
   if (!/^[0-9a-f-]{36}$/i.test(reference)) return "not_found";
   const db = createAdminClient();
-  const { data: donation, error: readError } = await db
-    .from("donations")
-    // Givezy's cut once its database change is applied (whatever the fee's switch says now).
-    .select((cutColumnsReady() ? `${DONATION_COLUMNS}, givezy_cut_cents` : DONATION_COLUMNS) as typeof DONATION_COLUMNS)
-    .eq("gateway_ref", reference)
-    .maybeSingle();
+  const readDonation = (withCut: boolean) =>
+    db
+      .from("donations")
+      // Givezy's cut once its database change is applied (whatever the fee's switch says now).
+      .select((withCut ? `${DONATION_COLUMNS}, givezy_cut_cents` : DONATION_COLUMNS) as typeof DONATION_COLUMNS)
+      .eq("gateway_ref", reference)
+      .maybeSingle();
+  let read = await readDonation(cutColumnsReady());
+  // A database without the platform fee's change yet (live before its migration): no gift there has a cut, so the
+  // payment is still confirmed rather than every webhook failing.
+  if (read.error && isMissingCutColumnError(read.error)) read = await readDonation(false);
+  const { data: donation, error: readError } = read;
   if (readError) throw new PersistenceError("read the donation", readError);
   if (!donation) return "not_found";
   if (donation.status === "paid") {

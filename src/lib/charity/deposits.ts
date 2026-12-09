@@ -98,7 +98,7 @@ export function buildDeposit(depositCents: number, lines: DepositLineIn[], gifts
         : expected !== l.netCents
           ? `${formatRand(Math.abs(giftCents))} ${l.kind === "payment" ? "gift" : kindWord(l.kind).toLowerCase()}${cardChargeCents ? ` plus the ${formatRand(cardChargeCents)} card charge the donor covered` : ""}${cutCents ? ` less Givezy's ${formatRand(cutCents)}` : ""}${l.feeCents ? ` less a ${formatRand(l.feeCents)} fee` : ""} should be ${formatRand(expected)}, but the payment provider shows ${formatRand(l.netCents)}. Tell us and we'll look into it.`
           : null;
-    return { kind: l.kind, donationId: gift.id, donorName: gift.donorName, giftCents, feeCents: l.feeCents, cutCents: sign * cutCents, netCents: l.netCents, problem };
+    return { kind: l.kind, donationId: gift.id, donorName: gift.donorName, giftCents, feeCents: l.feeCents, cutCents: l.kind === "other" ? 0 : sign * cutCents, netCents: l.netCents, problem };
   });
   const giftsCents = rows.reduce((t, r) => t + (r.giftCents ?? 0), 0);
   const feesCents = rows.reduce((t, r) => t + r.feeCents, 0);

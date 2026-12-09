@@ -319,7 +319,7 @@ export default async function DonorsPage({ params, searchParams }: PageProps<"/c
               <ul className="divide-y divide-border">
                 {tags.map((x) => (
                   <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{x.name}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">{x.name}</span>
                     <ButtonForm action={deleteCharityTag.bind(null, id, x.id)} label="Delete tag" pending="Deleting…" confirm={`Delete the tag "${x.name}"? It comes off every donor. The donors themselves are not changed.`} confirmLabel="Yes, delete it" />
                   </li>
                 ))}

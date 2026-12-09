@@ -77,7 +77,12 @@ export async function sweepEmptyProofs(deadline: number, maxCharities = MAX_CHAR
     // failed part-way.
     proofsRemoved += removed;
     if (removed > 0) {
-      await logAudit({ actorUserId: null, action: "gift_proofs.empty_removed", entityType: "charity", entityId: charityId, details: { proofsRemoved: removed, by: "nightly" } });
+      // A failed record of it never stops the rest of tonight's charities (they were removed all the same).
+      try {
+        await logAudit({ actorUserId: null, action: "gift_proofs.empty_removed", entityType: "charity", entityId: charityId, details: { proofsRemoved: removed, by: "nightly" } });
+      } catch (e) {
+        console.error("[empty-proof-sweep] removed but not recorded", charityId, e instanceof Error ? e.message : e);
+      }
     }
     if (cutShort) break;
   }

@@ -106,6 +106,17 @@ describe("the Xero file", () => {
     const cents = lines.slice(1).map((l) => Math.round(Number(l.split(",")[1]) * 100));
     expect(cents.reduce((t, c) => t + c, 0)).toBe(0);
   });
+  it("Givezy's cut is its own line out, and the donations line is the gifts in full", () => {
+    const cutGifts = new Map<string, GiftIn>([["a", { id: "a", amountCents: 50_000, donorName: "A", paidAt: null, givezyCutCents: 2_500 }]]);
+    const csv = xeroStatementCsv([
+      { id: "0f9e8d7c-0000-4000-8000-000000000003", paidOutOn: "2026-10-20", status: "paid", amountCents: 46_000, deposit: buildDeposit(46_000, [{ kind: "payment", donationId: "a", grossCents: 50_000, feeCents: 1_500, netCents: 46_000 }], cutGifts) },
+    ]);
+    const lines = csv.replace(/^\uFEFF/, "").trim().split("\r\n").slice(1);
+    expect(lines[0]).toMatch(/^20\/10\/2026,500\.00,Givezy donors,/);
+    expect(lines).toContain("20/10/2026,-25.00,Givezy,Givezy's fee in the deposit of 20/10/2026,GZ-DEP-0F9E8D7C");
+    const cents = lines.map((l) => Math.round(Number(l.split(",")[1]) * 100));
+    expect(cents.reduce((t, c) => t + c, 0)).toBe(0);
+  });
 });
 
 describe("after sending", () => {

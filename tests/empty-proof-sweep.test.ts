@@ -8,7 +8,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 type Row = Record<string, unknown>;
 const audits: Row[] = [];
-vi.mock("@/lib/audit", () => ({ logAudit: async (e: Row) => void audits.push(e) }));
+let auditFails = false;
+vi.mock("@/lib/audit", () => ({
+  logAudit: async (e: Row) => {
+    if (auditFails) throw new Error("audit insert failed");
+    audits.push(e);
+  },
+}));
 
 let proofs: { id: string; charity_id: string; gift_proof_donations: { donation_id: string }[] }[];
 let failingCharities: Set<string>;
@@ -91,6 +97,7 @@ beforeEach(() => {
   listFails = null;
   afterList = null;
   audits.length = 0;
+  auditFails = false;
   dropped.length = 0;
   clock = 1_800_000_000_000;
   msPerDocument = 0;
@@ -123,6 +130,15 @@ describe("the nightly sweep of proof left with no gifts", () => {
     expect(proofSweepProblem(r)).toBe(
       "Proof documents left with no gifts could not be removed for 1 charity tonight. They are kept as they are, nothing else changed, and the next nightly run tries again.",
     );
+  });
+
+  it("a failed audit record never stops the other charities or gives a false alert", async () => {
+    proofs = [proof(1, 0), proof(2, 0)];
+    auditFails = true;
+    const r = await sweepEmptyProofs(Date.now() + 5_000);
+    expect(r).toEqual({ charities: 2, proofsRemoved: 2, failed: 0, finished: true });
+    expect(proofs).toEqual([]);
+    expect(proofSweepProblem(r)).toBeNull();
   });
 
   it("does at most the night's cap of charities; the rest carry on the next night", async () => {

@@ -391,6 +391,10 @@ export function fromCache(raw: string | null): Cached | null {
           status,
           ...(r.syncing === true ? { syncing: true } : {}),
           ...(r.needsCard === true ? { needsCard: true } : {}),
+          // Kept in the saved copy, so offline it still says why it's paused (never the day's charge offer: that
+          // is only true with today's rates).
+          ...(r.heldByGivezy === true ? { heldByGivezy: true } : {}),
+          ...(r.cardChargeChanged === true ? { cardChargeChanged: true } : {}),
         };
       }),
       receipts: list(o.receipts).map((r) => ({

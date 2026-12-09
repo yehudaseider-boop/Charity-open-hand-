@@ -205,4 +205,20 @@ describe("removing a charity's empty proof documents, with a time limit (review 
     expect((err as InstanceType<typeof DropProofsError>).removed).toBe(2);
     expect(db.proofs.map((p) => p.id)).toEqual(["p3"]);
   });
+
+  for (const how of ["refuses", "throws"] as const) {
+    it(`storage ${how === "refuses" ? "refuses to remove a file" : "breaks off"}: that document keeps its record (never a file nothing points to), and the next run removes both`, async () => {
+      db.proofs = [proof(1, []), proof(2, [])];
+      (how === "refuses" ? db.storageRefuses : db.storageThrows).add(path(2));
+      const err = await dropEmptyProofs(C).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(DropProofsError);
+      expect((err as InstanceType<typeof DropProofsError>).removed).toBe(1);
+      expect(db.proofs.map((p) => p.id)).toEqual(["p2"]);
+      db.storageRefuses.clear();
+      db.storageThrows.clear();
+      expect(await dropEmptyProofs(C)).toEqual({ removed: 1, finished: true });
+      expect(db.proofs).toEqual([]);
+      expect(db.filesRemoved).toContain(path(2));
+    });
+  }
 });

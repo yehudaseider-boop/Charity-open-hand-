@@ -233,7 +233,7 @@ export function DonorRows({ rows, ticks, taxYear, sortedBy }: { rows: ListRow[];
                   <p className="hidden text-xs text-muted lg:block">{r.line}</p>
                   {r.badges.length || r.moreTags ? (
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {r.badges.map((b, j) => <Badge key={j} tone={b.tone}>{b.label}</Badge>)}
+                      {r.badges.map((b, j) => <Badge key={j} tone={b.tone}><bdi dir="auto">{b.label}</bdi></Badge>)}
                       {r.moreTags ? <Badge>+{r.moreTags}</Badge> : null}
                     </div>
                   ) : null}

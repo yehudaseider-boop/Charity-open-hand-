@@ -33,7 +33,7 @@ export function depositsCsv(deposits: DepositSummary[]): string {
 /**
  * For Xero (Yehuda, 21/10/2026): Xero's bank statement import layout, meant for a clearing account (for
  * example "Givezy donations clearing"). Each paid deposit is three or more lines: the donations in, card
- * fees out, and the deposit out to the bank. They add up to nothing when the deposit adds up, so the
+ * fees (and Givezy's cut, when there is one) out, and the deposit out to the bank. They add up to nothing when the deposit adds up, so the
  * clearing account sits at zero and the bank line in Xero matches "Deposit to your bank". The payment
  * provider's own figures are used (gift plus fee), as they are what moved.
  */
@@ -43,7 +43,7 @@ export function xeroStatementCsv(deposits: DepositSummary[]): string {
     if (d.status !== "paid") continue;
     const date = formatDate(`${d.paidOutOn}T12:00:00+02:00`);
     const ref = `GZ-DEP-${d.id.slice(0, 8).toUpperCase()}`;
-    const sum = (kinds: string[]) => d.deposit.rows.filter((r) => kinds.includes(r.kind)).reduce((t, r) => t + r.netCents + r.feeCents, 0);
+    const sum = (kinds: string[]) => d.deposit.rows.filter((r) => kinds.includes(r.kind)).reduce((t, r) => t + r.netCents + r.feeCents + r.cutCents, 0);
     const count = (kinds: string[]) => d.deposit.rows.filter((r) => kinds.includes(r.kind)).length;
     const gifts = sum(["payment"]);
     const back = sum(["refund", "chargeback"]);
@@ -53,6 +53,10 @@ export function xeroStatementCsv(deposits: DepositSummary[]): string {
     if (back) rows.push([date, centsToPlain(back), "Givezy donors", `Refunds and chargebacks in the deposit of ${date}`, ref]);
     if (other) rows.push([date, centsToPlain(other), "Payment provider", `Other lines in the deposit of ${date}: ask Givezy what they are`, ref]);
     if (fees) rows.push([date, centsToPlain(-fees), "Payment provider", `Card fees in the deposit of ${date}`, ref]);
+    // Givezy's cut (platform fee) comes out of the gifts before the deposit, like the card fees: its own line, so the
+    // donations line is the gifts in full.
+    const cuts = d.deposit.rows.reduce((t, r) => t + r.cutCents, 0);
+    if (cuts) rows.push([date, centsToPlain(-cuts), "Givezy", `Givezy's fee in the deposit of ${date}`, ref]);
     rows.push([date, centsToPlain(-d.amountCents), "Your bank account", `Deposit to your bank on ${date}`, ref]);
   }
   return toCsv(["*Date", "*Amount", "Payee", "Description", "Reference"], rows);

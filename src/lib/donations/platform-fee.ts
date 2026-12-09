@@ -40,8 +40,23 @@ export async function cutForGift(charityId: string, amountCents: number): Promis
 export async function savedCut(donationId: string): Promise<number> {
   if (!cutColumnsReady()) return 0;
   const { data, error } = await createAdminClient().from("donations").select("givezy_cut_cents").eq("id", donationId).maybeSingle();
+  // This copy of the site runs on a database without the change yet (live before its migration): no gift there can
+  // have a cut, so collections and charges carry on as before instead of stopping.
+  if (error && isMissingCutColumnError(error)) return 0;
   if (error || !data) throw new Error(`Could not read Givezy's cut on a donation: ${error?.message ?? "not found"}`);
   return Number(data.givezy_cut_cents ?? 0);
+}
+
+/**
+ * The database doesn't have the platform fee's columns yet (its migration hasn't run there, for example on live
+ * before go-live). Only a "no such column" answer naming one of them counts; any other error is never hidden.
+ */
+export function isMissingCutColumnError(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const { code, message } = e as { code?: unknown; message?: unknown };
+  const text = typeof message === "string" ? message : "";
+  if (!/givezy_cut_cents|is_founding/.test(text)) return false;
+  return code === "42703" || code === "PGRST204" || /does not exist|could not find|schema cache/i.test(text);
 }
 
 /** The column to save with a new donation: only when there is a cut, so inserts work before the database change. */

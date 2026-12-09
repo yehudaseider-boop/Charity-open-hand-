@@ -279,7 +279,7 @@ export type NewCardReply = { ok: true; url: string } | { ok: false; message: str
 export async function requestNewCardPage(site: string, recurringId: string, token: string, post: Post = fetchPost): Promise<NewCardReply> {
   const r = await call<{ ok: boolean; path?: unknown; message?: string }>(post, api(site, "new-card"), { id: recurringId }, token);
   if (r.ok && typeof r.path === "string" && r.path.startsWith("/monthly/new-card?")) return { ok: true, url: `${site.replace(/\/+$/, "")}${r.path}` };
-  return { ok: false, message: r.ok ? NETWORK : (r.message ?? NETWORK) };
+  return { ok: false, message: !r.ok && typeof r.message === "string" ? r.message : NETWORK };
 }
 
 export type CardChargeReply = { ok: true; kind: "agreed" | "stopped" | "undone"; totalCents: number; undoable: boolean } | { ok: false; message: string; reason?: string };
@@ -293,7 +293,8 @@ export async function answerCardCharge(site: string, recurringId: string, choice
   const r = await call<{ ok: boolean; kind?: unknown; totalCents?: unknown; undoable?: unknown; message?: string; reason?: unknown }>(post, api(site, "monthly-charge"), { id: recurringId, choice, ...(seenCents === null ? {} : { seenCents }) }, token);
   // Money is whole cents only: a total that isn't is a bad answer, and gets the general words (review 08/12/2026).
   if (r.ok && (r.kind === "agreed" || r.kind === "stopped" || r.kind === "undone") && typeof r.totalCents === "number" && Number.isSafeInteger(r.totalCents)) return { ok: true, kind: r.kind, totalCents: r.totalCents, undoable: r.undoable === true };
-  return { ok: false, message: r.ok ? NETWORK : (r.message ?? NETWORK), ...(typeof r.reason === "string" ? { reason: r.reason } : {}) };
+  // Only text is ever shown: an odd reply can't stop the screen drawing.
+  return { ok: false, message: !r.ok && typeof r.message === "string" ? r.message : NETWORK, ...(typeof r.reason === "string" ? { reason: r.reason } : {}) };
 }
 
 /**
@@ -304,7 +305,7 @@ export async function answerCardCharge(site: string, recurringId: string, choice
 export async function requestReceiptLink(site: string, receiptId: string, token: string, post: Post = fetchPost): Promise<NewCardReply> {
   const r = await call<{ ok: boolean; url?: unknown; message?: string }>(post, api(site, "receipt"), { id: receiptId }, token);
   if (r.ok && typeof r.url === "string" && /^https:\/\//.test(r.url)) return { ok: true, url: r.url };
-  return { ok: false, message: r.ok ? NETWORK : (r.message ?? NETWORK) };
+  return { ok: false, message: !r.ok && typeof r.message === "string" ? r.message : NETWORK };
 }
 
 /**

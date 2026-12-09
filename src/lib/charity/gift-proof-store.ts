@@ -359,7 +359,8 @@ export class DropProofsError extends Error {
  *
  * `deadline` (milliseconds since 1970, optional): stop once it has passed, between documents, and say so (`finished`
  * false); the rest are removed next time. The nightly sweep passes its own, so one charity with many documents can't
- * run the job past its time (review 07/12/2026). `removed`: the documents this call deleted. A failure part-way throws
+ * run the job past its time (review 07/12/2026). `removed`: the documents this call deleted. Each file goes before
+ * its record, so a failed file removal keeps the record and the next night tries again. A failure part-way throws
  * a DropProofsError that still says how many were deleted before it, so the count and audit stay true.
  */
 export async function dropEmptyProofs(charityId: string, deadline?: number): Promise<{ removed: number; finished: boolean }> {
@@ -376,12 +377,12 @@ export async function dropEmptyProofs(charityId: string, deadline?: number): Pro
       out.finished = false;
       break;
     }
+    // The file goes first, then the record (as in eraseDonorProofs): the record is what finds the file again, so a
+    // storage hiccup keeps both and the next night tries again, instead of leaving a file nothing points to.
+    if (!(await removeFile(p.storage_path as string))) throw new DropProofsError("The document's file could not be removed", out.removed);
     const del = await db.from("gift_proofs").delete().eq("id", p.id as string).eq("charity_id", charityId).select("id");
     if (del.error) throw new DropProofsError(del.error.message, out.removed);
-    if (del.data?.length) {
-      await removeFile(p.storage_path as string);
-      out.removed++;
-    }
+    if (del.data?.length) out.removed++;
   }
   return out;
 }

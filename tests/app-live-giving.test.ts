@@ -213,6 +213,14 @@ describe("giving saved on the phone for offline use", () => {
     expect(fromCache(toCache(held))?.gifts[0].receiptHeld).toBe(true);
   });
 
+  it("offline, a monthly donation Givezy paused still says so (never the day's charge offer)", () => {
+    const held = { ...live, recurring: [{ ...live.recurring[0], heldByGivezy: true, cardChargeChanged: true, chargeOffer: { newCents: 1, withoutCents: 1 } }] };
+    const back = fromCache(toCache(held as typeof live))?.recurring[0] as Record<string, unknown>;
+    expect(back.heldByGivezy).toBe(true);
+    expect(back.cardChargeChanged).toBe(true);
+    expect(back.chargeOffer).toBeUndefined();
+  });
+
   it("comes back exactly as it went in, dates included", () => {
     // Thank-you notes aren't kept in the saved copy (they're only shown for new donations).
     const gift: Partial<(typeof live.gifts)[0]> = { ...live.gifts[0] };
