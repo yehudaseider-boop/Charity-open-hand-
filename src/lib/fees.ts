@@ -2,7 +2,8 @@
  * What a donor pays. Pure functions, integer cents only. Dependency-free:
  * the phone app imports this file too.
  *
- * There is no platform fee and no processing fee (Yehuda, 08/10/2026).
+ * No fee is added on top of a gift. Givezy's cut (Yehuda, 09/12/2026, switched off for now) comes out of the gift:
+ * see `givezyCutCents` and `paymentLines` at the end of this file.
  * The donor pays up to three separate line items:
  *   the donation to the charity        (at least the minimum donation)
  *   an optional contribution to Givezy (0, or at least its minimum)
@@ -176,4 +177,40 @@ export function priceDonation(amountCents: number, contributionCents: number, m:
   if (!Number.isSafeInteger(base)) throw new FeeError("invalid_amount", "Enter a valid amount.");
   const cardChargeCents = coverRates ? cardChargeToCover(coverRates.coverGiftOnly ? amountCents : base, coverRates) : 0;
   return { amountCents, contributionCents, cardChargeCents, totalCents: base + cardChargeCents };
+}
+
+/** Givezy's cut rule for one charity (Yehuda, 09/12/2026): read from `platformConfig.platformFee` and the charity's founding mark. */
+export type CutRule = {
+  /** The cut is switched on. */
+  on: boolean;
+  /** The share of each gift, in ppm, VAT included. */
+  ratePpm: number;
+  /** A founding charity pays no cut, for life. */
+  founding: boolean;
+};
+
+/**
+ * Givezy's cut of a gift, in cents: taken out of the gift (the donor pays no more), rounded down to the cent so any
+ * part-cent stays with the charity. 0 when switched off or for a founding charity. Only the gift counts: never the
+ * donor's cover for the card charge or a contribution. R100 at 5% is R5; R33.33 is R1.66.
+ */
+export function givezyCutCents(amountCents: number, rule: CutRule): number {
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new FeeError("invalid_amount", "Enter a valid amount.");
+  if (!rule.on || rule.founding) return 0;
+  if (!Number.isSafeInteger(rule.ratePpm) || rule.ratePpm < 0 || rule.ratePpm >= 1_000_000) throw new Error("The platform fee rate is not usable.");
+  return Number((BigInt(amountCents) * BigInt(rule.ratePpm)) / PPM);
+}
+
+/**
+ * How one payment is split between the charity and Givezy. The charity's line: the gift less Givezy's cut, plus the
+ * donor's cover for the card charge (which the charity pays its charge from). Givezy's line: the contribution plus the
+ * cut. The two always add up to the whole payment. With each side paying the card charge on its own share, Givezy
+ * pays the charge on its cut; the cover is worked out on the whole gift, so the charity is never short.
+ */
+export function paymentLines(p: { amountCents: number; contributionCents: number; cardChargeCents: number; cutCents: number }): { charityCents: number; contributionCents: number } {
+  for (const v of [p.amountCents, p.contributionCents, p.cardChargeCents, p.cutCents]) {
+    if (!Number.isSafeInteger(v) || v < 0) throw new Error("Payment lines must be whole cents.");
+  }
+  if (p.cutCents >= p.amountCents) throw new Error("Givezy's cut cannot be the whole gift.");
+  return { charityCents: p.amountCents - p.cutCents + p.cardChargeCents, contributionCents: p.contributionCents + p.cutCents };
 }

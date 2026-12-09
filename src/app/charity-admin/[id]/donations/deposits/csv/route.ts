@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { logAudit } from "@/lib/audit";
 import { listDeposits } from "@/lib/charity/deposit-queries";
-import { DEPOSIT_AMOUNT_COLUMNS, depositTable, depositsCsv, xeroStatementCsv } from "@/lib/charity/deposits-csv";
+import { depositTable, depositsCsv, xeroStatementCsv } from "@/lib/charity/deposits-csv";
 import { authoriseExport, csvResponse, xlsxResponse } from "@/lib/charity/export";
 import { toXlsx } from "@/lib/xlsx";
 
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/charity-admin/[i
   if (format === "xero") return csvResponse(xeroStatementCsv(deposits), "deposits-for-xero.csv");
   if (format === "xlsx") {
     const t = depositTable(deposits);
-    return xlsxResponse(toXlsx("Deposits", t.header, t.rows, DEPOSIT_AMOUNT_COLUMNS), "deposits.xlsx");
+    return xlsxResponse(toXlsx("Deposits", t.header, t.rows, t.amountColumns), "deposits.xlsx");
   }
   return csvResponse(depositsCsv(deposits), "deposits.csv");
 }

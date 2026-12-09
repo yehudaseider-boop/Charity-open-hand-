@@ -9,15 +9,20 @@ const HEADER = ["Deposit date", "Deposit total (R)", "Donor", "What", "Reference
 export const DEPOSIT_AMOUNT_COLUMNS = [1, 5, 6, 7];
 
 /** Deposits line by line: one row per line, the deposit's date and total on each. */
-export function depositTable(deposits: DepositSummary[]): { header: string[]; rows: (string | number | null)[][] } {
+export function depositTable(deposits: DepositSummary[]): { header: string[]; rows: (string | number | null)[][]; amountColumns: number[] } {
+  // Givezy's cut (platform fee, 09/12/2026) gets its own column only when a line has one, so the layout bookkeepers
+  // know stays as it is while the fee is off.
+  const withCut = deposits.some((d) => d.deposit.rows.some((r) => r.cutCents !== 0));
   const rows: (string | number | null)[][] = [];
   for (const d of deposits) {
     const date = formatDate(`${d.paidOutOn}T12:00:00+02:00`);
     for (const r of d.deposit.rows) {
-      rows.push([date, centsToPlain(d.amountCents), r.donorName, kindWord(r.kind), r.donationId ? donationReference(r.donationId) : "", r.giftCents === null ? "" : centsToPlain(r.giftCents), centsToPlain(r.feeCents), centsToPlain(r.netCents), r.problem ? "No" : "Yes"]);
+      const cut = withCut ? [centsToPlain(r.cutCents)] : [];
+      rows.push([date, centsToPlain(d.amountCents), r.donorName, kindWord(r.kind), r.donationId ? donationReference(r.donationId) : "", r.giftCents === null ? "" : centsToPlain(r.giftCents), ...cut, centsToPlain(r.feeCents), centsToPlain(r.netCents), r.problem ? "No" : "Yes"]);
     }
   }
-  return { header: HEADER, rows };
+  if (!withCut) return { header: HEADER, rows, amountColumns: DEPOSIT_AMOUNT_COLUMNS };
+  return { header: [...HEADER.slice(0, 6), "Givezy's cut (R)", ...HEADER.slice(6)], rows, amountColumns: [1, 5, 6, 7, 8] };
 }
 
 export function depositsCsv(deposits: DepositSummary[]): string {

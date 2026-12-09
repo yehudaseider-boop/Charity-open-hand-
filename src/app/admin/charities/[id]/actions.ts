@@ -44,6 +44,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { charityRunUnderway } from "@/lib/receipts/runs";
 import { revalidateCharityPages } from "@/lib/charity/public-cache";
 import { canIssue18a } from "@/lib/charities";
+import { cutColumnsReady } from "@/lib/donations/platform-fee";
 
 /**
  * After any change here: the admin pages, the lists, and the charity's own page and give page (their cache is
@@ -741,4 +742,21 @@ export async function correctReceiptDetails(id: string, _prev: FormState, formDa
   const key: CorrectedKey = !contactEmail ? "no-contact" : emailed ? "emailed" : "not-emailed";
   if (!audited) return { ok: false, message: auditNotWrittenMessage(changes.map(changeLine), key) };
   redirect(`/admin/charities/${id}?corrected=${key}#receipt-details`);
+}
+
+/**
+ * Mark a charity as a founding charity, or take the mark off (Yehuda, 09/12/2026): a founding charity pays no cut of
+ * its gifts, for life, once the platform fee is switched on. Audited each way. Only a gift started after the change
+ * is affected: a gift already started keeps the cut it was set up with.
+ */
+export async function setFoundingCharity(id: string, founding: boolean, _prev: FormState): Promise<FormState> {
+  const admin = await requirePlatformAdmin();
+  if (!isUuid(id)) return { ok: false, message: "That charity wasn't found." };
+  if (!cutColumnsReady()) return { ok: false, message: "This isn't available until the platform fee's database change is applied." };
+  const { data, error } = await createAdminClient().from("charities").update({ is_founding: founding }).eq("id", id).eq("is_founding", !founding).select("id, slug");
+  if (error) return failed(error);
+  if (!data?.length) return { ok: false, message: "Someone else changed this charity just now. Refresh the page to see where it stands." };
+  await logAudit({ actorUserId: admin.userId, action: founding ? "charity.founding_set" : "charity.founding_removed", entityType: "charity", entityId: id });
+  await refresh(id, data[0].slug as string);
+  return { ok: true, message: founding ? "Marked as a founding charity." : "No longer a founding charity." };
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { cutColumnsReady } from "./platform-fee";
 import { logAudit } from "@/lib/audit";
 import { alertGivezy } from "@/lib/ops/alert";
 import { taxYearFor } from "@/lib/dates";
@@ -16,6 +17,8 @@ import { activateMonthlyDonation, cancelMonthlyBeforeStart, FIRST_PAYMENT_FAILED
 /** A payment saved this recently is still being finished by the call that saved it. */
 const RECENT_PAYMENT_MS = 3 * 60_000;
 
+
+const DONATION_COLUMNS = "id, status, gateway, total_charged_cents, amount_cents, processing_charge_cents, recurring_id, created_at, charity_id, updated_at";
 export type ConfirmOutcome = "paid" | "failed" | "pending" | "review" | "not_found" | "reversed";
 
 /** The donation could not be read or written, so no final answer can be given. Safe to retry. */
@@ -79,7 +82,8 @@ export async function confirmPayment(reference: string, opts: ConfirmOptions = {
   const db = createAdminClient();
   const { data: donation, error: readError } = await db
     .from("donations")
-    .select("id, status, gateway, total_charged_cents, amount_cents, processing_charge_cents, recurring_id, created_at, charity_id, updated_at")
+    // Givezy's cut once its database change is applied (whatever the fee's switch says now).
+    .select((cutColumnsReady() ? `${DONATION_COLUMNS}, givezy_cut_cents` : DONATION_COLUMNS) as typeof DONATION_COLUMNS)
     .eq("gateway_ref", reference)
     .maybeSingle();
   if (readError) throw new PersistenceError("read the donation", readError);
@@ -464,11 +468,11 @@ async function currentStatus(donationId: string): Promise<string> {
  * gift and this check is held too, for a person to look at (safe, and rare).
  *
  * A provider that also says how much it split to each account (`splits`) is checked to the cent (code review
- * 27/11/2026): the charity's account must get exactly the charity's line (the gift plus the donor's cover for the card
+ * 27/11/2026): the charity's account must get exactly the charity's line (the gift less Givezy's cut, plus the donor's cover for the card
  * charge, as sent to the provider at checkout), once. An amount it doesn't say, or any other amount, is held the same way.
  */
 export async function splitProblem(
-  donation: { charity_id: string; gateway: string; amount_cents?: number | string | null; processing_charge_cents?: number | string | null },
+  donation: { charity_id: string; gateway: string; amount_cents?: number | string | null; processing_charge_cents?: number | string | null; givezy_cut_cents?: number | string | null },
   tx: Pick<VerifiedTransaction, "settledTo" | "splits">,
 ): Promise<{ expected: string | null; reported: string[]; expectedCents?: number; reportedCents?: (number | null)[] } | null> {
   const gateway = gatewayByName(donation.gateway);
@@ -479,7 +483,8 @@ export async function splitProblem(
   const reported = tx.settledTo ?? [];
   if (!expected || !reported.includes(expected)) return { expected, reported };
   if (!tx.splits) return null;
-  const expectedCents = Number(donation.amount_cents) + Number(donation.processing_charge_cents);
+  // The charity's line: the gift less Givezy's cut (none while the platform fee is off), plus the card charge cover.
+  const expectedCents = Number(donation.amount_cents) - Number(donation.givezy_cut_cents ?? 0) + Number(donation.processing_charge_cents);
   const reportedCents = tx.splits.filter((s) => s.account === expected).map((s) => s.cents);
   if (Number.isSafeInteger(expectedCents) && reportedCents.length === 1 && reportedCents[0] === expectedCents) return null;
   return { expected, reported, expectedCents, reportedCents };

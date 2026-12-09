@@ -1,4 +1,6 @@
 import "server-only";
+import { savedCut } from "./platform-fee";
+import { paymentLines } from "@/lib/fees";
 import { encrypt, signLink } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
 import { alertGivezy } from "@/lib/ops/alert";
@@ -404,10 +406,12 @@ export async function startNewCardPayment(recurringId: string, now: Date, opts: 
     if (consent.error) throw new Error(`Could not record the authorisation: ${consent.error.message}`);
     const token = await issueConfirmationToken(donationId);
     const site = process.env.SITE_URL ?? "";
+    // Givezy's cut as saved with this month's gift (0 while the platform fee is off).
+    const cutCents = await savedCut(donationId);
     const { redirectUrl } = await getGateway().createCheckout({
       reference: donationId,
       totalCents: offer.totalCents,
-      lines: { charityCents: offer.amountCents + offer.cardChargeCents, contributionCents: offer.contributionCents },
+      lines: paymentLines({ ...offer, cutCents }),
       charityAccountRef: charity.splitAccountRef,
       feeBearer: platformConfig.fees.gatewayChargePaidBy,
       email,

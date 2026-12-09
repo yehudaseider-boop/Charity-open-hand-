@@ -100,7 +100,15 @@ export async function submitDonation(
   const viewer = await getViewer();
   const signedInAs = viewer?.email ? { userId: viewer.userId, email: viewer.email } : undefined;
   const useSavedIdOf = formData.get("use_saved_id") === "on" ? signedInAs : undefined;
-  const result = await startDonation({ charitySlug: slug, giftCents, contributionCents, coverCardCharge, shownTotalCents, fromApp, campaignId, sourceTag: sourceTagged, input: parsed.data, ip, signedInAs, useSavedIdOf });
+  let result: Awaited<ReturnType<typeof startDonation>>;
+  try {
+    result = await startDonation({ charitySlug: slug, giftCents, contributionCents, coverCardCharge, shownTotalCents, fromApp, campaignId, sourceTag: sourceTagged, input: parsed.data, ip, signedInAs, useSavedIdOf });
+  } catch (e) {
+    // Something failed on our side before a payment page opened (code review 09/12/2026): nothing was charged, and the
+    // form keeps what was typed instead of an error page. The page adds how to reach a person.
+    console.error("[give] could not start a gift", e);
+    return { ok: false, message: "Something went wrong on our side, so nothing was charged. What you typed is still here. Please press Give again in a minute.", failedToStart: true };
+  }
   if (!result.ok) {
     const { providerDown, ...rest } = result;
     if (rest.message === "Please check the highlighted fields." && rest.fieldErrors) {

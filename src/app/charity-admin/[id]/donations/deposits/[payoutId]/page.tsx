@@ -32,6 +32,8 @@ export default async function DepositPage({ params }: PageProps<"/charity-admin/
   const d = await loadDeposit(id, payoutId);
   if (!d) notFound();
   const dep = d.deposit;
+  // Givezy's cut (platform fee, 09/12/2026): its own column only when a line has one.
+  const withCut = dep.rows.some((r) => r.cutCents !== 0);
   const base = `/charity-admin/${id}/donations`;
   return (
     <div className="space-y-5">
@@ -69,6 +71,7 @@ export default async function DepositPage({ params }: PageProps<"/charity-admin/
                 <th className={table.th}>Donor</th>
                 <th className={table.th}>What</th>
                 <th className={`${table.th} text-right`}>Gift</th>
+                {withCut ? <th className={`${table.th} text-right`}>Givezy&apos;s cut</th> : null}
                 <th className={`${table.th} text-right`}>Fee</th>
                 <th className="pb-2 text-right font-bold">Reached the bank</th>
               </tr>
@@ -81,6 +84,7 @@ export default async function DepositPage({ params }: PageProps<"/charity-admin/
                   </td>
                   <td className={table.td}>{kindWord(r.kind)}</td>
                   <td className={`${table.td} text-right tabular-nums`}>{r.giftCents === null ? "?" : formatRand(r.giftCents)}</td>
+                  {withCut ? <td className={`${table.td} text-right tabular-nums`}>{formatRand(r.cutCents)}</td> : null}
                   <td className={`${table.td} text-right tabular-nums`}>{formatRand(r.feeCents)}</td>
                   <td className={table.num}>{formatRand(r.netCents)}</td>
                 </tr>
@@ -90,6 +94,7 @@ export default async function DepositPage({ params }: PageProps<"/charity-admin/
               <tr className="border-t-2 border-border font-bold text-indigo">
                 <td className={table.td} colSpan={2}>Deposit total</td>
                 <td className={`${table.td} text-right tabular-nums`}>{formatRand(dep.giftsCents)}</td>
+                {withCut ? <td className={`${table.td} text-right tabular-nums`}>{formatRand(dep.cutsCents)}</td> : null}
                 <td className={`${table.td} text-right tabular-nums`}>{formatRand(dep.feesCents)}</td>
                 <td className={table.num}>{formatRand(dep.netCents)}</td>
               </tr>
@@ -97,7 +102,7 @@ export default async function DepositPage({ params }: PageProps<"/charity-admin/
           </table>
         </TableScroll>
       </Card>
-      <p className="text-xs text-muted">Fees are the payment provider&apos;s own, as it reports them. Each s18A receipt is for the gift, not what reached the bank, less any part of it that was refunded.</p>
+      <p className="text-xs text-muted">{withCut ? "Givezy's cut is its share of each gift, taken before the gift reaches you. " : ""}Fees are the payment provider&apos;s own, as it reports them. Each s18A receipt is for the gift, not what reached the bank, less any part of it that was refunded.</p>
     </div>
   );
 }

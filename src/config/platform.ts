@@ -46,6 +46,28 @@ export const platformConfig = {
     gatewayRatesFor: "paystack" as string | null,
   },
 
+  /**
+   * Givezy's cut of each gift (Yehuda, 09/12/2026). Built switched off: `on` stays false until Yehuda says it starts.
+   * Founding charities (the first 10, marked in Admin) pay no cut, for life. Every other charity: this share of each
+   * gift, VAT included, taken out of the gift (the donor never pays more), rounded down to the cent in the charity's
+   * favour. Each side pays the card charge on its own share (`gatewayChargePaidBy: "each"`). The R200 a month every
+   * charity pays is billed outside the platform and is not here. Before switching on, see the go-live list
+   * ("Platform fee").
+   */
+  platformFee: {
+    on: false as boolean,
+    /**
+     * The database change that adds the founding mark and each donation's cut (20261209000001_platform_fee.sql) has
+     * been applied where this code runs. Turn on once it has, and before `on`. Separate from `on` (code review
+     * 09/12/2026): a gift already started with a cut is still checked and charged with that cut after `on` goes off.
+     */
+    columnsReady: false as boolean,
+    /** 5% as parts per million. */
+    ratePpm: 50_000,
+    /** The rate already includes VAT: nothing is added on top. */
+    includesVat: true as const,
+  },
+
   /** Minimum donation to a charity. Confirmed: R30. */
   minDonationCents: 3_000,
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { cutColumnsReady } from "@/lib/donations/platform-fee";
 import { donorName } from "@/lib/charity/dashboard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -117,13 +118,17 @@ async function giftsFor(charityId: string, ids: string[]): Promise<Map<string, G
   for (let i = 0; i < found.length; i += 200) {
     const { data, error } = await db
       .from("donations")
-      .select("id, processing_charge_cents")
+      // Givezy's cut once its database change is applied (whatever the fee's switch says now).
+      .select((cutColumnsReady() ? "id, processing_charge_cents, givezy_cut_cents" : "id, processing_charge_cents") as "id, processing_charge_cents")
       .eq("charity_id", charityId)
       .in("id", found.slice(i, i + 200));
     if (error) throw error;
     for (const d of data ?? []) {
       const gift = out.get(d.id as string);
-      if (gift) gift.cardChargeCents = Number(d.processing_charge_cents ?? 0);
+      if (gift) {
+        gift.cardChargeCents = Number(d.processing_charge_cents ?? 0);
+        gift.givezyCutCents = Number((d as { givezy_cut_cents?: number | string | null }).givezy_cut_cents ?? 0);
+      }
     }
   }
   // Part refunds (20/11/2026): a refund line for one takes back only that part of the gift. donation_refunds is

@@ -1,4 +1,6 @@
 import "server-only";
+import { cutColumns, cutForGift, savedCut } from "./platform-fee";
+import { paymentLines } from "@/lib/fees";
 import { decrypt } from "@/lib/crypto";
 import { withCarriedId, withCarriedTaxNumber } from "./monthly-id-nudge";
 import { confirmPayment } from "./confirm";
@@ -258,6 +260,8 @@ export async function createMonthlyGift(recurringId: string, donationId: string,
   // donor is never told it does. The month after it is approved again asks again.
   const charity = must(await db.from("charities").select("is_s18a, mandate_signed_at").eq("id", rec.charity_id).maybeSingle(), "read the charity");
   const wants18a = Boolean(rec.wants_18a) && canIssue18a({ is_verified: true, ...charity });
+  // Givezy's cut on this month's gift, worked out on the day (0 while switched off, or for a founding charity).
+  const cutCents = await cutForGift(rec.charity_id, m.amountCents);
   const ins = await db.from("donations").insert({
     id: donationId,
     donor_id: rec.donor_id,
@@ -268,6 +272,7 @@ export async function createMonthlyGift(recurringId: string, donationId: string,
     contribution_cents: m.contributionCents,
     platform_fee_cents: 0,
     fee_vat_cents: 0,
+    ...cutColumns(cutCents),
     processing_charge_cents: m.cardChargeCents ?? 0,
     total_charged_cents: m.totalCents,
     status: "pending",
@@ -332,12 +337,14 @@ export async function runMonthlyGiving(now = new Date(), deadline?: number): Pro
       // Checked again right before charging: the charity may have stopped taking donations since this run began.
       const charity = await loadDonatableCharityById(r.charityId);
       if (!charity?.acceptingPayments) return "not_accepting";
+      // Givezy's cut as saved with this month's gift when it was set up (0 while the platform fee is off).
+      const cutCents = await savedCut(reference);
       await gateway.chargeAuthorization({
         reference,
         authorizationCode: r.authorizationCode,
         email: r.email,
         totalCents,
-        lines: { charityCents: r.amountCents + (r.cardChargeCents ?? 0), contributionCents: r.contributionCents },
+        lines: paymentLines({ amountCents: r.amountCents, contributionCents: r.contributionCents, cardChargeCents: r.cardChargeCents ?? 0, cutCents }),
         charityAccountRef: charity?.splitAccountRef ?? null,
         feeBearer: platformConfig.fees.gatewayChargePaidBy,
         description: `Monthly donation to ${r.charityName}`,

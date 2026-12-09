@@ -8,7 +8,10 @@ export type CheckoutRequest = {
   reference: string;
   /** What the donor pays, in cents: the two lines below added together. */
   totalCents: number;
-  /** The separate line items, always recorded apart. */
+  /**
+   * The separate line items, always recorded apart. `contributionCents` is everything that stays with Givezy: the
+   * donor's contribution plus Givezy's cut of the gift (platform fee, 09/12/2026). Built with `paymentLines`.
+   */
   lines: { charityCents: number; contributionCents: number };
   /**
    * The charity's own account at the gateway, only when this gateway splits

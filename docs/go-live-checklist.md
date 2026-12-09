@@ -425,6 +425,23 @@ Paystack support (13/11/2026): Google Pay is available to South African business
 - [ ] **What the pages say:** donors can now truthfully be told "Givezy takes nothing from your gift" and charities that there is a monthly fee. Both are claims, so they stay off the pages until Yehuda approves the exact words (the "free" wording hidden on 11/11/2026 must not come back for charities).
 - [ ] **Invoicing:** set up the monthly invoice per charity outside the platform (Xero or similar). Nothing to build.
 
+### Platform fee: Givezy's 5% cut (built switched off 09/12/2026, see decisions.md)
+
+- [ ] **Team file:** change the locked pricing facts to: founding charities (first 10) R200 a month and no cut, for life; every other charity R200 a month plus 5% of each gift, VAT included. Yehuda's to change.
+- [ ] **Database change on TEST** (`20261209000001_platform_fee.sql`: the founding mark on charities, Givezy's cut on donations). Needs Yehuda's "go". Live needs the same change before the fee is switched on there.
+- [ ] **After the database change:** set `platformFee.columnsReady: true` (then Admin can mark founding charities, and saved cuts are read). Separate from `on`, so a gift started with a cut keeps it if the fee is switched off again.
+- [ ] **Totals that still show the whole gift** (code review 09/12/2026), to change before switch-on: Admin, Payments' "went to the charity / Givezy received" (`src/lib/admin/payments-overview.ts`, counts the contribution only), the charity dashboard, this week and insights totals, and the new-gift email to the charity (`src/lib/donations/notify.ts`). The deposit report already shows the cut.
+- [ ] **Mark the founding charities** in Admin (each charity's page, Payments, "Mark as founding charity") before switching on. A charity not marked pays the cut.
+- [ ] **Paystack test payment:** does a split that gives Givezy R0 work (a founding charity), and does the 5% split settle as expected? Paystack's documentation doesn't say. Yehuda makes test payments with test cards; then read the TEST database and the Paystack dashboard. Stitch: the same, once its keys arrive.
+- [ ] **Refunds with a cut:** how the provider shares a refund (whole or part) between the charity and Givezy's cut. The deposit report counts the cut back on a whole refund and none of it on a part refund; a mismatch shows as a problem line, never hidden. Check with the provider before switching on.
+- [ ] **The app's total:** unchanged by the cut (it comes out of the gift), so nothing to do in the app. Check again if the card charge cover is ever worked out on the charity's share instead of the whole gift.
+- [ ] **Wording to change at switch-on:** pages that say Givezy takes nothing from donations, or that no rand of a gift passes through Givezy (the For charities page, FAQ, Terms, privacy policy, emails, the app). Yehuda approves the new words.
+- [ ] **Yosef:** the s18A receipt stays on the full gift (built so); confirm that is right with the cut. The charity agreement and Terms need the 5%.
+- [ ] **Accountant:** VAT on the 5% (the rate includes VAT; Givezy isn't VAT-registered yet).
+- [ ] **Apple and Google:** whether a cut of in-app gifts changes their answer on donations outside store billing (Google's answer of 08/12/2026 assumed 100% to the charity).
+- [ ] **How the R200 a month is billed:** ask Yehuda (outside the platform for now).
+- [ ] **Switch on:** `platformFee.on: true` in `src/config/platform.ts`, only after the items above (a test refuses `on` without `columnsReady`).
+
 ### Full check of 13/11/2026 (four fresh reviews; eight fixes made the same day, see decisions.md)
 
 - [x] **Charity name and logo changes reach Givezy (needs a database change, Yehuda's yes).** A charity's team can change its name, logo, cover and "what one gift pays for" straight through the database, which skips the email to Givezy that the website sends when an approved charity changes them. Fix: the database records each such change and the daily email lists it (or those columns are saved by the server only). **Built 23/11/2026** as migration `20261123000002_charity_profile_change_audit.sql`: the steps left are in "Two database changes" under the security review of 23/11/2026. **On the TEST project** (checked in its migration list 07/12/2026: `charity_profile_change_audit`); only the live step is left, with the other live database changes. *(Closed 08/12/2026, list tidy: duplicate of the profile audit migrations item.)*

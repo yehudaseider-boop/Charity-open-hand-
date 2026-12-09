@@ -9,6 +9,8 @@ import { bankCheckLines, loadBankCheck } from "@/lib/charity/bank-check";
 import { charitiesWithSameNumber } from "@/lib/charity/same-number";
 import { applicationChecklist, isComplete } from "@/lib/charity/checklist";
 import { charityBadges } from "@/lib/charities";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { cutColumnsReady } from "@/lib/donations/platform-fee";
 import { loadCharityForManager, publicImageUrl } from "@/lib/charity/queries";
 import { statusLabels, type CharityStatus } from "@/lib/charity/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
@@ -24,6 +26,7 @@ import {
   setUpReceipts,
   connectToGateway,
   reinstateCharity,
+  setFoundingCharity,
   rejectCharity,
   changeBankDetails,
   correctReceiptDetails,
@@ -57,6 +60,9 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
   // Read before the page's own data, so a change after it shows as a changed application when approving.
   const submission = isUuid(id) ? await readSubmissionVersion(id) : null;
   const { charity, priv, documents } = await loadCharityForManager(id);
+  // The founding mark (platform fee, 09/12/2026). Null before its database change, or if it can't be read.
+  const foundingRow = cutColumnsReady() ? await createAdminClient().from("charities").select("is_founding").eq("id", id).maybeSingle() : null;
+  const founding = !foundingRow || foundingRow.error || !foundingRow.data ? null : foundingRow.data.is_founding === true;
   const bankCheck = bankCheckLines(await loadBankCheck(id));
   const supabase = await createClient();
   const [{ data: memberships }, { data: history }, { data: updates }, { data: campaignRows }, { data: contactChanges }] = await Promise.all([
@@ -191,6 +197,24 @@ export default async function AdminCharityPage({ params, searchParams }: PagePro
               <SimpleForm action={connectToGateway.bind(null, id)} submitLabel="Connect to payment gateway" />
             </>
           )}
+          <div className="mt-4 border-t border-border pt-4 text-sm">
+            <p className="font-medium">Founding charity</p>
+            {founding === null ? (
+              <p className="text-muted">Not available yet: it comes with the platform fee&apos;s database change.</p>
+            ) : founding ? (
+              <>
+                <p className="mb-3 text-muted">Yes. Givezy takes no cut of its gifts, for life.</p>
+                <SimpleForm action={setFoundingCharity.bind(null, id, false)} submitLabel="Remove founding mark"
+                  confirm="Remove the founding mark? Once the platform fee is on, new gifts to this charity would pay Givezy's cut." />
+              </>
+            ) : (
+              <>
+                <p className="mb-3 text-muted">No. Once the platform fee is on, Givezy takes its cut of each gift.</p>
+                <SimpleForm action={setFoundingCharity.bind(null, id, true)} submitLabel="Mark as founding charity"
+                  confirm="Mark this as one of the founding charities? Givezy then takes no cut of its gifts, for life." />
+              </>
+            )}
+          </div>
         </Card>
       ) : null}
 

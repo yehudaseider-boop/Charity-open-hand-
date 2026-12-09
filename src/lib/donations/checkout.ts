@@ -24,6 +24,8 @@ import { checkDonorDetails, givingLabelOf, s18aDetailsLater, type CheckoutInput 
 import { isUuid } from "@/lib/ids";
 import { logAudit } from "@/lib/audit";
 import { parseDedication } from "./dedication";
+import { cutColumns, cutForGift, savedCut } from "./platform-fee";
+import { paymentLines } from "@/lib/fees";
 import { contributionAllowed, CONTRIBUTIONS_CLOSED_MESSAGE, NO_CONTRIBUTION_FROM_APP_MESSAGE } from "./contribution";
 
 // The pricing itself is shared with the give form's live total (quote.ts), so both always agree.
@@ -146,6 +148,8 @@ export async function startDonation(args: {
   const checked = checkShownTotal(args.giftCents, args.contributionCents, Boolean(args.coverCardCharge), args.shownTotalCents, cardChargeRates());
   if (!checked.ok) return checked.quote ? { ok: false, message: checked.message, quote: checked.quote } : { ok: false, message: checked.message };
   const fees = checked.quote;
+  // Givezy's cut, out of the gift (0 while the platform fee is switched off, or for a founding charity).
+  const cutCents = await cutForGift(charity.id, fees.amountCents);
 
 
   const v = input;
@@ -352,6 +356,7 @@ export async function startDonation(args: {
       contribution_cents: fees.contributionCents,
       platform_fee_cents: 0,
       fee_vat_cents: 0,
+      ...cutColumns(cutCents),
       // The donor's cover for the card charge: it goes to the charity's line, and the provider takes its charge from there.
       processing_charge_cents: fees.cardChargeCents,
       total_charged_cents: fees.totalCents,
@@ -455,7 +460,7 @@ export async function startDonation(args: {
     const { redirectUrl } = await gateway.createCheckout({
       reference: donationId,
       totalCents: fees.totalCents,
-      lines: { charityCents: fees.amountCents + fees.cardChargeCents, contributionCents: fees.contributionCents },
+      lines: paymentLines({ ...fees, cutCents }),
       charityAccountRef: charity.splitAccountRef,
       feeBearer: platformConfig.fees.gatewayChargePaidBy,
       email: v.email,
@@ -601,13 +606,16 @@ async function chargeSavedCard(a: {
     if (moved.data?.length) await recordDecline(a.donationId);
     return { ok: false, savedCardDeclined: true, message: "Your saved card was declined. Please pay on the payment page with a different card." };
   };
+  // The cut saved with the gift, so a retried charge splits the same way as the first try. Read before anything is
+  // sent: if it can't be read, nothing is charged.
+  const lines = paymentLines({ ...a.fees, cutCents: await savedCut(a.donationId) });
   try {
     const { status } = await gateway.chargeAuthorization({
       reference: a.donationId,
       authorizationCode: a.savedToken.code,
       email: a.v.email,
       totalCents: a.fees.totalCents,
-      lines: { charityCents: a.fees.amountCents + a.fees.cardChargeCents, contributionCents: a.fees.contributionCents },
+      lines,
       charityAccountRef: a.charity.splitAccountRef,
       feeBearer: platformConfig.fees.gatewayChargePaidBy,
       description: `Donation to ${a.charity.name_en}`,

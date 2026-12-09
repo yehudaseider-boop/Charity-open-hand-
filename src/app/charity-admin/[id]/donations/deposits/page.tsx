@@ -106,6 +106,7 @@ function summaryLine(dep: Deposit): string {
   const parts: string[] = [];
   if (gifts.length) parts.push(`${gifts.length} ${gifts.length === 1 ? "gift" : "gifts"}, ${formatRand(giftCents)}`);
   if (back.length) parts.push(`${formatRand(backCents)} taken back (${back.length === 1 ? "a refund or chargeback" : `${back.length} refunds or chargebacks`})`);
+  if (dep.cutsCents) parts.push(`less ${formatRand(dep.cutsCents)} Givezy's cut`);
   if (dep.feesCents) parts.push(`less ${formatRand(dep.feesCents)} in fees`);
   return parts.join(", ") || "Nothing in it";
 }
