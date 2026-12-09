@@ -34,6 +34,14 @@ export function contributionAllowed(cameFromApp: boolean, cents: number): boolea
   return !cameFromApp || cents === 0;
 }
 
+/** Whether the give form offers a contribution: not to someone the app sent, and not while contributions are off. */
+export function offersContribution(cameFromApp: boolean, contributionsOpen: boolean): boolean {
+  return contributionsOpen && !cameFromApp;
+}
+
+/** The server's answer to a contribution sent while contributions are off (only an old open page or a changed form). */
+export const CONTRIBUTIONS_CLOSED_MESSAGE = "Givezy isn't taking contributions at the moment, so nothing was charged. Please refresh the page and press Give again.";
+
 /** The server's answer to a contribution sent with a gift the app started (only a changed form can do it). */
 export const NO_CONTRIBUTION_FROM_APP_MESSAGE = "A contribution to Givezy can't be added to a gift started from the app, so nothing was charged. Please refresh the page and press Give again.";
 

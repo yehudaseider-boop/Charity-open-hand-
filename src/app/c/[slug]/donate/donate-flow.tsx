@@ -16,7 +16,7 @@ import { impactLine, impactSource, type ImpactUnit } from "@/lib/charity/impact"
 import { platformConfig } from "@/config/platform";
 import { quoteFromTyped, type Quote } from "@/lib/donations/quote";
 import type { CardChargeRates } from "@/lib/fees";
-import { CONTRIBUTION_EXPLAINER, NO_CONTRIBUTION_NOTE, startingChoice, type ContributionChoice } from "@/lib/donations/contribution";
+import { CONTRIBUTION_EXPLAINER, NO_CONTRIBUTION_NOTE, offersContribution, startingChoice, type ContributionChoice } from "@/lib/donations/contribution";
 import { asSentence } from "@/lib/text";
 import { LABEL_MAX } from "@/lib/donations/labels";
 import { NO_TAX_NUMBER_NOTE, registrationNumberProblem, TAX_NUMBER_HINT, taxNumberProblem } from "@/lib/donations/s18a-rules";
@@ -137,7 +137,9 @@ export function DonateFlow({
   // the phone app sent here (Yehuda, 04/12/2026): the app may link out to a donation to a charity, but a payment to
   // Givezy itself, started from the app, could read to Apple as a purchase outside its own payments. The server
   // refuses one too (contributionAllowed in src/lib/donations/contribution.ts).
-  const [contribChoice, setContribChoice] = useState<ContributionChoice>(() => (fromApp ? "none" : startingChoice(contributionPresets, platformConfig.contributionDefaultCents)));
+  // Off altogether while contributions are closed (platformConfig.contributionsOpen, 09/12/2026).
+  const showContribution = offersContribution(fromApp, platformConfig.contributionsOpen);
+  const [contribChoice, setContribChoice] = useState<ContributionChoice>(() => (!showContribution ? "none" : startingChoice(contributionPresets, platformConfig.contributionDefaultCents)));
   const [contributionText, setContributionText] = useState("");
   const [coverCharge, setCoverCharge] = useState(false);
   // An amount's problem shows once the donor leaves the box with something typed in it, or presses Give: not while
@@ -440,7 +442,7 @@ export function DonateFlow({
 
         {/* The contribution to Givezy: amount buttons, Other, and No thanks, one radio group (decided 09/11/2026).
             The preselected amount always shows as its own line in the total below, so it is never hidden. */}
-        {fromApp ? null : (
+        {!showContribution ? null : (
         <fieldset className={part("min-w-0 space-y-3")} aria-describedby="contribution-about">
           <legend className="float-left w-full font-semibold text-navy">Contribution to Givezy</legend>
           <p id="contribution-about" className="clear-both text-sm text-muted">{CONTRIBUTION_EXPLAINER}</p>

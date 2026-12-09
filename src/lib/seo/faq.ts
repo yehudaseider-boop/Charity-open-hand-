@@ -26,7 +26,9 @@ export const donorFaqs: Faq[] = [
   },
   {
     q: "What do I pay?",
-    a: `Your gift, and anything you choose to add. The give form also offers a separate contribution to ${appName}, which keeps it running: ${defaultContribution} is preselected, you can type your own amount from ${minContribution}, or choose No thanks to give nothing extra. The total shows every line before you pay.`,
+    a: platformConfig.contributionsOpen
+      ? `Your gift, and anything you choose to add. The give form also offers a separate contribution to ${appName}, which keeps it running: ${defaultContribution} is preselected, you can type your own amount from ${minContribution}, or choose No thanks to give nothing extra. The total shows every line before you pay.`
+      : `Your gift, and anything you choose to add. The total shows every line before you pay.`,
   },
   {
     q: "How much can I give?",

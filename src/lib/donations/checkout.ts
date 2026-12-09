@@ -24,7 +24,7 @@ import { checkDonorDetails, givingLabelOf, s18aDetailsLater, type CheckoutInput 
 import { isUuid } from "@/lib/ids";
 import { logAudit } from "@/lib/audit";
 import { parseDedication } from "./dedication";
-import { contributionAllowed, NO_CONTRIBUTION_FROM_APP_MESSAGE } from "./contribution";
+import { contributionAllowed, CONTRIBUTIONS_CLOSED_MESSAGE, NO_CONTRIBUTION_FROM_APP_MESSAGE } from "./contribution";
 
 // The pricing itself is shared with the give form's live total (quote.ts), so both always agree.
 export { quoteDonation, type Quote, type QuoteResult } from "./quote";
@@ -270,6 +270,10 @@ export async function startDonation(args: {
   // drops a held attempt instead of asking about it for ever.
   if (!contributionAllowed(args.fromApp === true, args.contributionCents)) {
     return { ok: false, refusedContribution: true, message: args.noContributionMessage ?? NO_CONTRIBUTION_FROM_APP_MESSAGE, ...(args.useSavedCardOf ? { offerPaymentPage: true } : {}) };
+  }
+  // No new contribution at all while contributions are off (Yehuda, 09/12/2026). Same place and shape as the app rule.
+  if (args.contributionCents > 0 && !platformConfig.contributionsOpen) {
+    return { ok: false, refusedContribution: true, message: CONTRIBUTIONS_CLOSED_MESSAGE, ...(args.useSavedCardOf ? { offerPaymentPage: true } : {}) };
   }
   // Card-testing protection: only new attempts that would reach the payment page count (limits per email and per
   // address, a wait after several declined cards). Asking again about an attempt already recorded (above) is never

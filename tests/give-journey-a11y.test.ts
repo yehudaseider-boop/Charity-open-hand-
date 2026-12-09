@@ -30,6 +30,12 @@ const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, "utf8");
 /** Each press of Give waits for this before the server "answers". */
 let hold: Promise<void> = Promise.resolve();
 let sends = 0;
+// Contributions are off for now (09/12/2026); these tests keep the form's contribution working for when it returns.
+const contributions = vi.hoisted(() => ({ open: true }));
+vi.mock("@/config/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/platform")>();
+  return { ...actual, platformConfig: { ...actual.platformConfig, get contributionsOpen() { return contributions.open; } } };
+});
 vi.mock("@/app/c/[slug]/donate/actions", () => ({
   submitDonation: async () => {
     sends++;

@@ -58,6 +58,13 @@ export const platformConfig = {
   /** Largest single gift we accept online: R1 000 000. Above that, a typo is far more likely than a gift. */
   maxDonationCents: 100_000_000,
 
+  /**
+   * Whether the give form offers a contribution to Givezy. Off (Yehuda, 09/12/2026: "We not taking contributions
+   * anymore", for now): the form shows no contribution and the server refuses one. Existing monthly donations keep
+   * what the donor agreed to. The settings below stay for when it comes back.
+   */
+  contributionsOpen: false as boolean,
+
   /** Minimum optional contribution to Givezy, for an amount the donor types under "Other". Confirmed: R10. */
   minContributionCents: 1_000,
 

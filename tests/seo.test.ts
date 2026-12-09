@@ -76,7 +76,9 @@ describe("the FAQ answers", () => {
   it("take amounts from the platform settings, never typed in", () => {
     expect(text).toContain(formatRand(platformConfig.minDonationCents));
     expect(text).toContain(formatRand(platformConfig.maxDonationCents));
-    expect(text).toContain(formatRand(platformConfig.minContributionCents));
+    // The contribution is named only while contributions are open (off since 09/12/2026).
+    if (platformConfig.contributionsOpen) expect(text).toContain(formatRand(platformConfig.minContributionCents));
+    else expect(text).not.toMatch(/contribution/i);
     expect(text).toContain(`${platformConfig.applicationReviewWorkingDays} working days`);
   });
 

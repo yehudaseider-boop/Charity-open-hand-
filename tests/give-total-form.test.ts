@@ -21,6 +21,12 @@ const sent: Sent[] = [];
 /** What the server does with what it is sent: by default exactly what startDonation does. */
 let server: (s: Sent) => { ok: boolean; message?: string; quote?: unknown };
 
+// Contributions are off for now (09/12/2026); these tests keep the form's contribution working for when it returns.
+const contributions = vi.hoisted(() => ({ open: true }));
+vi.mock("@/config/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/platform")>();
+  return { ...actual, platformConfig: { ...actual.platformConfig, get contributionsOpen() { return contributions.open; } } };
+});
 vi.mock("@/app/c/[slug]/donate/actions", () => ({
   submitDonation: async (_slug: string, giftCents: number, contributionCents: number, cover: boolean, shownTotalCents: number) => {
     const s = { giftCents, contributionCents, cover, shownTotalCents };
