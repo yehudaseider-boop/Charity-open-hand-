@@ -421,7 +421,25 @@ export function DonateFlow({
           </p>
         ) : null}
 
-        {/* Gift amount, then the card charge, then the contribution, then the total (decided 09/11/2026). */}
+        {/* How often, next to how much (Yehuda, 09/12/2026): every money choice sits together above the total, so the
+            total changes in view when monthly is ticked. Campaign gifts are once-off: a monthly gift would carry on
+            after the campaign ends. */}
+        {campaign ? null : <div className={part("space-y-2")}>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
+            <input type="checkbox" name="monthly" checked={monthly} onChange={(e) => setMonthly(e.target.checked)} />
+            {/* The gift, not the total: this sits above the card charge box, and the total and the authorise tick
+                below name what is collected. */}
+            <span>{quote ? `Give ${formatRand(quote.amountCents)} every month` : "Give every month"}</span>
+          </label>
+          {monthly ? (
+            <p className="text-sm text-muted">
+              Your first payment is today. After that we collect the same amount on this day of each month (the last day, in shorter months) from the same card, until you cancel. Card payments only.
+              You can pause or cancel at any time in the Givezy app or from your account on this website.
+            </p>
+          ) : null}
+        </div>}
+
+        {/* Gift amount, how often, then the card charge, then the contribution, then the total (09/11/2026; how often moved up 09/12/2026). */}
         {cardChargeAvailable ? (
           <div className={part()}>
             <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm">
@@ -534,6 +552,25 @@ export function DonateFlow({
           )}
           <p role="status" data-total-spoken className="sr-only">{total ? `${monthlyOn ? "Total each month" : "Total"} ${total}` : ""}</p>
         </div>
+        {/* The monthly authorisation names the total, so it sits right under it. */}
+        {monthlyOn ? (
+          <div className="space-y-2">
+            {quote && quote.totalCents !== quote.amountCents ? <p className="text-sm text-muted">{monthlyParts(quote, charityName)}</p> : null}
+            {quote ? (
+              <Check key={quote.totalCents} name="monthly_authorised" error={shownState.fieldErrors?.monthly_authorised}>
+                I authorise Givezy to collect {formatRand(quote.totalCents)} from my card every month until I cancel.
+              </Check>
+            ) : (
+              // Say what is actually missing: with an amount chosen and only the contribution wrong, "Choose an
+              // amount" sent the donor to a box that was already filled in (24/11/2026).
+              <p className="text-sm text-muted">
+                {!live.ok && live.field === "contribution"
+                  ? `${contributionText.trim() ? "Check" : "Type"} your contribution above to authorise the monthly payments.`
+                  : "Choose an amount above to authorise the monthly payments."}
+              </p>
+            )}
+          </div>
+        ) : null}
         {campaign ? <p className="text-sm text-muted">For the campaign: <span className="font-medium text-text">{campaign.title}</span></p> : null}
 
         <h2 className="border-t-2 border-border pt-5 font-display text-2xl font-bold">Your details</h2>
@@ -676,36 +713,6 @@ export function DonateFlow({
             <TextArea name="message" label={`Message to ${charityName}`} rows={3} maxLength={500} />
           </div>
         </details>
-
-        {/* Campaign gifts are once-off: a monthly gift would carry on after the campaign ends. */}
-        {campaign ? null : <div className={part("space-y-2")}>
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
-            <input type="checkbox" name="monthly" checked={monthly} onChange={(e) => setMonthly(e.target.checked)} />
-            <span>{total ? `Give ${total} every month` : "Give every month"}</span>
-          </label>
-          {monthly ? (
-            <>
-              <p className="text-sm text-muted">
-                Your first payment is today. After that we collect the same amount on this day of each month (the last day, in shorter months) from the same card, until you cancel. Card payments only.
-                You can pause or cancel at any time in the Givezy app or from your account on this website.
-              </p>
-              {quote && quote.totalCents !== quote.amountCents ? <p className="text-sm text-muted">{monthlyParts(quote, charityName)}</p> : null}
-              {quote ? (
-                <Check key={quote.totalCents} name="monthly_authorised" error={shownState.fieldErrors?.monthly_authorised}>
-                  I authorise Givezy to collect {formatRand(quote.totalCents)} from my card every month until I cancel.
-                </Check>
-              ) : (
-                // Say what is actually missing: with an amount chosen and only the contribution wrong, "Choose an
-                // amount" sent the donor to a box that was already filled in (24/11/2026).
-                <p className="text-sm text-muted">
-                  {!live.ok && live.field === "contribution"
-                    ? `${contributionText.trim() ? "Check" : "Type"} your contribution above to authorise the monthly payments.`
-                    : "Choose an amount above to authorise the monthly payments."}
-                </p>
-              )}
-            </>
-          ) : null}
-        </div>}
 
         <BeforeYouGive
           charityName={charityName}

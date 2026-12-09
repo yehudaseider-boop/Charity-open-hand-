@@ -36,9 +36,9 @@ const { DonateFlow } = await import("@/app/c/[slug]/donate/donate-flow");
 
 let root: Root;
 let host: HTMLDivElement;
-async function render(fromApp: boolean) {
+async function render(fromApp: boolean, cardRates: { percentPpm: number; fixedCents: number; vatOnTopPpm: number } | null = null) {
   await act(async () => {
-    root.render(createElement(DonateFlow, { slug: "meals", charityName: "Meals for All", receiptsAvailable: false, minimumLabel: "R30", contributionMinimumLabel: "R10", fromApp, initialAmountCents: 25_000 }));
+    root.render(createElement(DonateFlow, { slug: "meals", charityName: "Meals for All", receiptsAvailable: false, minimumLabel: "R30", contributionMinimumLabel: "R10", fromApp, initialAmountCents: 25_000, cardRates }));
   });
 }
 beforeEach(() => {
@@ -117,6 +117,34 @@ describe("while contributions are off (Yehuda, 09/12/2026: \"We not taking contr
     await tick("monthly");
     expect(host.textContent).not.toContain("Contribution to Givezy");
     expect(host.textContent).toContain("collect R250 from my card every month");
+  });
+
+  it("how often sits with how much: monthly above the total, the authorise tick right under it (09/12/2026)", async () => {
+    contributions.open = false;
+    await render(false);
+    await tick("monthly");
+    const at = (sel: string) => host.querySelector(sel)!;
+    const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const monthlyBox = at('input[name="monthly"]');
+    const amount = at("#amount-hint");
+    const totalLine = [...host.querySelectorAll("p")].find((p) => p.textContent === "Each month")!;
+    const authorise = at('input[name="monthly_authorised"]');
+    const firstName = at('input[name="first_name"]');
+    expect(before(amount, monthlyBox)).toBe(true);
+    expect(before(monthlyBox, totalLine)).toBe(true);
+    expect(before(totalLine, authorise)).toBe(true);
+    expect(before(authorise, firstName)).toBe(true);
+  });
+
+  it("with the card charge covered, the monthly tick names the gift and the authorise line the total (09/12/2026)", async () => {
+    contributions.open = false;
+    await render(false, { percentPpm: 29_000, fixedCents: 100, vatOnTopPpm: 150_000 });
+    await tick("monthly");
+    await tick("cover_card_charge");
+    const monthlyLabel = host.querySelector('input[name="monthly"]')!.closest("label")!.textContent;
+    expect(monthlyLabel).toBe("Give R250 every month");
+    expect(host.textContent).toMatch(/I authorise Givezy to collect R259\.\d\d from my card every month/);
+    expect(host.textContent).not.toContain("collect R250 from my card");
   });
 
   it("the rule: offered only when open and not from the app", () => {
