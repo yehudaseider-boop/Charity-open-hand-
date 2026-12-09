@@ -84,6 +84,11 @@ export async function importContactsFile(args: { charityId: string; userId: stri
     if (/approved charity/.test(error.message)) return { ok: false, message: "You can import donors once Givezy has approved your charity. Nothing was imported." };
     if (/charity_contacts_email/.test(error.message)) return { ok: false, message: "Someone in this file was added to your list a moment ago (the same email), so nothing was imported. Check the file again." };
     if (/up to 100 tags/.test(error.message)) return { ok: false, message: "This file would take you over 100 tags, so nothing was imported. Use fewer tags, or delete tags you no longer need, then check it again." };
+    if (/AbortError|No answer from the database/.test(error.message)) {
+      // Ran out of time: the database may still have finished it, so never "nothing was imported" (review 09/12/2026).
+      console.error("[contacts-import] no answer in time", error.message);
+      return { ok: false, message: "We couldn't confirm the import in time. Check Earlier imports before trying again: if the file is there, it saved." };
+    }
     console.error("[contacts-import]", error.message);
     return { ok: false, message: "Something went wrong while saving, so nothing was imported. Please try again." };
   }

@@ -6,6 +6,7 @@ import { SLUG_SHAPE } from "@/lib/charity/public-cache";
 import { publicImageUrl } from "@/lib/charity/queries";
 import { shareImage, shareImageSize, shareImageType } from "@/lib/seo/share-image";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
+import { SUPABASE_TIME_LIMIT_MS, timedFetch } from "@/lib/supabase/timed-fetch";
 
 export const alt = "Give to this charity on Givezy";
 export const size = shareImageSize;
@@ -34,7 +35,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   // An address no charity can have: the generic picture, with no database read (review 30/11/2026).
   if (slug.length > 64 || !SLUG_SHAPE.test(slug)) return generic();
   // Read as an anonymous visitor: row-level security only returns approved charities.
-  const db = createClient(supabaseUrl(), supabasePublishableKey(), { auth: { persistSession: false, autoRefreshToken: false } });
+  const db = createClient(supabaseUrl(), supabasePublishableKey(), { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: timedFetch(SUPABASE_TIME_LIMIT_MS.page) } });
   const { data: c } = await db
     .from("charities")
     .select("name_en, suburb, city, cover_path, logo_path, is_s18a, mandate_signed_at, is_verified")

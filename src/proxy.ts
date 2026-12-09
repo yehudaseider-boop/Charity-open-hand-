@@ -12,6 +12,7 @@ import { buildCsp, cspPolicyFor, enforcePublicNonce, newNonce } from "@/lib/csp"
 import { checkoutOrigins } from "@/lib/gateway/checkout-origins";
 import { VIDEO_FRAME_ORIGINS } from "@/lib/charity/video";
 import { authCookieOptions, markerFix, markerForWrite } from "@/lib/supabase/auth-cookies";
+import { SUPABASE_TIME_LIMIT_MS, timedFetch, withinTime } from "@/lib/supabase/timed-fetch";
 
 /** Keeps the Supabase login session fresh on every page request. */
 export async function proxy(request: NextRequest) {
@@ -108,6 +109,8 @@ export async function proxy(request: NextRequest) {
       {
         // httpOnly, Secure (live site), SameSite=Lax: page scripts can't read the sign-in (23/11/2026).
         cookieOptions: authCookieOptions(),
+        // A hanging sign-in service never holds the page: the renewal gives up and the page decides (break-it pass).
+        global: { fetch: timedFetch(SUPABASE_TIME_LIMIT_MS.proxy) },
         cookies: {
           getAll: () => request.cookies.getAll(),
           setAll: (toSet) => {
@@ -125,7 +128,8 @@ export async function proxy(request: NextRequest) {
     // cookies above). The token's signature is checked here, with no trip to Supabase's sign-in service (24/11/2026:
     // was getUser, about 170 ms on every signed-in request). The proxy decides nothing about access; every page and
     // action still asks Supabase whether the sign-in is live (getViewer), so a revoked session is refused there.
-    await supabase.auth.getClaims();
+    // Within a time limit: a hanging sign-in service never holds the page (the page itself decides who is signed in).
+    await withinTime(supabase.auth.getClaims(), SUPABASE_TIME_LIMIT_MS.proxy).catch(() => {});
   }
 
   // A person signed in before the sign-in cookies went httpOnly has no "signed in" marker yet (and one whose sign-in

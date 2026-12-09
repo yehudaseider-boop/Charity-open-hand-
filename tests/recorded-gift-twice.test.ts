@@ -43,6 +43,15 @@ describe("the database refusing the same recorded gift twice", () => {
     const r = await recordGifts({ charityId: "c1", userId: "u1", gifts: [gift, { ...gift, email: "b@x.test" }] as never, importOf: { fileName: "f.csv", fingerprint: "a".repeat(32), confirmedAt: "2026-11-23T10:00:00Z" } });
     expect(r).toEqual({ ok: false, message: "One of these gifts is already recorded (the same email or name, amount and date), so nothing was recorded. Check the file again to see which." });
   });
+
+  it("a save that ran out of time never claims nothing was recorded (the database may have finished it)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    rpcError = { message: "AbortError: No answer from the database within 15 seconds" };
+    const r = await recordGifts({ charityId: "c1", userId: "u1", gifts: [gift] as never });
+    expect(r.ok).toBe(false);
+    expect((r as { message: string }).message).toMatch(/couldn't confirm/);
+    expect((r as { message: string }).message).not.toMatch(/nothing was recorded/);
+  });
 });
 
 describe("the migration", () => {

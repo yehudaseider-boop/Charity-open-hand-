@@ -4,6 +4,7 @@ import { siteOrigin } from "@/lib/request-origin";
 import { readPages } from "@/lib/charity/paged";
 import { sitemapEntries } from "@/lib/seo/sitemap";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
+import { SUPABASE_TIME_LIMIT_MS, timedFetch } from "@/lib/supabase/timed-fetch";
 
 // Rebuilt at most once an hour: a newly approved charity shows up within the hour.
 export const revalidate = 3600;
@@ -18,7 +19,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [];
   }
   try {
-    const db = createClient(supabaseUrl(), supabasePublishableKey(), { auth: { persistSession: false, autoRefreshToken: false } });
+    const db = createClient(supabaseUrl(), supabasePublishableKey(), { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: timedFetch(SUPABASE_TIME_LIMIT_MS.page) } });
     // In pages of 1 000, the database's most at a time: a single read of more was cut at 1 000 without an error
     // (review 23/11/2026). Slugs are unique, so the order is stable between pages.
     const rows = await readPages<{ slug: string; updated_at: string | null }>((from, to) =>

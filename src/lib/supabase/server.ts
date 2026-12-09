@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { supabasePublishableKey, supabaseUrl } from "./env";
 import { authCookieOptions, markerForWrite } from "./auth-cookies";
+import { SUPABASE_TIME_LIMIT_MS, timedFetch } from "./timed-fetch";
 
 /**
  * Supabase client acting as the signed-in visitor (or anonymous).
@@ -13,6 +14,7 @@ export async function createClient() {
   return createServerClient(supabaseUrl(), supabasePublishableKey(), {
     // httpOnly, Secure (live site), SameSite=Lax: page scripts can't read the sign-in (23/11/2026).
     cookieOptions: authCookieOptions(),
+    global: { fetch: timedFetch(SUPABASE_TIME_LIMIT_MS.page) },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (toSet) => {

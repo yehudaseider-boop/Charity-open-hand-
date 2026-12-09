@@ -124,6 +124,11 @@ export async function recordGifts(args: {
           : "One of these gifts is already recorded (the same email or name, amount and date), so nothing was recorded. Check the file again to see which.",
       };
     }
+    if (/AbortError|No answer from the database/.test(error.message)) {
+      // Ran out of time: the database may still have finished it, so never "nothing was recorded" (review 09/12/2026).
+      console.error("[recorded-gifts] no answer in time", error.message);
+      return { ok: false, message: "We couldn't confirm the save in time. Check Earlier imports and the gifts list before trying again: if it's there, it saved." };
+    }
     console.error("[recorded-gifts]", error.message);
     return { ok: false, message: "Something went wrong while saving, so nothing was recorded. Please try again." };
   }

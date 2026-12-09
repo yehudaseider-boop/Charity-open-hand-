@@ -5,6 +5,7 @@ import { requireSecondStep } from "@/lib/mfa";
 import { legalConfig } from "@/config/legal";
 import { createClient } from "@/lib/supabase/server";
 import { currentNext } from "@/lib/current-path";
+import { SUPABASE_TIME_LIMIT_MS, withinTime } from "@/lib/supabase/timed-fetch";
 
 export type Viewer = {
   userId: string;
@@ -24,8 +25,9 @@ export type Viewer = {
  * password").
  */
 export async function signedInWithPassword(supabase: Awaited<ReturnType<typeof createClient>>): Promise<boolean> {
-  const { data, error } = await supabase.auth.getClaims();
-  if (error || !data?.claims) return true;
+  const read = await withinTime(supabase.auth.getClaims(), SUPABASE_TIME_LIMIT_MS.page).catch(() => null);
+  if (!read || read.error || !read.data?.claims) return true;
+  const data = read.data;
   const amr = (data.claims as { amr?: { method?: string }[] }).amr ?? [];
   return amr.some((a) => a.method === "password");
 }
@@ -60,8 +62,9 @@ type Claims = { sub?: string; email?: string; amr?: { method?: string }[] };
  */
 const verifiedSession = cache(async function verifiedSession() {
   const supabase = await createClient();
-  const { data: verified, error } = await supabase.auth.getClaims();
-  return { supabase, claims: error ? undefined : (verified?.claims as Claims | undefined) };
+  // Within a time limit (a token that can't be checked in time counts as not checked, never as let through).
+  const read = await withinTime(supabase.auth.getClaims(), SUPABASE_TIME_LIMIT_MS.page).catch(() => null);
+  return { supabase, claims: !read || read.error ? undefined : (read.data?.claims as Claims | undefined) };
 });
 
 const usedPassword = (claims: Claims | undefined) => (claims?.amr ?? []).some((a) => a.method === "password");
@@ -83,9 +86,10 @@ export const getViewer = cache(async function getViewer(): Promise<Viewer | null
   // Supabase confirms the sign-in, instead of after it (24/11/2026). Nothing read is used until getUser has
   // confirmed the same person; the reads go through row-level security as that person either way.
   const early = typeof claims?.sub === "string" ? viewerRows(supabase, claims.sub) : null;
+  // Within a time limit: no answer in time throws (the page shows Try again), never "signed out".
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await withinTime(supabase.auth.getUser(), SUPABASE_TIME_LIMIT_MS.page);
   if (!user) return null;
   // Givezy signs people in with an emailed code only: a session started with a password is refused
   // (someone could have registered another person's email with a password before they ever signed in). A token that

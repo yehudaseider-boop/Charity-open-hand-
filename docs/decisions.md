@@ -2563,3 +2563,18 @@ Every donor screen of the app was opened in the design preview at phone size and
 
 - **Givezy's 5% cut of each gift, built switched off (09/12/2026, Yehuda: confirmed in another chat, then "Go" here).** Founding charities (the first 10) pay no cut, for life, and R200 a month. Every other charity: 5% of each gift, VAT included, plus R400 a month (Yehuda, 09/12/2026: "Plus 400 a month", R400 instead of R200; the monthly fee is billed outside the platform). The cut comes out of the gift: the donor pays exactly what they chose, and the charity's share is the gift less the cut (R100: the charity R95, Givezy R5; R33.33: Givezy R1.66, the charity R31.67, rounded down in the charity's favour; a founding charity: Givezy R0). Each side pays the card charge on its own share, so Givezy pays it on its cut. The donor's "cover the card charge" is still worked out on the whole gift, so the charity is never short (it gets a few cents more than its charge). How it is built: the setting `platformFee` in `src/config/platform.ts` (`on: false`, 50 000 ppm); the maths in the shared `src/lib/fees.ts` (`givezyCutCents`, `paymentLines`); the server side in `src/lib/donations/platform-fee.ts`, used by the once-off gift, the saved card, the new card and each monthly collection. The cut is saved on the donation when it is set up (new column `givezy_cut_cents`, which can't change afterwards) and the payment is split with it: the charity's line is the gift less the cut plus the card charge cover, and Givezy's line is the cut (plus any contribution). The payment check expects the charity's line less the cut. The charity's deposit report shows a "Givezy's cut" column only when a gift has one. Admin marks a charity as founding (audited). The s18A receipt stays on the full gift until Yosef decides. A second switch, `columnsReady`, says the database change is applied: saved cuts are read by that, never by `on` (code review the same day), so a gift started with a cut is still charged and checked with it if the fee is switched off again. Until then nothing reads or writes the new columns, so the site works before the database change (`20261209000001_platform_fee.sql`, local only until Yehuda's "go" for TEST). The old `platform_fee_cents` column (a fee added on top of the gift, from the first design) stays 0. Go-live list: "Platform fee".
 
+
+## 09/12/2026: hardening plan to 01/02/2027, and database time limits
+
+Yehuda (09/12/2026): by 01/02/2027 the website, app and dashboard must hold up to the toughest outside review. Plan:
+week 1 break-it pass (offline, slow, declined cards, silly input, 375 px and laptop), weeks 2-3 money and data audit
+plus a backup restore test, weeks 3-4 crash reporting and uptime alerts (tool and cost need Yehuda's yes), weeks 4-5
+load test, weeks 5-6 an independent security test (quotes need Yehuda's yes), week 7 fixes and a feature freeze.
+
+Week 1, first finding: with the database hanging (not refusing), the charity page, give page and "checking your
+payment" page took 60 to 120 seconds. Every Supabase client now has a time limit (`src/lib/supabase/timed-fetch.ts`:
+12 s for pages, 15 s for server work, 8 s for the proxy). Once one call runs out of time, later calls get 3 s for a
+minute, so a page making several calls ends in seconds; one answer goes back to normal. The limit has its own timer
+(Next.js's cached fetch didn't honour the abort signal) and ends as an "AbortError", so the database client doesn't
+retry it three more times. Measured locally with the database paused: pages now end in 3 to 15 s with their plain
+messages ("Something went wrong ... try again", "We're confirming your payment ... don't pay again").

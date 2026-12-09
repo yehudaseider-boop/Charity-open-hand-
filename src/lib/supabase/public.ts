@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { supabasePublishableKey, supabaseUrl } from "./env";
+import { SUPABASE_TIME_LIMIT_MS, timedFetch } from "./timed-fetch";
 
 /**
  * Supabase client for public pages, acting as an anonymous visitor and never reading the request's cookies.
@@ -10,5 +11,6 @@ import { supabasePublishableKey, supabaseUrl } from "./env";
 export function createPublicClient() {
   return createSupabaseClient(supabaseUrl(), supabasePublishableKey(), {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: timedFetch(SUPABASE_TIME_LIMIT_MS.page) },
   });
 }
