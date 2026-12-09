@@ -1,0 +1,106 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Givezy donor ad</title>
+<style>
+@font-face{font-family:B;src:url(fonts/bricolage-grotesque-latin-800-normal.woff2);font-weight:800}
+@font-face{font-family:D;src:url(fonts/dm-sans-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:D;src:url(fonts/dm-sans-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:D;src:url(fonts/dm-sans-latin-700-normal.woff2);font-weight:700}
+:root{--blue:#1749B5;--ink:#0E1B3D;--orange:#FF8A3D;--oedge:#D9621C;--deep:#0B2A73;--lav:#C9B4FA;--line:#ECE8F6;--lilac:#F4F1FF;--peach:#FFEBDD;--slate:#4A5878;--sage:#2E9D6B}
+*{box-sizing:border-box;margin:0}
+body{background:#222}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:#fff;font-family:D,sans-serif;color:var(--ink)}
+.l{position:absolute;inset:0}
+.blob{position:absolute;border-radius:50%}
+.h{font-family:B;font-weight:800;letter-spacing:-.01em;line-height:1.02}
+.c{position:absolute;left:90px;right:90px;text-align:center}
+.card{position:absolute;background:#fff;border-radius:44px;box-shadow:0 24px 60px rgba(14,27,61,.18)}
+.chip{display:inline-flex;align-items:center;justify-content:center;width:200px;height:110px;border-radius:28px;border:4px solid var(--line);font-family:B;font-size:48px;margin:0 8px}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn{display:flex;align-items:center;justify-content:center;height:130px;border-radius:36px;background:var(--orange);box-shadow:0 10px 0 var(--oedge);font-family:B;font-size:54px;color:var(--ink)}
+.tick{display:flex;align-items:center;gap:22px;font-weight:600;font-size:38px;color:var(--ink)}
+.box{width:54px;height:54px;border-radius:14px;background:var(--blue);display:flex;align-items:center;justify-content:center;color:#fff;font-size:38px;font-weight:700}
+.toggle{width:96px;height:56px;border-radius:28px;background:var(--line);position:relative}
+.toggle i{position:absolute;top:6px;left:6px;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.sample{position:absolute;left:0;right:0;text-align:center;font-size:30px;font-weight:600;color:rgba(255,255,255,.75)}
+.pill{display:inline-block;background:#fff;color:var(--ink);border-radius:999px;padding:26px 48px;font-weight:700;font-size:40px;box-shadow:0 8px 0 rgba(11,42,115,.6)}
+.cap{position:absolute;left:60px;right:60px;top:330px;text-align:center;font-family:B;font-weight:800;font-size:96px;line-height:1.04;color:#fff;text-shadow:0 6px 30px rgba(14,27,61,.45)}
+.vid{position:absolute;inset:0;width:1080px;height:1920px;object-fit:cover}
+.row{display:flex;align-items:center;gap:26px;padding:26px 0;border-bottom:3px solid var(--line)}
+.row:last-child{border-bottom:0}
+.amt{margin-left:auto;font-family:B;font-size:46px}
+.tag{display:inline-block;font-size:28px;font-weight:700;border-radius:999px;padding:6px 18px;background:var(--lilac);color:var(--blue)}
+.toggle.on{background:var(--blue)} .toggle.on i{left:46px}
+</style></head><body>
+</head><body><div id="stage">
+ <div class="l" id="S1"><img class="vid" id="v1"><div class="cap" id="cap1">Think your gift<br>is <span style="color:var(--orange)">too small?</span></div></div>
+ <div class="l" id="S2"><img class="vid" id="v2"><div class="cap" id="cap2">Every drop<br><span style="color:var(--orange)">counts.</span></div></div>
+ <div class="l" id="G" style="background:var(--blue)">
+  <div class="blob" style="width:520px;height:520px;border:70px solid var(--lav);right:-230px;top:-190px"></div>
+  <div class="blob" style="width:230px;height:230px;background:var(--orange);left:-80px;bottom:240px"></div>
+  <div class="c h" id="gHead" style="top:300px;font-size:96px;color:#fff">Give to the charities<br><span style="color:var(--orange)">you love.</span></div>
+  <div class="card" id="gCard" style="left:110px;top:680px;width:860px;height:760px;padding:60px 56px">
+   <div style="font-size:34px;font-weight:600;color:var(--slate)">Give to</div>
+   <div class="h" style="font-size:58px;margin:6px 0 46px">Sample Charity</div>
+   <div style="display:flex;justify-content:center;margin-bottom:46px"><span class="chip">R100</span><span class="chip on">R250</span><span class="chip">R500</span></div>
+   <div class="tick" style="justify-content:space-between;margin-bottom:56px">Give every month<span class="toggle" id="gTog"><i></i></span></div>
+   <div class="btn" id="gBtn">Give R250</div>
+  </div>
+  <div class="c h" id="gOnce" style="top:1500px;font-size:64px;color:#fff">Once, or <span style="color:var(--orange)">every month.</span></div>
+  <div class="sample" style="top:1640px">Sample shown</div>
+ </div>
+ <div class="l" id="R" style="background:#fff">
+  <div class="blob" style="width:900px;height:900px;background:var(--lilac);left:-300px;top:-260px"></div>
+  <div class="blob" style="width:700px;height:700px;background:var(--peach);right:-300px;bottom:-160px"></div>
+  <div class="c h" id="rHead" style="top:300px;font-size:92px">All your gifts and<br><span style="color:var(--blue)">s18A receipts</span><br>in one place.</div>
+  <div class="card" id="rCard" style="left:110px;top:760px;width:860px;padding:40px 56px">
+   <div class="row"><img src="img/heart-gift-confirmed.webp" style="width:110px;height:110px"><div><div style="font-weight:700;font-size:40px">Sample Charity</div><div style="font-size:32px;color:var(--slate)">03/02/2027</div></div><div class="amt">R250</div></div>
+   <div class="row"><img src="img/heart-monthly.webp" style="width:110px;height:110px"><div><div style="font-weight:700;font-size:40px">Sample Animal Rescue</div><div style="font-size:32px;color:var(--slate)"><span class="tag">Monthly</span></div></div><div class="amt">R100</div></div>
+   <div class="row"><img src="img/heart-receipt.webp" style="width:110px;height:110px"><div><div style="font-weight:700;font-size:40px">s18A receipts</div><div style="font-size:32px;color:var(--slate)">Sent once the tax year closes</div></div></div>
+  </div>
+  <div class="sample" style="top:1640px;color:var(--slate)">Sample shown</div>
+ </div>
+ <div class="l" id="C" style="background:#fff">
+  <div class="blob" style="width:980px;height:980px;background:var(--peach);left:50px;top:160px"></div>
+  <img src="img/heart-receipt.webp" id="cHeart" style="position:absolute;left:210px;top:290px;width:660px;height:660px">
+  <div class="c h" id="cHead" style="top:1010px;font-size:100px">Give before<br><span style="color:var(--blue)">28 February.</span></div>
+  <div class="c" id="cSub" style="top:1290px;left:60px;right:60px;font-size:44px;font-weight:600;color:var(--slate);line-height:1.3">It counts for this tax year.<br>Your s18A receipt follows<br>once the year closes.</div>
+ </div>
+ <div class="l" id="E" style="background:var(--blue)">
+  <div class="blob" style="width:560px;height:560px;border:74px solid var(--lav);left:-250px;top:-220px"></div>
+  <div class="blob" style="width:260px;height:260px;background:var(--orange);right:-110px;bottom:120px"></div>
+  <div class="card" id="eCard" style="left:200px;top:300px;width:680px;height:680px;overflow:hidden;border-radius:56px;box-shadow:0 24px 60px rgba(0,0,0,.3)"><img id="eImg" src="frames/s2/120.jpg" style="position:absolute;left:-40px;top:-360px;width:780px;height:1387px;object-fit:cover"></div>
+  <div class="c h" id="eHead" style="top:1060px;font-size:100px;color:#fff">Find your charity<br><span style="color:var(--orange)">on Givezy.</span></div>
+  <div class="c" id="eLink" style="top:1340px"><span class="pill" id="eUrl">givezy.co.za</span></div>
+  <img id="eLogo" src="img/logo-white.png" style="position:absolute;left:380px;top:1560px;width:320px">
+ </div>
+</div>
+<script>
+window.DURATION=20.5;
+const $=id=>document.getElementById(id);
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2, oc=x=>1-Math.pow(1-x,3);
+const back=x=>{const c=1.6;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const p=(t,a,d)=>cl((t-a)/d);
+function rise(el,t,a,d=.5,dy=60){const k=oc(p(t,a,d));el.style.opacity=k;el.style.transform=`translateY(${(1-k)*dy}px)`}
+function scene(id,t,a,b){const on=t>=a&&t<b;$(id).style.display=on?'block':'none';return on}
+function wipe(id,t,a,d=.55,x='50%',y='100%'){const k=io(p(t,a,d));$(id).style.clipPath=`circle(${k*150}% at ${x} ${y})`}
+// clip frames: 1080x1920 jpgs at 24 fps, numbered from 001
+function frame(id,dir,clipT,max){const n=cl(Math.floor(clipT*24)+1,1,max);$(id).src=`frames/${dir}/${String(n).padStart(3,'0')}.jpg`}
+// Cues from Zoe's take (placed in three parts): "Think..." 0.51, "Every drop counts" 3.1, "Give to the charities" 6.68,
+// "once, or every month" 8.35, "All your gifts" 10.28, "Give before" 13.73, "Find your charity" 17.68.
+const S2=2.9,G=6.4,R=9.95,C=13.4,E=17.3;
+window.seek=function(t){
+ if(scene('S1',t,0,S2)){frame('v1','s1',1.5+t*.6,121);rise($('cap1'),t,.45,.45,40)}
+ if(scene('S2',t,S2,G+.6)){frame('v2','s2',1.6+(t-S2),121);rise($('cap2'),t,S2+.2,.45,40);
+   if(t>=G-.6){const k=p(t,G-.6,.6);$('cap2').style.opacity=1-k}}
+ if(scene('G',t,G,R+.6)){wipe('G',t,G);rise($('gHead'),t,G+.3);const k=oc(p(t,G+.5,.6));$('gCard').style.opacity=k;$('gCard').style.transform=`translateY(${(1-k)*120}px)`;
+   $('gTog').classList.toggle('on',t>=8.45);rise($('gOnce'),t,8.35)}
+ if(scene('R',t,R,C+.6)){wipe('R',t,R,.55,'50%','0%');rise($('rHead'),t,R+.3);
+   [...document.querySelectorAll('#rCard .row')].forEach((r,i)=>rise(r,t,R+.7+i*.35,.45,40));$('rCard').style.opacity=1}
+ if(scene('C',t,C,E+.6)){wipe('C',t,C);const k=back(p(t,C+.25,.7));$('cHeart').style.transform=`scale(${.5+.5*k}) translateY(${Math.sin(t*2.2)*10}px)`;$('cHeart').style.opacity=oc(p(t,C+.25,.3));
+   rise($('cHead'),t,C+.45);rise($('cSub'),t,C+1.2)}
+ if(scene('E',t,E,99)){wipe('E',t,E);const k=back(p(t,E+.3,.6));$('eCard').style.transform=`scale(${.6+.4*k}) rotate(${(1-k)*-6}deg)`;$('eCard').style.opacity=oc(p(t,E+.3,.3));
+   rise($('eHead'),t,E+.45);rise($('eLink'),t,E+1.0);rise($('eLogo'),t,E+1.3,.5,30);
+   const pu=t>E+1.6?1+.04*Math.sin((t-E-1.6)*5):1;$('eUrl').style.transform=`scale(${pu})`}
+};
+if(!location.search.includes('render')){let s=performance.now();(function f(n){seek(((n-s)/1000)%DURATION);requestAnimationFrame(f)})(s)}else seek(0);
+</script></body></html>
