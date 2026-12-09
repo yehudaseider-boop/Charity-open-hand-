@@ -31,7 +31,8 @@ export function monthlyFailedEmail(d: {
         "We will try the same card again within the next few days.",
         ...(newCard ? ["", newCard] : []),
       ];
-  lines.push("", `You can pause or cancel a monthly donation at any time${d.manageUrl ? ` at ${d.manageUrl}, or` : ""} in the Givezy app (Progress tab).`);
+  // No app line while the app isn't in the stores (Yehuda, 09/12/2026: "Drop the app line from the monthly emails too").
+  lines.push("", `You can pause or cancel a monthly donation at any time${d.manageUrl ? ` at ${d.manageUrl}` : " from your Givezy account"}.`);
   if (d.helpEmail) lines.push("", `Questions? Email us at ${d.helpEmail} and a person will help.`);
   lines.push("", "Givezy");
   return { subject: d.final ? `Your monthly donation to ${d.charityName} has stopped` : `We could not collect your monthly donation to ${d.charityName}`, text: lines.join("\n") };
@@ -41,8 +42,8 @@ export function monthlyFailedEmail(d: {
  * Told once when the card charge on a monthly donation changes after the donor agreed to their amount (Yehuda,
  * 07/12/2026, wording agreed from the mockup). Nothing changes unless they say so: the agreed amount is still
  * collected. Amounts come in already formatted ("R207.12"). The way to reach a person is the support address (a reply
- * goes to the sending address, which nobody reads). The app is named only without a contribution to Givezy: the app
- * asks only those donors (it names no contribution).
+ * goes to the sending address, which nobody reads). The app isn't named (09/12/2026): the account page is the one place
+ * to choose, while the app isn't in the stores.
  */
 export function cardChargeChangedEmail(d: {
   charityName: string;
@@ -67,7 +68,7 @@ export function cardChargeChangedEmail(d: {
     `Nothing changes unless you say so. We keep collecting ${d.agreedTotal} a month until you choose.`,
     "",
     ...(d.manageUrl ? ["Choose on your account:", d.manageUrl, ""] : []),
-    `${d.manageUrl ? "There" : "On your Givezy account"} you can agree to ${d.newTotal} a month, or stop covering the card charge and pay ${d.withoutCoverTotal} a month (${d.charityName} then pays the card charge).${d.contribution ? "" : " You can also choose in the Givezy app (Progress tab)."}`,
+    `${d.manageUrl ? "There" : "On your Givezy account"} you can agree to ${d.newTotal} a month, or stop covering the card charge and pay ${d.withoutCoverTotal} a month (${d.charityName} then pays the card charge).`,
   ];
   if (d.helpEmail) lines.push("", `Questions? Email us at ${d.helpEmail} and a person will help.`);
   lines.push("", "Givezy");

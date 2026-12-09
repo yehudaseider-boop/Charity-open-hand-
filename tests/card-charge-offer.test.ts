@@ -43,14 +43,14 @@ describe("the card charge question", () => {
     for (const r of ["moved", "nothing", "gone", "error"]) expect(chargeRefusedWords(r)).toMatch(/[Nn]othing (was changed|to change)/);
   });
 
-  it("emails once in the agreed words, naming the app only when the app can ask", () => {
+  it("emails once in the agreed words, without naming the app", () => {
     const base = { charityName: "Sample Home", gift: "R200", contribution: null, agreedTotal: "R206.37", todayCharge: "R7.12", newTotal: "R207.12", withoutCoverTotal: "R200", manageUrl: "https://test.givezy.co.za/account", helpEmail: "hello@example.org" };
     const m = cardChargeChangedEmail(base);
     expect(m.subject).toBe("The card charge on your monthly donation has changed");
     expect(m.text).toContain("You give Sample Home R200 a month and chose to cover the card charge, so you agreed to R206.37 a month.");
     expect(m.text).toContain("Nothing changes unless you say so. We keep collecting R206.37 a month until you choose.");
     expect(m.text).toContain("Choose on your account:\nhttps://test.givezy.co.za/account");
-    expect(m.text).toContain("Givezy app (Progress tab)");
+    expect(m.text).not.toMatch(/\bapp\b/i);
     const withContribution = cardChargeChangedEmail({ ...base, contribution: "R10", withoutCoverTotal: "R210" });
     expect(withContribution.text).toContain("R200 a month, with R10 to Givezy, and chose");
     expect(withContribution.text).not.toContain("Givezy app");
