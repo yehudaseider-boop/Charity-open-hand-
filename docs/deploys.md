@@ -69,3 +69,6 @@ Yehuda asks for is noted here, newest first.
 - **02/12/2026:** Yehuda: "Deploy". Takes today's work to the test site: the 12 code review fixes, the Stitch fixes, the
   seven fresh-review fixes and the break-it pass fixes (donor, new charity, admin), plus the production build fix.
 - **09/12/2026:** Yehuda: "Deploy". Takes today's work to the test site: contributions to Givezy switched off, and "Give every month" moved up next to the amount on the give form.
+- **09/12/2026, later:** Yehuda: "Deploy". Takes the give journey review to the test site: the thank-you email with one
+  button and a help line (no app line), the declined page naming the gift with a way back to the charity, the logo and
+  badges on the give form, and the repeated monthly line removed.
