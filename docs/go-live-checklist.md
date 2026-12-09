@@ -427,7 +427,7 @@ Paystack support (13/11/2026): Google Pay is available to South African business
 
 ### Platform fee: Givezy's 5% cut (built switched off 09/12/2026, see decisions.md)
 
-- [ ] **Team file:** change the locked pricing facts to: founding charities (first 10) R200 a month and no cut, for life; every other charity R200 a month plus 5% of each gift, VAT included. Yehuda's to change.
+- [x] **Team file:** pricing added 09/12/2026 (Yehuda: "add the line to the team file"): founding charities (first 10) R200 a month and no cut, for life; every other charity R400 a month plus 5% of each gift, VAT included. The pitch facts row ("R200 a month per charity, no other fees") is unchanged until the fee is public.
 - [ ] **Database change on TEST** (`20261209000001_platform_fee.sql`: the founding mark on charities, Givezy's cut on donations). Needs Yehuda's "go". Live needs the same change before the fee is switched on there.
 - [ ] **After the database change:** set `platformFee.columnsReady: true` (then Admin can mark founding charities, and saved cuts are read). Separate from `on`, so a gift started with a cut keeps it if the fee is switched off again.
 - [ ] **Totals that still show the whole gift** (code review 09/12/2026), to change before switch-on: Admin, Payments' "went to the charity / Givezy received" (`src/lib/admin/payments-overview.ts`, counts the contribution only), the charity dashboard, this week and insights totals, and the new-gift email to the charity (`src/lib/donations/notify.ts`). The deposit report already shows the cut.
@@ -439,7 +439,7 @@ Paystack support (13/11/2026): Google Pay is available to South African business
 - [ ] **Yosef:** the s18A receipt stays on the full gift (built so); confirm that is right with the cut. The charity agreement and Terms need the 5%.
 - [ ] **Accountant:** VAT on the 5% (the rate includes VAT; Givezy isn't VAT-registered yet).
 - [ ] **Apple and Google:** whether a cut of in-app gifts changes their answer on donations outside store billing (Google's answer of 08/12/2026 assumed 100% to the charity).
-- [ ] **How the R200 a month is billed:** ask Yehuda (outside the platform for now).
+- [ ] **How the monthly fee (R200 founding, R400 others) is billed:** ask Yehuda (outside the platform for now).
 - [ ] **Switch on:** `platformFee.on: true` in `src/config/platform.ts`, only after the items above (a test refuses `on` without `columnsReady`).
 
 ### Full check of 13/11/2026 (four fresh reviews; eight fixes made the same day, see decisions.md)
