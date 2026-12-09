@@ -18,7 +18,7 @@ splash stays the three images cut from the logo, all three together). Givy was t
 
 ## Style rules (all three)
 
-- Soft 3D, plush or matte clay, warm studio light, rosy cheeks and closed-eye smiles on the characters.
+- Soft 3D, smooth matte vinyl (no plush since 09/12/2026), warm studio light, rosy cheeks; hearts and petals share the open-eyed face.
 - **Givezy colours only:** royal blue #1749B5, orange #FF8A3D, lavender #C9B4FA, navy #0E1B3D for eyes and details,
   white. No green, yellow, pink, teal or other colours (this replaces the multi-coloured cause hearts of 06/12/2026).
 - Each picture sits whole (never cut off) on its own soft rounded-square card in pale lilac #F4F1FF or peach #FFEBDD.
@@ -45,11 +45,14 @@ new pictures match.
 > navy #0E1B3D and white. The object: [OBJECT], with a small heart on it. Match the reference sheet's style exactly. No
 > text, no labels, no logos, no green, no yellow.
 
-**Heart prompt** (swap the moment):
-> One plush, cuddly 3D heart character in the style of the reference sheet (chubby, soft velvet texture, rosy cheeks,
-> closed-eye smile, white cartoon gloves), fully visible on a soft rounded-square card in pale lilac #F4F1FF (or peach
-> #FFEBDD) on white. Heart colour: [royal blue #1749B5 / warm orange #FF8A3D / soft lavender #C9B4FA]; navy details;
-> props in the same palette. The moment: [MOMENT]. No other colours, no text, no logos.
+**Heart prompt** (swap the moment; since 09/12/2026 the hearts are smooth vinyl, not plush: pass an approved heart, for
+example `public/characters/heart-first-gift.webp`, and the waving petals `public/petals/hello.webp` as references):
+> One 3D heart character in exactly the same material and face as the references: smooth matte-satin soft vinyl, one even
+> colour, a soft broad sheen, no fur, no fabric; open oval navy eyes with a small white highlight, a small open smile,
+> rosy cheeks, white cartoon gloves, exactly two arms and two hands; fully visible on a soft rounded-square card in pale
+> lilac #F4F1FF (or peach #FFEBDD) on white. Heart colour: [royal blue #1749B5 / warm orange #FF8A3D / soft lavender
+> #C9B4FA], arms and legs the same colour as the body; navy details; props in the same palette. The moment: [MOMENT].
+> No other colours, no text, no logos.
 
 **Petal prompt** (swap the scene; since 06/12/2026 the petals are smooth like the hearts, not furry: pass the new welcome
 picture, job `7338dbc2-89b2-4988-8a08-abf75ba7f6e9`, and the hearts sheet as references, not the furry petals sheet):
@@ -130,7 +133,7 @@ The petals come back as product moments that act, once, instead of standing ther
 
 Website (`src/components/petal-moments`, the only code that uses these pictures; `petals.ts` holds their sizes):
 
-1. **Payment wait relay**, the after-paying page while it waits on the payment provider (and its loading state, which looks the same): the blue and lilac catching petals stand close, on their shadows, and pass a small orange heart from one raised hand to the other, at hand height in a low arc, and back (2.6 seconds for there and back, with a short pause in each hand); the one that catches it gives a tiny squash and settles. Still, the heart rests between their hands. It is a status picture, so it moves only while the page is really checking: once the page stops checking by itself (after about a minute, "Your payment hasn't come through yet") the heart rests between them, and a payment in review (a person checks it) shows it still. A paid gift keeps its plush heart.
+1. **Payment wait relay**, the after-paying page while it waits on the payment provider (and its loading state, which looks the same): the blue and lilac catching petals stand close, on their shadows, and pass a small orange heart from one raised hand to the other, at hand height in a low arc, and back (2.6 seconds for there and back, with a short pause in each hand); the one that catches it gives a tiny squash and settles. Still, the heart rests between their hands. It is a status picture, so it moves only while the page is really checking: once the page stops checking by itself (after about a minute, "Your payment hasn't come through yet") the heart rests between them, and a payment in review (a person checks it) shows it still. A paid gift keeps its heart.
 2. **Nothing found**, Find a charity: when a search was typed, found nothing and "Ask us to add it" is offered (charity requests open), the nothing-found card shows the orange petal shrugging, on its shadow, instead of the lilac drop; after about 3 seconds (Yehuda, 07/12/2026: he loves this one; it was about a second) it turns to point at that button. Any other empty list keeps the lilac drop. (Until the design review the same day, a peek petal also sat on the search box's edge; it came off.)
 
 The app has its own three moments (the other builder's): the welcome screen on first open, the gift-sent confirming screen, and Discover's search.
