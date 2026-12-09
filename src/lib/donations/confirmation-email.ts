@@ -1,6 +1,7 @@
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { noteHeading, thankYouNoteToShow } from "@/lib/charity/thank-you-note";
+import { legalConfig } from "@/config/legal";
 import { donationReference } from "./reference";
 
 /**
@@ -41,8 +42,13 @@ export function confirmationEmail(d: {
   const heading = `${noteHeading(d.charityName)}:`;
   // In the plain-text version each line of the note is marked as quoted, so none of it can pass for a line of ours.
   const inText = note ? [heading, ...note.split("\n").map((l) => (l ? `> ${l}` : ">"))].join("\n") : "";
+  // Design review 09/12/2026: the headline is "Thank you" (the reference stays in the summary, not broken over the
+  // headline), one blue button to the account instead of the address twice, a way to reach a person, and no app line
+  // while the app isn't in the stores (Yehuda: "drop the app line").
+  const account = d.manageUrl ?? d.accountUrl;
+  const help = [legalConfig.supportEmail, legalConfig.supportWhatsApp ? `WhatsApp ${legalConfig.supportWhatsApp}` : null].filter(Boolean).join(" or ");
   const lines = [
-    `Thank you. Your donation to ${d.charityName} has gone through.`,
+    `Your donation to ${d.charityName} has gone through.`,
     "",
     ...(note ? [inText, ""] : []),
     `Donation to ${d.charityName}: ${formatRand(d.amountCents)}`,
@@ -53,19 +59,22 @@ export function confirmationEmail(d: {
     ...(d.dedication ? [d.dedication] : []),
     "",
     d.wants18a && d.s18aDetailsMissing
-      ? `You asked for an s18A receipt. To get it, add your SA ID number (or registration number), income tax number and address: sign in${d.accountUrl ? ` at ${d.accountUrl}` : " to your Givezy account"} with this email address${d.s18aDetailsDeadline ? `, by ${d.s18aDetailsDeadline}` : ""}. Until then this donation can't go on your s18A receipt, which we send after the tax year closes at the end of February.`
+      ? `You asked for an s18A receipt. To get it, add your SA ID number (or registration number), income tax number and address: sign in to your Givezy account with this email address${d.s18aDetailsDeadline ? `, by ${d.s18aDetailsDeadline}` : ""}. Until then this donation can't go on your s18A receipt, which we send after the tax year closes at the end of February.`
       : d.wants18a
         ? "This donation will be on your annual s18A receipt, which we send after the tax year closes at the end of February."
         : "You did not ask for an s18A receipt for this donation.",
     "",
     ...monthlyLines(d),
-    // The website account first: the app isn't in the stores yet, and not everyone sets a goal (fresh review, 25/11/2026).
-    `You can see all your donations in your Givezy account${d.accountUrl ? ` at ${d.accountUrl}` : ""}, or in the Givezy app. Sign in with this email address.`,
+    "You can see all your donations in your Givezy account. Sign in with this email address.",
+    // The one button (src/lib/email/html.ts makes a short "words: address" line on our own site into it).
+    ...(account ? [`See or manage your gift: ${account}`] : []),
     "",
+    ...(help ? [`Need a person? ${help}.`, ""] : []),
     "Givezy",
   ];
   return {
-    subject: `Your donation to ${d.charityName} (${ref})`,
+    subject: `Your ${d.monthly && d.monthly.kind !== "not_started" ? "monthly donation" : "donation"} to ${d.charityName} (${ref})`,
+    headline: "Thank you",
     text: lines.join("\n"),
     // The thank-you heart above the headline in the HTML version (character map, 06/12/2026).
     character: "heart-thank-you" as const,
@@ -74,8 +83,8 @@ export function confirmationEmail(d: {
   };
 }
 
-function monthlyLines(d: { monthly?: Parameters<typeof confirmationEmail>[0]["monthly"]; manageUrl?: string; totalCents: number }): string[] {
-  const manage = `You can pause or cancel at any time${d.manageUrl ? ` at ${d.manageUrl}, or` : ""} in the Givezy app (Progress tab).`;
+function monthlyLines(d: { monthly?: Parameters<typeof confirmationEmail>[0]["monthly"]; totalCents: number }): string[] {
+  const manage = "You can pause or cancel at any time from your Givezy account.";
   if (!d.monthly) return [];
   if (d.monthly.kind === "first") {
     return [

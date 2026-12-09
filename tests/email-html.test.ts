@@ -77,6 +77,11 @@ describe("the HTML version of an email", () => {
       expect(bodies[0].html).toContain(`src="${site}/logo.png"`);
       await t.send({ ...m, html: "<p>own</p>" });
       expect(bodies[1].html).toBe("<p>own</p>");
+      // A headline (the donor's "Thank you") is the HTML's h1 and opens the text version too, once (review 09/12/2026).
+      await t.send({ ...m, headline: "Thank you" });
+      expect(bodies[2].text).toBe(`Thank you\n\n${m.text}`);
+      expect(bodies[2].html).toMatch(/<h1[^>]*>Thank you<\/h1>/);
+      expect(bodies[2].html!.match(/Thank you/g)).toHaveLength(2); // the h1 and the page title, not the body
     } finally {
       vi.unstubAllGlobals();
     }

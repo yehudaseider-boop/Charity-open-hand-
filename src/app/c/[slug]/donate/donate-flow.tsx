@@ -555,7 +555,6 @@ export function DonateFlow({
         {/* The monthly authorisation names the total, so it sits right under it. */}
         {monthlyOn ? (
           <div className="space-y-2">
-            {quote && quote.totalCents !== quote.amountCents ? <p className="text-sm text-muted">{monthlyParts(quote, charityName)}</p> : null}
             {quote ? (
               <Check key={quote.totalCents} name="monthly_authorised" error={shownState.fieldErrors?.monthly_authorised}>
                 I authorise Givezy to collect {formatRand(quote.totalCents)} from my card every month until I cancel.
@@ -861,15 +860,6 @@ function useSlowAfter(active: boolean, ms: number): boolean {
 
 /** The first thing to fix after Give: a field marked invalid, or a message that stands in for one (the saved ID number has no box). */
 const FIX_TARGET = "[aria-invalid=true]:not(:disabled), [data-fix]";
-
-/** What each monthly collection is made of, when it is more than the donation itself. */
-function monthlyParts(q: { amountCents: number; contributionCents: number; cardChargeCents: number; totalCents: number }, charityName: string): string {
-  const parts = [`${formatRand(q.amountCents)} to ${charityName}`];
-  if (q.contributionCents > 0) parts.push(`${formatRand(q.contributionCents)} to Givezy`);
-  if (q.cardChargeCents > 0) parts.push(`${formatRand(q.cardChargeCents)} card charge`);
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-  return `Each month's ${formatRand(q.totalCents)} is ${list}.`;
-}
 
 /** A shared rule's problem as a sentence, the way every message on this form ends (review 04/12/2026). */
 const sentenceOrNull = (m: string | null): string | null => (m ? asSentence(m) : null);

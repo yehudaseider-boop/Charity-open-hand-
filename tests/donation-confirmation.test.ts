@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkDonorDetails, checkoutSchema } from "@/lib/donations/validation";
 import { confirmationEmail } from "@/lib/donations/confirmation-email";
+import { legalConfig } from "@/config/legal";
 import { donationReference } from "@/lib/donations/reference";
 
 describe("donation reference", () => {
@@ -28,7 +29,8 @@ describe("confirmation email", () => {
 
   it("with s18A details still to add, says how to add them and that the receipt waits for them (04/11/2026)", () => {
     const m = confirmationEmail({ ...base, contributionCents: 0, wants18a: true, s18aDetailsMissing: true, accountUrl: "https://givezy.test/account" });
-    expect(m.text).toContain("add your SA ID number (or registration number), income tax number and address: sign in at https://givezy.test/account");
+    expect(m.text).toContain("add your SA ID number (or registration number), income tax number and address: sign in to your Givezy account with this email address");
+    expect(m.text).toContain("See or manage your gift: https://givezy.test/account");
     expect(m.text).not.toContain("This donation will be on your annual s18A receipt");
     expect(confirmationEmail({ ...base, contributionCents: 0, wants18a: true }).text).toContain("This donation will be on your annual s18A receipt");
   });
@@ -103,5 +105,38 @@ describe("the website's amount check", () => {
     expect(quoteDonation(100_000_000, 0, false, null).ok).toBe(true);
     const r = quoteDonation(100_000_001, 0, false, null);
     expect(r.ok === false && r.message).toMatch(/most you can give online in one go is R1 000 000/);
+  });
+});
+
+describe("the confirmation email after the design review (09/12/2026)", async () => {
+  const { confirmationEmail } = await import("@/lib/donations/confirmation-email");
+  const { textEmailHtml } = await import("@/lib/email/html");
+  const base = { id: "3f9a2c71-0000-4000-8000-000000000000", charityName: "Meals Fund", amountCents: 18_000, contributionCents: 0, totalCents: 18_000, paidAt: "2026-10-08T10:00:00Z", wants18a: false, accountUrl: "https://givezy.test/account", manageUrl: "https://givezy.test/account" };
+
+  it("headline is Thank you; the reference stays in the subject and the summary", () => {
+    const m = confirmationEmail(base);
+    expect(m.headline).toBe("Thank you");
+    expect(m.subject).toMatch(/^Your donation to Meals Fund \(GZ-/);
+    const html = textEmailHtml({ subject: m.subject, headline: m.headline, text: m.text, siteUrl: "https://givezy.test" });
+    expect(html).toMatch(/<h1[^>]*>Thank you<\/h1>/);
+  });
+
+  it("one button to the account, the address never written out twice, and a way to reach a person", () => {
+    const m = confirmationEmail({ ...base, monthly: { kind: "first", chargeDay: 9, cardLast4: "4081" } });
+    expect(m.text.match(/https:\/\/givezy\.test\/account/g)).toHaveLength(1);
+    expect(m.text).toContain(`Need a person? ${legalConfig.supportEmail} or WhatsApp ${legalConfig.supportWhatsApp}.`);
+    const html = textEmailHtml({ subject: m.subject, headline: m.headline, text: m.text, siteUrl: "https://givezy.test" });
+    expect(html).toContain("See or manage your gift");
+    expect(html.match(/href="https:\/\/givezy\.test\/account"/g)).toHaveLength(1);
+  });
+
+  it("says monthly in the subject, and never mentions the app while it isn't in the stores", () => {
+    for (const monthly of [{ kind: "first", chargeDay: 9, cardLast4: null }, { kind: "repeat" }] as const) {
+      const m = confirmationEmail({ ...base, monthly });
+      expect(m.subject).toMatch(/^Your monthly donation to Meals Fund/);
+      expect(m.text).not.toMatch(/\bapp\b/i);
+    }
+    expect(confirmationEmail({ ...base, monthly: { kind: "not_started" } }).subject).toMatch(/^Your donation to/);
+    expect(confirmationEmail(base).text).not.toMatch(/\bapp\b/i);
   });
 });

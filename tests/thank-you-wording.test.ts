@@ -59,7 +59,7 @@ describe("the thank-you email after a gift", () => {
   });
 
   it("with a note keeps every one of Givezy's lines, word for word", () => {
-    const facts = ["Thank you. Your donation to Meals Fund has gone through.", "Donation to Meals Fund: R180", "Total paid: R180 on 08/10/2026", "Reference: GZ-3F9A2C71", "This donation will be on your annual s18A receipt, which we send after the tax year closes at the end of February.", "Givezy"];
+    const facts = ["Your donation to Meals Fund has gone through.", "Donation to Meals Fund: R180", "Total paid: R180 on 08/10/2026", "Reference: GZ-3F9A2C71", "This donation will be on your annual s18A receipt, which we send after the tax year closes at the end of February.", "Givezy"];
     for (const m of [plain, noted]) for (const line of facts) expect(m.text.split("\n")).toContain(line);
     expect(noted.subject).toBe(plain.subject);
     // Take the note out and the email is the one every other donor gets.

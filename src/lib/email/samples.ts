@@ -80,7 +80,7 @@ export function sampleEmails(to: string, base: string): EmailMessage[] {
 
   const list: EmailMessage[] = [
     // Donors
-    addressed(confirmationEmail({ id: SAMPLE.reference, charityName: c, amountCents: 125_000, contributionCents: 1_000, totalCents: 126_000, paidAt: new Date().toISOString(), wants18a: true, charityNote: "Thank you, Thandi. We are so grateful you thought of us." })),
+    addressed(confirmationEmail({ id: SAMPLE.reference, charityName: c, amountCents: 125_000, contributionCents: 0, totalCents: 125_000, paidAt: new Date().toISOString(), wants18a: true, charityNote: "Thank you, Thandi. We are so grateful you thought of us.", accountUrl: detailsUrl })),
     addressed(confirmationEmail({ id: SAMPLE.reference, charityName: c, amountCents: 25_000, contributionCents: 0, totalCents: 25_000, paidAt: new Date().toISOString(), wants18a: true, s18aDetailsMissing: true, s18aDetailsDeadline: "31/05/2027", accountUrl: detailsUrl, monthly: { kind: "first", chargeDay: 5, cardLast4: "4242" }, manageUrl: detailsUrl })),
     addressed(monthlyFailedEmail({ charityName: c, totalText: "R250", cardLast4: "4242", final: false, manageUrl: detailsUrl, newCardUrl: `${base}/monthly/new-card` })),
     addressed(monthlyFailedEmail({ charityName: c, totalText: "R250", cardLast4: "4242", final: true, manageUrl: detailsUrl })),

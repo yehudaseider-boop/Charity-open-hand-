@@ -274,6 +274,10 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
   if (outcome === "failed") {
     return (
       <Result tone="failed" title="Payment didn't go through">
+        {/* Which gift this was, so the donor knows what to try again (design review 09/12/2026). */}
+        {d?.amount_cents && charity ? (
+          <p className="mb-3 font-display text-lg font-bold text-navy">{formatRand(d.amount_cents)} to <bdi>{charity.name_en}</bdi>{d.recurring_id ? ", every month" : ""}</p>
+        ) : null}
         <p>
           <strong className="font-semibold text-navy">Nothing was charged{cardUpdate ? " and your monthly donation is unchanged" : ""}.</strong> This usually means the card was declined or the payment page was closed. You can try again with the same card or a different one.
         </p>
@@ -282,9 +286,13 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
             Back to the Givezy app
           </a>
         ) : (
-          <Link href={retryHref} className="pressable mt-5 inline-block rounded-control bg-brand px-6 py-3 font-bold text-brand-contrast">
-            Try again
-          </Link>
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Link href={retryHref} className="pressable inline-block rounded-control bg-brand px-6 py-3 font-bold text-brand-contrast">
+              Try again
+            </Link>
+            {/* A way back that isn't paying again (design review 09/12/2026). */}
+            {charity && !cardUpdate ? <Link href={`/c/${charity.slug}`} className="inline-flex min-h-11 max-w-full items-center font-semibold text-brand underline underline-offset-4"><span className="break-words">Back to <bdi>{charity.name_en}</bdi></span></Link> : null}
+          </div>
         )}
         <p className="mt-4 text-sm text-muted">Need help: <HelpLine /></p>
       </Result>

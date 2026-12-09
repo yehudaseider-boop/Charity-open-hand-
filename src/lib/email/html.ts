@@ -136,6 +136,8 @@ function isCardBlock(lines: string[]): boolean {
  */
 export function textEmailHtml(args: {
   subject: string;
+  /** The headline when it isn't the subject. */
+  headline?: string;
   text: string;
   siteUrl?: string;
   quoted?: { heading: string; body: string; inText: string };
@@ -157,7 +159,7 @@ export function textEmailHtml(args: {
         quotedHtml(args.quoted.heading, args.quoted.body),
         blocksHtml(text.slice(at + marker.length), state, args.siteUrl, true),
       ].filter(Boolean).join("\n");
-  return emailLayout({ title: args.subject, siteUrl: args.siteUrl, inPage: args.inPage, character: args.character, bodyHtml: args.picture ? `${pictureHtml(args.picture)}\n${bodyHtml}` : bodyHtml });
+  return emailLayout({ title: args.headline ?? args.subject, siteUrl: args.siteUrl, inPage: args.inPage, character: args.character, bodyHtml: args.picture ? `${pictureHtml(args.picture)}\n${bodyHtml}` : bodyHtml });
 }
 
 /**

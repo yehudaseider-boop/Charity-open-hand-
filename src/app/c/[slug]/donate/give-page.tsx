@@ -5,6 +5,10 @@ import { notFound } from "next/navigation";
 import { CampaignProgress } from "@/components/campaign-progress";
 import { cache } from "react";
 import { Card } from "@/components/card";
+import { CharityBadges } from "@/components/charity-badges";
+import { CharityImage } from "@/components/charity-image";
+import { initials } from "@/lib/charity/initials";
+import { SLOTS } from "@/lib/charity/picture-slots";
 import { loadPublicAllCampaigns, loadPublicDonatable } from "@/lib/charity/public-cache";
 import { campaignFromLink } from "@/lib/charity/campaigns";
 import { platformConfig } from "@/config/platform";
@@ -59,6 +63,15 @@ export async function GivePage({ slug, sp }: { slug: string; sp: Record<string, 
       <div className="space-y-2">
         <Link href={withSource(`/c/${charity.slug}`, sourceTag(sp.src))} className="inline-flex min-h-11 max-w-full items-center text-sm font-semibold text-brand underline underline-offset-4"><span className="truncate">← <bdi>{charity.name_en}</bdi></span></Link>
         <h1 className="text-[clamp(2rem,5vw,2.75rem)] leading-[1.05] text-balance">Give to <bdi>{charity.name_en}</bdi></h1>
+        {/* Who the gift goes to, at a glance: the logo and the same badges as the charity's page (design review 09/12/2026). */}
+        <div data-testid="give-trust-strip" className="flex flex-wrap items-center gap-2 pt-1">
+          {charity.logo_path ? (
+            <CharityImage path={charity.logo_path} alt="" width={64} height={64} slots={SLOTS.cardLogo} className="h-10 w-10 shrink-0 rounded-xl bg-surface object-cover border border-border" />
+          ) : (
+            <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand font-display text-sm font-bold text-white">{initials(charity.name_en)}</span>
+          )}
+          <CharityBadges charity={charity} />
+        </div>
       </div>
       {campaign && charity.acceptingPayments ? <CampaignProgress campaign={campaign} compact /> : null}
       {campaignProblem ? (

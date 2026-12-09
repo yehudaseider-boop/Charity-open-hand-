@@ -22,6 +22,8 @@ export type EmailMessage = {
    * description as the alt text. Never sent to the provider as a field.
    */
   picture?: { url: string; alt: string };
+  /** The HTML version's headline, when it isn't the subject (the donor's confirmation says "Thank you", 09/12/2026). Never sent to the provider as a field. */
+  headline?: string;
   /** A small Givezy heart the HTML version shows above the headline (./html EmailCharacter). Never sent to the provider as a field. */
   character?: EmailCharacter;
   /** Where a reply goes (for example the charity, on a thank-you sent in its name). */
@@ -136,7 +138,11 @@ function withHtml(inner: EmailTransport, siteUrl: string | undefined): EmailTran
   return {
     name: inner.name,
     async send(m) {
-      return inner.send(m.html ? m : { ...m, html: textEmailHtml({ subject: m.subject, text: m.text, siteUrl, quoted: m.quoted, picture: m.picture, character: m.character }) });
+      if (m.html) return inner.send(m);
+      const html = textEmailHtml({ subject: m.subject, headline: m.headline, text: m.text, siteUrl, quoted: m.quoted, picture: m.picture, character: m.character });
+      // The headline is the HTML version's h1; a mail app that shows only the text (or a watch) still opens with it
+      // (review 09/12/2026: "Thank you" was missing from the text version).
+      return inner.send({ ...m, html, ...(m.headline ? { text: `${m.headline}\n\n${m.text}` } : {}) });
     },
   };
 }
