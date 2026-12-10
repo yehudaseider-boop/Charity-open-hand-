@@ -4,6 +4,30 @@ Built 24/11/2026. **Not yet run.** It needs Yehuda's go (the cost and a target).
 
 It sends many pretend donors at a **test** site and reports how many requests failed and how slow they were. It never makes a real payment and refuses to run against givezy.co.za.
 
+## Local run, 10/12/2026 evening (after the database counting)
+
+The same machine, build, seed (20 000 made-up donors, 100 000 paid gifts, 33 333 asking for an s18A receipt) and
+settings as the morning run below (dashboard scenario over the same six pages, 120 seconds, 10-second ramp), after
+migrations `20261210000004` to `07` and the one-donor read. Local database only, reset afterwards; not the real site.
+
+| | Morning | Evening |
+|---|---|---|
+| Overview, one person | 1.7 s | 1.2 to 1.3 s |
+| Donations, one person | 2.9 s | 0.5 s |
+| Donors, one person | 1.0 s | 1.0 to 1.2 s |
+| s18A receipts, one person | 2.7 s | 2.2 to 3.0 s |
+| Monthly / Report, one person | 0.1 s / 0.3 s | 0.1 to 0.2 s / 0.3 to 0.5 s |
+| One page a second: failed | 4 of 115 (3.5%) | 0 of 115 |
+| One page a second: middle / 95 in 100 within | 4.4 s / 20.8 s | 0.68 s / 3.4 s |
+| Two pages a second: failed | 55% | 1 of 230 (0.4%) |
+| Two pages a second: middle / 95 in 100 within | 18 s / 30 s (timeouts) | 0.79 s / 3.3 s |
+
+- No "timed out acquiring connection" errors, and no page shown "not found" or sent to sign in. The one failure was
+  this machine's small database shared memory (/dev/shm, 64 MB), as in the morning; the crash report recorded it once.
+- **Still the slowest:** the s18A receipts page (about 2.5 s for one person) and the Donors page (about 1 s; its donor
+  list read took about 0.8 s, up to 2.2 s under load). The Donors page filters and pages the whole list on the website;
+  moving that into the database is a larger change, for later. Not tried: three pages a second or more.
+
 ## Local run, 10/12/2026 (my own copy again, after fixes)
 
 **Still not a measure of the real site:** the same small machine, a production build and the local database, with the

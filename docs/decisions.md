@@ -2752,3 +2752,11 @@ minutes from one address are dropped; the first ones always get through.
 - **Same as before:** an id in capital letters still gives "not found" (the pages matched ids letter for letter; review 10/12/2026).
 - **Left as it is on purpose: the Overview's monthly donations.** They are one row per monthly donation (400 for the load-test charity, of which 300 active), and the trend worked out from them is fiddly. Moving it into the database would save little and risk changing the numbers.
 
+
+## 10/12/2026: the app takes a new version when it opens
+
+- **Why:** the app opened on the version it already had and only took a newly published one the time after. Yehuda paid on the website, went back to the app and found the old version.
+- **What:** while the opening screen is up, the app asks for a newer version; if one downloads within 4 seconds it starts again on it before anything shows (`apps/mobile/src/lib/update-on-open.ts`, wired in `fresh-update.ts`). Otherwise it opens on what it has and the download finishes for next time. The opening screen is shown after 6 seconds whatever happens. Coming back to the app from the background (at most every 10 minutes) only downloads for next time, never starts again, so nothing on screen is lost.
+- **Opened by a link** (the website's "back to the app" after paying, a shared charity link, and so on): it never starts again, so the link isn't lost; it only downloads. So a donor coming back from paying sees the new version on the next plain open from the icon, not on that return.
+- **Cost:** a cold open on a poor network can wait up to about 4 seconds on the opening screen. Not in Expo Go, the browser preview, development runs, or after an emergency start (a newer version failed and the phone went back to the one before).
+- **Shipped as an app update, no new build.** The first time, a phone needs two opens: one to take this change, the next to use it. To check on a test phone before relying on it: a cold open with a newer update published, a cold open from the website's return link (lands on the right screen, no restart), a cold open from a reminder notification, and Wi-Fi off (opens within a few seconds).

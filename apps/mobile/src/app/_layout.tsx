@@ -15,6 +15,7 @@ import { SetupMissing } from "@/components/setup-missing";
 import { SignedOutNotice } from "@/components/signed-out-notice";
 import { AccountProvider } from "@/lib/account";
 import { installAppCrashHandler } from "@/lib/crash-send";
+import { useFreshUpdate } from "@/lib/fresh-update";
 import { SETUP_MISSING } from "@/lib/give-entry";
 import { ReminderProvider } from "@/lib/reminder";
 import { SavedProvider } from "@/lib/saved";
@@ -43,8 +44,12 @@ export default function RootLayout() {
   });
 
 
+  // A newer version is taken while the splash screen is still up, so the app never opens on the old one first
+  // (10/12/2026, update-on-open.ts). It waits a few seconds at most.
+  const fresh = useFreshUpdate();
+
   // A font that fails to load never leaves the app stuck on the splash screen: it carries on with the phone's own fonts.
-  const loaded = fontsLoaded || Boolean(fontError);
+  const loaded = (fontsLoaded || Boolean(fontError)) && fresh;
   useEffect(() => {
     if (loaded) SplashScreen.hideAsync();
   }, [loaded]);
