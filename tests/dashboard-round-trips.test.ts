@@ -132,3 +132,22 @@ describe("the Donors list's checks for the donors shown", () => {
     expect(result.has("sarah")).toBe(true);
   });
 });
+
+describe("a database too busy to answer the access check (load test, 10/12/2026)", () => {
+  const busy = (which: "rpc:is_charity_admin" | "rpc:is_platform_admin"): Answer => (table) => {
+    if (table === which) return { data: null, error: { message: "Timed out acquiring connection from connection pool." } };
+    if (table === "rpc:is_charity_admin" || table === "rpc:is_platform_admin") return { data: false, error: null };
+    if (table === "charity_admins") return { data: { role: "owner" }, error: null };
+    return { data: [], error: null };
+  };
+  it("shows the error screen (Try again), never 'not found' to the charity's own team", async () => {
+    for (const which of ["rpc:is_charity_admin", "rpc:is_platform_admin"] as const) {
+      answerWith(busy(which));
+      await expect(rounds(() => loadCharityForManager(ID))).rejects.toMatchObject({ message: expect.stringMatching(/Timed out acquiring connection/) });
+    }
+  });
+  it("still says 'not found' to someone the database answers 'no' for", async () => {
+    answerWith((table) => (table.startsWith("rpc:") ? { data: false, error: null } : { data: [], error: null }));
+    await expect(rounds(() => loadCharityForManager(ID))).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});

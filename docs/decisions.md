@@ -2640,3 +2640,32 @@ when a list is full. Web addresses inside the words lose their query strings, ty
 hidden, link codes in page addresses become "[token]", and the alert marks a device's words as possibly made up.
 Known limit: many phones can share one internet address, so during a big crash some app reports past 30 in 10
 minutes from one address are dropped; the first ones always get through.
+
+## 10/12/2026: load test week (free part), races and busy-database answers
+
+- **Everything at once, on the real code and the local database** (`tests/races-db.test.ts`): 20 copies of one "payment
+  succeeded" at once, 10 different ones for one gift, five R100 refunds on a R500 gift at once, one refund sent 10 times,
+  and the monthly collection run three times at the same moment. Each gift is paid once with one confirmation; refunds add
+  up exactly and never exceed the gift; the monthly donor is charged once (one run collects, the others step aside).
+  Checked that the tests bite: with the "paid only once" guard removed from the code, the database's own status guard
+  still refused a second "paid"; with the monthly run's lock removed, the fixed id of each month's collection still
+  stopped a second gift. Two layers each time.
+- **A busy database is "try again", never "not yours" or "signed out"** (found by the local load run): the dashboard's
+  access check (`loadCharityForManager`), the sign-in check (`getViewer`: the sign-in service busy, unreachable or
+  rate-limiting (429), or the token not checked in time), the two download checks (`authoriseExport`, `authoriseIt3d`),
+  and, because `getViewer` now throws when busy, every place that calls it without a catch: the Give button ("nothing
+  was charged", the form keeps what was typed), adding s18A details after paying, Givy, and the three file downloads
+  that check the sign-in (the import templates and Givezy's draft year list). A check that couldn't finish still never
+  lets anyone in. So a sign-in outage stops a signed-in donor's gift ("press Give again in a minute") rather than
+  taking it as a guest gift that wouldn't show in their account.
+- **s18A receipts page:** the lists of gifts left off a receipt and gifts missing details show the first 100 by name, with
+  "And N more gifts" and a link to the paid donations download (every gift, with whether it asked for an s18A receipt);
+  counts and totals cover all (a charity with 24 000 such gifts got a 20 MB page on 03/12). A download of exactly the
+  gifts missing details would be better for a very large charity: a follow-up.
+- **The load script counts broken pages** that answer 200 (`pageProblem`), checked on real broken pages.
+- **Pinned (costs money):** the real load test on the test site (Vercel cost still not verified), with the backup restore
+  test and an outside uptime checker. **Next free work:** count s18A progress in the database instead of reading every gift
+  on each page view (needs a migration, TEST go).
+- **Follow-up:** the s18A receipts "to approve" list shows every donor's receipt (the charity checks each one). Fine at
+  3 000 donors; a charity with tens of thousands would need search and pages there.
+

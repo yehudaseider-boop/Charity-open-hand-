@@ -22,14 +22,18 @@ export async function authoriseIt3d(charityId: string): Promise<{ userId: string
   // Another site sending a signed-in person here would write false "downloaded" history and use up their downloads
   // (security review 18/11/2026): the same same-site check as the other exports.
   if (crossSiteRequest(await headers())) return { status: 403, message: "Please start the download from the Givezy page. Nothing was downloaded." };
-  const user = await getViewer();
+  // The sign-in service too busy to answer is "try again", never a bare server error (review 10/12/2026).
+  const user = await getViewer().catch(() => "busy" as const);
+  if (user === "busy") return { status: 503, message: "We couldn't check your sign-in just now. Nothing was downloaded. Please try again in a moment." };
   if (!user || !/^[0-9a-f-]{36}$/i.test(charityId)) return { status: 401, message: "You're signed out. Sign in again, then try the download. Nothing was downloaded." };
   const supabase = await createClient();
-  const [{ data: manages }, { data: isAdmin }] = await Promise.all([
+  const [manageRead, adminRead] = await Promise.all([
     supabase.rpc("is_charity_admin", { target: charityId }),
     supabase.rpc("is_platform_admin"),
   ]);
-  if (!manages && !isAdmin) return { status: 404, message: "This download isn't available to you. Nothing was downloaded." };
+  // A database too busy to answer is "try again", never "not available to you" (load test, 10/12/2026).
+  if (manageRead.error || adminRead.error) return { status: 503, message: "We couldn't check your access just now. Nothing was downloaded. Please try again in a moment." };
+  if (!manageRead.data && !adminRead.data) return { status: 404, message: "This download isn't available to you. Nothing was downloaded." };
   if (!(await hasSecondStep())) return { status: 403, message: "Please complete your second step first (refresh this page), then try again. Nothing was downloaded." };
   if (!can(await memberRole(charityId, user.userId), "export")) return { status: 403, message: "Your role doesn't include the SARS files, because they hold donors' ID numbers. Nothing was downloaded." };
   if (await hitRateLimit("charity-export", [`user:${user.userId}`], 10, 10)) {

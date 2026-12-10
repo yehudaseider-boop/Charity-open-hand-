@@ -22,13 +22,17 @@ export async function authoriseExport(id: string, permission: Permission = "expo
   if (crossSiteRequest(await headers())) return refusal("This download only works from your Givezy dashboard. Nothing was downloaded.", 403, `/charity-admin`, "Back to your charities");
   const supabase = await createClient();
   // The viewer, not just any user: a session started with a password sees nothing (see auth.ts).
-  const user = await getViewer();
+  // The sign-in service too busy to answer is "try again", never a bare server error (review 10/12/2026).
+  const user = await getViewer().catch(() => "busy" as const);
+  if (user === "busy") return refusal("We couldn't check your sign-in just now. Nothing was downloaded. Please try again in a moment.", 503, `/charity-admin`, "Back to your charities");
   if (!user || !/^[0-9a-f-]{36}$/i.test(id)) return refusal("This download isn't available. You may need to sign in again.", 404, "/login?next=/charity-admin", "Sign in");
-  const [{ data: manages }, { data: isAdmin }] = await Promise.all([
+  const [manageRead, adminRead] = await Promise.all([
     supabase.rpc("is_charity_admin", { target: id }),
     supabase.rpc("is_platform_admin"),
   ]);
-  if (!manages && !isAdmin) return refusal("This download isn't available to you.", 404, "/charity-admin", "Back to your charities");
+  // A database too busy to answer is "try again", never "not available to you" (load test, 10/12/2026).
+  if (manageRead.error || adminRead.error) return refusal("We couldn't check your access just now. Nothing was downloaded. Please try again in a moment.", 503, `/charity-admin/${id}`, "Back to your dashboard");
+  if (!manageRead.data && !adminRead.data) return refusal("This download isn't available to you.", 404, "/charity-admin", "Back to your charities");
   if (!(await hasSecondStep())) return refusal("Please complete your second step first, then try the download again.", 403, `/mfa?next=${encodeURIComponent(`/charity-admin/${id}`)}`, "Complete the second step");
   // Downloads by role (team roles, 10/11/2026): owner, admin and finance; payouts, the owner and finance.
   if (!can(await memberRole(id, user.userId), permission)) return refusal(refusedFor(permission), 403, `/charity-admin/${id}`, "Back to your dashboard");

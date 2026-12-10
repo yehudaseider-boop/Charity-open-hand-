@@ -16,7 +16,9 @@ export async function addS18aDetails(_prev: S18aFormState, formData: FormData): 
   const token = form.t;
   const ip = clientIp(await headers());
   if (token) return completeS18aDetails({ donationId, who: { token }, form, ip });
-  const viewer = await getViewer();
+  // The sign-in service too busy to answer is "try again", never an error page (review 10/12/2026).
+  const viewer = await getViewer().catch(() => "busy" as const);
+  if (viewer === "busy") return { ok: false, message: "We couldn't check your sign-in just now. Nothing was changed. What you typed is still here. Please try again in a minute." };
   if (!viewer) return { ok: false, message: "Please sign in with the email you gave with, then add your details from your account. Nothing was changed." };
   return completeS18aDetails({ donationId, who: { userId: viewer.userId }, form, ip });
 }

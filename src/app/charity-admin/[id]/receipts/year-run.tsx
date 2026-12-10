@@ -3,6 +3,7 @@ import { Card, Notice } from "@/components/card";
 import { SupportContact } from "@/components/legal";
 import { formatDate, taxYearLabel } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
+import { formatCount } from "@/lib/admin/monthly-attention";
 import { missingWords, type MissingDetail } from "@/lib/donations/s18a-details";
 import { andList, charityMissingWords } from "@/lib/receipts/details";
 import { CHARITY_LEFT_OUT_WORDS } from "@/lib/receipts/left-out";
@@ -38,7 +39,7 @@ export function YearRun({ charityId, taxYear, open, latest, plan, pending, canCh
   if (!plan || plan.toIssue === 0) {
     const held = plan && (plan.detailsMissing.length || plan.leftOut.length) ? (
       <div className="space-y-3">
-        {plan.detailsMissing.length ? <DetailsMissing lines={plan.detailsMissing} /> : null}
+        {plan.detailsMissing.length ? <DetailsMissing lines={plan.detailsMissing} charityId={charityId} /> : null}
         {plan.leftOut.length ? <LeftOut groups={plan.leftOut} charityId={charityId} /> : null}
       </div>
     ) : null;
@@ -107,7 +108,7 @@ export function YearRun({ charityId, taxYear, open, latest, plan, pending, canCh
             Amounts are the donations only, never a contribution to Givezy, and come only from recorded donations: they can&apos;t be typed over.
             Someone missing, or an amount wrong? Record or correct the gift on Donations, or tell us (<SupportContact />).
           </p>
-          {plan.detailsMissing.length ? <DetailsMissing lines={plan.detailsMissing} /> : null}
+          {plan.detailsMissing.length ? <DetailsMissing lines={plan.detailsMissing} charityId={charityId} /> : null}
           {plan.leftOut.length ? <LeftOut groups={plan.leftOut} charityId={charityId} /> : null}
           {blocked ? (
             <p className="rounded-control bg-warning-soft p-3 font-medium text-warning">
@@ -157,7 +158,7 @@ function LeftOut({ groups, charityId }: { groups: Plan["leftOut"]; charityId: st
   return (
     <div className="space-y-3 rounded-control bg-honey-soft p-3 text-sm">
       <p className="font-semibold text-navy">
-        Not on a receipt yet: {gifts} more {gifts === 1 ? "gift" : "gifts"}
+        Not on a receipt yet: {formatCount(gifts)} more {gifts === 1 ? "gift" : "gifts"}
       </p>
       {groups.map((g) => {
         const w = CHARITY_LEFT_OUT_WORDS[g.reason];
@@ -165,7 +166,7 @@ function LeftOut({ groups, charityId }: { groups: Plan["leftOut"]; charityId: st
           <section key={g.reason} aria-label={w.what} className="space-y-1">
             <p className="flex items-start justify-between gap-3">
               <span className="min-w-0 font-medium text-navy">
-                {w.what}: {g.lines.length} {g.lines.length === 1 ? "gift" : "gifts"}
+                {w.what}: {formatCount(g.lines.length)} {g.lines.length === 1 ? "gift" : "gifts"}
               </span>
               <span className="shrink-0 tabular-nums">{formatRand(g.amountCents)}</span>
             </p>
@@ -179,7 +180,7 @@ function LeftOut({ groups, charityId }: { groups: Plan["leftOut"]; charityId: st
               ) : null}
             </p>
             <ul className="divide-y divide-border">
-              {g.lines.map((l, i) => (
+              {g.lines.slice(0, SHOWN).map((l, i) => (
                 <li key={i} className="flex items-start justify-between gap-3 py-2">
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-medium" dir="auto">{l.donorName}</span>
@@ -189,6 +190,7 @@ function LeftOut({ groups, charityId }: { groups: Plan["leftOut"]; charityId: st
                 </li>
               ))}
             </ul>
+            <More shown={SHOWN} total={g.lines.length} charityId={charityId} />
           </section>
         );
       })}
@@ -201,13 +203,13 @@ function LeftOut({ groups, charityId }: { groups: Plan["leftOut"]; charityId: st
  * Gifts held back from the list: the donor asked for an s18A receipt and chose to add their details after paying,
  * and hasn't yet. Never receipted without the required particulars (decided 04/11/2026).
  */
-function DetailsMissing({ lines }: { lines: Plan["detailsMissing"] }) {
+function DetailsMissing({ lines, charityId }: { lines: Plan["detailsMissing"]; charityId: string }) {
   const open = lines.filter((l) => l.canAddOnGivezy).length;
   const late = lines.length - open;
   return (
     <div className="space-y-2 rounded-control bg-warning-soft p-3 text-sm">
       <p className="font-semibold text-warning">
-        Details missing: {lines.length} {lines.length === 1 ? "gift is" : "gifts are"} not on this list yet
+        Details missing: {formatCount(lines.length)} {lines.length === 1 ? "gift is" : "gifts are"} not on this list yet
       </p>
       <p className="text-navy">
         {lines.length === 1 ? "This donor" : "These donors"} asked for an s18A receipt but {lines.length === 1 ? "hasn't" : "haven't"} added the details SARS needs.
@@ -215,7 +217,7 @@ function DetailsMissing({ lines }: { lines: Plan["detailsMissing"] }) {
         {late ? " Where it says too late, the donor can no longer add them on Givezy." : null}
       </p>
       <ul className="divide-y divide-border">
-        {lines.map((l, i) => (
+        {lines.slice(0, SHOWN).map((l, i) => (
           <li key={i} className="flex items-start justify-between gap-3 py-2">
             <span className="flex min-w-0 flex-col">
               <span className="truncate font-medium" dir="auto">{l.donorName}</span>
@@ -231,6 +233,25 @@ function DetailsMissing({ lines }: { lines: Plan["detailsMissing"] }) {
           </li>
         ))}
       </ul>
+      <More shown={SHOWN} total={lines.length} charityId={charityId} />
     </div>
+  );
+}
+
+/**
+ * How many gifts each list on this page shows by name (load test, 03/12/2026: a charity with 24 000 gifts paid before
+ * its mandate got a 20 MB page). The counts and totals above each list always cover every gift.
+ */
+const SHOWN = 100;
+
+function More({ shown, total, charityId }: { shown: number; total: number; charityId: string }) {
+  if (total <= shown) return null;
+  const rest = total - shown;
+  return (
+    <p className="text-muted">
+      And {formatCount(rest)} more {rest === 1 ? "gift" : "gifts"}, not listed here to keep this page quick. The count and total above include them.
+      {" "}Every gift, with whether it asked for an s18A receipt, is in the{" "}
+      <a href={`/charity-admin/${charityId}/export/donations`} className="font-semibold text-brand underline">paid donations download</a>.
+    </p>
   );
 }

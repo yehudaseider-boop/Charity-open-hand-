@@ -4,6 +4,38 @@ Built 24/11/2026. **Not yet run.** It needs Yehuda's go (the cost and a target).
 
 It sends many pretend donors at a **test** site and reports how many requests failed and how slow they were. It never makes a real payment and refuses to run against givezy.co.za.
 
+## Local run, 10/12/2026 (my own copy again, after fixes)
+
+**Still not a measure of the real site:** the same small machine, a production build and the local database, with the
+seed charity made as big as on 03/12 (20 000 made-up donors, 100 000 paid gifts over three tax years, a third asking for
+an s18A receipt, the mandate dated 01/09/2025; every address at example.invalid; local database only, reset afterwards).
+
+- **The script now counts broken pages.** A page that answers 200 but broke while it was sent, was cut off, or holds a
+  redirect or "not found" inside it is a failure, by kind (`pageProblem` in `scripts/loadtest/lib.mjs`). Checked against
+  real pages from this build: a page broken on purpose (a view renamed for a moment) was found; it showed only as
+  `E{"digest":"..."}` in the page's data, not as React's `data-dgst`, so a check for `data-dgst` alone would have missed it.
+  The 03/12 run also wasn't signed in properly: the Terms step redirects after the page has started, which answers 200.
+- **s18A receipts page: 340 KB (was 20 MB).** The lists of gifts left off a receipt or missing details show the first
+  100 by name; the counts and totals above them still cover every gift, and the line under the list points to the paid
+  donations download for every gift.
+- **One person at a time:** overview 1.7 s, Donations 2.9 s, Donors 1.0 s, s18A receipts 2.7 s, Monthly 0.1 s, Report 0.3 s.
+- **One page a second:** 115 requests, 4 failed (3.5%), middle time 4.4 s, 95 in 100 within 20.8 s. The failures were the
+  local database container's small shared memory ("No space left on device" on /dev/shm), a limit of this machine.
+- **Two pages a second:** 230 requests, 55% failed, middle time 18 s: the website's database connections ran out ("Timed
+  out acquiring connection from connection pool"), as on 03/12. The first run also showed 4 pages "not found" and 2 sent
+  to sign in: a busy database was read as "not your charity" or "signed out". Fixed the same day (below); the re-run had
+  no "not found" or sign-in pages, only the error screen with Try again and 30-second timeouts.
+- **Fixed after this run:** the dashboard's access check, the sign-in check (Supabase's sign-in service busy, out of
+  reach or asking us to slow down, or the token not checked in time), the two download checks, the Give button, adding
+  s18A details after paying and Givy now say "try again" when the database or sign-in service doesn't answer, never
+  "not found", "not available to you" or "sign in again" (the Give button: "nothing was charged", with what was typed
+  kept); a check that couldn't finish still never lets anyone in.
+- **Still slow, not fixed yet:** the overview, Donations and s18A receipts pages read every s18A gift (here 33 000) on
+  every view to count progress. The fix is to count in the database (a new database function, so a migration on TEST
+  with Yehuda's go). Until then, many people opening these pages at once for one very large charity will be slow.
+- **Our own crash reports worked under load:** each new kind of error was recorded once, counted after that, and an alert
+  was written for it (printed on this machine, which sends no email).
+
 ## Local run, 03/12/2026 (my own copy, not the test site)
 
 **Not a measure of the real site.** A production build of the website and the local database on one small machine (4

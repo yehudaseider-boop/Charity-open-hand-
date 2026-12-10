@@ -19,8 +19,11 @@ export async function payWithNewCard(formData: FormData) {
   const back = (x: string, until?: Date) =>
     `/monthly/new-card?${new URLSearchParams({ m, ...(e && s ? { e, s } : {}), ...(fromApp ? { from: "app" } : {}), x, ...(until ? { u: String(Math.floor(until.getTime() / 1000)) } : {}) })}`;
   const now = new Date();
-  const viewer = await getViewer();
-  const allowed = newCardLinkValid(m, e, s, now) || (viewer ? await ownsMonthly(viewer.userId, m) : false);
+  const linkValid = newCardLinkValid(m, e, s, now);
+  // The sign-in service too busy to answer: "try again" on the page, not "this link doesn't work" (review 10/12/2026).
+  const viewer = linkValid ? null : await getViewer().catch(() => "busy" as const);
+  if (viewer === "busy") redirect(back("error"));
+  const allowed = linkValid || (viewer ? await ownsMonthly(viewer.userId, m) : false);
   if (!allowed) redirect(back("link"));
   // A few tries per monthly donation in ten minutes: each one opens a payment page.
   // A check that fails counts as limited (never as a free pass): the donor is told plainly to try again.

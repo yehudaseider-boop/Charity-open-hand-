@@ -70,7 +70,12 @@ export const loadCharityForManager = cache(async function loadCharityForManager(
   // Confirm management rights before reading anything private. The person's own role here is about them, not the
   // charity, and used only once the check has passed. A failure to read it is raised after the check, so a stranger
   // still gets "not found".
-  const [[{ data: canManage }, { data: isAdmin }], roleRead] = await Promise.all([access, roleStarted]);
+  const [[manageRead, adminRead], roleRead] = await Promise.all([access, roleStarted]);
+  // Load test 10/12/2026: a database too busy to answer read as "may not manage it", so a charity's own team saw "not
+  // found". A failed check is the page's error screen (Try again), never "not found" and never let through.
+  if (viewer && (manageRead.error || adminRead.error)) throw manageRead.error ?? adminRead.error;
+  const canManage = manageRead.data;
+  const isAdmin = adminRead.data;
   if (!viewer || (!canManage && !isAdmin)) notFound();
   if ("error" in roleRead) throw roleRead.error;
   // The bank account: the owner and finance (and Givezy) only (team roles, 10/11/2026), read by the server after

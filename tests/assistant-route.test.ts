@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  viewer: null as null | { userId: string },
+  viewer: null as null | "busy" | { userId: string },
   role: null as null | string,
   limited: false,
   streamText: ["Open ", "[Team](dash:/team)."],
@@ -54,7 +54,12 @@ vi.mock("@/lib/charity/appeals", () => ({
   pickAudience: async () => null,
 }));
 
-vi.mock("@/lib/auth", () => ({ getViewer: async () => state.viewer }));
+vi.mock("@/lib/auth", () => ({
+  getViewer: async () => {
+    if (state.viewer === "busy") throw new Error("The sign-in couldn't be checked just now.");
+    return state.viewer;
+  },
+}));
 vi.mock("@/lib/charity/team", () => ({ viewerRole: async () => state.role }));
 vi.mock("@/lib/rate-limit", () => ({
   hitRateLimit: async (bucket: string, keys: string[], limit: number, minutes: number, options: { recorded?: string[] } = {}) => {
@@ -127,6 +132,14 @@ describe("the help assistant's server", () => {
 
   it("refuses a request from another site", async () => {
     expect((await ask(question, { origin: "https://evil.example", host: "test.givezy.co.za" })).status).toBe(403);
+  });
+
+  it("says try again (503) when the sign-in service is too busy to say who is asking (review 10/12/2026)", async () => {
+    state.viewer = "busy";
+    const answer = await ask(question);
+    expect(answer.status).toBe(503);
+    expect(await answer.text()).toMatch(/try again in a moment/);
+    expect(state.lastParams).toBeNull();
   });
 
   it("needs a signed-in member of this charity", async () => {

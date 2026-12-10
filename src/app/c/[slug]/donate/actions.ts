@@ -97,7 +97,12 @@ export async function submitDonation(
 
   // Who is signed in, checked here on the server: the gift counts as theirs (and can later give "Use my ID ending
   // 1234") only when it is given with their own email. "Use my ID ending 1234" itself only when ticked.
-  const viewer = await getViewer();
+  // The sign-in service too busy to answer: nothing was charged and the form keeps what was typed (review 10/12/2026),
+  // rather than an error page or a gift that quietly doesn't count as theirs.
+  const viewer = await getViewer().catch(() => "busy" as const);
+  if (viewer === "busy") {
+    return { ok: false, message: "We couldn't check your sign-in just now, so nothing was charged. What you typed is still here. Please press Give again in a minute.", failedToStart: true };
+  }
   const signedInAs = viewer?.email ? { userId: viewer.userId, email: viewer.email } : undefined;
   const useSavedIdOf = formData.get("use_saved_id") === "on" ? signedInAs : undefined;
   let result: Awaited<ReturnType<typeof startDonation>>;

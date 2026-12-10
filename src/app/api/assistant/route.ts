@@ -80,7 +80,9 @@ export async function POST(req: Request) {
     ];
     source = demoSource();
   } else {
-    const viewer = await getViewer();
+    // The sign-in service too busy to answer is "try again", never a bare server error (review 10/12/2026).
+    const viewer = await getViewer().catch(() => "busy" as const);
+    if (viewer === "busy") return plain(503, "Givy couldn't check your sign-in just now. Please try again in a moment.");
     if (!viewer) return plain(401, "Please sign in again to ask a question.");
     userId = viewer.userId;
     role = charityId ? await viewerRole(charityId) : null;

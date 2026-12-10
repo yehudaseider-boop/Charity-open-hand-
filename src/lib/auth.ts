@@ -6,6 +6,7 @@ import { legalConfig } from "@/config/legal";
 import { createClient } from "@/lib/supabase/server";
 import { currentNext } from "@/lib/current-path";
 import { SUPABASE_TIME_LIMIT_MS, withinTime } from "@/lib/supabase/timed-fetch";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 
 export type Viewer = {
   userId: string;
@@ -64,8 +65,17 @@ const verifiedSession = cache(async function verifiedSession() {
   const supabase = await createClient();
   // Within a time limit (a token that can't be checked in time counts as not checked, never as let through).
   const read = await withinTime(supabase.auth.getClaims(), SUPABASE_TIME_LIMIT_MS.page).catch(() => null);
-  return { supabase, claims: !read || read.error ? undefined : (read.data?.claims as Claims | undefined) };
+  // No answer at all (out of time, or the check itself failed) is not the same as a token that failed the check:
+  // getViewer shows Try again for it rather than "signed out" (load test 10/12/2026).
+  return { supabase, claims: !read || read.error ? undefined : (read.data?.claims as Claims | undefined), unchecked: !read || isBusy(read.error) };
 });
+
+/** Supabase's sign-in service couldn't answer (busy, down, out of reach, or asking us to slow down), as opposed to saying no. */
+function isBusy(error: unknown): boolean {
+  if (!error) return false;
+  const status = (error as { status?: unknown }).status;
+  return isAuthRetryableFetchError(error) || (typeof status === "number" && (status === 429 || status >= 500));
+}
 
 const usedPassword = (claims: Claims | undefined) => (claims?.amr ?? []).some((a) => a.method === "password");
 
@@ -81,7 +91,7 @@ export async function claimedUserId(): Promise<string | null> {
 
 /** The signed-in person and their roles, or null for a visitor. Looked up once per request. */
 export const getViewer = cache(async function getViewer(): Promise<Viewer | null> {
-  const { supabase, claims } = await verifiedSession();
+  const { supabase, claims, unchecked } = await verifiedSession();
   // The signed sign-in token first: its person lets their role, charities and agreement be read at the same time as
   // Supabase confirms the sign-in, instead of after it (24/11/2026). Nothing read is used until getUser has
   // confirmed the same person; the reads go through row-level security as that person either way.
@@ -89,8 +99,14 @@ export const getViewer = cache(async function getViewer(): Promise<Viewer | null
   // Within a time limit: no answer in time throws (the page shows Try again), never "signed out".
   const {
     data: { user },
+    error: userError,
   } = await withinTime(supabase.auth.getUser(), SUPABASE_TIME_LIMIT_MS.page);
+  // Load test 10/12/2026: with the sign-in service too busy to answer, a signed-in charity team was sent to sign in
+  // again. A busy or unreachable service is "try again" (the page's error screen), never "signed out".
+  if (isBusy(userError)) throw new Error("The sign-in couldn't be checked just now.");
   if (!user) return null;
+  // The token couldn't be checked in time: never let through, and never treated as signed out either.
+  if (!claims && unchecked) throw new Error("The sign-in couldn't be checked just now.");
   // Givezy signs people in with an emailed code only: a session started with a password is refused
   // (someone could have registered another person's email with a password before they ever signed in). A token that
   // can't be checked, or names someone else, is refused too: never let through on a failed check (review 24/11/2026).

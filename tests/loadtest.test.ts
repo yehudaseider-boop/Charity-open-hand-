@@ -2,7 +2,7 @@
  * The load test's safety checks and its signed test payload (scripts/loadtest/lib.mjs).
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { checkTarget, judge, verdictOf, parseDuration, plannedRequests, rateAt, signedWebhook, summarise } from "../scripts/loadtest/lib.mjs";
+import { checkTarget, judge, pageProblem, verdictOf, parseDuration, plannedRequests, rateAt, signedWebhook, summarise } from "../scripts/loadtest/lib.mjs";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
@@ -90,3 +90,21 @@ describe("load test review fixes (24/11/2026)", () => {
   });
 });
 
+
+describe("a page that answers 200 but isn't the page (03/12/2026)", () => {
+  // Cut from real pages served by the local production build, 10/12/2026.
+  const broken = 'nonce="x">self.__next_f.push([1,"2f:E{\\"digest\\":\\"132077757\\"}\\n"])</script>';
+  const toLogin = '<!--$!--><template data-dgst="NEXT_REDIRECT;replace;/login?next=%2Fx;307;"></template>';
+  const toLoginData = '2b:E{\\"digest\\":\\"NEXT_REDIRECT;replace;/login?next=%2Fx;307;\\"}';
+  it("finds a server error inside the page, in either form", () => {
+    expect(pageProblem("<html><body><h1>Donations</h1></body></html>")).toBe(null);
+    expect(pageProblem(broken)).toBe("broke_while_sending");
+    expect(pageProblem('<template data-dgst="2846213740"></template>')).toBe("broke_while_sending");
+    expect(pageProblem(toLogin + broken)).toBe("broke_while_sending");
+  });
+  it("tells a redirect or not-found inside the page apart from an error", () => {
+    expect(pageProblem(toLogin)).toBe("redirected_in_page");
+    expect(pageProblem(toLoginData)).toBe("redirected_in_page");
+    expect(pageProblem('<template data-dgst="NEXT_HTTP_ERROR_FALLBACK;404"></template>')).toBe("not_found_in_page");
+  });
+});

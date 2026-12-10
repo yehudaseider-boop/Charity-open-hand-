@@ -27,7 +27,7 @@
  * it only at a test site with a test database, never one holding real donors.
  */
 import { randomUUID } from "node:crypto";
-import { checkTarget, judge, parseDuration, plannedRequests, rateAt, signedWebhook, summarise, verdictOf } from "./lib.mjs";
+import { checkTarget, judge, pageProblem, parseDuration, plannedRequests, rateAt, signedWebhook, summarise, verdictOf } from "./lib.mjs";
 
 const HELP = `Usage: node scripts/loadtest/run.mjs --base-url <url> --allow-host <host> [--allow-host <host> ...] [options]
 
@@ -218,8 +218,11 @@ async function webhook() {
 async function page(paths) {
   const path = paths[Math.floor(Math.random() * paths.length)];
   const res = await fetch(origin + path, { headers: { cookie }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  await res.arrayBuffer().catch(() => null);
+  const html = await res.text().catch(() => null);
   const signedOut = res.status >= 300 && res.status < 400;
+  // A page can answer 200 and still break part-way (03/12/2026): read it, and count that as a failure.
+  const problem = res.status === 200 ? (html === null ? "cut_off" : pageProblem(html)) : null;
+  if (problem) return { status: res.status, ok: false, kind: problem };
   return { status: res.status, ok: res.status === 200, kind: signedOut ? "redirected_not_signed_in" : undefined };
 }
 

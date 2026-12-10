@@ -79,6 +79,23 @@ export function plannedRequests({ targetRate, rampSec, durationSec }) {
   return Math.round((targetRate * ramp) / 2 + targetRate * (durationSec - ramp));
 }
 
+/**
+ * What went wrong with a page that answered 200 anyway, or null when it is a real, whole page (local run, 03/12/2026:
+ * database errors on the dashboard were counted as successes). Next.js streams pages, so a part that fails after the
+ * page has started is sent as a "digest" inside it, either as React's data-dgst="..." or in the page's own data as
+ * E{\"digest\":\"...\"} (both seen on a real broken Donations page, 10/12/2026). A digest that starts with NEXT_ is
+ * Next.js's own redirect or not-found: also not the page being measured (a run that isn't signed in, or hasn't agreed
+ * to the Terms, sees every page "answer 200" with a redirect inside).
+ */
+export function pageProblem(html) {
+  const text = String(html);
+  const digests = [...text.matchAll(/data-dgst="([^"]*)"/g), ...text.matchAll(/E\{\\"digest\\":\\"([^"\\]*)/g)].map((m) => m[1]);
+  if (digests.some((d) => !d.startsWith("NEXT_"))) return "broke_while_sending";
+  if (digests.some((d) => d.startsWith("NEXT_REDIRECT"))) return "redirected_in_page";
+  if (digests.length) return "not_found_in_page";
+  return null;
+}
+
 export function percentile(sortedMs, p) {
   if (!sortedMs.length) return null;
   const i = Math.min(sortedMs.length - 1, Math.max(0, Math.ceil((p / 100) * sortedMs.length) - 1));

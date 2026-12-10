@@ -9,7 +9,13 @@ vi.mock("next/navigation", () => ({
     throw Object.assign(new Error("NEXT_REDIRECT"), { digest: `NEXT_REDIRECT;${to}`, to });
   },
 }));
-vi.mock("@/lib/auth", () => ({ getViewer: async () => ({ userId: "u1" }) }));
+let signIn: "ok" | "busy" = "ok";
+vi.mock("@/lib/auth", () => ({
+  getViewer: async () => {
+    if (signIn === "busy") throw new Error("The sign-in couldn't be checked just now.");
+    return { userId: "u1" };
+  },
+}));
 vi.mock("@/lib/rate-limit", () => ({
   hitRateLimit: async () => {
     if (limit === "broken") throw new Error("rate limit store down");
@@ -33,6 +39,7 @@ const go = async () => {
 };
 
 beforeEach(() => {
+  signIn = "ok";
   limit = false;
   started = 0;
 });
@@ -50,6 +57,11 @@ describe("paying a monthly donation with a new card", () => {
   it("a limit check that fails opens nothing and shows the plain 'try again' message", async () => {
     limit = "broken";
     vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await go()).toMatch(/x=error/);
+    expect(started).toBe(0);
+  });
+  it("the sign-in service too busy to answer opens nothing and says try again, not 'this link doesn't work'", async () => {
+    signIn = "busy";
     expect(await go()).toMatch(/x=error/);
     expect(started).toBe(0);
   });
