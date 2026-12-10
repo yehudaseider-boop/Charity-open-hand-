@@ -9,7 +9,7 @@ import { appealsThisMonth, listAppeals } from "@/lib/charity/appeals";
 import { carryOnLine, carryOnState, type CarryOnState } from "@/lib/charity/carry-on-sends";
 import { WHEN_GAVE_LABELS, audienceValue, keepingAudienceLabel, oneDonorLabel, parseAudience } from "@/lib/charity/appeals-rules";
 import { isErasedEmail } from "@/lib/charity/dashboard";
-import { loadDonors } from "@/lib/charity/dashboard-queries";
+import { loadDonor } from "@/lib/charity/dashboard-queries";
 import { assistantConfig } from "@/config/assistant";
 import { loadDraft } from "@/lib/assistant/drafts";
 import { loadCampaigns } from "@/lib/charity/campaign-queries";
@@ -37,7 +37,7 @@ export const metadata: Metadata = { title: "Email donors" };
  */
 /** The form's choice for one donor, from this charity's own list (read as the person); null when not there or erased. */
 async function oneDonorOption(charityId: string, donorId: string): Promise<{ value: string; label: string } | null> {
-  const d = (await loadDonors(charityId)).find((r) => r.donor_id === donorId);
+  const d = await loadDonor(charityId, donorId);
   if (!d || isErasedEmail(d.email)) return null;
   return { value: `donor:${d.donor_id}`, label: oneDonorLabel(d.display_name) };
 }

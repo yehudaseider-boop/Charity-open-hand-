@@ -2742,3 +2742,13 @@ minutes from one address are dropped; the first ones always get through.
 - **Speed (local, 10/12/2026, 3 000 made-up donors with 100 000 gifts, rolled back):** the database takes about as long as for the list (about 150 to 200 ms: building the list is most of it), but the answer is about 1.8 KB instead of about 1.1 MB, so the website no longer downloads and reads the whole list on each view.
 - **Order:** the code works before and after the migration. TEST with Yehuda's go; live with the other migrations at setup.
 - **Still to do:** the Overview's monthly donations; a single donor's page (and a few actions) still read the whole donor list to find one donor.
+
+## 10/12/2026: a single donor read on its own
+
+- **Why:** a donor's own page, the actions on it (add a note, erase, and so on) and "Email donors" opened for one donor each read the charity's whole donor list (about 1.1 MB for 3 000 made-up donors) and then picked out one donor.
+- **What:** `loadDonor` in `src/lib/charity/dashboard-queries.ts` asks the same `charity_donor_list` function for just that donor id and gets one row back. An id that isn't a proper id gets "not found" without asking the database, as before (it matched no donor). No migration.
+- **Access:** unchanged: the same function, so the same people are allowed and a viewer still doesn't see emails and phone numbers (`tests/donor-one-db.test.ts`).
+- **Speed:** the database still builds the list before picking the donor (about as long as before), but one row comes back instead of the whole list. A one-donor database function (a migration) would be needed to save the database's work too; not done, as these pages open one donor at a time.
+- **Same as before:** an id in capital letters still gives "not found" (the pages matched ids letter for letter; review 10/12/2026).
+- **Left as it is on purpose: the Overview's monthly donations.** They are one row per monthly donation (400 for the load-test charity, of which 300 active), and the trend worked out from them is fiddly. Moving it into the database would save little and risk changing the numbers.
+

@@ -15,7 +15,7 @@ vi.mock("@/lib/auth", () => ({ requireViewer: async () => ({ userId: "u1", isPla
 vi.mock("@/lib/charity/queries", () => ({ loadCharityForManager: async () => ({ charity: { id: C } }) }));
 vi.mock("@/lib/charity/team", () => ({ viewerCan: async () => true }));
 vi.mock("@/lib/charity/dashboard-queries", () => ({
-  loadDonors: async () => [{ donor_id: D, email: null, phone: null, display_name: "Thandi Mokoena", total_cents: 20000, donation_count: 1, first_paid_at: "2026-03-05T10:00:00Z", last_paid_at: "2026-03-05T10:00:00Z" }],
+  loadDonor: async () => ({ donor_id: D, email: null, phone: null, display_name: "Thandi Mokoena", total_cents: 20000, donation_count: 1, first_paid_at: "2026-03-05T10:00:00Z", last_paid_at: "2026-03-05T10:00:00Z" }),
   loadDonorPaidGifts: async () => [],
   loadCampaignTitles: async () => new Map(),
 }));

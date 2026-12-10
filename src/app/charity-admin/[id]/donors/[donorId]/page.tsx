@@ -6,7 +6,7 @@ import { Badge } from "@/components/badge";
 import { Card } from "@/components/card";
 import { requireViewer } from "@/lib/auth";
 import { ERASED_DONOR, donationStatus, isErasedEmail, shownEmail } from "@/lib/charity/dashboard";
-import { loadCampaignTitles, loadDonorPaidGifts, loadDonors } from "@/lib/charity/dashboard-queries";
+import { loadCampaignTitles, loadDonor, loadDonorPaidGifts } from "@/lib/charity/dashboard-queries";
 import { donorGiving, type GivingLine } from "@/lib/charity/donor-giving";
 import { lapsedDaysFor, listNotes, listReminders, listTags, tagsByDonor } from "@/lib/charity/donor-care";
 import { CARE_DONE, sortReminders } from "@/lib/charity/donor-care-rules";
@@ -38,7 +38,7 @@ export default async function DonorPage({ params, searchParams }: PageProps<"/ch
   // Notes, follow-ups, tags and thanking are for the roles that look after donors (team roles, 10/11/2026).
   const canCare = await viewerCan(id, "message");
   if (!/^[0-9a-f-]{36}$/i.test(donorId)) notFound();
-  const donor = (await loadDonors(id)).find((d) => d.donor_id === donorId);
+  const donor = await loadDonor(id, donorId);
   if (!donor) notFound();
 
   const supabase = await createClient();

@@ -10,6 +10,7 @@ import { isMissingFunctionNamed } from "./keeping-donors-queries";
 import { taxYearWithinTotal } from "./donor-view";
 import { receiptCounts } from "./insights";
 import { giftSourcesFromDatabase, type GiftSourceRow } from "./overview";
+import { isUuid } from "@/lib/ids";
 import { donorSummaryArgs, donorSummaryFromDatabase, summariseDonors, type DonorSummary } from "./donor-summary";
 
 /** Everything here is read as the signed-in person, so row-level security decides what comes back. */
@@ -128,6 +129,25 @@ export async function loadDonors(charityId: string): Promise<DonorRow[]> {
       .range(from, to) as unknown as PromiseLike<{ data: DonorRow[] | null; error: { message: string } | null; count?: number | null }>,
   );
   return rows.map((d) => ({ ...d, donation_count: n(d.donation_count), total_cents: n(d.total_cents) }));
+}
+
+/**
+ * One donor of this charity, as the donor list shows them (same access and contact rules), or null when they are not on
+ * it. Asks the database for that one row (10/12/2026) instead of reading the whole list to find them. The database still
+ * builds the whole list inside charity_donor_list before picking the donor; the saving is that one row comes back
+ * instead of all of them (a one-donor database function would be needed to save the database's work too). Null too for
+ * an id that isn't a uuid, without asking, and for an id that matches only when capitals are ignored: the pages matched
+ * ids letter for letter before, and their other lookups (tags, monthly status) are keyed in lower case.
+ */
+export async function loadDonor(charityId: string, donorId: string): Promise<DonorRow | null> {
+  if (!isUuid(donorId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("charity_donor_list", { p_charity_id: charityId }).eq("donor_id", donorId).limit(2);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as DonorRow[];
+  if (rows.length > 1) throw new Error("More than one donor came back for one id.");
+  const d = rows[0];
+  return d && d.donor_id === donorId ? { ...d, donation_count: n(d.donation_count), total_cents: n(d.total_cents) } : null;
 }
 
 /**

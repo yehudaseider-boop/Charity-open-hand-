@@ -4,7 +4,7 @@ import { requireViewer } from "@/lib/auth";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { isUuid } from "@/lib/ids";
 import { ERASED_DONOR, donationStatus, isDonationStatus, isErasedEmail, shownEmail } from "@/lib/charity/dashboard";
-import { loadCampaignTitles, loadDonorPaidGifts, loadDonors } from "@/lib/charity/dashboard-queries";
+import { loadCampaignTitles, loadDonor, loadDonorPaidGifts } from "@/lib/charity/dashboard-queries";
 import { loadMonthlyStatusByDonor } from "@/lib/charity/monthly-status";
 import { donorGiving } from "@/lib/charity/donor-giving";
 import { lapsedDaysFor, listNotes, listReminders, listTags, tagsByDonor } from "@/lib/charity/donor-care";
@@ -40,7 +40,7 @@ export async function peekDonor(charityId: string, donorId: string): Promise<Don
   // Throws unless the signed-in person (with their second step) manages this charity.
   await loadCharityForManager(charityId);
   if (!isUuid(donorId)) return null;
-  const donor = (await loadDonors(charityId)).find((d) => d.donor_id === donorId);
+  const donor = await loadDonor(charityId, donorId);
   if (!donor) return null;
   const supabase = await createClient();
   const [paid, titles, notes, reminders, tags, byDonor, lapsedDays, monthlyStatus, { data: recent }] = await Promise.all([
