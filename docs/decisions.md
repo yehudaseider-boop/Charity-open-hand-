@@ -2578,3 +2578,19 @@ minute, so a page making several calls ends in seconds; one answer goes back to 
 (Next.js's cached fetch didn't honour the abort signal) and ends as an "AbortError", so the database client doesn't
 retry it three more times. Measured locally with the database paused: pages now end in 3 to 15 s with their plain
 messages ("Something went wrong ... try again", "We're confirming your payment ... don't pay again").
+
+## 10/12/2026: our own crash reporting, and the security test in-house
+
+Yehuda (10/12/2026): "I would rather just look for a crash report tooo unless we can make our own one same goes for
+s security test we got the best tech guys at givezy". Decided:
+
+- **Crash reporting: build our own** (hardening plan weeks 3-4), on what we already pay for: a server-only table in
+  Supabase (row-level security on, no browser access), fed by the website's error pages, the server's request errors
+  and the phone app's error catcher, with personal details stripped (no names, emails, ID, tax or card numbers), and
+  an alert to Yehuda when something new breaks or the site is down. Limit, said plainly: a crash that closes the phone
+  app outright (below the app's own code) can't be caught without a paid crash service's phone library; those show
+  only in Apple's and Google's own crash reports. Needs one TEST database change, with Yehuda's go.
+- **Security test: in-house** (weeks 5-6), no outside company and no paid tool such as Strix. Done by a fresh session
+  that didn't build the code, with an attack checklist (sign-in, other people's data, money and receipts, uploads,
+  forged links, rate limits), each finding proved on the local copy, never on TEST's real accounts or the live site.
+  Noted for the record: an outside tester would bring people who didn't build it; Yehuda chose in-house.
