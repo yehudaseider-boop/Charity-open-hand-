@@ -2760,3 +2760,20 @@ minutes from one address are dropped; the first ones always get through.
 - **Opened by a link** (the website's "back to the app" after paying, a shared charity link, and so on): it never starts again, so the link isn't lost; it only downloads. So a donor coming back from paying sees the new version on the next plain open from the icon, not on that return.
 - **Cost:** a cold open on a poor network can wait up to about 4 seconds on the opening screen. Not in Expo Go, the browser preview, development runs, or after an emergency start (a newer version failed and the phone went back to the one before).
 - **Shipped as an app update, no new build.** The first time, a phone needs two opens: one to take this change, the next to use it. To check on a test phone before relying on it: a cold open with a newer update published, a cold open from the website's return link (lands on the right screen, no restart), a cold open from a reminder notification, and Wi-Fi off (opens within a few seconds).
+
+## 10/12/2026: free restore test, the database rebuilt from our files matches TEST
+
+- **Chosen:** Yehuda, 10/12/2026 evening ("Free copy, now"), changing the earlier "no local copy test" of the same day.
+  The paid Supabase "restore to a new project" stays pinned.
+- **What was tested:** whether the database can be rebuilt from the migration files in the repository alone. The
+  local database was rebuilt from them (`npm run db:reset`) and compared, object by object, with TEST (read-only queries):
+  every table with its columns, types, defaults and row-level security; every access rule; every database function
+  (its text and settings, who may run it); grants; triggers; indexes.
+- **Result:** the same, apart from one thing that is meant to differ. Tables 80 and 79, access rules 127 and 126,
+  indexes 199 and 196: the difference is exactly `launch_list` (migration `20261110000012`, deliberately never applied
+  to TEST) with its 1 rule and 3 indexes. Functions 99 and 99, grants 36 and 36, triggers 48 and 48. 24 functions
+  differed in their text only by comments and spacing (applied to TEST through the Supabase tools, which keep the text
+  slightly differently); with comments and spacing removed, all 24 match exactly.
+- **What this does not prove:** that the data itself can be brought back. There is no TEST database password here, so
+  no full data copy was made. That needs the paid Supabase restore (pinned, talk to Yossi) or a data copy with the
+  password, and must be done once on the live project before real donors (go-live checklist).
