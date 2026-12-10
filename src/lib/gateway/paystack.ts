@@ -411,6 +411,8 @@ export const paystackGateway: PaymentGateway = {
       // A refund Paystack couldn't pay out: the donor didn't get the money back (payment check, 10/12/2026). VERIFY the name.
       : body.event === "refund.failed" ? "refund_failed"
       : body.event === "charge.dispute.create" ? "dispute_opened"
+      // No lookupDispute here yet: a lost dispute is marked by itself only once Paystack's own word for "lost" is seen in
+      // test mode (10/12/2026, see the go-live list). Until then a person marks it in Admin, Payments.
       : body.event === "charge.dispute.resolve" ? "dispute_resolved"
       : "other";
     const isPayment = type === "payment_succeeded" || type === "payment_failed";

@@ -159,7 +159,7 @@ vi.mock("@/lib/donations/confirm", () => ({
   },
 }));
 
-const { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, handleDispute, handleRefund, recordPartialRefund, releaseDisputeHold, releaseMonthlyHold, reverseDonation } = await import("@/lib/donations/reverse");
+const { clearReceiptHold, closeHeldSplit, closeRefundedBeforeConfirm, handleDispute, handleRefund, lostDisputeGuards, recordPartialRefund, releaseDisputeHold, releaseMonthlyHold, reverseDonation } = await import("@/lib/donations/reverse");
 
 const gift = (over: Partial<Donation> = {}): Donation => ({
   id: "d1", gateway: "paystack", gateway_ref: "ref-1", status: "paid", amount_cents: 20_000, total_charged_cents: 20_000, refunded_cents: 0, receipt_hold: null, ...over,
@@ -623,5 +623,110 @@ describe("a held split payment refunded to the donor (code review 27/11/2026)", 
       expect(donations[0].status).toBe(status);
       expect(audits).toEqual([]);
     }
+  });
+});
+
+describe("a lost dispute the provider confirms is marked charged back by itself (Yehuda, 10/12/2026)", () => {
+  const lost = (over: Record<string, unknown> = {}) => ({ outcome: "lost" as const, reference: "ref-1", amountCents: 20_000, currency: "ZAR", word: "lost", ...over });
+
+  it("marks the gift charged back, withdraws its receipt, stops its monthly donation and tells the team once", async () => {
+    donations = [gift({ recurring_id: "rec1" })];
+    recurring = [{ id: "rec1", status: "active", authorization_encrypted: "enc" }];
+    receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
+    alerts.length = 0;
+    await handleDispute("paystack", "ref-1", "resolved", "lost", "evt", lost());
+    expect(donations[0].status).toBe("charged_back");
+    expect(notices).toEqual([["rcpt-1", "charged_back"]]);
+    expect(recurring[0].status).toBe("cancelled");
+    expect(alerts.map((a) => a.subject)).toEqual(["a payment dispute (chargeback) was lost"]);
+    expect(alerts[0].lines.join(" ")).not.toMatch(/stitch|paystack/i);
+    expect(audits.map((a) => a.action)).toContain("donation.dispute_lost_marked");
+  });
+
+  it("a repeat after a failed audit write finishes the job without telling the team to do it by hand (the lost email may come twice, never lost)", async () => {
+    alerts.length = 0;
+    auditFailsOn = "donation.dispute_lost_marked";
+    await expect(handleDispute("paystack", "ref-1", "resolved", "lost", "evt", lost())).rejects.toThrow(/Audit log/);
+    auditFailsOn = null;
+    await handleDispute("paystack", "ref-1", "resolved", "lost", "evt", lost());
+    expect(donations[0].status).toBe("charged_back");
+    expect(alerts.map((a) => a.subject)).toEqual(["a payment dispute (chargeback) was lost", "a payment dispute (chargeback) was lost"]);
+    expect(alerts[1].lines.join(" ")).toMatch(/already marked charged back/);
+    expect(alerts.flatMap((a) => a.lines).join(" ")).not.toMatch(/mark the gift charged back in Admin/);
+  });
+
+  it("a retry whose lookup fails still finishes withdrawing the receipt of a gift an earlier try marked (review 10/12/2026)", async () => {
+    // The first try marked the gift, then failed before the receipt was withdrawn.
+    donations = [gift({ status: "charged_back" })];
+    receiptLinks = [{ receipt_id: "rcpt-1", donation_id: "d1" }];
+    await handleDispute("paystack", "ref-1", "resolved", "lost", "evt", null);
+    expect(notices).toEqual([["rcpt-1", "charged_back"]]);
+    expect(donations[0].status).toBe("charged_back");
+  });
+
+  it("a gift already charged back whose dispute then closes as won: the team is asked to check it, nothing claims it was lost", async () => {
+    donations = [gift({ status: "charged_back" })];
+    alerts.length = 0;
+    await handleDispute("paystack", "ref-1", "resolved", "won", "evt", lost({ outcome: "other", word: "won" }));
+    expect(donations[0].status).toBe("charged_back");
+    expect(alerts.map((a) => a.subject)).toEqual(["a payment dispute (chargeback) was closed"]);
+    const words = alerts[0].lines.join(" ");
+    expect(words).toMatch(/Its outcome: won\. The gift is already marked charged back here/);
+    expect(words).toMatch(/marked charged back by mistake/);
+    expect(words).not.toMatch(/release the hold/);
+    expect(audits.filter((a) => a.action === "donation.charged_back").map((a) => a.details?.how)).toEqual(["finishing the follow-up of a gift already marked charged back"]);
+  });
+
+  it("the provider says lost but the gift isn't paid any more: left with a person, and the reason logged", async () => {
+    donations = [gift({ status: "refunded" })];
+    // (The guards refuse a refunded gift before any change is tried.)
+    await handleDispute("paystack", "ref-1", "resolved", "lost", "evt", lost());
+    expect(audits.find((a) => a.action === "donation.dispute_left_for_person")?.details).toMatchObject({ why: "gift_not_paid" });
+  });
+
+  const leftWithPerson: [string, ReturnType<typeof lost> | null, Partial<Donation>][] = [
+    ["not looked up", null, {}],
+    ["won", lost({ outcome: "other", word: "won" }), {}],
+    ["about another payment", lost({ reference: "ref-2" }), {}],
+    ["part of the amount", lost({ amountCents: 10_000 }), {}],
+    ["no amount", lost({ amountCents: null }), {}],
+    ["more than was charged", lost({ amountCents: 30_000 }), {}],
+    ["another currency", lost({ currency: "USD" }), {}],
+    ["no currency", lost({ currency: null }), {}],
+    ["a gift already refunded", lost(), { status: "refunded" }],
+    ["a gift with a part refund on it", lost(), { refunded_cents: 5_000 }],
+  ];
+  for (const [what, finding, over] of leftWithPerson) {
+    it(`is left with a person: ${what}`, async () => {
+      donations = [gift(over)];
+      const before = donations[0].status;
+      alerts.length = 0;
+      await handleDispute("paystack", "ref-1", "resolved", "lost", "evt", finding);
+      expect(donations[0].status).toBe(before);
+      expect(alerts.map((a) => a.subject)).toEqual(["a payment dispute (chargeback) was closed"]);
+      expect(alerts[0].lines.join(" ")).toMatch(/mark the gift charged back in Admin, Payments/);
+      if (finding) expect(audits.find((a) => a.action === "donation.dispute_left_for_person")?.details).toMatchObject({ reference: "ref-1" });
+    });
+  }
+
+  it("a lost dispute signed by another provider never touches the gift", async () => {
+    alerts.length = 0;
+    await handleDispute("stitch", "ref-1", "resolved", "lost", "evt", lost());
+    expect(donations[0].status).toBe("paid");
+    expect(alerts.map((a) => a.subject)).toEqual(["a payment dispute (chargeback) was closed"]);
+  });
+
+  it("an opened dispute is never marked, whatever the lookup says", async () => {
+    await handleDispute("paystack", "ref-1", "opened", null, "evt", lost());
+    expect(donations[0].status).toBe("paid");
+  });
+
+  it("the guards name why (a person reads it in the log)", () => {
+    const paid = { status: "paid", total_charged_cents: 20_000, refunded_cents: 0 };
+    expect(lostDisputeGuards(paid, "ref-1", lost())).toBe("ok");
+    expect(lostDisputeGuards({ ...paid, status: "charged_back" }, "ref-1", lost())).toBe("ok");
+    expect(lostDisputeGuards({ ...paid, status: "pending" }, "ref-1", lost())).toBe("gift_not_paid");
+    expect(lostDisputeGuards(paid, "ref-1", lost({ amountCents: 19_999 }))).toBe("not_whole_amount");
+    expect(lostDisputeGuards(paid, "ref-1", null)).toBe("not_looked_up");
   });
 });

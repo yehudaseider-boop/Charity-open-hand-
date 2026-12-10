@@ -62,3 +62,14 @@ describe("test gateway webhooks", () => {
     expect(e).toMatchObject({ type: "refund_processed", amountCents: 3240, currency: "ZAR" });
   });
 });
+
+describe("the test gateway's answer about a closed dispute (10/12/2026)", () => {
+  it("says lost only for a resolution of lost, with its amount, in rand; anything else is left with a person", async () => {
+    const { testGateway } = await import("@/lib/gateway/test-gateway");
+    const ev = (raw: unknown) => ({ eventId: "e", type: "dispute_resolved" as const, reference: "ref-1", raw });
+    expect(await testGateway.lookupDispute!(ev({ reference: "ref-1", amount: 5000, resolution: "lost" }))).toEqual({ outcome: "lost", reference: "ref-1", amountCents: 5000, currency: "ZAR", word: "lost" });
+    expect((await testGateway.lookupDispute!(ev({ reference: "ref-1", amount: 5000, resolution: "won" }))).outcome).toBe("other");
+    expect((await testGateway.lookupDispute!(ev({ reference: "ref-1", amount: 50.5, resolution: "lost" }))).amountCents).toBeNull();
+    expect(await testGateway.lookupDispute!(ev(null))).toMatchObject({ outcome: "other", reference: null, amountCents: null });
+  });
+});

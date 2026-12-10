@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PaymentGateway, ProviderPayment } from "@/lib/gateway";
 
 vi.mock("server-only", () => ({}));
-type Row = { gateway: string; gateway_ref: string; status: string; total_charged_cents: number; paid_at: string | null };
+type Row = { gateway: string; gateway_ref: string; status: string; total_charged_cents: number; paid_at: string | null; amount_cents?: number; givezy_cut_cents?: number; processing_charge_cents?: number; platform_fee_cents?: number; fee_vat_cents?: number };
 let rows: Row[] = [];
 let failRead = false;
 // A small stand-in for the database client: eq, in, gte, lt and limit over `rows`.
@@ -106,5 +106,43 @@ describe("the daily email's lines", () => {
     expect(lines).toHaveLength(12);
     expect(lines.at(-1)).toBe("- and 2 more");
     expect(reconcileLines({ failed: true })[0]).toMatch(/couldn't compare.*Nothing was changed/);
+  });
+});
+
+describe("the split amount check: what reached the charity's own account (Yehuda, 10/12/2026)", () => {
+  // R100 gift, R5 Givezy cut, R3.50 card charge the donor covered: the charity's line is R98.50 of R103.50 charged.
+  const split = (ref: string, status = "paid"): Row => ({ ...gift(ref, 10_350, status), amount_cents: 10_000, givezy_cut_cents: 500, processing_charge_cents: 350, platform_fee_cents: 0, fee_vat_cents: 0 });
+
+  it("is quiet when the provider's share for the charity matches ours, or when it doesn't report one", async () => {
+    rows = [split("a"), split("b"), split("c", "refunded")];
+    const r = await reconcileWithProvider(now, Infinity, gateway([
+      { reference: "a", amountCents: 10_350, currency: "ZAR", charityCents: 9_850 },
+      { reference: "b", amountCents: 10_350, currency: "ZAR" },
+      { reference: "c", amountCents: 10_350, currency: "ZAR", charityCents: 9_850 },
+    ]));
+    expect(r).toEqual({ checked: 3, differences: [] });
+  });
+
+  it("flags a different share, a warning only, in plain words in the daily email", async () => {
+    rows = [split("a")];
+    const r = await reconcileWithProvider(now, Infinity, gateway([{ reference: "a", amountCents: 10_350, currency: "ZAR", charityCents: 9_500 }]));
+    expect(r).toEqual({ checked: 1, differences: [{ reference: "a", problem: "different split", ourCents: 9_850, theirCents: 9_500 }] });
+    expect(rows[0].status).toBe("paid");
+    const words = reconcileLines(r).join(" ");
+    expect(words).toMatch(/a: the payment provider shows a different share for the charity \(Givezy expected R98\.50 for the charity, payment provider says R95\)/);
+    expect(words).toMatch(/Nothing was changed/);
+    expect(words).not.toMatch(/stitch|paystack/i);
+  });
+
+  it("a different total is reported once, as a different amount, not again as a different split", async () => {
+    rows = [split("a")];
+    const r = await reconcileWithProvider(now, Infinity, gateway([{ reference: "a", amountCents: 10_000, currency: "ZAR", charityCents: 9_000 }]));
+    expect(r).toEqual({ checked: 1, differences: [{ reference: "a", problem: "different amount", ourCents: 10_350, theirCents: 10_000 }] });
+  });
+
+  it("never compares an older gift with a platform fee on it (how it was split wasn't recorded)", async () => {
+    rows = [{ ...split("a"), platform_fee_cents: 300, total_charged_cents: 10_650 }];
+    const r = await reconcileWithProvider(now, Infinity, gateway([{ reference: "a", amountCents: 10_650, currency: "ZAR", charityCents: 1 }]));
+    expect(r).toEqual({ checked: 1, differences: [] });
   });
 });

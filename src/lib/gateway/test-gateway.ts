@@ -134,6 +134,21 @@ export const testGateway: PaymentGateway = {
     };
   },
 
+  /**
+   * The test gateway's answer about a closed dispute: what its own message said (it is its own record). A resolution
+   * of "lost" with an amount stands for a provider confirming the chargeback was lost.
+   */
+  async lookupDispute(event) {
+    const body = (event.raw ?? {}) as { reference?: string; amount?: number; resolution?: string };
+    return {
+      outcome: body.resolution === "lost" ? ("lost" as const) : ("other" as const),
+      reference: typeof body.reference === "string" ? body.reference : null,
+      amountCents: Number.isSafeInteger(body.amount) ? (body.amount as number) : null,
+      currency: "ZAR",
+      word: body.resolution ?? null,
+    };
+  },
+
   async createCharityAccount(req) {
     return { accountRef: `test_acct_${req.charityId.slice(0, 8)}` };
   },

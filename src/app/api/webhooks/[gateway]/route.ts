@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { confirmPayment } from "@/lib/donations/confirm";
 import { handleDispute, handleRefund } from "@/lib/donations/reverse";
+import type { DisputeFinding } from "@/lib/gateway/types";
 import { logAudit } from "@/lib/audit";
 import { gatewayForEvents } from "@/lib/gateway";
 import { alertGivezy } from "@/lib/ops/alert";
@@ -118,7 +119,18 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
     try {
       // The provider that signed the message: a gift paid through another provider is never touched (02/12/2026).
       if (event.type === "refund_processed") await handleRefund(gateway.name, event.reference, event.amountCents ?? null, eventRowId, event.currency ?? null);
-      else await handleDispute(gateway.name, event.reference, event.type === "dispute_opened" ? "opened" : "resolved", event.detail ?? null, eventRowId);
+      else {
+        // A closed dispute: ask the provider directly how it ended (only a provider whose wording is confirmed can).
+        // If that fails, it is left with a person, as before: never retried, never guessed (Yehuda, 10/12/2026).
+        let finding: DisputeFinding | null = null;
+        if (event.type === "dispute_resolved" && gateway.lookupDispute) {
+          finding = await gateway.lookupDispute(event).catch((e) => {
+            console.error(`[webhook] ${gateway.name} event ${event.eventId}: dispute outcome not looked up, left with a person`, e);
+            return null;
+          });
+        }
+        await handleDispute(gateway.name, event.reference, event.type === "dispute_opened" ? "opened" : "resolved", event.detail ?? null, eventRowId, finding);
+      }
     } catch (e) {
       console.error(`[webhook] ${gateway.name} event ${event.eventId} not finished`, e);
       return new NextResponse("Try again", { status: 500, headers: { "Retry-After": "60" } });

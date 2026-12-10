@@ -2,6 +2,7 @@ import "server-only";
 import { logAudit } from "@/lib/audit";
 import { confirmPayment } from "@/lib/donations/confirm";
 import { GatewayError, gatewayForEvents } from "@/lib/gateway";
+import type { DisputeFinding } from "@/lib/gateway/types";
 import { alertGivezy } from "@/lib/ops/alert";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyReceiptWithdrawn } from "@/lib/receipts/withdrawal-notice";
@@ -34,7 +35,7 @@ export type SameAmountRule = "refuse" | "allow" | "hold_if_by_hand";
  */
 export const RECEIPT_HOLD = { dispute: "dispute open", refundReview: "refund being reviewed" } as const;
 
-type Found = { id: string; status: string; amount_cents: number; total_charged_cents: number; gateway: string };
+type Found = { id: string; status: string; amount_cents: number; total_charged_cents: number; refunded_cents: number; gateway: string };
 
 /**
  * The gift a provider's message is about: matched on the provider AND its reference (the database keeps references
@@ -45,13 +46,13 @@ async function findByReference(gateway: string, reference: string): Promise<Foun
   const db = createAdminClient();
   const { data, error } = await db
     .from("donations")
-    .select("id, status, amount_cents, total_charged_cents, gateway")
+    .select("id, status, amount_cents, total_charged_cents, refunded_cents, gateway")
     .eq("gateway", gateway)
     .eq("gateway_ref", reference)
     .maybeSingle();
   if (error) throw error;
   if (data) {
-    return { id: data.id as string, status: data.status as string, amount_cents: Number(data.amount_cents), total_charged_cents: Number(data.total_charged_cents), gateway: String(data.gateway) };
+    return { id: data.id as string, status: data.status as string, amount_cents: Number(data.amount_cents), total_charged_cents: Number(data.total_charged_cents), refunded_cents: Number(data.refunded_cents ?? 0), gateway: String(data.gateway) };
   }
   const { data: other, error: otherError } = await db.from("donations").select("id, gateway").eq("gateway_ref", reference).limit(1).maybeSingle();
   if (otherError) throw otherError;
@@ -346,11 +347,30 @@ export async function handleRefund(gateway: string, reference: string | null, am
 }
 
 /**
- * A dispute (chargeback) opened or resolved: never changes a donation's status by itself, held for a person. An
+ * Why a closed dispute may (or may not) be marked charged back without a person. "ok" only when the provider, asked
+ * directly, says lost, about this same payment, for the whole amount charged in rand, and the gift is still paid (or
+ * already marked charged back by an earlier try) with nothing refunded on it. A part chargeback, another amount or currency, or a gift already changed stays with a person.
+ */
+export function lostDisputeGuards(d: Pick<Found, "status" | "total_charged_cents" | "refunded_cents">, reference: string, finding: DisputeFinding | null):
+  "ok" | "not_looked_up" | "not_lost" | "other_payment" | "not_whole_amount" | "not_rand" | "gift_not_paid" | "part_refunded" {
+  if (!finding) return "not_looked_up";
+  if (finding.outcome !== "lost") return "not_lost";
+  if (finding.reference !== reference) return "other_payment";
+  if (finding.currency !== "ZAR") return "not_rand";
+  if (finding.amountCents === null || finding.amountCents !== d.total_charged_cents) return "not_whole_amount";
+  // "charged_back": an earlier try marked it and failed before it finished; the repeat finishes the follow-up.
+  if (d.status !== "paid" && d.status !== "charged_back") return "gift_not_paid";
+  if (d.refunded_cents !== 0) return "part_refunded";
+  return "ok";
+}
+
+/**
+ * A dispute (chargeback) opened or resolved: held for a person, except a lost one the provider confirms directly
+ * (see lostDisputeGuards), which is marked charged back by itself (10/12/2026). An
  * opened dispute keeps the gift off s18A receipts until a person marks it charged back or releases the hold after
  * the dispute was won (each payment provider words the outcome its own way, so a person reads it).
  */
-export async function handleDispute(gateway: string, reference: string | null, stage: "opened" | "resolved", detail: string | null, eventRowId: string): Promise<void> {
+export async function handleDispute(gateway: string, reference: string | null, stage: "opened" | "resolved", detail: string | null, eventRowId: string, finding: DisputeFinding | null = null): Promise<void> {
   const found = reference ? await findByReference(gateway, reference) : null;
   if (found && "elsewhere" in found) {
     // Never holds a gift paid through another provider: logged for a person, and alerted below as unmatched.
@@ -374,6 +394,49 @@ export async function handleDispute(gateway: string, reference: string | null, s
       `The payment provider opened a dispute on payment ${reference ?? "(no reference)"}.${d ? " Any monthly donation it belongs to is paused." : " We could not match it to a donation."}`,
       "Answer it in the payment provider's dashboard before its deadline, with the charity's help if needed.",
     ]);
+  }
+  // A lost dispute is marked charged back by itself (Yehuda, 10/12/2026: "I don't see why not"), but only when every
+  // guard holds: the provider, asked directly, says it was lost; its record names this same payment; it took back the
+  // whole amount charged, in rand; and the gift is still paid with nothing refunded on it. Anything else is left with
+  // a person, as before. The team is told either way.
+  if (stage === "resolved" && d && reference) {
+    const why = lostDisputeGuards(d, reference, finding);
+    // Already charged back (an earlier try that failed part-way, or a person): the follow-up is finished again whatever
+    // this lookup says, so a withdrawn receipt or a stopped monthly donation is never left half done (review 10/12/2026:
+    // Admin's button only shows for a paid gift, so nobody could finish it by hand). Safe to repeat.
+    const alreadyMarked = d.status === "charged_back";
+    if (why === "ok" || alreadyMarked) {
+      const outcome = await reverseDonation(d.id, "charged_back", null, why === "ok" ? "the payment provider confirmed the dispute was lost" : "finishing the follow-up of a gift already marked charged back", { gateway });
+      if (why === "ok" && (outcome === "done" || outcome === "already")) {
+        // The team hears before the audit write, so a failed write and its retry can't lose it. A retry after a failure,
+        // or a second closing message for the same dispute, can send this a second time: harmless, and never lost.
+        await alertGivezy("a payment dispute (chargeback) was lost", [
+          `The payment provider confirmed the dispute on payment ${reference} was lost: the whole payment went back to the donor.`,
+          outcome === "done"
+            ? "We marked the gift charged back, so it no longer counts for the charity or the donor; any s18A receipt with it was withdrawn and the donor told, and any monthly donation it belongs to was stopped."
+            : "The gift was already marked charged back. We made sure any s18A receipt with it was withdrawn and the donor told, and any monthly donation it belongs to was stopped.",
+          "Nothing more to do here. If that looks wrong, check the dispute in the payment provider's dashboard.",
+        ]);
+        await logAudit({ actorUserId: null, action: "donation.dispute_lost_marked", entityType: "donation", entityId: d.id, details: { reference, outcome, amountCents: finding?.amountCents ?? null, word: finding?.word ?? null } });
+        return;
+      }
+      if (why === "ok") {
+        // The provider says lost, but the gift couldn't be changed (paid through another provider, or no longer paid).
+        await logAudit({ actorUserId: null, action: "donation.dispute_left_for_person", entityType: "donation", entityId: d.id, details: { reference, why: `not marked: ${outcome}`, word: finding?.word ?? null } });
+      } else if (outcome === "done" || outcome === "already") {
+        // Already charged back, and the provider didn't confirm a loss (it said won, or couldn't be asked): a person
+        // checks, since a chargeback marked by mistake can't be undone from Admin (review 10/12/2026).
+        await alertGivezy("a payment dispute (chargeback) was closed", [
+          `The payment provider closed the dispute on payment ${reference}. Its outcome: ${detail ?? finding?.word ?? "not given"}. The gift is already marked charged back here.`,
+          "If the dispute was lost, nothing more to do. If it was won, the charity kept the money and the gift was marked charged back by mistake: it can't be changed back in Admin, Payments, so reply to this email to have it corrected.",
+        ]);
+        await logAudit({ actorUserId: null, action: "donation.dispute_left_for_person", entityType: "donation", entityId: d.id, details: { reference, why: `already charged back, ${why}`, word: finding?.word ?? detail } });
+        return;
+      }
+    } else if (finding) {
+      // Looked up but not marked: kept for the person who checks it, with the reason.
+      await logAudit({ actorUserId: null, action: "donation.dispute_left_for_person", entityType: "donation", entityId: d.id, details: { reference, why, outcome: finding.outcome, word: finding.word, amountCents: finding.amountCents, currency: finding.currency } });
+    }
   }
   // A closed dispute needs a person too (payment check, 10/12/2026): until someone acts, a lost one still counts as paid
   // in the charity's totals and the donor's, and its gift stays off s18A receipts. The provider's own words are passed on.

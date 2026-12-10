@@ -2686,3 +2686,18 @@ minutes from one address are dropped; the first ones always get through.
   (nothing started from the app pays Givezy), and there are no real monthly donors yet, so nobody loses a choice they
   made.
 
+## 10/12/2026: a lost chargeback is marked by itself, with guards
+
+- **Decided:** Yehuda, 10/12/2026 ("I don't see why not, but you'll tell me").
+- **What:** when a dispute closes, the gateway adapter is asked directly how it ended (`lookupDispute`). The gift is marked charged back only when the provider says lost, names the same payment, took back the whole amount charged, in rand, and the gift is still paid with nothing refunded (`lostDisputeGuards` in `src/lib/donations/reverse.ts`). The usual follow-up runs: s18A receipt withdrawn and the donor told, monthly donation stopped. The team is emailed either way. A part chargeback, any other amount, a failed lookup or an unconfirmed word stays with a person, with the reason logged (`donation.dispute_left_for_person`).
+- **Why the guards:** a wrong automatic mark would withdraw a donor's s18A receipt and stop their monthly donation, so only an answer from the provider itself counts, never the webhook message alone, and never a guessed word.
+- **The test gateway:** its `lookupDispute` reads its own signed message, since it is its own record. That stands in for a real provider's lookup in tests only: it is refused on the live site (`src/lib/gateway/index.ts`).
+- **Repeats:** a gift already charged back has its follow-up finished again on any closing message, so a withdrawn receipt is never left half done. The "was lost" email can arrive twice after a failed try or a second closing message for the same dispute; that is accepted, as it is never lost.
+- **Not on yet:** the Paystack and Stitch adapters have no `lookupDispute` until each provider's test mode shows its real wording (see the go-live list). Until then nothing changes for them: a person marks a lost dispute in Admin, Payments.
+
+## 10/12/2026: the split amount check
+
+- **Decided:** Yehuda, 10/12/2026 (yes to the payment check's suggestion).
+- **What:** the daily comparison with the provider's payment list also compares the share the provider says reached the charity's own account (`ProviderPayment.charityCents`, before the provider's charge) with ours (`charityLine` in `src/lib/ops/reconcile.ts`: the gift less Givezy's cut, plus a card charge the donor covered). A difference is a warning in the daily email; nothing changes. Older gifts with a platform fee or VAT on them are not compared (how those were split was never recorded). A payment whose total already differs is reported once, as a different amount.
+- **Not on yet:** no adapter fills `charityCents` until the field is confirmed in the provider's test mode (see the go-live list). Nothing is guessed.
+

@@ -21,7 +21,10 @@ const alerts: { subject: string; lines: string[] }[] = [];
 vi.mock("@/lib/ops/alert", () => ({ alertGivezy: async (subject: string, lines: string[]) => (alerts.push({ subject, lines }), "sent") }));
 const completeWebhook = vi.fn(async (e: { type: string; reference: string | null }) => ({ ...e, type: "refund_processed", reference: "ref-1", amountCents: 5_000, currency: "ZAR", needsLookup: false, raw: { looked: "up" } }));
 const handleRefund = vi.fn(async (..._args: unknown[]) => {});
-vi.mock("@/lib/donations/reverse", () => ({ handleRefund: (...a: unknown[]) => handleRefund(...a), handleDispute: async () => {} }));
+const handleDispute = vi.fn(async (..._args: unknown[]) => {});
+vi.mock("@/lib/donations/reverse", () => ({ handleRefund: (...a: unknown[]) => handleRefund(...a), handleDispute: (...a: unknown[]) => handleDispute(...a) }));
+/** The provider's direct answer about a closed dispute (lookupDispute), or an outage. */
+const lookupDispute = vi.fn(async (_e: unknown): Promise<unknown> => ({ outcome: "lost", reference: "ref-1", amountCents: 5_000, currency: "ZAR", word: "lost" }));
 
 vi.mock("@/lib/donations/confirm", () => ({ confirmPayment: (ref: string) => confirmPayment(ref) }));
 vi.mock("@/lib/audit", () => ({ logAudit: async (e: unknown) => void audits.push(e) }));
@@ -35,6 +38,7 @@ vi.mock("@/lib/gateway", () => ({
       return needsLookup ? { eventId: body.id, type: lookupType, reference: null, needsLookup: true, raw: body } : { eventId: body.id, type: eventType, reference: body.reference, raw: body };
     },
     completeWebhook: (e: { type: string; reference: string | null }) => completeWebhook(e),
+    lookupDispute: (e: unknown) => lookupDispute(e),
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -230,5 +234,29 @@ describe("a refund that failed at the payment provider (code review 02/12/2026)"
     expect(alerts[0].subject).toBe("a refund failed at the payment provider");
     expect(alerts[0].lines.join(" ")).toMatch(/ref-1.*hasn't had the money back/);
     expect(alerts[0].lines.join(" ")).not.toMatch(/stitch|paystack/i);
+  });
+});
+
+describe("a closed dispute: the provider is asked how it ended (Yehuda, 10/12/2026)", () => {
+  it("passes the provider's answer on, and finishes the event", async () => {
+    eventType = "dispute_resolved";
+    expect((await deliver("evt-dr1")).status).toBe(200);
+    expect(lookupDispute).toHaveBeenCalledTimes(1);
+    expect(handleDispute).toHaveBeenLastCalledWith("test", "ref-1", "resolved", null, "row-evt-dr1", expect.objectContaining({ outcome: "lost", amountCents: 5_000 }));
+    expect(events.get("evt-dr1")?.processed_at).not.toBeNull();
+  });
+
+  it("an outage when asking leaves it with a person (no answer passed on), never retried or guessed", async () => {
+    eventType = "dispute_resolved";
+    lookupDispute.mockRejectedValueOnce(new Error("down"));
+    expect((await deliver("evt-dr2")).status).toBe(200);
+    expect(handleDispute).toHaveBeenLastCalledWith("test", "ref-1", "resolved", null, "row-evt-dr2", null);
+  });
+
+  it("an opened dispute is never looked up this way", async () => {
+    eventType = "dispute_opened";
+    lookupDispute.mockClear();
+    await deliver("evt-do1");
+    expect(lookupDispute).not.toHaveBeenCalled();
   });
 });

@@ -536,7 +536,8 @@ export function fingerprintsAlertLines(result: { converted: number; left: number
   return [];
 }
 
-const PROBLEM_WORDS: Record<"missing here" | "different amount" | "missing there", string> = {
+const PROBLEM_WORDS: Record<"missing here" | "different amount" | "missing there" | "different split", string> = {
+  "different split": "the payment provider shows a different share for the charity",
   "missing here": "the payment provider took it, but it isn't a paid gift on Givezy",
   "different amount": "a different amount",
   "missing there": "paid on Givezy, but the payment provider doesn't list it as taken",
@@ -551,7 +552,8 @@ export function reconcileLines(r: DailyChecks["reconciliation"]): string[] {
   if ("failed" in r) return ["We couldn't compare today's paid gifts with the payment provider's list. Nothing was changed. It tries again at the next daily run."];
   if ("notChecked" in r || !r.differences.length) return [];
   const shown = r.differences.slice(0, 10).map((d) => {
-    const amounts = d.problem === "different amount" ? ` (Givezy ${formatRand(d.ourCents ?? 0)}, payment provider ${d.theirCurrency ? `${foreignAmount(d.theirCents ?? 0)} ${d.theirCurrency}` : formatRand(d.theirCents ?? 0)})` : d.theirCents !== null ? ` (${formatRand(d.theirCents)})` : d.ourCents !== null ? ` (${formatRand(d.ourCents)})` : "";
+    const amounts = d.problem === "different split" ? ` (Givezy expected ${formatRand(d.ourCents ?? 0)} for the charity, payment provider says ${formatRand(d.theirCents ?? 0)})`
+      : d.problem === "different amount" ? ` (Givezy ${formatRand(d.ourCents ?? 0)}, payment provider ${d.theirCurrency ? `${foreignAmount(d.theirCents ?? 0)} ${d.theirCurrency}` : formatRand(d.theirCents ?? 0)})` : d.theirCents !== null ? ` (${formatRand(d.theirCents)})` : d.ourCents !== null ? ` (${formatRand(d.ourCents)})` : "";
     return `- ${d.reference}: ${PROBLEM_WORDS[d.problem]}${amounts}`;
   });
   const more = r.differences.length > 10 ? [`- and ${r.differences.length - 10} more`] : [];

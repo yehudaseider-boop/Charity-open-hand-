@@ -137,6 +137,23 @@ export type WebhookEvent = {
   raw: unknown;
 };
 
+/**
+ * How a closed dispute (chargeback) ended, as the payment provider says when asked directly (`lookupDispute`), never
+ * from the message alone (Yehuda, 10/12/2026: a lost one is marked charged back automatically, with guards).
+ * "lost": the provider says the money went back to the donor. Anything else, or a word not yet confirmed in the
+ * provider's test mode, is "other" and stays with a person.
+ */
+export type DisputeFinding = {
+  outcome: "lost" | "other";
+  /** Our reference for the disputed payment, as the provider's own record names it. */
+  reference: string | null;
+  /** What the provider took back from the charity, in cents, when it says. */
+  amountCents: number | null;
+  currency: string | null;
+  /** The provider's own word for the outcome, kept for the person who checks it. */
+  word: string | null;
+};
+
 export type CharityAccountRequest = {
   charityId: string;
   businessName: string;
@@ -240,6 +257,12 @@ export interface PaymentGateway {
    * when the gateway sends it again. Never lost, never counted twice.
    */
   completeWebhook?(event: WebhookEvent): Promise<WebhookEvent>;
+  /**
+   * Optional: ask the gateway directly how a closed dispute ended. Only a provider whose word for a lost dispute has
+   * been confirmed in its test mode has this; without it a closed dispute is always left with a person. An error is
+   * never retried for this: the dispute is then left with a person, as before.
+   */
+  lookupDispute?(event: WebhookEvent): Promise<DisputeFinding>;
   /** Register a charity's settlement bank account. Returns the gateway's reference. */
   createCharityAccount(req: CharityAccountRequest): Promise<{ accountRef: string }>;
   /**
@@ -267,8 +290,13 @@ export interface PaymentGateway {
   checkBankAccount?(req: BankAccountCheckRequest): Promise<BankAccountCheck>;
 }
 
-/** One payment as the gateway lists it: our reference, what it took in cents, and the currency. */
-export type ProviderPayment = { reference: string; amountCents: number; currency: string };
+/**
+ * One payment as the gateway lists it: our reference, what it took in cents, and the currency. `charityCents`: what
+ * the gateway says it sent to the charity's own account for it, before the gateway's own charge (the split amount
+ * check, Yehuda 10/12/2026). An adapter sets it only once that field is confirmed in the provider's test mode; left
+ * out, the split isn't compared.
+ */
+export type ProviderPayment = { reference: string; amountCents: number; currency: string; charityCents?: number | null };
 
 export class GatewayError extends Error {
   /** True when the gateway says it has no record of the reference (it never received the payment). */
