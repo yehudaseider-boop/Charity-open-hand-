@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser } from "playwright-core";
 import { cleanCode } from "../apps/mobile/src/lib/live-giving";
 import { SIGN_IN_CODE } from "../src/lib/sign-in-code";
-import { BROKEN, SITE, canSignIn, ensureRobot, freshSignIn, openBrowser, signedInCookies } from "./setup";
+import { BROKEN, SITE, canSignIn, ensureRobot, freshSignIn, openBrowser, passAgreeStep, signedInCookies } from "./setup";
 
 let browser: Browser;
 beforeAll(async () => {
@@ -43,13 +43,7 @@ describe.skipIf(!canSignIn)("signing in with the code Supabase really sends", ()
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`${SITE}/account`, { waitUntil: "networkidle" });
-    // A first sign-in asks to agree to the Terms once.
-    if (new URL(page.url()).pathname === "/agree") {
-      await page.locator('input[name="agree"]').check();
-      await page.locator('input[name="age"]').check();
-      await page.getByRole("button", { name: "Continue" }).click();
-      await page.waitForURL("**/account", { timeout: 20_000 });
-    }
+    await passAgreeStep(page);
     expect(new URL(page.url()).pathname).toBe("/account");
     const text = await page.locator("body").innerText();
     expect(text).not.toMatch(BROKEN);

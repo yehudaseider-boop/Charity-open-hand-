@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext } from "playwright-core";
 import { legalConfig } from "@/config/legal";
-import { BROKEN, ROBOT_EMAIL, SITE, canSignIn, charityId, charityViewerCookies, ensureRobot, openBrowser, removeRobotAuthenticators } from "./setup";
+import { BROKEN, ROBOT_EMAIL, SITE, canSignIn, charityId, charityViewerCookies, ensureRobot, openBrowser, passAgreeStep, removeRobotAuthenticators } from "./setup";
 
 let browser: Browser;
 let context: BrowserContext;
@@ -33,13 +33,7 @@ async function open(path: string) {
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`${path}: ${e.message}`));
   const res = await page.goto(`${SITE}${path}`, { waitUntil: "networkidle" });
-  // A first sign-in asks to agree to the Terms once.
-  if (new URL(page.url()).pathname === "/agree") {
-    await page.locator('input[name="agree"]').check();
-    await page.locator('input[name="age"]').check();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.waitForLoadState("networkidle");
-  }
+  await passAgreeStep(page);
   const text = await page.locator("body").innerText();
   const where = new URL(page.url()).pathname;
   await page.close();

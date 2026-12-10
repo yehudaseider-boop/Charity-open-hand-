@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext } from "playwright-core";
-import { BROKEN, SITE, canSignIn, charityViewerCookies, ensureRobot, openBrowser, removeRobotAuthenticators } from "./setup";
+import { BROKEN, SITE, canSignIn, charityViewerCookies, ensureRobot, openBrowser, passAgreeStep, removeRobotAuthenticators } from "./setup";
 
 const SLUG = "load-test-charity";
 /** Slower than this is a problem a charity would feel. */
@@ -71,6 +71,7 @@ describe.skipIf(!canSignIn)("the charity dashboard with 3 000 donors and 20 000 
       // one slow trip across the internet is not the page's speed either (19/11/2026, Yehuda: the same page measured
       // 2.9 s and 6.4 s on two runs with no change). The limit itself stays at 6 seconds.
       await page.goto(`${SITE}/charity-admin/${id}${path}`, { waitUntil: "networkidle" });
+      await passAgreeStep(page);
       let ms = Infinity;
       let res = null;
       for (let i = 0; i < 2; i++) {

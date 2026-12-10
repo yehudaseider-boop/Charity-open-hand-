@@ -13,7 +13,7 @@
  */
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { chromium, type Browser } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { totpCode } from "./totp";
 
 export const SITE = (process.env.E2E_SITE ?? "https://test.givezy.co.za").replace(/\/+$/, "");
@@ -118,6 +118,21 @@ export async function signedInCookies(code?: string): Promise<{ cookies: SiteCoo
 
 export async function openBrowser(): Promise<Browser> {
   return chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+}
+
+/**
+ * Signed-in pages send a person to /agree once for each new version of the Terms (src/lib/policy.ts). The robot
+ * agrees there and waits until it has left the page. 10/12/2026: the Terms changed on 09/12 and the nightly
+ * checks failed, one test because it read the address before the page had moved on, the size test because it
+ * never agreed at all.
+ */
+export async function passAgreeStep(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname !== "/agree") return;
+  await page.locator('input[name="agree"]').check();
+  await page.locator('input[name="age"]').check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL((u) => u.pathname !== "/agree", { timeout: 20_000 });
+  await page.waitForLoadState("networkidle");
 }
 
 /** Text that means a page failed to load what it should, on any page (our "couldn't load" and error screens). */

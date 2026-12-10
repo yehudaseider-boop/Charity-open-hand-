@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { APPLY_ROBOT_CHARITY, APPLY_ROBOT_EMAIL, BROKEN, SITE, applyRobotDraft, canSignIn, charityViewerCookies, ensureRobot, openBrowser, removeRobotAuthenticators } from "./setup";
+import { APPLY_ROBOT_CHARITY, APPLY_ROBOT_EMAIL, BROKEN, SITE, applyRobotDraft, canSignIn, charityViewerCookies, ensureRobot, openBrowser, passAgreeStep, removeRobotAuthenticators } from "./setup";
 
 let browser: Browser;
 let context: BrowserContext;
@@ -18,14 +18,8 @@ let id = "";
 const errors: string[] = [];
 const step = (key: string) => `${SITE}/charity-admin/${id}/application?step=${key}`;
 
-/** First sign-in asks to agree to the Terms once. */
-async function passAgree() {
-  if (new URL(page.url()).pathname !== "/agree") return;
-  await page.locator('input[name="agree"]').check();
-  await page.locator('input[name="age"]').check();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForLoadState("networkidle");
-}
+/** First sign-in, and each new version of the Terms, asks to agree once. */
+const passAgree = () => passAgreeStep(page);
 
 /**
  * Presses a save button and waits for the server's answer (a server action posts without loading a new page), then
