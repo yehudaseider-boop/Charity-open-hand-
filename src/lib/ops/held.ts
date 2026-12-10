@@ -22,5 +22,7 @@ export const heldLabel: Record<string, string> = {
   "monthly.waiting_on_provider": "A monthly collection is still waiting for the payment provider after 48 hours: nothing more is charged for that monthly donation until it is settled. Check it at the payment provider",
   "receipt.withdrawal_notice_failed": "The email telling a donor their s18A receipt was withdrawn didn't go: send it again from s18A receipts, Withdrawn",
   "receipt.withdrawal_notice_unknown": "The email telling a donor their s18A receipt was withdrawn was cut off and may not have arrived: ask the donor, then send it again from s18A receipts, Withdrawn",
+  "donation.reversal_notice_failed": "The email telling a donor their gift was refunded or charged back didn't go. Most are tried again each day for a week; one that failed before it could be recorded is not, so check the audit log for why and ask the charity to tell the donor",
+  "donation.reversal_notice_unknown": "The email telling a donor their gift was refunded or charged back was cut off and may not have arrived. It is not sent again by itself: ask the charity to check with the donor",
   "receipt.needs_reissue": "An issued s18A receipt includes a refunded or charged-back donation: void and re-issue it",
 };

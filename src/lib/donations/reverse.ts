@@ -6,6 +6,7 @@ import type { DisputeFinding } from "@/lib/gateway/types";
 import { alertGivezy } from "@/lib/ops/alert";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyReceiptWithdrawn } from "@/lib/receipts/withdrawal-notice";
+import { notifyReversal } from "./reversal-notice";
 import { DISPUTE_HELD_REASON } from "./monthly-reasons";
 
 /**
@@ -67,7 +68,7 @@ const isFound = (x: Awaited<ReturnType<typeof findByReference>>): x is Found => 
  * "wrong_gateway" is returned and it is logged for a person (code review 02/12/2026). Left out only when a person
  * marks the gift in Admin, Payments.
  */
-export async function reverseDonation(donationId: string, kind: ReverseKind, actorUserId: string | null, how: string, from?: { gateway: string }): Promise<ReverseOutcome> {
+export async function reverseDonation(donationId: string, kind: ReverseKind, actorUserId: string | null, how: string, from?: { gateway: string }, opts: { receiptJustWithdrawn?: boolean } = {}): Promise<ReverseOutcome> {
   const db = createAdminClient();
   const now = new Date().toISOString();
   const q = db
@@ -95,7 +96,10 @@ export async function reverseDonation(donationId: string, kind: ReverseKind, act
   // A chargeback disputes the authority to charge the card, so a monthly donation paid with it stops
   // and the card is dropped: every further collection would be another chargeback.
   if (kind === "charged_back") await stopMonthlyFor(donationId, actorUserId, "the payment was charged back");
-  await withdrawReceiptsFor(donationId, actorUserId, kind, `a donation on it was ${kind === "refunded" ? "refunded" : "charged back"}`);
+  const withdrew = await withdrawReceiptsFor(donationId, actorUserId, kind, `a donation on it was ${kind === "refunded" ? "refunded" : "charged back"}`);
+  // The donor is told once (10/12/2026), after the receipt and monthly follow-up so the email can say what happened to
+  // them. Also on a repeat: an earlier try may have stopped before it. Never throws.
+  await notifyReversal(donationId, kind, { receiptWithdrawn: withdrew || Boolean(opts.receiptJustWithdrawn) });
   return outcome;
 }
 
@@ -104,10 +108,12 @@ export async function reverseDonation(donationId: string, kind: ReverseKind, act
  * it can no longer be downloaded, emailed or shown as valid; a person then issues the corrected one (the
  * donor's other gifts go back on the charity's receipts list, as after any withdrawal). Safe to repeat.
  */
-async function withdrawReceiptsFor(donationId: string, actorUserId: string | null, kind: ReverseKind | "partly_refunded", what: string, issuedBefore?: string): Promise<void> {
+/** Returns whether this call withdrew a receipt (its donor was then sent the withdrawal email). */
+async function withdrawReceiptsFor(donationId: string, actorUserId: string | null, kind: ReverseKind | "partly_refunded", what: string, issuedBefore?: string): Promise<boolean> {
   const db = createAdminClient();
   const { data: links, error: linkError } = await db.from("s18a_receipt_donations").select("receipt_id, s18a_receipts!inner(status, issued_at)").eq("donation_id", donationId).eq("s18a_receipts.status", "issued");
   if (linkError) throw linkError;
+  let withdrew = false;
   for (const l of links ?? []) {
     // A receipt issued after the refund was recorded already shows what is left of the gift: it stays (review
     // 20/11/2026: a repeated refund event, or a receipt issued in between, would otherwise void a correct receipt).
@@ -125,10 +131,14 @@ async function withdrawReceiptsFor(donationId: string, actorUserId: string | nul
     // shown on Admin, s18A receipts with "Send the email again"; it never undoes the withdrawal. Straight after the
     // void, before the audit writes (code review 02/12/2026): a failed audit write would otherwise lose it, since a
     // retry finds the receipt already withdrawn. A crash in between shows on the Withdrawn tab as "not emailed".
-    if (voided?.length) await notifyReceiptWithdrawn(l.receipt_id as string, kind);
+    if (voided?.length) {
+      withdrew = true;
+      await notifyReceiptWithdrawn(l.receipt_id as string, kind);
+    }
     await logAudit({ actorUserId, action: "receipt.voided", entityType: "s18a_receipt", entityId: l.receipt_id as string, details: { reason, donationId, kind } });
     await logAudit({ actorUserId, action: "receipt.needs_reissue", entityType: "s18a_receipt", entityId: l.receipt_id as string, details: { donationId, kind } });
   }
+  return withdrew;
 }
 
 /**
@@ -150,14 +160,21 @@ export async function recordPartialRefund(donationId: string, amountCents: numbe
   }
   // Also on a repeat: an earlier try may have stopped before the receipt was withdrawn. Only receipts issued before
   // this refund was recorded are withdrawn: one issued since already counts what is left.
-  const { data: refundRow, error: refundError } = await db.from("donation_refunds").select("created_at").eq("source", source).maybeSingle();
+  const { data: refundRow, error: refundError } = await db.from("donation_refunds").select("id, created_at").eq("source", source).maybeSingle();
   if (refundError) throw refundError;
-  await withdrawReceiptsFor(donationId, actorUserId, "partly_refunded", "part of a donation on it was refunded", (refundRow?.created_at as string | undefined) ?? new Date().toISOString());
+  const withdrew = await withdrawReceiptsFor(donationId, actorUserId, "partly_refunded", "part of a donation on it was refunded", (refundRow?.created_at as string | undefined) ?? new Date().toISOString());
   const { data: row, error: readError } = await db.from("donations").select("status, amount_cents, refunded_cents, total_charged_cents").eq("id", donationId).maybeSingle();
   if (readError) throw readError;
-  if (row && row.status === "paid" && Number(row.refunded_cents) === Number(row.amount_cents) && Number(row.total_charged_cents) === Number(row.amount_cents)) {
-    await reverseDonation(donationId, "refunded", actorUserId, "the whole gift was refunded in parts");
+  const wholeByParts = row && Number(row.refunded_cents) === Number(row.amount_cents) && Number(row.total_charged_cents) === Number(row.amount_cents);
+  if (wholeByParts && row.status === "paid") {
+    await reverseDonation(donationId, "refunded", actorUserId, "the whole gift was refunded in parts", undefined, { receiptJustWithdrawn: withdrew });
+  } else if (wholeByParts && row.status === "refunded") {
+    // A repeat after an earlier try marked the gift refunded but stopped before the email (review 10/12/2026): the
+    // full refund email still goes, once.
+    await notifyReversal(donationId, "refunded", { receiptWithdrawn: withdrew });
   }
+  // The donor is told about this part (10/12/2026); skipped by itself when it refunded the whole gift. Never throws.
+  if (refundRow?.id) await notifyReversal(donationId, `part:${refundRow.id as string}`, { receiptWithdrawn: withdrew });
   return outcome;
 }
 

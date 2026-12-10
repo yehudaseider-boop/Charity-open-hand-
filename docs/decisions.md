@@ -2799,3 +2799,35 @@ back into the app works, and the dashboard's figures agree after a refund. Fixed
 
 Left for Yehuda (go-live checklist, refunds decision): an email when a gift is refunded or charged back before any
 s18A receipt was issued, and when a chargeback stops a monthly donation.
+
+## 10/12/2026: the donor is told when a gift is refunded or charged back
+
+Yehuda: "Yes" to one short, plain email each time. Before this, a refunded or charged-back gift with no issued s18A
+receipt simply dropped out of the donor's giving, tax pack and the app's goal, and a monthly donation stopped by a
+chargeback vanished, with nothing said.
+
+- **Three emails, one per event.** "Your donation to {charity} was refunded"; "Part of your donation to {charity} was
+  refunded" (the part, and what still counts); "Your payment to {charity} was reversed" (the bank reversed it, a
+  chargeback). Each gives the amount and date, says whether it still counts towards their giving and s18A receipt (only
+  if they asked for one), and who to ask: the charity's contact phone and email, or Givezy's help address. Replies go to
+  the charity. No payment provider is named, and nothing is promised about when money reaches their account beyond
+  "depends on your bank". A chargeback that stopped a monthly donation says so, says nothing more will be collected,
+  and links to the charity's page to start again.
+- **Never twice.** One row per gift and event in a server-only table (`donation_reversal_notices`, migration
+  `20261210000008`), claimed before sending, so repeats of a provider message, a person and the provider at the same
+  moment, or a retry after a failure send once. Each part refund has its own row. The part that refunds the whole gift
+  sends the full refund email, not a part one.
+- **Not sent** for a gift recorded by hand (not paid online), to an erased donor, or when this same refund or
+  chargeback withdrew an issued s18A receipt: that donor already gets the withdrawal email. Exception: a chargeback
+  that also stopped a monthly donation, which the withdrawal email doesn't mention. (Review 10/12/2026: an earlier
+  withdrawal, from an earlier part refund, no longer holds a later email back.)
+- **A failed send is tried again**: on a repeat of the same refund, and by the daily job for a week. One cut off
+  part-way (it may have arrived) is never sent again by itself. Failures show on Admin, Payments and in the daily
+  email. Admin's Mark refunded, Mark charged back and Record part refund now say the donor is emailed.
+- **Parts that refund the whole gift** say "has now been refunded in full", never "the other R0 still counts", also
+  when a card charge on top keeps the gift marked paid.
+- **Never stops the refund itself.** Any failure is recorded (sent, skipped, failed, or unknown if cut off part-way)
+  and in the audit log; the refund or chargeback is already saved before the email is tried. Until the migration is on
+  a database, nothing is sent and nothing breaks.
+- Migration `20261210000008_donation_reversal_notices.sql` needs Yehuda's go for TEST; live with its own yes. The code
+  works before it (sends nothing).

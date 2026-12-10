@@ -10,6 +10,7 @@ import { retryReceiptEmail } from "@/lib/receipts/email-retry";
 import { auditRetry, recordFailedConfirmations, runEmailRetries, supabaseRetryStore, type RetryHandler, type RetrySummary } from "@/lib/email/retry";
 import { emailIsOn, RETRY_DELAYS_HOURS, retryDigestLines, type RetryKind } from "@/lib/email/retry-plan";
 import { heldLabel } from "./held";
+import { retryReversalNotices } from "@/lib/donations/reversal-notice";
 import { changesOutsideWebsite, outsideWebsiteLines, WEBSITE_SAVE_WINDOW_MS, type AuditRow } from "@/lib/charity/profile-changes";
 import { formatRand } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
@@ -434,8 +435,10 @@ async function retryImportantEmails(db: ReturnType<typeof createAdminClient>, no
       console.error("[daily] trying failed emails again did not run", e);
       out.emailRetries = { resent: 0, skipped: 0, gone: 0, failedAgain: 0, gaveUp: 0, expired: 0, unknown: 0, broken: true };
     }
+    // Refund and chargeback emails to donors that surely didn't go (10/12/2026): tried again each day for a week. A
+    // failure again is in the audit log, so it shows on Admin, Payments and in this email. Never throws.
+    if (Date.now() < deadline) await retryReversalNotices(deadline);
   }
-
 }
 
 /**

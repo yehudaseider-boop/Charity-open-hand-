@@ -244,8 +244,8 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
               {donationId && state === "paid" ? (
                 <div className="flex flex-wrap gap-3 pt-1 text-xs">
                   <span className="text-muted">Donation {donationId.slice(0, 8)}</span>
-                  <ButtonForm action={markDonation.bind(null, donationId, "refunded")} label="Mark refunded" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation refunded? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the refund." />
-                  <ButtonForm action={markDonation.bind(null, donationId, "charged_back")} label="Mark charged back" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation charged back? It stops counting for the charity and on s18A receipts. Only do this once the gateway shows the dispute was lost." />
+                  <ButtonForm action={markDonation.bind(null, donationId, "refunded")} label="Mark refunded" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation refunded? It stops counting for the charity and on s18A receipts, and the donor is emailed that it was refunded. Only do this once the gateway shows the refund." />
+                  <ButtonForm action={markDonation.bind(null, donationId, "charged_back")} label="Mark charged back" what={`donation ${donationId.slice(0, 8)}`} confirmText="Mark this donation charged back? It stops counting for the charity and on s18A receipts, a monthly donation paid with it stops, and the donor is emailed. This can't be taken back. Only do this once the gateway shows the dispute was lost." />
                   {a.action === "donation.dispute_opened" || a.action === "donation.dispute_resolved" ? (
                     <ButtonForm action={releaseHold.bind(null, donationId)} label="Dispute won: release the hold" what={`on donation ${donationId.slice(0, 8)}`} confirmText="Release the hold this dispute put on the donation? It goes back on the charity's s18A receipts, and the donor may resume a monthly donation it paused. Only do this once the gateway shows the dispute was won." />
                   ) : null}
@@ -404,7 +404,7 @@ function PartRefundForm({ donationId, leftCents, recorded }: { donationId: strin
       action={recordPartRefund.bind(null, donationId, randomUUID())}
       submitLabel="Record part refunded"
       pendingLabel="Saving…"
-      confirm="Record this part of the gift as refunded? It comes off the s18A receipt and can't be taken back here. Only do this once the gateway shows the refund."
+      confirm="Record this part of the gift as refunded? It comes off the s18A receipt, the donor is emailed, and it can't be taken back here. Only do this once the gateway shows the refund."
       className="w-full max-w-sm"
     >
       <div className="text-xs">
