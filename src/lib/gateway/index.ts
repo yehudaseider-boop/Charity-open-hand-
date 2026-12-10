@@ -6,6 +6,7 @@ import type { PaymentGateway } from "./types";
 
 export type { PaymentGateway } from "./types";
 export { GatewayError, isGatewayDecline, isGatewayRefusal } from "./types";
+export type { ProviderPayment } from "./types";
 
 /** The gateway in use, chosen by the PAYMENT_GATEWAY environment variable. */
 export function getGateway(): PaymentGateway {

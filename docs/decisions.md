@@ -2597,3 +2597,24 @@ s security test we got the best tech guys at givezy". Decided:
   (`docs/security-test-outside-ai-brief.md`) separately, plus decoy bugs planted to grade every tester, plus free
   scanners (OWASP ZAP, Semgrep).
   Noted for the record: an outside tester would bring people who didn't build it; Yehuda chose in-house.
+
+## 10/12/2026: money and data audit (hardening weeks 2-3)
+
+Two fresh-eyes audits, money and data, found nothing blocking. Fixed the same day (local, tests added):
+
+- **Logs**: database errors can carry a donor's details ("Failing row contains ..."). Since 10/12/2026 the server hides
+  those parts of every logged error and warning (`src/lib/log-scrub.ts`, started from `src/instrumentation.ts`).
+- **A refund that fails at the payment provider** now emails Givezy (it was ignored), and so does **a dispute that is
+  closed**, with its outcome. Neither changes a gift by itself: a person decides.
+- **Nightly comparison with the payment provider** (`src/lib/ops/reconcile.ts`, part of the daily checks): our paid
+  gifts from about the last 3 days against the provider's own list of successful payments. Differences go in the daily
+  email; nothing is changed. Paystack only for now.
+- **Database rules** (migration `20261210000001`, local until Yehuda's go for TEST): a gift goes on an s18A receipt
+  only if it is paid, asked for one, has the receipt's charity, donor and tax year, and isn't on another issued receipt;
+  a new receipt's amount must equal what is left of its gifts; a gift moved to refunded or charged back must carry the
+  date; the part-refunded total changes only through `record_partial_refund`; a bank account change and its audit
+  entry are saved in one step; and the daily email counts issued receipts still showing a gift refunded since.
+  Withdrawing a receipt when its gift is refunded stays in the app, which also emails the donor once.
+- **Left for Yehuda** (on the go-live checklist): marking a lost chargeback automatically, checking the split amount on
+  each payment, and whether older monthly donations keep the contribution now that contributions are off.
+

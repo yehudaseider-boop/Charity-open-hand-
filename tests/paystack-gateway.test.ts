@@ -253,6 +253,9 @@ describe("webhook signature", () => {
     expect(await paystackGateway.parseWebhook(opened, headers(sign(opened)))).toMatchObject({ type: "dispute_opened", reference: base.reference });
     const resolved = JSON.stringify({ event: "charge.dispute.resolve", data: { id: 9, resolution: "declined", transaction: { reference: base.reference } } });
     expect(await paystackGateway.parseWebhook(resolved, headers(sign(resolved)))).toMatchObject({ type: "dispute_resolved", reference: base.reference, detail: "declined" });
+    // A refund Paystack couldn't pay out is recorded and alerted, never ignored (payment check, 10/12/2026).
+    const failed = JSON.stringify({ event: "refund.failed", data: { id: 11, amount: "18000", currency: "ZAR", transaction_reference: base.reference } });
+    expect(await paystackGateway.parseWebhook(failed, headers(sign(failed)))).toMatchObject({ type: "refund_failed", reference: base.reference, amountCents: 18000, currency: "ZAR" });
     // An event naming no id or reference is told apart by its body's fingerprint, never one fixed key.
     const bare1 = JSON.stringify({ event: "refund.processed", data: { amount: 100 } });
     const bare2 = JSON.stringify({ event: "refund.processed", data: { amount: 200 } });
@@ -407,6 +410,29 @@ describe("split payments never quietly drop the charity", () => {
       }),
     ).rejects.toBeInstanceOf(GatewayError);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the list of successful payments, for the daily comparison (payment check, 10/12/2026)", () => {
+  function pages(...answers: Record<string, unknown>[][]) {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      calls.push({ url: url.replace("https://api.paystack.co", ""), body: null });
+      return new Response(JSON.stringify({ status: true, data: answers[n++] ?? [] }), { status: 200 });
+    }));
+  }
+  it("asks for successful payments in the window, page by page, and keeps reference, cents and currency", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ reference: `r${i}`, amount: 3000, currency: "ZAR", status: "success" }));
+    pages(full, [{ reference: "last", amount: "125000", currency: "ZAR", status: "success" }, { reference: "odd", amount: 500, status: "reversed" }, { amount: 1 }]);
+    const out = await paystackGateway.listSuccessfulPayments!({ from: "2026-12-07T04:15:00.000Z", to: "2026-12-10T04:15:00.000Z" });
+    expect(out).toHaveLength(101);
+    expect(out.at(-1)).toEqual({ reference: "last", amountCents: 125000, currency: "ZAR" });
+    expect(calls[0].url).toBe("/transaction?status=success&from=2026-12-07T04%3A15%3A00.000Z&to=2026-12-10T04%3A15%3A00.000Z&perPage=100&page=1");
+    expect(calls[1].url).toContain("page=2");
+  });
+  it("never returns part of the list: out of time is an error, not a short list", async () => {
+    pages(Array.from({ length: 100 }, (_, i) => ({ reference: `r${i}`, amount: 3000, status: "success" })));
+    await expect(paystackGateway.listSuccessfulPayments!({ from: "a", to: "b", deadline: Date.now() - 1 })).rejects.toBeInstanceOf(GatewayError);
   });
 });
 

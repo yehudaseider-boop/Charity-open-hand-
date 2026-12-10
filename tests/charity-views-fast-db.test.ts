@@ -36,12 +36,12 @@ async function charity() {
   );
   return id as string;
 }
-async function gift(c: string, email: string) {
+async function gift(c: string, email: string, wants18a = false) {
   const { id: donor } = await one(`insert into public.donors (email, donor_type, popia_consent_at) values ($1, 'individual', now()) returning id`, [`dv${stamp()}@x.test`]);
   const { id } = await one(
-    `insert into public.donations (donor_id, charity_id, amount_cents, platform_fee_cents, processing_charge_cents, total_charged_cents, gateway, gateway_ref, status, paid_at, tax_year)
-     values ($1, $2, 10000::bigint, 0, 0, 10000::bigint, 'test', gen_random_uuid()::text, 'paid', now(), 2027) returning id`,
-    [donor, c],
+    `insert into public.donations (donor_id, charity_id, amount_cents, platform_fee_cents, processing_charge_cents, total_charged_cents, gateway, gateway_ref, status, paid_at, tax_year, wants_18a)
+     values ($1, $2, 10000::bigint, 0, 0, 10000::bigint, 'test', gen_random_uuid()::text, 'paid', now(), 2027, $3) returning id`,
+    [donor, c, wants18a],
   );
   await run(`insert into public.donation_checkout_details (donation_id, donor_type, email, first_name, phone, city) values ($1, 'individual', $2, 'Thandi', '0821234567', 'Soweto')`, [id, email]);
   return id as string;
@@ -56,7 +56,9 @@ async function receipt(c: string) {
 }
 /** A second receipt with one gift linked to it, for the receipt-gifts view. */
 async function receiptWithGift(c: string) {
-  const g = await gift(c, "linked@x.test");
+  // A gift that asked for an s18A receipt: only those can be linked to one (10/12/2026).
+  const g = await gift(c, "linked@x.test", true);
+
   const { donor_id } = await one("select donor_id from public.donations where id = $1", [g]);
   const { id } = await one(
     `insert into public.s18a_receipts (charity_id, receipt_number, donor_id, tax_year, amount_cents, status, details) values ($1, 2, $2, 2027, 10000, 'issued', '{"receipt_reference":"T-2","donor":{"name":"Linked"}}'::jsonb) returning id`,

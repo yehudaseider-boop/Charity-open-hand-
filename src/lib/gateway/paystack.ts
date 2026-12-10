@@ -6,7 +6,7 @@ import { sameSecret } from "@/lib/secret-compare";
 import { isoDateInJhb } from "@/lib/dates";
 import type { PaymentMethod } from "@/config/platform";
 import { onceOffMethods } from "./methods";
-import { GatewayError, type BankAccountCheck, type Payout, type PayoutLine, type CardAuthorization, type ChargeRequest, type CheckoutRequest, type PaymentGateway, type VerifiedTransaction, type WebhookEvent } from "./types";
+import { GatewayError, type BankAccountCheck, type Payout, type PayoutLine, type CardAuthorization, type ChargeRequest, type CheckoutRequest, type PaymentGateway, type ProviderPayment, type VerifiedTransaction, type WebhookEvent } from "./types";
 
 /** Paystack's name for each bank our application offers (lower case). Banks not listed here are matched by name. */
 const BANK_NAMES: Record<string, string> = {
@@ -408,6 +408,8 @@ export const paystackGateway: PaymentGateway = {
       body.event === "charge.success" ? "payment_succeeded"
       : body.event === "charge.failed" ? "payment_failed"
       : body.event === "refund.processed" ? "refund_processed"
+      // A refund Paystack couldn't pay out: the donor didn't get the money back (payment check, 10/12/2026). VERIFY the name.
+      : body.event === "refund.failed" ? "refund_failed"
       : body.event === "charge.dispute.create" ? "dispute_opened"
       : body.event === "charge.dispute.resolve" ? "dispute_resolved"
       : "other";
@@ -417,8 +419,8 @@ export const paystackGateway: PaymentGateway = {
       type,
       reference: isPayment ? (d.reference ?? null) : original,
       // Paystack amounts are in the smallest unit (cents for rand). VERIFY for refunds.
-      amountCents: type === "refund_processed" ? wholeCents(d.amount) : null,
-      currency: type === "refund_processed" && typeof d.currency === "string" ? d.currency : null,
+      amountCents: type === "refund_processed" || type === "refund_failed" ? wholeCents(d.amount) : null,
+      currency: (type === "refund_processed" || type === "refund_failed") && typeof d.currency === "string" ? d.currency : null,
       detail: type === "dispute_resolved" ? (d.resolution ?? d.status ?? null) : null,
       // What we keep of the event. Never the whole body: a charge carries the reusable card code
       // (authorization) and the customer's details, which are kept encrypted or not at all elsewhere.
@@ -482,6 +484,28 @@ export const paystackGateway: PaymentGateway = {
   },
 
   /**
+   * Successful transactions between two times, for the daily comparison (payment check, 10/12/2026). VERIFY in test
+   * mode: GET /transaction with status, from, to, perPage and page, and that a reference and amount (cents) come back.
+   */
+  async listSuccessfulPayments({ from, to, deadline }) {
+    const out: ProviderPayment[] = [];
+    for (let page = 1; page <= 50; page++) {
+      if (deadline !== undefined && Date.now() > deadline) throw new GatewayError("Ran out of time listing Paystack's payments.", { beforeSend: true });
+      const txs = await call<{ reference?: string | null; amount?: number | string; currency?: string; status?: string }[]>(
+        `/transaction?status=success&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&perPage=100&page=${page}`,
+      );
+      for (const t of txs) {
+        // The filter is checked again here, in case the gateway ignored it.
+        if (t.status !== undefined && t.status !== "success") continue;
+        const cents = Number(t.amount);
+        if (typeof t.reference === "string" && t.reference && Number.isSafeInteger(cents)) out.push({ reference: t.reference, amountCents: cents, currency: t.currency ?? "" });
+      }
+      if (txs.length < 100) return out;
+    }
+    // More than 5 000 in the window: never compared on part of the list, which would flag the rest as missing.
+    throw new GatewayError("Too many Paystack payments to compare in one run.", { beforeSend: true });
+  },
+  /**
    * Payouts ("settlements") to one charity's subaccount, each with its transactions. Amounts are in the
    * smallest unit (cents for rand). VERIFY in test mode, before any charity sees the report: that
    * /settlement filters by subaccount; the names of the date, amount, fee and status fields; whether a
@@ -495,6 +519,7 @@ export const paystackGateway: PaymentGateway = {
    * its transactions naming this subaccount), and anything paid out before `since` is dropped. A settlement that
    * can't be shown to be this charity's is left out: another charity's money must never appear in a deposit report.
    */
+
   async listPayouts({ charityAccountRef, since, skipRefs, deadline }) {
     const out: Payout[] = [];
     type Owned = { subaccount?: string | { subaccount_code?: string } | null; subaccount_code?: string | null };

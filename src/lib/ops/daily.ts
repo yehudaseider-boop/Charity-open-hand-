@@ -13,6 +13,7 @@ import { heldLabel } from "./held";
 import { changesOutsideWebsite, outsideWebsiteLines, WEBSITE_SAVE_WINDOW_MS, type AuditRow } from "@/lib/charity/profile-changes";
 import { formatRand } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
+import { reconcileWithProvider, RECONCILE_DAYS, type Reconciliation } from "./reconcile";
 
 /**
  * The daily safety net, run after the monthly collection. It never charges anyone and never decides a
@@ -85,6 +86,16 @@ export type DailyChecks = {
    * through the database, 23/11/2026): one plain line per charity, for the reviewer. Charity names only, never donors.
    */
   profileChangesOutsideWebsite?: string[];
+  /**
+   * Our paid gifts compared with the payment provider's own list of successful payments (payment check, 10/12/2026).
+   * `failed` when the list couldn't be read today; left out when the provider can't list its payments yet.
+   */
+  reconciliation?: Reconciliation | { failed: true };
+  /**
+   * Issued s18A receipts that no longer match their gifts (a gift refunded or charged back and the receipt not
+   * withdrawn), found more than an hour after the change (data audit 10/12/2026). A count only.
+   */
+  receiptsOutOfStep?: number;
 };
 
 const HOUR = 3_600_000;
@@ -298,6 +309,28 @@ export async function runDailyChecks(now = new Date(), deadline = Infinity, opts
 
   // 8. Givy's draft thank-yous past their few hours (review 24/11/2026): deleted. Never stops the checks.
   await tidyExpiredDrafts(db, now);
+
+  // 9. Our paid gifts against the payment provider's own list (payment check, 10/12/2026). Reads and reports only.
+  if (Date.now() > deadline) out.incomplete = true;
+  else {
+    try {
+      const r = await reconcileWithProvider(now, deadline);
+      if (!("notChecked" in r)) out.reconciliation = r;
+    } catch (e) {
+      console.error("[daily] could not compare with the payment provider's list", e instanceof Error ? e.message : e);
+      out.reconciliation = { failed: true };
+    }
+  }
+
+  // 10. Issued s18A receipts that no longer match their gifts (data audit 10/12/2026). Reads and reports only.
+  if (Date.now() > deadline) out.incomplete = true;
+  else try {
+    const { data, error } = await db.rpc("receipts_out_of_step");
+    if (error) throw new Error(error.message);
+    out.receiptsOutOfStep = Number(data ?? 0);
+  } catch (e) {
+    console.error("[daily] could not check s18A receipts against their gifts", e instanceof Error ? e.message : e);
+  }
   return out;
 }
 
@@ -482,6 +515,33 @@ export function fingerprintsAlertLines(result: { converted: number; left: number
   return [];
 }
 
+const PROBLEM_WORDS: Record<"missing here" | "different amount" | "missing there", string> = {
+  "missing here": "the payment provider took it, but it isn't a paid gift on Givezy",
+  "different amount": "a different amount",
+  "missing there": "paid on Givezy, but the payment provider doesn't list it as taken",
+};
+
+/** An amount in another currency, from whole cents (no floating point): 1234 is "12.34". */
+const foreignAmount = (cents: number) => `${cents < 0 ? "-" : ""}${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, "0")}`;
+
+/** The comparison with the payment provider, in the daily email: nothing when all matched. */
+export function reconcileLines(r: DailyChecks["reconciliation"]): string[] {
+  if (!r) return [];
+  if ("failed" in r) return ["We couldn't compare today's paid gifts with the payment provider's list. Nothing was changed. It tries again at the next daily run."];
+  if ("notChecked" in r || !r.differences.length) return [];
+  const shown = r.differences.slice(0, 10).map((d) => {
+    const amounts = d.problem === "different amount" ? ` (Givezy ${formatRand(d.ourCents ?? 0)}, payment provider ${d.theirCurrency ? `${foreignAmount(d.theirCents ?? 0)} ${d.theirCurrency}` : formatRand(d.theirCents ?? 0)})` : d.theirCents !== null ? ` (${formatRand(d.theirCents)})` : d.ourCents !== null ? ` (${formatRand(d.ourCents)})` : "";
+    return `- ${d.reference}: ${PROBLEM_WORDS[d.problem]}${amounts}`;
+  });
+  const more = r.differences.length > 10 ? [`- and ${r.differences.length - 10} more`] : [];
+  const n = r.differences.length;
+  return [
+    `Comparing the last ${RECONCILE_DAYS} days with the payment provider's list: ${n} ${n === 1 ? "payment doesn't" : "payments don't"} match. Nothing was changed. Check each in Admin, Payments and in the payment provider's dashboard:`,
+    ...shown,
+    ...more,
+  ];
+}
+
 /** The lines of the daily email, or none when nothing needs a person. Plain words, one thing per line. */
 export function dailyDigest(c: DailyChecks, jobs: JobProblems): string[] {
   const lines: string[] = [];
@@ -506,6 +566,13 @@ export function dailyDigest(c: DailyChecks, jobs: JobProblems): string[] {
     lines.push(`${n(c.charityRequests.lastDay, "donor asked", "donors asked")} for a charity that isn't on Givezy yet. ${n(c.charityRequests.waiting, "request waits", "requests wait")} for a look in Admin: Overview, then Charity requests.`);
   }
   lines.push(...(c.profileChangesOutsideWebsite ?? []));
+  lines.push(...reconcileLines(c.reconciliation));
+  if (c.receiptsOutOfStep) {
+    const k = c.receiptsOutOfStep;
+    lines.push(
+      `${k} issued s18A ${k === 1 ? "receipt still shows" : "receipts still show"} a gift that was refunded or charged back since. Nothing was changed. Withdraw ${k === 1 ? "it" : "them"} in Admin, s18A receipts, then issue the corrected ${k === 1 ? "receipt" : "receipts"} there.`,
+    );
+  }
   if (c.unhandledEvents) lines.push(`${n(c.unhandledEvents, "message from the payment provider was", "messages from the payment provider were")} not handled within an hour.`);
   if (c.emailRetries) lines.push(...retryDigestLines(c.emailRetries));
   if (c.confirmations.failedAgain) lines.push(`${n(c.confirmations.failedAgain, "confirmation email", "confirmation emails")} to donors still could not be sent.`);

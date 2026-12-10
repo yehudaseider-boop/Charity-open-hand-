@@ -13,6 +13,7 @@ let priv: { bank_name: string; bank_account_last4: string; contact_email: string
 let privUpdate: Record<string, unknown> | null;
 let charityUpdate: Record<string, unknown> | null;
 const audits: Record<string, unknown>[] = [];
+let rpcArgs: Record<string, string> | null = null;
 const emails: { to: string; subject: string; text: string }[] = [];
 let mailFails = false;
 let rpcFails = false;
@@ -28,6 +29,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     // change_charity_bank, as the database does it: one step, or nothing at all (22/11/2026).
     rpc: async (name: string, a: Record<string, string>) => {
       if (name !== "change_charity_bank") throw new Error(`unexpected ${name}`);
+      rpcArgs = a;
       if (rpcFails) return { data: null, error: { message: "connection lost" } };
       privUpdate = { bank_name: a.p_bank_name, bank_account_holder: a.p_account_holder, bank_account_number_encrypted: a.p_account_number_encrypted, bank_account_last4: a.p_account_last4, bank_branch_code: a.p_branch_code, bank_verified_at: new Date().toISOString() };
       const wasConnected = Boolean(charity?.gateway_subaccount_ref);
@@ -63,6 +65,7 @@ beforeEach(() => {
   priv = { bank_name: "FNB", bank_account_last4: "4321", contact_email: "office@meals.example.co.za" };
   privUpdate = charityUpdate = null;
   audits.length = 0;
+  rpcArgs = null;
   emails.length = 0;
   mailFails = false;
   rpcFails = false;
@@ -81,12 +84,11 @@ describe("changing a charity's bank details", () => {
     expect(charityUpdate).toEqual({ gateway: null, gateway_subaccount_ref: null });
   });
 
-  it("logs the change with the last four digits only, never the full number", async () => {
+  it("has the database log the change in the same step, naming who made it (data audit 10/12/2026)", async () => {
     await changeBankDetails(CHARITY, { ok: false }, form());
-    expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({ action: "charity.bank_details_changed", entityId: CHARITY, actorUserId: "admin1" });
-    expect(audits[0].details).toMatchObject({ from: { last4: "4321" }, to: { last4: "7890" }, gateway_disconnected: true });
-    expect(JSON.stringify(audits)).not.toContain("1234567890");
+    expect(rpcArgs).toMatchObject({ p_actor: "admin1", p_account_last4: "7890" });
+    // The audit entry is written by change_charity_bank itself (tests/bank-owner-documents-db.test.ts), not a second call.
+    expect(audits.filter((a) => a.action === "charity.bank_details_changed")).toHaveLength(0);
   });
 
   it("tells the charity's contact, with the last four digits only", async () => {

@@ -256,11 +256,19 @@ export interface PaymentGateway {
     deadline?: number;
   }): Promise<Payout[]>;
   /**
+   * Optional: the payments the gateway says succeeded between two times (ISO), for the daily comparison with our own
+   * paid gifts (payment check, 10/12/2026). Only reads; a gateway without it is simply not compared.
+   */
+  listSuccessfulPayments?(args: { from: string; to: string; deadline?: number }): Promise<ProviderPayment[]>;
+  /**
    * Optional: check a charity's bank account with the bank (is it open, does it take payments in, is it in the
    * charity's name). A gateway without it simply shows "not checked".
    */
   checkBankAccount?(req: BankAccountCheckRequest): Promise<BankAccountCheck>;
 }
+
+/** One payment as the gateway lists it: our reference, what it took in cents, and the currency. */
+export type ProviderPayment = { reference: string; amountCents: number; currency: string };
 
 export class GatewayError extends Error {
   /** True when the gateway says it has no record of the reference (it never received the payment). */

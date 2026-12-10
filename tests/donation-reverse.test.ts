@@ -28,6 +28,8 @@ let refundSources: Map<string, number>;
 const audits: { action: string; entityId?: string | null; details?: Record<string, unknown> }[] = [];
 /** Donors told by email that their s18A receipt was withdrawn (faked): receipt id and why. */
 const notices: [string, string][] = [];
+const alerts: { subject: string; lines: string[] }[] = [];
+vi.mock("@/lib/ops/alert", () => ({ alertGivezy: async (subject: string, lines: string[]) => (alerts.push({ subject, lines }), "sent") }));
 vi.mock("@/lib/receipts/withdrawal-notice", () => ({ notifyReceiptWithdrawn: async (id: string, why: string) => void notices.push([id, why]) }));
 
 /** record_partial_refund (migration 20261201000002), as the database answers it. */
@@ -446,6 +448,21 @@ describe("disputes", () => {
     // Who won is for a person to read: the hold stays until they release it.
     expect(donations[0].receipt_hold).toBe("dispute open");
     expect(audits.map((a) => [a.action, a.entityId])).toEqual([["donation.dispute_opened", "d1"], ["donation.dispute_resolved", "d1"]]);
+  });
+
+  it("a closed dispute tells the team its outcome and what to do next (payment check, 10/12/2026)", async () => {
+    alerts.length = 0;
+    await handleDispute("paystack", "ref-1", "resolved", "lost", "evt");
+    expect(donations[0].status).toBe("paid");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].subject).toBe("a payment dispute (chargeback) was closed");
+    const words = alerts[0].lines.join(" ");
+    expect(words).toMatch(/ref-1.*Its outcome: lost/);
+    expect(words).toMatch(/mark the gift charged back in Admin, Payments/);
+    expect(words).not.toMatch(/stitch|paystack/i);
+    alerts.length = 0;
+    await handleDispute("paystack", "ref-unknown", "resolved", null, "evt");
+    expect(alerts[0].lines.join(" ")).toMatch(/Its outcome: not given\. We could not match it to a donation/);
   });
 
   it("an open dispute is added to a hold set for another reason, never replaces it, and isn't added twice", async () => {

@@ -57,11 +57,13 @@ describe("charity_donor_list_all", () => {
         select g.id, case when right(g.id::text, 1) in ('a', 'b') then 'company'::public.donor_type else 'individual'::public.donor_type end,
                'd-' || g.id || '@example.invalid', 'First', 'Last', 'Org ' || left(g.id::text, 3), '071' || left(g.id::text, 4)
         from gifts g`, [charity]);
+      // Test data only: opens the guard that keeps refunded_cents to record_partial_refund (20261210000001), for this transaction.
+      await run("select set_config('givezy.refund_write', 'on', true)");
       await run("update public.donations set refunded_cents = 1000 where id in (select id from public.donations where charity_id = $1 order by id limit 8)", [charity]);
       // The fully refunded gift belongs to a donor with other gifts: a donor whose only gift is refunded rightly leaves
       // the list, and gift ids are random, so picking any gift made this fail now and then (02/12/2026, 59 of 60).
       await run(
-        `update public.donations set status = 'refunded', refunded_cents = amount_cents where id = (
+        `update public.donations set status = 'refunded', refunded_at = now(), refunded_cents = amount_cents where id = (
            select d.id from public.donations d
            where d.charity_id = $1 and (select count(*) from public.donations x where x.charity_id = $1 and x.donor_id = d.donor_id) > 1
            order by d.id desc limit 1)`,

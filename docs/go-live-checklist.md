@@ -55,6 +55,18 @@ Five read-only reviews (sign-in and access, money, web and uploads, personal dat
 - [ ] **Error tracker at live setup** (already decided, see the tidy above): without it, a crash on a real phone or page is only known if someone tells us. 10/12/2026: we build our own (see the item further down).
 - [ ] **Test on real phones before the store build**: the crash check read the code only. Open the store test build on one iPhone and one Android, with Wi-Fi off, a bad link and a declined card.
 
+## Money and data audit of 10/12/2026 (hardening weeks 2-3; nothing blocking; fixes made the same day, see decisions.md)
+
+- [ ] **Database rules on TEST** (`20261210000001_receipt_and_refund_guards.sql`, built and tested locally 10/12/2026): apply to TEST only with Yehuda's go. It changes `change_charity_bank`: apply the migration first, then the website (the older website keeps working with it meanwhile, though each bank change then gets two audit entries until the new website is up). Before applying, check TEST has no gift on an issued s18A receipt that the new rules would have refused (the query is at the top of the migration).
+- [ ] **Check with Paystack test mode** (the docs couldn't be read from here on 10/12/2026): the `refund.failed` message's shape, and the transaction list Givezy reads each night to compare with its own paid gifts (`GET /transaction?status=success&from=&to=`).
+- [ ] **Nightly comparison with Stitch**: the nightly comparison of paid gifts covers Paystack only. Stitch needs its own way to list payments before it goes live.
+- [ ] **Decide (Yehuda): a lost chargeback.** Givezy now emails when a dispute is closed, with its outcome; a person still marks a lost one charged back in Admin, Payments. Should it be marked automatically?
+- [ ] **Decide (Yehuda): check the split amount.** The money check asks that Givezy compare the charity's share on each Paystack payment with what we expected. Money logic, so it needs a yes first.
+- [ ] **Decide (Yehuda): older monthly donations and the contribution.** Contributions are off for new gifts (09/12/2026), but monthly donations set up before then still collect the contribution the donor chose. Keep, or stop at the next collection?
+- [ ] **Deleting old records after 5 years** (from about 2032): SARS needs s18A records kept for 5 years; after that they should be deleted. A job for later, before the first records reach 5 years.
+- [ ] **Payout checks**: the deposit report's lines have no checks that the amounts are not negative or add up. Left until we see real payout data from the payment provider (the sign of a refund line isn't known yet).
+- [ ] **Backup restore test**: waiting on Yehuda's choice (a paid "restore to a new project" on Supabase, or a free copy of TEST into the local database).
+
 ## Path to launch (04/12/2026)
 
 The lists below are the full record; this is the order. Launch is planned for February 2027 (moved from January by Yehuda, 08/12/2026; no day is set). Live is built last (Yehuda, 17/11 and 19/11/2026): until then everything is tested on TEST. Each line names the detailed item below.

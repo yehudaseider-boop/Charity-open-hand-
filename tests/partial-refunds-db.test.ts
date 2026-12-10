@@ -81,8 +81,12 @@ describe("partial refunds on s18A receipts", () => {
       expect(Number((await one("select count(*) from public.donation_refunds where donation_id = $1", [g])).count)).toBe(1);
       expect(await refund("00000000-0000-4000-8000-000000000000", 100, "admin:c")).toBe("not_found");
       await refused("select public.record_partial_refund($1, 0, 'admin:d')", [g], /more than R0/);
-      // The table itself refuses more than the gift, whatever writes it.
+      // Only record_partial_refund may change it (20261210000001); and even with that door open, the table refuses more than the gift.
+      await refused("update public.donations set refunded_cents = amount_cents + 1 where id = $1", [g], /only be recorded with record_partial_refund/);
+      await run("savepoint door");
+      await run("select set_config('givezy.refund_write', 'on', true)");
       await refused("update public.donations set refunded_cents = amount_cents + 1 where id = $1", [g], /donations_refunded_cents_range/);
+      await run("rollback to savepoint door");
       await run("update public.donations set status = 'refunded', refunded_at = now() where id = $1", [g]);
       expect(await refund(g, 100, "admin:e")).toBe("not_paid");
     });

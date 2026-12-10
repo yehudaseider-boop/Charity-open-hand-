@@ -62,9 +62,12 @@ async function gift(c: string, d: string, amount: number, paidAt: string, o: { s
   return id as string;
 }
 async function issuedReceipt(c: string, d: string, donation: string) {
+  // The receipt matches its gift (same tax year, what is left of the amount), as the database now requires (10/12/2026).
   const { id } = await one(
-    `insert into public.s18a_receipts (charity_id, receipt_number, donor_id, tax_year, amount_cents, status, details) values ($1, $2, $3, 2026, 10000, 'issued', '{"receipt_reference":"RS-1","donor":{"name":"Thandi"}}'::jsonb) returning id`,
-    [c, 900 + seq++, d],
+    `insert into public.s18a_receipts (charity_id, receipt_number, donor_id, tax_year, amount_cents, status, details, donor_identity)
+     select $1, $2, $3, x.tax_year, x.amount_cents - x.refunded_cents, 'issued', '{"receipt_reference":"RS-1","donor":{"name":"Thandi"}}'::jsonb, x.id::text
+     from public.donations x where x.id = $4 returning id`,
+    [c, 900 + seq++, d, donation],
   );
   await run("insert into public.s18a_receipt_donations (receipt_id, donation_id) values ($1, $2)", [id, donation]);
 }
@@ -174,7 +177,7 @@ describe("charity_report_summary", () => {
         [c],
       );
       // Some s18A gifts on issued receipts, including the part-refunded e7.
-      for (const x of [...made.filter((m) => m.status === "paid" && m.wants_18a).slice(0, 8), named[6]]) await issuedReceipt(c, donors.get(x.donor_id)!, x.id);
+      for (const x of [...made.filter((m) => m.status === "paid" && m.wants_18a && m.tax_year !== null && (m.refunded_cents ?? 0) < m.amount_cents).slice(0, 8), named[6]]) await issuedReceipt(c, donors.get(x.donor_id)!, x.id);
 
       await asUser(a);
       const rows: ReportGift[] = (await run(

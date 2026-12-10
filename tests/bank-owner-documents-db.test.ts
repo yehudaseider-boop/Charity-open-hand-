@@ -65,7 +65,7 @@ describe("Givezy changing a charity's bank details (one step)", () => {
   it("saves the new account as checked, takes the charity off the payment provider, and says what was there", async () => {
     await tx(async () => {
       const c = await charity();
-      const r = await one("select * from public.change_charity_bank($1, 'Nedbank', 'Test NPC', 'v1.new', '9876', '198765')", [c]);
+      const r = await one("select * from public.change_charity_bank($1, 'Nedbank', 'Test NPC', 'v1.new', '9876', '198765', null)", [c]);
       expect(r).toMatchObject({ was_connected: true, before_bank_name: "FNB", before_last4: "1234", contact_email: "old@x.test" });
       const p = await one("select bank_name, bank_account_number_encrypted, bank_account_last4, bank_branch_code, bank_verified_at from public.charity_private where charity_id = $1", [c]);
       expect(p).toMatchObject({ bank_name: "Nedbank", bank_account_number_encrypted: "v1.new", bank_account_last4: "9876", bank_branch_code: "198765" });
@@ -74,10 +74,20 @@ describe("Givezy changing a charity's bank details (one step)", () => {
     });
   });
 
+  it("writes the audit entry in the same step, with the last four digits only (data audit 10/12/2026)", async () => {
+    await tx(async () => {
+      const c = await charity();
+      await one("select * from public.change_charity_bank($1, 'Nedbank', 'Test NPC', 'v1.new', '9876', '198765', null)", [c]);
+      const a = await one("select action, entity_type, details from public.audit_log where entity_id = $1 and action = 'charity.bank_details_changed'", [c]);
+      expect(a).toMatchObject({ entity_type: "charity", details: { from: { bank_name: "FNB", last4: "1234" }, to: { bank_name: "Nedbank", last4: "9876" }, gateway_disconnected: true } });
+      expect(JSON.stringify(a)).not.toContain("v1.new");
+    });
+  });
+
   it("a charity not yet connected stays unconnected, and says so", async () => {
     await tx(async () => {
       const c = await charity("approved", null);
-      expect((await one("select * from public.change_charity_bank($1, 'Nedbank', 'Test NPC', 'v1.new', '9876', '198765')", [c])).was_connected).toBe(false);
+      expect((await one("select * from public.change_charity_bank($1, 'Nedbank', 'Test NPC', 'v1.new', '9876', '198765', null)", [c])).was_connected).toBe(false);
     });
   });
 
@@ -87,7 +97,7 @@ describe("Givezy changing a charity's bank details (one step)", () => {
       // Make taking the charity off the provider fail, as a dropped connection or a refused write would.
       await run(`create function pg_temp.no_unlink() returns trigger language plpgsql as $$ begin raise exception 'unlink failed'; end $$`);
       await run("create trigger no_unlink before update of gateway_subaccount_ref on public.charities for each row execute function pg_temp.no_unlink()");
-      await refused("select * from public.change_charity_bank($1, 'Nedbank', 'Test NPC', 'v1.new', '9876', '198765')", [c], /unlink failed/);
+      await refused("select * from public.change_charity_bank($1, 'Nedbank', 'Test NPC', 'v1.new', '9876', '198765', null)", [c], /unlink failed/);
       await run("drop trigger no_unlink on public.charities");
       const p = await one("select bank_name, bank_account_last4, bank_verified_at from public.charity_private where charity_id = $1", [c]);
       expect(p).toEqual({ bank_name: "FNB", bank_account_last4: "1234", bank_verified_at: null });
@@ -97,7 +107,7 @@ describe("Givezy changing a charity's bank details (one step)", () => {
 
   it("an unknown charity is refused", async () => {
     await tx(async () => {
-      await refused("select * from public.change_charity_bank(gen_random_uuid(), 'Nedbank', 'X', 'v1.new', '9876', '198765')", [], /Charity not found/);
+      await refused("select * from public.change_charity_bank(gen_random_uuid(), 'Nedbank', 'X', 'v1.new', '9876', '198765', null)", [], /Charity not found/);
     });
   });
 });
@@ -165,7 +175,7 @@ describe("none of it can be run from a browser", () => {
   it("only the server may call the three functions", async () => {
     for (const role of ["anon", "authenticated"]) {
       for (const fn of [
-        "public.change_charity_bank(uuid, text, text, text, text, text)",
+        "public.change_charity_bank(uuid, text, text, text, text, text, uuid)",
         "public.remove_charity_member(uuid, uuid)",
         "public.make_charity_owner(uuid, uuid)",
       ]) {
@@ -175,7 +185,7 @@ describe("none of it can be run from a browser", () => {
         expect((await one("select has_table_privilege($1, 'public.charity_documents', $2) as x", [role, priv])).x).toBe(false);
       }
     }
-    for (const fn of ["public.change_charity_bank(uuid, text, text, text, text, text)", "public.remove_charity_member(uuid, uuid)", "public.make_charity_owner(uuid, uuid)"]) {
+    for (const fn of ["public.change_charity_bank(uuid, text, text, text, text, text, uuid)", "public.remove_charity_member(uuid, uuid)", "public.make_charity_owner(uuid, uuid)"]) {
       expect((await one("select has_function_privilege('service_role', $1, 'execute') as x", [fn])).x).toBe(true);
     }
   });

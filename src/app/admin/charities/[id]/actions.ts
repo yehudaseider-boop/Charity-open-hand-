@@ -385,6 +385,8 @@ export async function changeBankDetails(id: string, _prev: FormState, formData: 
     p_account_number_encrypted: encrypt(v.bank_account_number),
     p_account_last4: last4(v.bank_account_number),
     p_branch_code: v.bank_branch_code,
+    // The database writes the audit entry in the same step (data audit 10/12/2026).
+    p_actor: admin.userId,
   });
   if (error) {
     console.error(error);
@@ -394,13 +396,6 @@ export async function changeBankDetails(id: string, _prev: FormState, formData: 
   const wasConnected = Boolean(result?.was_connected);
   const before = { bank_name: result?.before_bank_name ?? null, bank_account_last4: result?.before_last4 ?? null, contact_email: result?.contact_email ?? null };
 
-  await logAudit({
-    actorUserId: admin.userId,
-    action: "charity.bank_details_changed",
-    entityType: "charity",
-    entityId: id,
-    details: { from: { bank_name: before?.bank_name ?? null, last4: before?.bank_account_last4 ?? null }, to: { bank_name: v.bank_name, last4: last4(v.bank_account_number) }, gateway_disconnected: wasConnected },
-  });
   // Ask the payment provider about the new account. Information only; the admin has checked the bank letter.
   await checkCharityBank(id, admin.userId);
 

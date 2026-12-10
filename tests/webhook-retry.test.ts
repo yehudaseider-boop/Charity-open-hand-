@@ -225,5 +225,10 @@ describe("a refund that failed at the payment provider (code review 02/12/2026)"
     expect(audits).toEqual([expect.objectContaining({ action: "refund.failed_at_provider", entityType: "gateway_event", entityId: "row-evt-f1", details: expect.objectContaining({ reference: "ref-1", amountCents: 5_000 }) })]);
     expect(events.get("evt-f1")).toMatchObject({ event_type: "refund_failed" });
     expect(events.get("evt-f1")?.processed_at).not.toBeNull();
+    // The donor is waiting for money: the team hears at once, once, in plain words (payment check, 10/12/2026).
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].subject).toBe("a refund failed at the payment provider");
+    expect(alerts[0].lines.join(" ")).toMatch(/ref-1.*hasn't had the money back/);
+    expect(alerts[0].lines.join(" ")).not.toMatch(/stitch|paystack/i);
   });
 });

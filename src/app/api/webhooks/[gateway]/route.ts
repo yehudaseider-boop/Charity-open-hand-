@@ -128,6 +128,14 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
   // Payments, and the daily email) and finished, so it is not sent again (code review 02/12/2026).
   if (event.type === "refund_failed") {
     try {
+      // The donor is waiting for money that didn't come: the team hears now, once (payment check, 10/12/2026),
+      // before the audit write, so a failed write and its retry (no longer the first delivery) can't lose it.
+      if (firstDelivery) {
+        await alertGivezy("a refund failed at the payment provider", [
+          `The payment provider couldn't pay back a refund on payment ${event.reference ?? "(no reference)"}. The donor hasn't had the money back, and nothing changed on the gift here.`,
+          "Check it in the payment provider's dashboard and try the refund again there, or pay it back another way, then let the donor know.",
+        ]);
+      }
       await logAudit({
         actorUserId: null,
         action: "refund.failed_at_provider",

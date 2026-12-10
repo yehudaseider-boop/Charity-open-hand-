@@ -375,6 +375,14 @@ export async function handleDispute(gateway: string, reference: string | null, s
       "Answer it in the payment provider's dashboard before its deadline, with the charity's help if needed.",
     ]);
   }
+  // A closed dispute needs a person too (payment check, 10/12/2026): until someone acts, a lost one still counts as paid
+  // in the charity's totals and the donor's, and its gift stays off s18A receipts. The provider's own words are passed on.
+  if (stage === "resolved") {
+    await alertGivezy("a payment dispute (chargeback) was closed", [
+      `The payment provider closed the dispute on payment ${reference ?? "(no reference)"}. Its outcome: ${detail ?? "not given"}.${d ? "" : " We could not match it to a donation."}`,
+      "If it was lost, mark the gift charged back in Admin, Payments, so it stops counting and its s18A receipt is withdrawn. If it was won, release the hold there so the gift can go on an s18A receipt again.",
+    ]);
+  }
 }
 
 /**
