@@ -9,7 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext } from "playwright-core";
 import { BROKEN, SITE, canSignIn, charityViewerCookies, ensureRobot, openBrowser, passAgreeStep, removeRobotAuthenticators } from "./setup";
 
-const SLUG = "load-test-charity";
+/** The TEST project's big charity. A local run (scripts/e2e-local.sh) uses a seed charity: every page, without the size. */
+const SLUG = process.env.E2E_SIZE_CHARITY ?? "load-test-charity";
 /** Slower than this is a problem a charity would feel. */
 const LIMIT_MS = 6_000;
 

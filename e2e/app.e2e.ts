@@ -5,7 +5,13 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright-core";
-import { APP_URL, BROKEN, ROBOT_EMAIL, canSignIn, ensureRobot, freshSignIn, openBrowser } from "./setup";
+import { APP_URL, BROKEN, ROBOT_EMAIL, canSignIn, ensureRobot, freshSignIn, isLocalRun, openBrowser } from "./setup";
+
+/**
+ * The app only talks to an https database (apps/mobile/src/lib/supabase.ts) and shows sample data otherwise, so a
+ * local run (plain http database) can't sign it in: those two checks run on the nightly run against TEST only.
+ */
+const appCanSignIn = !isLocalRun;
 
 let browser: Browser;
 beforeAll(async () => {
@@ -44,7 +50,7 @@ describe.skipIf(!APP_URL)("the phone app", () => {
     await page.close();
   });
 
-  it("takes an 8-digit code to Supabase, and says plainly when it is wrong (the 18/11/2026 break)", async () => {
+  it.skipIf(!appCanSignIn)("takes an 8-digit code to Supabase, and says plainly when it is wrong (the 18/11/2026 break)", async () => {
     const { page, errors } = await atCodeBox();
     await page.getByLabel("Code").fill("1234 5678");
     await page.getByRole("button", { name: "Sign in" }).click();
@@ -55,7 +61,7 @@ describe.skipIf(!APP_URL)("the phone app", () => {
     await page.close();
   });
 
-  it.skipIf(!canSignIn)("signs in with the real code, then Account and Progress load", async () => {
+  it.skipIf(!canSignIn || !appCanSignIn)("signs in with the real code, then Account and Progress load", async () => {
     const { page, errors } = await atCodeBox();
     const { code } = await freshSignIn();
     await page.getByLabel("Code").fill(code);

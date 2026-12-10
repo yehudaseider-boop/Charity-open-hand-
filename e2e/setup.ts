@@ -36,11 +36,19 @@ export const CHARITY_SLUG = process.env.E2E_CHARITY ?? "demo-charity";
 /** Sign-in checks need the TEST project's keys; without them they are skipped, with a note. */
 export const canSignIn = Boolean(SUPABASE_URL && PUBLISHABLE_KEY && SECRET_KEY);
 if (!canSignIn) console.warn("[e2e] E2E_SUPABASE_URL, E2E_SUPABASE_PUBLISHABLE_KEY or E2E_SUPABASE_SECRET_KEY missing: sign-in checks skipped.");
-/** The TEST project only: the robot makes its own account there and agrees to the Terms. Anything else is refused. */
+/**
+ * The TEST project, or the local database on this machine: the robot makes its own account there and agrees to the
+ * Terms. Anything else is refused. The local one (10/12/2026, `npm run test:e2e:local`) lets the robot run against a
+ * local build before every commit, so a change it trips over is found then, not at the night's run.
+ */
 export const TEST_PROJECT_URL = "https://bodfyjskiwrwxhagtkxt.supabase.co";
-if (SUPABASE_URL && SUPABASE_URL.replace(/\/+$/, "") !== TEST_PROJECT_URL) {
-  throw new Error(`[e2e] Only the TEST project (${TEST_PROJECT_URL}) is allowed, never another one.`);
+export const LOCAL_DATABASE = /^http:\/\/(127\.0\.0\.1|localhost):54321$/;
+export const isLocalRun = LOCAL_DATABASE.test(SUPABASE_URL.replace(/\/+$/, ""));
+if (SUPABASE_URL && SUPABASE_URL.replace(/\/+$/, "") !== TEST_PROJECT_URL && !isLocalRun) {
+  throw new Error(`[e2e] Only the TEST project (${TEST_PROJECT_URL}) or the local database is allowed, never another one.`);
 }
+/** Sign-in cookies are marked secure on the https test site; a local build is plain http. */
+const SECURE_COOKIES = SITE.startsWith("https:");
 
 /**
  * The robot's own setup calls (making its account, fetching a code) give up on one try after 15 seconds instead of
@@ -112,7 +120,7 @@ export async function signedInCookies(code?: string): Promise<{ cookies: SiteCoo
   const domain = new URL(SITE).hostname;
   return {
     error: error?.message ?? null,
-    cookies: written.map(({ name, value }) => ({ name, value, domain, path: "/", httpOnly: false, secure: true, sameSite: "Lax" })),
+    cookies: written.map(({ name, value }) => ({ name, value, domain, path: "/", httpOnly: false, secure: SECURE_COOKIES, sameSite: "Lax" })),
   };
 }
 
@@ -136,7 +144,9 @@ export async function passAgreeStep(page: Page): Promise<void> {
 }
 
 /** Text that means a page failed to load what it should, on any page (our "couldn't load" and error screens). */
-export const BROKEN = /couldn.t load|something went wrong|application error|unhandled|this page could not be found/i;
+// "Something went wrong" only as our error screens write it (a heading or the start of a message), never mid-sentence:
+// 10/12/2026 the new Terms ("If something went wrong (you were charged twice…") failed the /terms check.
+export const BROKEN = /[Cc]ouldn.t load|Something went wrong|[Aa]pplication error|[Uu]nhandled|[Tt]his page could not be found/;
 
 /** The demo charity's id on the TEST project. */
 export async function charityId(slug = CHARITY_SLUG): Promise<string> {
@@ -159,6 +169,13 @@ export async function charityViewerCookies(email = ROBOT_EMAIL): Promise<{ cooki
   const signIn = await client.auth.verifyOtp({ email, token: code, type: "email" });
   if (signIn.error || !signIn.data.user) return { cookies: [], error: signIn.error?.message ?? "no user" };
   const userId = signIn.data.user.id;
+  // On TEST the robot was made a Viewer of the demo charity once, by hand. Locally it is made one on each run (the
+  // dashboard robot only: the apply robot must stay a stranger to it).
+  if (isLocalRun && email === ROBOT_EMAIL) {
+    const charity = await charityId();
+    const { error } = await adminClient().from("charity_admins").upsert({ charity_id: charity, user_id: userId, role: "viewer" }, { onConflict: "charity_id,user_id" });
+    if (error) return { cookies: [], error: `local Viewer: ${error.message}` };
+  }
   // Old authenticators from earlier runs: their secrets are gone, so remove them.
   const old = await setupCall(() => adminClient().auth.admin.mfa.listFactors({ userId }));
   for (const f of old.data?.factors ?? []) await adminClient().auth.admin.mfa.deleteFactor({ id: f.id, userId });
@@ -167,7 +184,7 @@ export async function charityViewerCookies(email = ROBOT_EMAIL): Promise<{ cooki
   const verified = await client.auth.mfa.challengeAndVerify({ factorId: enrolled.data.id, code: totpCode(enrolled.data.totp.secret) });
   if (verified.error) return { cookies: [], error: `second step: ${verified.error.message}` };
   const domain = new URL(SITE).hostname;
-  return { error: null, userId, cookies: written.map(({ name, value }) => ({ name, value, domain, path: "/", httpOnly: false, secure: true, sameSite: "Lax" })) };
+  return { error: null, userId, cookies: written.map(({ name, value }) => ({ name, value, domain, path: "/", httpOnly: false, secure: SECURE_COOKIES, sameSite: "Lax" })) };
 }
 
 /** After the dashboard checks: the robot's authenticator is removed, so its plain sign-in tests stay as before. */
