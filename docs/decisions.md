@@ -2701,3 +2701,11 @@ minutes from one address are dropped; the first ones always get through.
 - **What:** the daily comparison with the provider's payment list also compares the share the provider says reached the charity's own account (`ProviderPayment.charityCents`, before the provider's charge) with ours (`charityLine` in `src/lib/ops/reconcile.ts`: the gift less Givezy's cut, plus a card charge the donor covered). A difference is a warning in the daily email; nothing changes. Older gifts with a platform fee or VAT on them are not compared (how those were split was never recorded). A payment whose total already differs is reported once, as a different amount.
 - **Not on yet:** no adapter fills `charityCents` until the field is confirmed in the provider's test mode (see the go-live list). Nothing is guessed.
 
+## 10/12/2026: s18A receipt progress counted in the database
+
+- **Why:** the local load tests (03/12 and 10/12/2026) showed the s18A receipts page reading every s18A gift of a very large charity on every view (about 33 000), which ran the website out of database connections at two views a second.
+- **What:** a new database function, `charity_receipt_progress` (migration `20261210000004_receipt_progress.sql`), gives per tax year: donors who asked, donors with every such gift on an issued receipt, the cents still waiting, and Givy's gift counts. Same rules as before (`receiptCounts` in `src/lib/charity/insights.ts`, which `receiptProgress` now uses too), checked against the real schema in `tests/receipt-progress-db.test.ts`. Only someone on the charity's team or a Givezy admin, each with the second step, may ask (same as the annual report).
+- **Speed (local, 10/12/2026):** about 60 ms on a made-up charity with 100 000 paid gifts, 33 000 of them asking for an s18A receipt and 8 000 on an issued receipt (rolled back afterwards). The gifts on issued receipts are found once and joined, not looked up gift by gift (review finding).
+- **Order:** the code works before and after the migration (it reads the gifts as before until the function is there). TEST with Yehuda's go; live with the other migrations at setup.
+- **Not in this change:** the overview and Donations pages' whole-list reads (see `docs/load-test.md`).
+

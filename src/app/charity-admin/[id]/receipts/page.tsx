@@ -8,8 +8,7 @@ import { canIssue18a } from "@/lib/charities";
 import { SupportContact } from "@/components/legal";
 import { thisTaxYear } from "@/lib/charity/dashboard";
 import { loadCharityForManager } from "@/lib/charity/queries";
-import { loadReceiptGifts } from "@/lib/charity/dashboard-queries";
-import { receiptProgress } from "@/lib/charity/insights";
+import { loadReceiptProgress } from "@/lib/charity/dashboard-queries";
 import { formatDate, taxYearLabel, taxYearName } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
@@ -52,8 +51,8 @@ export default async function CharityReceiptsPage({ params, searchParams }: Page
   }
   const issuedYears = [...new Set(receipts.filter((r) => r.status === "issued").map((r) => r.tax_year))].sort((a, b) => b - a);
   const taxYear = thisTaxYear(new Date());
-  const { gifts, onIssued } = await loadReceiptGifts(id);
-  const progress = receiptProgress(gifts, onIssued, taxYear.taxYear);
+  // Counted in the database (10/12/2026): a very large charity's gifts are no longer read on every view.
+  const progress = (await loadReceiptProgress(id)).map((y) => ({ ...y, current: y.taxYear >= taxYear.taxYear }));
   // The yearly run: for each closed tax year, the list to approve, or where its approval stands.
   const runs = canIssue18a(charity) ? await listRuns(id) : [];
   const years = canIssue18a(charity)

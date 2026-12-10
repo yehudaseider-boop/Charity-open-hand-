@@ -8,6 +8,7 @@ import { taxYearFor, taxYearRange } from "@/lib/dates";
 import { annualReport, pickReportYear, reportFromSummary, reportYears, toReportSummary, type AnnualReport } from "./annual-report";
 import { isMissingFunctionNamed } from "./keeping-donors-queries";
 import { taxYearWithinTotal } from "./donor-view";
+import { receiptCounts } from "./insights";
 
 /** Everything here is read as the signed-in person, so row-level security decides what comes back. */
 
@@ -176,6 +177,47 @@ export async function loadReceiptGifts(charityId: string) {
     loadIssuedGiftIds(charityId),
   ]);
   return { gifts: gifts.map((g) => ({ ...g, amount_cents: n(g.amount_cents), refunded_cents: n(g.refunded_cents) })), onIssued };
+}
+
+/** One tax year of s18A progress: the receipts page's figures and Givy's. Cents are what is left after part refunds. */
+export type ReceiptYearCounts = {
+  taxYear: number;
+  /** Donors who asked for an s18A receipt on a counted gift that year. */
+  donors: number;
+  /** Of those, donors with every such gift on an issued receipt. */
+  receipted: number;
+  /** Cents of those gifts not on an issued receipt yet. */
+  waitingCents: number;
+  /** Gifts that asked for a receipt, how many are on an issued receipt, and their cents. */
+  gifts: number;
+  giftsOnIssued: number;
+  cents: number;
+};
+
+/**
+ * s18A progress per tax year, newest first. The database counts it (`charity_receipt_progress`, 10/12/2026, which
+ * checks the person may see this charity's gifts), so a big charity's tens of thousands of gifts are no longer read on
+ * every view. Until that function is on the database, the gifts are read and counted here with the same rules. A
+ * refusal or any other error is never taken for "not there yet".
+ */
+export async function loadReceiptProgress(charityId: string): Promise<ReceiptYearCounts[]> {
+  const supabase = await createClient();
+  const answer = await supabase.rpc("charity_receipt_progress", { p_charity_id: charityId });
+  if (!answer.error) {
+    if (!Array.isArray(answer.data)) throw new Error("The s18A receipt progress came back empty.");
+    return (answer.data as Record<string, unknown>[]).map((r) => ({
+      taxYear: n(r.tax_year),
+      donors: n(r.donors),
+      receipted: n(r.receipted),
+      waitingCents: n(r.waiting_cents),
+      gifts: n(r.gifts),
+      giftsOnIssued: n(r.gifts_on_issued),
+      cents: n(r.cents),
+    }));
+  }
+  if (!isMissingFunctionNamed(answer.error, "charity_receipt_progress")) throw new Error(answer.error.message);
+  const { gifts, onIssued } = await loadReceiptGifts(charityId);
+  return receiptCounts(gifts, onIssued);
 }
 
 /** The gifts that are on an issued s18A receipt. */

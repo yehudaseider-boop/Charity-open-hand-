@@ -173,6 +173,35 @@ export function monthlyByDonor(
   return out;
 }
 
+/**
+ * The figures `charity_receipt_progress` gives, counted from the gifts (the fallback before that function is on the
+ * database, and the rules it copies): paid gifts that asked for a receipt, with a tax year and something left after
+ * part refunds, for what is left. Newest year first.
+ */
+export function receiptCounts(
+  gifts: { id: string; donor_id: string; tax_year: number | null; amount_cents: number; refunded_cents?: number | null; wants_18a: boolean; status: string }[],
+  onIssuedReceipt: Set<string>,
+): { taxYear: number; donors: number; receipted: number; waitingCents: number; gifts: number; giftsOnIssued: number; cents: number }[] {
+  const years = new Map<number, { donors: Set<string>; waiting: Set<string>; waitingCents: number; gifts: number; giftsOnIssued: number; cents: number }>();
+  for (const g of gifts) {
+    if (!countsAsGift(g) || !g.wants_18a || g.tax_year === null) continue;
+    const y = years.get(g.tax_year) ?? { donors: new Set<string>(), waiting: new Set<string>(), waitingCents: 0, gifts: 0, giftsOnIssued: 0, cents: 0 };
+    const left = leftCents(g);
+    y.donors.add(g.donor_id);
+    y.gifts += 1;
+    y.cents += left;
+    if (onIssuedReceipt.has(g.id)) y.giftsOnIssued += 1;
+    else {
+      y.waiting.add(g.donor_id);
+      y.waitingCents += left;
+    }
+    years.set(g.tax_year, y);
+  }
+  return [...years]
+    .sort(([a], [b]) => b - a)
+    .map(([taxYear, y]) => ({ taxYear, donors: y.donors.size, receipted: y.donors.size - y.waiting.size, waitingCents: y.waitingCents, gifts: y.gifts, giftsOnIssued: y.giftsOnIssued, cents: y.cents }));
+}
+
 export type ReceiptYear = {
   taxYear: number;
   /** The tax year that is still running: its receipts come after it ends. */
@@ -196,18 +225,5 @@ export function receiptProgress(
   onIssuedReceipt: Set<string>,
   currentTaxYear: number,
 ): ReceiptYear[] {
-  const years = new Map<number, { donors: Set<string>; waiting: Set<string>; waitingCents: number }>();
-  for (const g of gifts) {
-    if (!countsAsGift(g) || !g.wants_18a || g.tax_year === null) continue;
-    const y = years.get(g.tax_year) ?? { donors: new Set<string>(), waiting: new Set<string>(), waitingCents: 0 };
-    y.donors.add(g.donor_id);
-    if (!onIssuedReceipt.has(g.id)) {
-      y.waiting.add(g.donor_id);
-      y.waitingCents += leftCents(g);
-    }
-    years.set(g.tax_year, y);
-  }
-  return [...years]
-    .sort(([a], [b]) => b - a)
-    .map(([taxYear, y]) => ({ taxYear, current: taxYear >= currentTaxYear, donors: y.donors.size, receipted: y.donors.size - y.waiting.size, waitingCents: y.waitingCents }));
+  return receiptCounts(gifts, onIssuedReceipt).map(({ taxYear, donors, receipted, waitingCents }) => ({ taxYear, current: taxYear >= currentTaxYear, donors, receipted, waitingCents }));
 }

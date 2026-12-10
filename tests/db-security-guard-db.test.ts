@@ -36,6 +36,8 @@ const SIGNED_IN_MAY_RUN = [
   "charity_overview",
   // The Annual report's figures (24/11/2026): refuses anyone not on the charity's team and not a Givezy admin.
   "charity_report_summary",
+  // s18A receipt progress per tax year (10/12/2026): refuses anyone not on the charity's team and not a Givezy admin.
+  "charity_receipt_progress",
   "charity_role",
   "document_is_bank_letter",
   "link_my_donations",

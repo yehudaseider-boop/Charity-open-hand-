@@ -33,6 +33,11 @@ an s18A receipt, the mandate dated 01/09/2025; every address at example.invalid;
 - **Still slow, not fixed yet:** the overview, Donations and s18A receipts pages read every s18A gift (here 33 000) on
   every view to count progress. The fix is to count in the database (a new database function, so a migration on TEST
   with Yehuda's go). Until then, many people opening these pages at once for one very large charity will be slow.
+  **Update 10/12/2026:** the s18A receipts page's "Who has a receipt" and Givy's receipts answer now count in the
+  database (`charity_receipt_progress`, migration `20261210000004`; the page reads the gifts as before until it is
+  applied). Locally it answers in about 60 ms for 100 000 made-up gifts (33 000 asking for a receipt). On a closer read, the overview and Donations pages don't count s18A gifts; their slowness comes from other
+  whole-list reads (every gift's status and amount, and every monthly gift's donor). Those are the next to move into
+  the database, and the local run should be repeated after both.
 - **Our own crash reports worked under load:** each new kind of error was recorded once, counted after that, and an alert
   was written for it (printed on this machine, which sends no email).
 

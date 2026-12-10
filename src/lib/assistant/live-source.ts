@@ -4,7 +4,7 @@ import { applicationChecklist, gettingStarted } from "@/lib/charity/checklist";
 import { allTime, donorName, ERASED_DONOR, isErasedEmail, lastMonth, monthlySummary, thisMonth, thisTaxYear, type Period } from "@/lib/charity/dashboard";
 import { loadS18aMissing } from "@/lib/charity/s18a-reminder-send";
 import { MISSING_WORDS } from "@/lib/donations/s18a-details";
-import { loadDonors, loadMonthlyDonations, loadMonthlyGifts, loadMonthlyTotals, loadOverview, loadReceiptGifts } from "@/lib/charity/dashboard-queries";
+import { loadDonors, loadMonthlyDonations, loadMonthlyGifts, loadMonthlyTotals, loadOverview, loadReceiptProgress } from "@/lib/charity/dashboard-queries";
 import { loadCharityForManager, loadStories } from "@/lib/charity/queries";
 import { loadStartFacts } from "@/lib/charity/start-facts";
 import { statusLabels, type CharityStatus } from "@/lib/charity/status";
@@ -113,18 +113,8 @@ export function liveSource(charityId: string, now: Date = new Date()): HelperSou
     },
 
     async receipts() {
-      const { gifts, onIssued } = await loadReceiptGifts(charityId);
-      const years = new Map<number, { giftsWanting: number; onIssued: number; wantingCents: number }>();
-      for (const g of gifts) {
-        const left = giftCents(g);
-        if (!g.tax_year || left <= 0) continue;
-        const y = years.get(g.tax_year) ?? { giftsWanting: 0, onIssued: 0, wantingCents: 0 };
-        y.giftsWanting += 1;
-        y.wantingCents += left;
-        if (onIssued.has(g.id)) y.onIssued += 1;
-        years.set(g.tax_year, y);
-      }
-      return [...years.entries()].sort((a, b) => b[0] - a[0]).map(([taxYear, y]) => ({ taxYear, label: taxYearLabel(taxYear), ...y }));
+      // Counted in the database (10/12/2026), with the same rules as before.
+      return (await loadReceiptProgress(charityId)).map((y) => ({ taxYear: y.taxYear, label: taxYearLabel(y.taxYear), giftsWanting: y.gifts, onIssued: y.giftsOnIssued, wantingCents: y.cents }));
     },
 
     async recentGifts(limit, withNames) {
