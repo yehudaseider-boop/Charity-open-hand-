@@ -6,6 +6,7 @@ import { legalConfig, show } from "@/config/legal";
 import { requireViewer } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
+import { SupportContact } from "@/components/legal";
 import { RequestForm } from "./request-form";
 
 export const metadata: Metadata = { title: "Your information", robots: { index: false, follow: false } };
@@ -14,8 +15,10 @@ const kindLabel = { correct: "Correct", delete: "Delete", object: "Stop using" }
 const statusLabel = { open: "Open", done: "Done", declined: "Declined" } as const;
 
 /** POPIA rights for the signed-in person: see, download, correct, delete, object. */
-export default async function YourInformationPage() {
+export default async function YourInformationPage({ searchParams }: PageProps<"/account/data">) {
   const viewer = await requireViewer("/account/data");
+  // Back from "Download my information" when it couldn't be made (10/12/2026): say so here, with a way to a person.
+  const { export: exportResult } = await searchParams;
   const supabase = await createClient();
   const [{ data: consents }, { data: requests }] = await Promise.all([
     supabase.from("consents").select("kind, policy_version, accepted_at").eq("user_id", viewer.userId).order("accepted_at", { ascending: false }).limit(20),
@@ -32,6 +35,15 @@ export default async function YourInformationPage() {
 
       <Card title="Download everything we hold about you">
         <p className="text-sm text-muted">Your account, donations, receipts, giving records and agreements, in one file.</p>
+        {exportResult === "failed" ? (
+          <p role="alert" className="mt-3 rounded-control bg-danger-soft p-3 text-sm text-danger">
+            We couldn&apos;t put your information together just now. Nothing was downloaded. Please try again in a few minutes. If it keeps happening: <SupportContact />.
+          </p>
+        ) : exportResult === "limit" ? (
+          <p role="alert" className="mt-3 rounded-control bg-danger-soft p-3 text-sm text-danger">
+            Too many downloads in a short time. Nothing was downloaded. Please wait an hour and try again.
+          </p>
+        ) : null}
         <a href="/account/data/export" className="mt-3 inline-block rounded-control bg-brand px-4 py-2.5 text-sm font-medium text-brand-contrast">
           Download my information
         </a>

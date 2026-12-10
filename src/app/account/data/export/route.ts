@@ -8,7 +8,16 @@ import { signedInWithPassword } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-const FAILED = "We couldn't put your information together just now. Please try again in a few minutes.";
+/**
+ * Stops the download and goes back to the Your information page, which says so in plain words (week 1 break-it,
+ * 10/12/2026: a bare line of text with no way back, and nothing logged, so nobody could tell which read had failed).
+ * `part` names the read that failed, for the log only.
+ */
+function failed(request: Request, part: string, error?: unknown): NextResponse {
+  const why = error && typeof error === "object" && "message" in error ? String((error as { message: unknown }).message) : error === undefined ? "" : String(error);
+  console.error(`[data export] ${part} could not be read${why ? `: ${why}` : ""}`);
+  return NextResponse.redirect(new URL("/account/data?export=failed", request.url), { status: 303 });
+}
 
 /** Every row of a read, page by page: the database returns at most 1 000 rows at a time and a silent cut would look complete. */
 async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<{ data: T[]; error: { message: string } | null }> {
@@ -40,10 +49,8 @@ export async function GET(request: Request) {
     console.error("[data export] limit not checked", e instanceof Error ? e.message : e);
     return null;
   });
-  if (limited === null) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
-  if (limited) {
-    return new NextResponse("Too many downloads. Please try again in an hour.", { status: 429 });
-  }
+  if (limited === null) return failed(request, "the download limit");
+  if (limited) return NextResponse.redirect(new URL("/account/data?export=limit", request.url), { status: 303 });
 
   const [profile, donors, consents, requests, favourites, givingTarget, income, external, notes] = await Promise.all([
     supabase.from("profiles").select("email, full_name, giver_type, created_at").eq("id", user.id).maybeSingle(),
@@ -58,8 +65,9 @@ export async function GET(request: Request) {
   ]);
 
   // A download with a missing part would look complete, so any read that fails stops it.
-  const failed = [profile, donors, consents, requests, favourites, givingTarget, income, external, notes].find((r) => r.error);
-  if (failed) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+  const parts = { profile, donors, consents, requests, favourites, givingTarget, income, external, notes };
+  const broken = Object.entries(parts).find(([, r]) => r.error);
+  if (broken) return failed(request, broken[0], broken[1].error);
 
   // Filter by this person's own donor records: a platform admin's access to
   // everyone's donations must not end up in their personal download.
@@ -73,7 +81,7 @@ export async function GET(request: Request) {
       .order("created_at")
       .order("id")
       .range(page, page + 999);
-    if (error) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+    if (error) return failed(request, "donations", error);
     donations.push(...((data ?? []) as Record<string, unknown>[]));
     if (!data || data.length < 1000) break;
   }
@@ -81,7 +89,7 @@ export async function GET(request: Request) {
   const thanks = donorIds.length
     ? await readAll((from, to) => createAdminClient().from("charity_donor_thanks").select("kind, body, sent_at, charities(name_en)").in("donor_id", donorIds).order("sent_at").order("id").range(from, to))
     : { data: [], error: null };
-  if (thanks.error) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+  if (thanks.error) return failed(request, "thank-you notes", thanks.error);
   // Charities' donor journeys this person is on (a server-only table), with each email's step and dates: their own
   // rows only, by the donor ids established above. Before the journey's migration has run there are none.
   // Which journey (the charity's general one, a campaign's, or win-back) once journeys have kinds (20261110000011).
@@ -96,7 +104,7 @@ export async function GET(request: Request) {
   let journeys = donorIds.length ? await readJourneys(true) : { data: [], error: null };
   if (journeys.error && (journeys.error.code === "42703" || journeys.error.code === "PGRST204" || journeys.error.code === "PGRST200")) journeys = await readJourneys(false);
   const journeysMissing = journeys.error && (journeys.error.code === "PGRST205" || journeys.error.code === "42P01");
-  if (journeys.error && !journeysMissing) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+  if (journeys.error && !journeysMissing) return failed(request, "donor journeys", journeys.error);
   const [myReceipts, monthly] = donorIds.length
     ? await Promise.all([
         readAll((from, to) => supabase.from("s18a_receipts").select("id, tax_year, amount_cents, issued_at, status, reference:details->>receipt_reference, donor_as_printed:details->donor").in("donor_id", donorIds).order("id").range(from, to)),
@@ -110,7 +118,7 @@ export async function GET(request: Request) {
         ),
       ])
     : [{ data: [], error: null }, { data: [], error: null }];
-  if (myReceipts.error || monthly.error) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+  if (myReceipts.error || monthly.error) return failed(request, myReceipts.error ? "s18A receipts" : "monthly donations", myReceipts.error ?? monthly.error);
 
   // Per-donation details and checkout agreements are platform-admin-only tables, so they are read with
   // the service role, strictly for the donation ids established above as this person's own.
@@ -128,7 +136,7 @@ export async function GET(request: Request) {
         .is("erased_at", null),
       admin.from("consents").select("kind, policy_version, accepted_at, donation_id").in("donation_id", ids).order("accepted_at"),
     ]);
-    if (details.error || agreements.error) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+    if (details.error || agreements.error) return failed(request, details.error ? "checkout details" : "checkout agreements", details.error ?? agreements.error);
     checkoutDetails.push(...((details.data ?? []) as Record<string, unknown>[]));
     checkoutAgreements.push(...((agreements.data ?? []) as Record<string, unknown>[]));
   }
@@ -137,7 +145,7 @@ export async function GET(request: Request) {
   for (let i = 0; i < donationIds.length; i += 500) {
     const ids = donationIds.slice(i, i + 500);
     const r = await readAll((from, to) => supabase.from("donation_giving_kinds").select("donation_id, kind, label").in("donation_id", ids).order("donation_id").range(from, to));
-    if (r.error) return new NextResponse(FAILED, { status: 503 });
+    if (r.error) return failed(request, "giving kinds", r.error);
     kinds.push(...(r.data as Record<string, unknown>[]));
   }
   const open = (v: string | null) => {
@@ -152,17 +160,20 @@ export async function GET(request: Request) {
   // What charities keep about this person (review 20/11/2026: these were missing, though erasure removes them): their
   // notes, follow-ups and tags, the emails ("appeals") they were sent, and any copy of them a charity imported from its
   // own list (found by the account's email). Server-only tables, read with the service role for this person only.
+  // A tag is joined by its own link (tag_id): the database also links the two tables through (tag_id, charity_id), and
+  // without naming one it refuses the read, which stopped every donor's download until 10/12/2026.
   const accountEmailForCharities = (profile.data?.email as string | undefined)?.toLowerCase() ?? user.email?.toLowerCase() ?? null;
   const fromCharities = await Promise.all([
     donorIds.length ? readAll((from, to) => admin.from("charity_donor_notes").select("body, created_at, edited_at, charities(name_en)").in("donor_id", donorIds).order("created_at").order("id").range(from, to)) : { data: [], error: null },
     donorIds.length ? readAll((from, to) => admin.from("charity_donor_reminders").select("what, due_on, created_at, done_at, charities(name_en)").in("donor_id", donorIds).order("created_at").order("id").range(from, to)) : { data: [], error: null },
-    donorIds.length ? readAll((from, to) => admin.from("charity_donor_tags").select("created_at, tag:charity_tags(name), charities(name_en)").in("donor_id", donorIds).order("tag_id").order("donor_id").range(from, to)) : { data: [], error: null },
+    donorIds.length ? readAll((from, to) => admin.from("charity_donor_tags").select("created_at, tag:charity_tags!charity_donor_tags_tag_id_fkey(name), charities(name_en)").in("donor_id", donorIds).order("tag_id").order("donor_id").range(from, to)) : { data: [], error: null },
     donorIds.length ? readAll((from, to) => admin.from("charity_appeal_recipients").select("status, sent_at, appeal:charity_appeals(subject, body, created_at), charities(name_en)").in("donor_id", donorIds).order("appeal_id").order("donor_id").range(from, to)) : { data: [], error: null },
     accountEmailForCharities
       ? admin.from("charity_contacts").select("first_name, last_name, organisation_name, email, phone, address_line1, address_line2, suburb, city, postal_code, note, created_at, charities(name_en)").eq("email", accountEmailForCharities) // imports store addresses in lower case (contacts.ts); exact, so "_" or "%" in an address never matches anyone else
       : { data: [], error: null },
   ]);
-  if (fromCharities.some((r) => r.error)) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+  const charityPart = fromCharities.findIndex((r) => r.error);
+  if (charityPart >= 0) return failed(request, ["charity notes", "charity follow-ups", "charity tags", "charity emails", "charity imports"][charityPart], fromCharities[charityPart].error);
   const [charityNotes, charityFollowUps, charityTags, charityEmails, charityImported] = fromCharities.map((r) => r.data ?? []);
 
   // Their email choices (review 20/11/2026): thank-you emails stopped, and charities they asked to stop emailing them.
@@ -177,7 +188,8 @@ export async function GET(request: Request) {
         admin.from("charity_email_opt_outs").select("source, created_at, charities(name_en)").in("email_hash", hashes).order("created_at"),
       ])
     : [{ data: [], error: null }, { data: [], error: null }];
-  if (choices.some((r) => r.error)) return new NextResponse("We couldn't put your information together just now. Please try again in a few minutes.", { status: 503 });
+  const choicePart = choices.findIndex((r) => r.error);
+  if (choicePart >= 0) return failed(request, choicePart === 0 ? "thank-you email choice" : "charity email choices", choices[choicePart].error);
   const emailChoices = {
     // Since when every charity's thank-you emails are stopped for your address (empty if you never stopped them).
     thank_you_emails_stopped: choices[0].data ?? [],
@@ -190,7 +202,7 @@ export async function GET(request: Request) {
   // table's migration has run there are none.
   const inApp = await readAll((from, to) => supabase.from("donor_messages").select("subject, body, sent_at, read_at, charities(name_en)").eq("user_id", user.id).order("sent_at").order("id").range(from, to));
   const inAppMissing = inApp.error && ["PGRST205", "42P01"].includes((inApp.error as { code?: string }).code ?? "");
-  if (inApp.error && !inAppMissing) return new NextResponse(FAILED, { status: 503 });
+  if (inApp.error && !inAppMissing) return failed(request, "app messages", inApp.error);
 
   // Their place on the landing page's launch list (10/11/2026), found by the account's email; nothing before that
   // migration has run.
@@ -199,7 +211,7 @@ export async function GET(request: Request) {
   // Only a table that isn't there yet (before its migration) may be left out: any other failed read stops the download,
   // as everywhere on this route, so a section is never silently missing (review 30/11/2026).
   const tableMissing = (e: { code?: string } | null | undefined) => Boolean(e) && ["PGRST205", "42P01"].includes(e?.code ?? "");
-  if (launch?.error && !tableMissing(launch.error)) return new NextResponse(FAILED, { status: 503 });
+  if (launch?.error && !tableMissing(launch.error)) return failed(request, "launch list", launch.error);
   const launchList = launch && !launch.error ? (launch.data ?? []) : [];
 
   // Their "Request a charity" asks (15/11/2026): by account, or by the email they left to hear when it joins.
@@ -210,7 +222,7 @@ export async function GET(request: Request) {
     // asked about, the address and the agreement), never the other person's town, link or note.
     accountEmail ? createAdminClient().from("charity_requests").select("name, notify_email, consent_version, status, created_at").eq("notify_email", accountEmail) : null,
   ]);
-  for (const r of [byAccount, byEmail]) if (r?.error && !tableMissing(r.error)) return new NextResponse(FAILED, { status: 503 });
+  for (const r of [byAccount, byEmail]) if (r?.error && !tableMissing(r.error)) return failed(request, "charity requests", r.error);
   const charityRequests = [...(byAccount.error ? [] : (byAccount.data ?? [])), ...(byEmail && !byEmail.error ? (byEmail.data ?? []) : [])].filter(
     (r, i, all) => all.findIndex((o) => o.created_at === r.created_at && o.name === r.name) === i,
   );
@@ -220,8 +232,7 @@ export async function GET(request: Request) {
   try {
     savedCard = await loadSavedCardInfo(user.id);
   } catch (e) {
-    console.error("[export] could not read the saved card", e instanceof Error ? e.message : e);
-    return new NextResponse(FAILED, { status: 503 });
+    return failed(request, "the saved card", e);
   }
 
   const body = {
