@@ -10,7 +10,7 @@ https://claude.ai/artifact/NVSNwHoTGnyNBrUwLhvTUt (private to Yehuda). The appro
 | Family | What it is | Where it goes | Never |
 | --- | --- | --- | --- |
 | **Cause objects** | A soft 3D clay object for each cause, no face, with a small heart on it | Wherever a cause is a label or a filter: Pick a cause on Find a charity, cause chips, charity cards, the app's cause filter on Discover and its first-open causes question | As a character that talks |
-| **Hearts** | A plush 3D heart character with a face, gloves and a prop | The warm giving moments: after a gift is confirmed, a goal reached, a monthly donation set up, a thank-you from a charity, the s18A receipt arriving | Errors, empty pages, labels |
+| **Hearts** | A smooth vinyl 3D heart character (the same finish and face as the petals, since 09/12/2026) with gloves and a prop | The warm giving moments: after a gift is confirmed, a goal reached, a monthly donation set up, a thank-you from a charity, the s18A receipt arriving | Errors, empty pages, labels |
 | **Petals** | Plush 3D characters whose bodies are the three petal shapes of the Givezy logo (lavender, orange, blue) | Givezy talking to you: the app welcome and first-open screens, empty pages, nothing found, errors, help and Givy, offline, loading | Cause labels, the logo itself |
 
 The logo is unchanged: the petals are characters made from its shapes, never a replacement for the mark (the logo's
@@ -18,7 +18,7 @@ splash stays the three images cut from the logo, all three together). Givy was t
 
 ## Style rules (all three)
 
-- Soft 3D, plush or matte clay, warm studio light, rosy cheeks and closed-eye smiles on the characters.
+- Soft 3D, smooth matte vinyl (no plush since 09/12/2026), warm studio light, rosy cheeks; hearts and petals share the open-eyed face.
 - **Givezy colours only:** royal blue #1749B5, orange #FF8A3D, lavender #C9B4FA, navy #0E1B3D for eyes and details,
   white. No green, yellow, pink, teal or other colours (this replaces the multi-coloured cause hearts of 06/12/2026).
 - Each picture sits whole (never cut off) on its own soft rounded-square card in pale lilac #F4F1FF or peach #FFEBDD.
@@ -45,11 +45,14 @@ new pictures match.
 > navy #0E1B3D and white. The object: [OBJECT], with a small heart on it. Match the reference sheet's style exactly. No
 > text, no labels, no logos, no green, no yellow.
 
-**Heart prompt** (swap the moment):
-> One plush, cuddly 3D heart character in the style of the reference sheet (chubby, soft velvet texture, rosy cheeks,
-> closed-eye smile, white cartoon gloves), fully visible on a soft rounded-square card in pale lilac #F4F1FF (or peach
-> #FFEBDD) on white. Heart colour: [royal blue #1749B5 / warm orange #FF8A3D / soft lavender #C9B4FA]; navy details;
-> props in the same palette. The moment: [MOMENT]. No other colours, no text, no logos.
+**Heart prompt** (swap the moment; since 09/12/2026 the hearts are smooth vinyl, not plush: pass an approved heart, for
+example `public/characters/heart-first-gift.webp`, and the waving petals `public/petals/hello.webp` as references):
+> One 3D heart character in exactly the same material and face as the references: smooth matte-satin soft vinyl, one even
+> colour, a soft broad sheen, no fur, no fabric; open oval navy eyes with a small white highlight, a small open smile,
+> rosy cheeks, white cartoon gloves, exactly two arms and two hands; fully visible on a soft rounded-square card in pale
+> lilac #F4F1FF (or peach #FFEBDD) on white. Heart colour: [royal blue #1749B5 / warm orange #FF8A3D / soft lavender
+> #C9B4FA], arms and legs the same colour as the body; navy details; props in the same palette. The moment: [MOMENT].
+> No other colours, no text, no logos.
 
 **Petal prompt** (swap the scene; since 06/12/2026 the petals are smooth like the hearts, not furry: pass the new welcome
 picture, job `7338dbc2-89b2-4988-8a08-abf75ba7f6e9`, and the hearts sheet as references, not the furry petals sheet):
@@ -130,7 +133,7 @@ The petals come back as product moments that act, once, instead of standing ther
 
 Website (`src/components/petal-moments`, the only code that uses these pictures; `petals.ts` holds their sizes):
 
-1. **Payment wait relay**, the after-paying page while it waits on the payment provider (and its loading state, which looks the same): the blue and lilac catching petals stand close, on their shadows, and pass a small orange heart from one raised hand to the other, at hand height in a low arc, and back (2.6 seconds for there and back, with a short pause in each hand); the one that catches it gives a tiny squash and settles. Still, the heart rests between their hands. It is a status picture, so it moves only while the page is really checking: once the page stops checking by itself (after about a minute, "Your payment hasn't come through yet") the heart rests between them, and a payment in review (a person checks it) shows it still. A paid gift keeps its plush heart.
+1. **Payment wait relay**, the after-paying page while it waits on the payment provider (and its loading state, which looks the same): the blue and lilac catching petals stand close, on their shadows, and pass a small orange heart from one raised hand to the other, at hand height in a low arc, and back (2.6 seconds for there and back, with a short pause in each hand); the one that catches it gives a tiny squash and settles. Still, the heart rests between their hands. It is a status picture, so it moves only while the page is really checking: once the page stops checking by itself (after about a minute, "Your payment hasn't come through yet") the heart rests between them, and a payment in review (a person checks it) shows it still. A paid gift keeps its heart.
 2. **Nothing found**, Find a charity: when a search was typed, found nothing and "Ask us to add it" is offered (charity requests open), the nothing-found card shows the orange petal shrugging, on its shadow, instead of the lilac drop; after about 3 seconds (Yehuda, 07/12/2026: he loves this one; it was about a second) it turns to point at that button. Any other empty list keeps the lilac drop. (Until the design review the same day, a peek petal also sat on the search box's edge; it came off.)
 
 The app has its own three moments (the other builder's): the welcome screen on first open, the gift-sent confirming screen, and Discover's search.
@@ -140,6 +143,18 @@ Rules for all of them: each petal moves once, briefly (only the relay repeats, w
 ## Givy, 07/12/2026
 
 Givy came back as the orange petal in a royal blue top hat with a lavender band, round thin ink glasses and an ink cane (Yehuda chose option A of three: glasses and a wave; B was a monocle, C a lilac cane mid-stride). Three pictures, the same character: `public/givy/face.webp` (the round help button and the panel header), `wave.webp` (the panel's hello), `thinking.webp` (beside "Looking that up"). Copies in `docs/characters/givy-orange-*.webp`. Made with the pointing petal and the orange petal as references, so his face matches the other petals; the hat, glasses and cane set him apart from the orange petal that shrugs and points. Only on the charity dashboard; never in the donor app.
+
+## Names: Givy, Ubu and Drip, 08/12/2026
+
+Yehuda ("yes lock in Ubu and Drip"): the lavender petal is **Ubu** (from ubuntu: a proudly South African name, easy to
+say; the calm one who keeps the others together); the blue petal is **Drip** ("every drop counts": the small, regular
+giver, a natural fit for monthly giving). **Givy** stays the orange petal in the blue top hat, round glasses and cane.
+The plain orange petal (shrug and point) has no name of its own. Use the names in videos, marketing and anywhere the
+petals are named; the pictures and their places are unchanged.
+
+Givy also hosts the charity WhatsApp Status series "Givy vs. Paperwork" (Yehuda, 08/12/2026: the host wears Givy's hat,
+glasses and cane so charities meet the same helper they later see on their dashboard). Charity-facing only, like the
+dashboard; never in donor marketing or the donor app. Plan: `docs/marketing/status-series/givy/README.md`.
 
 ## Petals that speak, 07/12/2026
 
@@ -171,3 +186,17 @@ they stand between the "Launching in South Africa" badge and the headline; from 
 words and buttons, clear of the wide headline (checked at 320, 375, 768, 1024, 1280, 1440 and 1920 wide: never over the
 headline, badge, words or buttons, no sideways scroll). Holding page only: the test site's For charities page keeps no
 petals. The holding address serves `/petals/` pictures (`src/lib/coming-soon.ts`).
+
+## Hearts remade to match the family, 09/12/2026
+
+Yehuda: the plush (fuzzy) hearts did not match the mascots ("it must match and be exactly the same"). All six hearts
+were remade in the mascots' smooth matte-satin vinyl and with the family face (open oval navy eyes with a highlight, a
+small open smile, rosy cheeks), keeping each heart's colour, pose, prop and card. He chose this version (D) over one
+that kept the closed-eye smile. Made with Seedream 5.5 as edits of the old pictures, with the approved heart (job
+`a28d6633-5530-4f75-8014-648ee4ea3e74`) and the three waving petals (`public/petals/hello.webp`) as references. Jobs:
+first gift `a28d6633-...`, gift confirmed `3d90977a-59f5-4b8d-8bc0-7b6a4cebe187`, goal `b46d3083-f0a3-4274-9e5e-42bb0889b308`,
+monthly `a1597caa-0ce7-4734-933d-5fca4642910a` (the first try had purple arms and legs and was remade), receipt
+`a2eeb85e-fb47-48f3-b592-b4fd987d2029`, thank-you `1bfd5f64-67a4-4993-bd61-8bdc664cfb6d`. Each checked at full size
+(two hands, props whole, one colour), the white outside the card made transparent, saved at 900 x 900 under the same
+names in `public/characters`, `apps/mobile/assets/characters` and `docs/characters`, so no code changed. Reference for
+the vinyl finish: Givy and the waving petals, never the old plain blue `petal-givy.webp` (it is not one of the mascots).

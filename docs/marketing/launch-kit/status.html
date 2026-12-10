@@ -1,0 +1,129 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Charity launch Status video</title>
+<style>
+@font-face{font-family:B;src:url(fonts/bricolage-grotesque-latin-800-normal.woff2);font-weight:800}
+@font-face{font-family:D;src:url(fonts/dm-sans-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:D;src:url(fonts/dm-sans-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:D;src:url(fonts/dm-sans-latin-700-normal.woff2);font-weight:700}
+:root{--blue:#1749B5;--ink:#0E1B3D;--orange:#FF8A3D;--oedge:#D9621C;--deep:#0B2A73;--lav:#C9B4FA;--line:#ECE8F6;--lilac:#F4F1FF;--peach:#FFEBDD;--slate:#4A5878;--sage:#2E9D6B}
+*{box-sizing:border-box;margin:0}
+body{background:#222}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:#fff;font-family:D,sans-serif;color:var(--ink)}
+.l{position:absolute;inset:0}
+.blob{position:absolute;border-radius:50%}
+.h{font-family:B;font-weight:800;letter-spacing:-.01em;line-height:1.02}
+.c{position:absolute;left:90px;right:90px;text-align:center}
+.card{position:absolute;background:#fff;border-radius:44px;box-shadow:0 24px 60px rgba(14,27,61,.18)}
+.chip{display:inline-flex;align-items:center;justify-content:center;width:200px;height:110px;border-radius:28px;border:4px solid var(--line);font-family:B;font-size:48px;margin:0 8px}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn{display:flex;align-items:center;justify-content:center;height:130px;border-radius:36px;background:var(--orange);box-shadow:0 10px 0 var(--oedge);font-family:B;font-size:54px;color:var(--ink)}
+.tick{display:flex;align-items:center;gap:22px;font-weight:600;font-size:38px;color:var(--ink)}
+.box{width:54px;height:54px;border-radius:14px;background:var(--blue);display:flex;align-items:center;justify-content:center;color:#fff;font-size:38px;font-weight:700}
+.toggle{width:96px;height:56px;border-radius:28px;background:var(--line);position:relative}
+.toggle i{position:absolute;top:6px;left:6px;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.sample{position:absolute;left:0;right:0;text-align:center;font-size:30px;font-weight:600;color:rgba(255,255,255,.75)}
+.pill{display:inline-block;background:#fff;color:var(--ink);border-radius:999px;padding:26px 48px;font-weight:700;font-size:40px;box-shadow:0 8px 0 rgba(11,42,115,.6)}
+</style></head><body>
+<div id="stage">
+  <!-- A: the news -->
+  <div class="l" id="A">
+    <div class="blob" style="width:900px;height:900px;background:var(--peach);left:-380px;top:-300px"></div>
+    <div class="blob" style="width:760px;height:760px;background:var(--lilac);right:-300px;bottom:-200px"></div>
+    <div class="card" id="aCard" style="left:170px;top:330px;width:740px;height:740px;background:none;box-shadow:none"><img id="aHeart" src="img/heart-first-gift.webp" style="position:absolute;left:0;top:0;width:740px;height:740px;border-radius:60px;box-shadow:0 24px 60px rgba(14,27,61,.14)"></div>
+    <div class="c h" id="aName" dir="auto" style="top:1150px;font-size:104px"></div>
+    <div class="c h" id="aLine" style="top:0;font-size:84px">is now on <span style="color:var(--blue)">Givezy</span>.</div>
+  </div>
+  <!-- B: give in a few taps -->
+  <div class="l" id="B" style="background:var(--blue)">
+    <div class="blob" style="width:520px;height:520px;border:70px solid var(--lav);right:-230px;top:-190px"></div>
+    <div class="blob" style="width:230px;height:230px;background:var(--orange);left:-80px;bottom:240px"></div>
+    <div class="c h" id="bHead" style="top:300px;font-size:108px;color:#fff">Give in a<br><span style="color:var(--orange)">few taps.</span></div>
+    <div class="card" id="bCard" style="left:110px;top:640px;width:860px;height:900px;padding:60px 56px">
+      <div id="bForm">
+        <div style="font-size:34px;font-weight:600;color:var(--slate)">Give to</div>
+        <div class="h" id="bName" dir="auto" style="font-size:58px;margin:6px 0 46px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+        <div style="display:flex;justify-content:center;margin-bottom:46px"><span class="chip" id="c1">R100</span><span class="chip" id="c2">R250</span><span class="chip" id="c3">R500</span></div>
+        <div class="tick" style="justify-content:space-between;margin-bottom:34px">Give every month<span class="toggle"><i></i></span></div>
+        <div class="tick" id="bS18" style="margin-bottom:60px"><span class="box">✓</span>I'd like an s18A receipt</div>
+        <div class="btn" id="bBtn">Give R250</div>
+      </div>
+      <div id="bDone" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+        <img src="img/heart-gift-confirmed.webp" style="width:520px;height:520px">
+        <div class="h" style="font-size:72px;margin-top:10px">Thank you.</div>
+        <div style="font-size:38px;font-weight:600;color:var(--sage);margin-top:18px">Your gift is on its way</div>
+      </div>
+    </div>
+    <div id="tap" class="blob" style="width:120px;height:120px;border:8px solid #fff;left:480px;top:1330px;opacity:0"></div>
+    <div class="sample" style="top:1575px">Sample shown</div>
+  </div>
+  <!-- C: deadline or monthly -->
+  <div class="l" id="C" style="background:#fff">
+    <div class="blob" style="width:980px;height:980px;background:var(--peach);left:50px;top:160px"></div>
+    <img id="cHeart" style="position:absolute;left:210px;top:290px;width:660px;height:660px;border-radius:56px">
+    <div class="c h" id="cHead" style="top:1010px;font-size:100px"></div>
+    <div class="c" id="cSub" style="top:1290px;left:60px;right:60px;font-size:44px;font-weight:600;color:var(--slate);line-height:1.3"></div>
+  </div>
+  <!-- D: tap the link -->
+  <div class="l" id="D" style="background:var(--blue)">
+    <div class="blob" style="width:560px;height:560px;border:74px solid var(--lav);left:-250px;top:-220px"></div>
+    <div class="blob" style="width:260px;height:260px;background:var(--orange);right:-110px;bottom:120px"></div>
+    <div class="card" id="dCard" style="left:220px;top:330px;width:640px;height:640px;background:none;box-shadow:none"><img src="img/heart-thank-you.webp" style="position:absolute;left:0;top:0;width:640px;height:640px;border-radius:56px;box-shadow:0 24px 60px rgba(0,0,0,.25)"></div>
+    <div class="c h" id="dHead" style="top:1040px;font-size:100px;color:#fff">Tap the link<br><span style="color:var(--orange)">to give.</span></div>
+    <div class="c" id="dLink" style="top:1320px"><span class="pill" id="dUrl"></span></div>
+    <div class="c" id="dSafe" style="top:1470px;font-size:34px;font-weight:500;color:rgba(255,255,255,.85);line-height:1.35">Secure card payment.<br>Givezy never sees your card details.</div>
+    <img id="dLogo" src="img/logo-white.png" style="position:absolute;left:380px;top:1580px;width:320px">
+  </div>
+</div>
+<script>
+const P=new URLSearchParams(location.search);
+const NAME=P.get('name')||'Sample Charity', S18=P.get('s18a')!=='0', LINK=P.get('link')||'givezy.co.za/c/sample-charity';
+window.DURATION=15;
+const $=id=>document.getElementById(id);
+$('aName').textContent=NAME;$('bName').textContent=NAME;$('dUrl').textContent=LINK;
+if(!S18)$('bS18').style.display='none';
+$('cHeart').src=S18?'img/heart-receipt.webp':'img/heart-monthly.webp';
+$('cHead').innerHTML=S18?'Give before<br><span style="color:var(--blue)">28 February.</span>':'Give once, or<br><span style="color:var(--blue)">every month.</span>';
+$('cSub').innerHTML=S18?'It counts for this tax year.<br>Your s18A receipt follows<br>once the year closes.':'Change or stop a monthly gift<br>whenever you like.';
+// fit the name: shrink long names
+(function(){const n=$('aName');let s=104;n.style.fontSize=s+'px';while(n.scrollHeight>230&&s>56){s-=4;n.style.fontSize=s+'px'}$('aLine').style.top=(1150+n.scrollHeight+20)+'px'})();
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2, oc=x=>1-Math.pow(1-x,3);
+const back=x=>{const c=1.6;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const p=(t,a,d)=>cl((t-a)/d);
+function rise(el,t,a,d=.5,dy=60,sc=1){const k=oc(p(t,a,d));el.style.opacity=k;el.style.transform=`translateY(${(1-k)*dy}px) scale(${sc})`}
+function scene(id,t,a,b){const on=t>=a&&t<b;$(id).style.display=on?'block':'none';return on}
+// circle wipe into a scene
+function wipe(id,t,a,d=.55,x='50%',y='100%'){const k=io(p(t,a,d));$(id).style.clipPath=`circle(${k*150}% at ${x} ${y})`}
+// Cue times: Zoe's phrases (voice placed at 0.35 s). s18A take: "Pick an amount" 3.6, "and it's done" 5.93,
+// "Give before" 8.19, "Tap the link" 12.19. Other take: 3.68, 5.99, 8.18, 11.27.
+const CUE=S18?{b:3.6,done:5.93,c:8.19,d:12.19}:{b:3.68,done:5.99,c:8.18,d:11.27};
+window.seek=function(t){
+  const B=CUE.b-.3,C=CUE.c-.3,D=CUE.d-.3,T=CUE.done;
+  if(scene('A',t,0,B+.6)){
+    const k=back(p(t,.15,.7));$('aCard').style.transform=`scale(${.6+.4*k})`;$('aCard').style.opacity=oc(p(t,.15,.3));
+    $('aHeart').style.transform=`translateY(${Math.sin(t*2.2)*10}px) rotate(${Math.sin(t*1.7)*2}deg)`;
+    rise($('aName'),t,.7);rise($('aLine'),t,1.45);
+  }
+  if(scene('B',t,B,C+.6)){
+    wipe('B',t,B);rise($('bHead'),t,B+.35);
+    const k=oc(p(t,B+.6,.6));$('bCard').style.opacity=k;$('bCard').style.transform=`translateY(${(1-k)*120}px)`;
+    ['c1','c2','c3'].forEach((c,i)=>$(c).classList.toggle('on',t>=CUE.b+.7&&i===1));
+    const press=p(t,T-.3,.18),rel=p(t,T-.12,.18);$('bBtn').style.transform=`translateY(${(press-rel)*10}px)`;$('bBtn').style.boxShadow=`0 ${10-(press-rel)*10}px 0 var(--oedge)`;
+    const tk=p(t,T-.35,.5);$('tap').style.opacity=t>T-.35&&t<T+.15?1-tk:0;$('tap').style.transform=`scale(${.4+tk*.9})`;
+    const dn=oc(p(t,T,.4));$('bForm').style.opacity=1-dn;$('bDone').style.opacity=dn;$('bDone').style.transform=`scale(${.92+.08*back(p(t,T,.5))})`;
+  }
+  if(scene('C',t,C,D+.6)){
+    wipe('C',t,C,.55,'50%','0%');
+    const k=back(p(t,C+.25,.7));$('cHeart').style.transform=`scale(${.5+.5*k}) translateY(${Math.sin(t*2.2)*10}px)`;$('cHeart').style.opacity=oc(p(t,C+.25,.3));
+    rise($('cHead'),t,C+.5);rise($('cSub'),t,C+1.3);
+  }
+  if(scene('D',t,D,99)){
+    wipe('D',t,D);
+    const k=back(p(t,D+.3,.6));$('dCard').style.transform=`scale(${.6+.4*k}) rotate(${(1-k)*-6}deg)`;$('dCard').style.opacity=oc(p(t,D+.3,.3));
+    rise($('dHead'),t,D+.45);rise($('dLink'),t,D+1.0);rise($('dSafe'),t,D+1.3);rise($('dLogo'),t,D+1.5,.5,30);
+    const pu=t>D+1.8?1+.04*Math.sin((t-D-1.8)*5):1;$('dUrl').style.transform=`scale(${pu})`;
+  }
+};
+if(!location.search.includes('render')){let s=performance.now();(function f(n){seek(((n-s)/1000)%DURATION);requestAnimationFrame(f)})(s)}
+else seek(0);
+</script></body></html>

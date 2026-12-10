@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Givy vs. Paperwork</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Givy vs. Paperwork: a WhatsApp Status series for charities, hosted by Givy. ?ep=1..10. Everything is a function of t. -->
+<style>
+@font-face{font-family:'Bricolage';font-weight:800;src:url(fonts/bricolage-grotesque-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:'DM';font-weight:500;src:url(fonts/dm-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'DM';font-weight:600;src:url(fonts/dm-sans-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'DM';font-weight:700;src:url(fonts/dm-sans-latin-700-normal.woff2) format('woff2')}
+html,body{margin:0;height:100%;overflow:hidden;-webkit-font-smoothing:antialiased;background:#0B2A73}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;overflow:hidden;transform-origin:center;flex:none;width:1080px;height:1920px;font-family:'DM',sans-serif;background:#0B2A73}
+.abs{position:absolute;left:0;top:0}
+.scene{position:absolute;inset:0;display:none;overflow:hidden}
+.h{font-family:'Bricolage',sans-serif;font-weight:800;letter-spacing:-.03em;line-height:1.0;text-align:center;white-space:nowrap}
+.wo{display:inline-block;overflow:hidden;vertical-align:top;padding:0 .03em .14em}
+.wi{display:inline-block}
+.full img{position:absolute;left:0;top:0;width:1080px;height:1920px;display:none}
+.pill{border-radius:999px;white-space:nowrap;font-weight:700;font-family:'DM',sans-serif}
+.card{background:#fff;border-radius:44px;box-shadow:0 40px 90px rgba(14,27,61,.28);box-sizing:border-box;text-align:left;color:#0E1B3D}
+.row{display:flex;align-items:center;gap:20px;padding:22px 0;border-bottom:2px solid #ECE8F6;font-size:34px}
+.row:last-child{border-bottom:0}
+.tag{border-radius:999px;padding:9px 20px;font-size:25px;font-weight:700;white-space:nowrap}
+.ct{font-family:Bricolage;font-weight:800;font-size:50px;letter-spacing:-.02em;margin-bottom:14px}
+.note{font-size:28px;line-height:1.35;color:#4A5878;background:#F4F1FF;border-radius:22px;padding:18px 24px;margin-bottom:8px}
+.mono{font-family:'Courier New',monospace;font-weight:700;letter-spacing:.02em}
+#guide{position:absolute;left:0;right:0;top:285px;height:1350px;border-top:2px dashed red;border-bottom:2px dashed red;display:none;z-index:99}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div id="scenes" class="abs" style="width:1080px;height:1920px"></div>
+  <div id="fade" class="abs" style="width:100%;height:100%;opacity:0;background:#0B2A73"></div>
+  <div id="guide"></div>
+</div></div>
+<script>
+const B={blue:'#1749B5',ink:'#0E1B3D',orange:'#FF8A3D',orangeEdge:'#D9621C',lav:'#C9B4FA',hair:'#ECE8F6',lilac:'#F4F1FF',peach:'#FFEBDD',slate:'#4A5878',deep:'#0B2A73',sage:'#2E9D6B',sageSoft:'#E3F4EC'};
+const Q=new URLSearchParams(location.search);
+const EP=+(Q.get('ep')||1);
+const CX=540;
+const C=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const p=(t,a,b)=>C((t-a)/(b-a));
+const eo=x=>x>=1?1:1-Math.pow(2,-10*x);
+const eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const soft=x=>{x=C(x);return 1-Math.pow(1-x,3)};
+const lerp=(a,b,x)=>a+(b-a)*x;
+function mk(tag,cls,parent,css,html){const e=document.createElement(tag);if(cls)e.className=cls;if(css)e.style.cssText=css;if(html!=null)e.innerHTML=html;parent.appendChild(e);return e}
+function T(e,x,y,s=1,r=0){e.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%) scale(${s}) rotate(${r}deg)`}
+function head(parent,text,size,col,accent){const e=mk('div','abs h',parent,`font-size:${size}px;color:${col}`);const ws=[];
+  text.split('|').forEach(line=>{const l=mk('div','',e);line.split(' ').forEach(w=>{let c='';let m=w.match(/^\*(.+)\*$/);if(m){w=m[1];c=accent}
+    const o=mk('span','wo',l);ws.push(mk('span','wi',o,c?'color:'+c:'',w));l.appendChild(document.createTextNode(' '))})});return {e,ws}}
+function revealFrom(arr,t,s,st=.14,d=.45){arr.forEach((n,i)=>{const k=eo(p(t,s+i*st,s+i*st+d));n.style.transform=`translateY(${(1-k)*112}%)`})}
+function rise(e,t,s,x,y,base=1,d=.5){if(e.classList.contains('card'))base*=1.1;const k=soft(p(t,s,s+d));T(e,x,y+(1-k)*60,base);e.style.opacity=t<s?0:C(k*1.6)}
+function slam(e,t,s,x,y,base=1,r=0){if(e.classList.contains('card'))base*=1.1;const k=p(t,s,s+.28);T(e,x,y,base*(t<s?1:lerp(1.9,1,eo(k))),r);e.style.opacity=t<s?0:C(k*3)}
+function full(parent,dir,n=121){const c=mk('div','abs full',parent,'width:1080px;height:1920px');const imgs=[];for(let i=1;i<=n;i++){const im=mk('img','',c);im.src=`frames/${dir}/${String(i).padStart(3,'0')}.jpg`;imgs.push(im)}
+  let cur=-1;return {e:c,show(ct){const f=C(Math.floor(ct*24),0,n-1);if(f!==cur){if(cur>=0)imgs[cur].style.display='none';imgs[f].style.display='block';cur=f}}}}
+function shade(parent,h=880){return mk('div','abs',parent,`width:1080px;height:${h}px;background:linear-gradient(180deg,rgba(11,42,115,.64) 0%,rgba(11,42,115,.40) 55%,rgba(11,42,115,0) 100%)`)}
+function badge(parent){const e=mk('div','abs pill',parent,`padding:20px 36px;font-size:36px;background:${B.orange};color:${B.ink};box-shadow:0 8px 0 ${B.orangeEdge},0 24px 40px rgba(14,27,61,.25);display:flex;gap:14px;align-items:center`);
+  mk('span','',e,'font-family:Bricolage;font-weight:800;letter-spacing:-.02em','Givy vs. Paperwork');mk('span','',e,'opacity:.7;font-weight:700',`Ep ${EP}`);return e}
+const ICON={tick:'<path d="M5 12.5l4.2 4.2L19 7"/>',down:'<path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',bank:'<path d="M4 10l8-5 8 5M6 10v8M10 10v8M14 10v8M18 10v8M4 20h16"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',repeat:'<path d="M17 2l3 3-3 3M20 5H8a4 4 0 0 0-4 4v1M7 22l-3-3 3-3M4 19h12a4 4 0 0 0 4-4v-1"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',sheet:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>'};
+function ic(name,size,bg,fg){return `<span style="display:inline-flex;flex:none;width:${size}px;height:${size}px;border-radius:${size*.3}px;background:${bg};align-items:center;justify-content:center"><svg width="${size*.58}" height="${size*.58}" viewBox="0 0 24 24" fill="none" stroke="${fg}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg></span>`}
+function tick(size){return `<span style="display:inline-flex;flex:none;width:${size}px;height:${size}px;border-radius:50%;background:${B.sage};align-items:center;justify-content:center"><svg width="${size*.56}" height="${size*.56}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${ICON.tick}</svg></span>`}
+function tapper(parent){const r=mk('div','abs',parent,'width:120px;height:120px;border-radius:50%;border:6px solid #fff;box-sizing:border-box');const f=mk('div','abs',parent,'width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.95);box-shadow:0 8px 20px rgba(0,0,0,.25)');return {r,f}}
+function doTap(c,t,s,x,y,col){const k=p(t,s,s+.6);T(c.f,x+(1-soft(p(t,s-.5,s)))*120,y+(1-soft(p(t,s-.5,s)))*160,t<s?1:1-.15*Math.sin(p(t,s,s+.25)*Math.PI));c.f.style.opacity=t<s-.5?0:C(p(t,s-.5,s-.3))*(1-p(t,s+.9,s+1.2));T(c.r,x,y,.4+k*1.4);c.r.style.opacity=t<s?0:1-k;if(col)c.r.style.borderColor=col}
+function fadeIn(e,t,s,d=.3){e.style.opacity=t<s?0:soft(p(t,s,s+d))}
+function stamp(parent,word='Sorted.'){return mk('div','abs',parent,`padding:26px 70px 34px;border:14px solid ${B.blue};border-radius:40px;color:${B.blue};font-family:Bricolage;font-weight:800;font-size:150px;letter-spacing:-.03em;background:rgba(255,255,255,.9);line-height:1;white-space:nowrap`,word)}
+
+const SC=document.getElementById('scenes');const scenes=[];
+function scene(a,b,bg,wipe,build,draw){const el=mk('div','scene',SC);if(bg)mk('div','abs',el,`width:100%;height:100%;background:${bg}`);const ctx=build(el);
+  scenes.push({a,b,el,draw:t=>{if(wipe==='circle'){const k=eio(p(t,a,a+.5));el.style.clipPath=k<1?`circle(${k*2300}px at 540px 1100px)`:'none'}
+    else if(wipe==='up'){const k=eio(p(t,a,a+.42));el.style.clipPath=k<1?`inset(${(1-k)*100}% 0 0 0)`:'none'}draw(t,ctx,el)}})}
+
+// ---------- the five building blocks every episode shares ----------
+// 1. Cold open on Givy's trouble. lines: [{t:'text|line two', s:size, y, at, out}]; the series badge stamps on at badgeAt
+function openScene(a,b,clip,off,lines,badgeAt){
+  scene(a,b,'#000',null,el=>{const v=full(el,clip);shade(el);return {v,ls:lines.map(l=>({l,h:head(el,l.t,l.s||96,'#fff',B.orange)})),bd:badge(el)}},
+  (t,c)=>{c.v.show(t-a+off);c.ls.forEach(({l,h})=>{T(h.e,CX,l.y||450);revealFrom(h.ws,t,l.at);h.e.style.opacity=l.out?1-p(t,l.out-.15,l.out+.1):1});slam(c.bd,t,badgeAt,CX,1530,1,-3)})}
+// 2. It gets worse. pills: [{t, at, x, y, r, kind:'white'|'orange'}]
+function punchScene(a,b,clip,off,pills,headLine,rate=1){
+  scene(a,b,'#000',null,el=>{const v=full(el,clip);shade(el,760);const h=headLine?head(el,headLine.t,headLine.s||72,'#fff',B.orange):null;
+    const ps=pills.map(q=>{const k=q.kind||'white';const css=k==='orange'?`background:${B.orange};color:${B.ink};box-shadow:0 9px 0 ${B.orangeEdge},0 24px 40px rgba(14,27,61,.25)`:`background:#fff;color:${B.ink};box-shadow:0 20px 40px rgba(14,27,61,.25)`;
+      return {q,e:mk('div','abs pill',el,`padding:26px 46px;font-size:${q.s||64}px;text-align:center;${css}`,q.t)}});return {v,h,ps}},
+  (t,c)=>{c.v.show((t-a)*rate+off);if(c.h){T(c.h.e,CX,headLine.y||400);revealFrom(c.h.ws,t,headLine.at)}c.ps.forEach(({q,e})=>slam(e,t,q.at,q.x||CX,q.y||560,1,q.r||0))})}
+// 3. Givezy fixes it: blue scene, headline, a sample screen built by the episode
+function fixScene(a,b,headText,headAt,build,draw,sample='Sample charity shown'){
+  scene(a,b,B.blue,'circle',el=>{const r1=mk('div','abs',el,`width:520px;height:520px;border-radius:50%;border:84px solid ${B.lav};box-sizing:border-box`);
+    const d1=mk('div','abs',el,`width:150px;height:150px;border-radius:50%;background:${B.orange}`);const h=head(el,headText,80,'#fff',B.orange);
+    const lab=sample?mk('div','abs',el,'font-size:26px;font-weight:600;color:rgba(255,255,255,.75);white-space:nowrap',sample):null;return {r1,d1,h,lab,x:build(el)}},
+  (t,c)=>{T(c.r1,1100+Math.sin(t*.6)*14,150,1);T(c.d1,90,1560+Math.cos(t*.5)*12,1);T(c.h.e,CX,470);revealFrom(c.h.ws,t,headAt,.16);
+    if(c.lab){c.lab.style.opacity=p(t,headAt+.6,headAt+1);T(c.lab,CX,1610)}draw(t,c.x)})}
+// 4. Sorted. (the stamp, every episode)
+function sortedScene(a,b,clip,off,at,extra){
+  scene(a,b,'#000',null,el=>{const v=full(el,clip);const st=stamp(el);const nm=extra?mk('div','abs pill',el,`padding:18px 40px;font-size:44px;background:${extra.bg};color:${extra.fg};font-family:Bricolage;font-weight:800;letter-spacing:-.02em;box-shadow:0 16px 30px rgba(14,27,61,.2)`,extra.t):null;return {v,st,nm}},
+  (t,c)=>{c.v.show(t-a+off);slam(c.st,t,at,CX,430,1,-6);if(c.nm)rise(c.nm,t,at+.35,CX,610,1,.35)})}
+// 5. End card (the same every episode): Givy tips his hat, Reply "<word>", the white logo, next episode
+function endScene(a,b,word,replyAt,next,line2="and we’ll show you how.",clip='end'){
+  scene(a,b,B.blue,'up',el=>{
+    const r1=mk('div','abs',el,`width:440px;height:440px;border-radius:50%;border:70px solid ${B.lav};box-sizing:border-box`);
+    const d1=mk('div','abs',el,`width:130px;height:130px;border-radius:50%;background:${B.orange}`);
+    const vc=mk('div','abs',el,'width:560px;height:740px;border-radius:56px;overflow:hidden;box-shadow:0 40px 90px rgba(0,0,0,.35)');
+    const v=full(vc,clip);
+    const btn=mk('div','abs pill',el,`padding:34px 58px;font-size:56px;background:${B.orange};color:${B.ink};box-shadow:0 10px 0 ${B.orangeEdge},0 30px 50px rgba(0,0,0,.25)`,`Reply “${word}”`);
+    const sub=mk('div','abs',el,'font-size:38px;font-weight:600;color:#fff;white-space:nowrap',line2);
+    const logo=mk('img','abs',el,'width:360px');logo.src='img/logo-white.png';
+    const nx=mk('div','abs',el,'font-size:30px;font-weight:600;color:rgba(255,255,255,.8);white-space:nowrap',`Givy vs. Paperwork · Ep ${EP} of 10${next?` · Next: “${next}”`:''}`);
+    const tp=tapper(el);return {r1,d1,vc,v,btn,sub,logo,nx,tp}},
+  (t,c)=>{T(c.r1,1030,230+Math.sin(t*.6)*12,1);T(c.d1,110,1450+Math.cos(t*.5)*10,1);
+    c.v.show((t-a)*END_RATE+END_OFF);c.v.e.style.transformOrigin='0 0';c.v.e.style.transform=`translate(${END_X}px,${END_Y}px) scale(${END_S})`;rise(c.vc,t,a+.1,CX,700,1,.5);
+    slam(c.btn,t,replyAt+.05,CX,1185,1,0);if(t>replyAt+.4)T(c.btn,CX,1185,t>replyAt+1?1+Math.sin((t-replyAt)*4)*.015:1);
+    rise(c.sub,t,replyAt+.9,CX,1300,1,.4);rise(c.logo,t,replyAt+1.4,CX,1450,1,.5);rise(c.nx,t,replyAt+1.9,CX,1560,1,.5);
+    doTap(c.tp,t,replyAt+2.4,CX+262,1212)})}
+let END_X=-125,END_Y=-330,END_S=.75,END_OFF=.2,END_RATE=1;
+
+// phrase starts in Zoe's take (one take, one direction for the whole read), shifted by where the voice sits in the video
+function cues(raw,O=.35){const V={};for(const k in raw)V[k]=raw[k]+O;return V}
+let DUR=20;const EPS={};
+
+// ================= EP 1: February (s18A receipts) =================
+EPS[1]=()=>{const V=cues({feb:0,donor:1.26,most:4.63,shoebox:6.05,sheet:6.95,weekend:7.65,givezy:9.7,approve:12.0,gets:12.75,sars:14.66,sorted:16.22,reply:17.14,end:19.15});
+  DUR=V.end+2.4;
+  openScene(0,V.most,'e1a',0,[{t:'It’s February.',s:112,y:440,at:V.feb,out:V.donor},{t:'Every donor wants|their *s18A* *receipt.*',s:76,y:470,at:V.donor+.1}],3.4);
+  punchScene(V.most,V.givezy+.2,'e1b',0,[{t:'A shoebox.',at:V.shoebox,x:CX-150,y:560,r:-4},{t:'A spreadsheet.',at:V.sheet,x:CX+110,y:700,r:3},{t:'A very long weekend.',at:V.weekend+.1,y:860,r:-2,kind:'orange',s:62}],{t:'For most charities:',at:V.most});
+  fixScene(V.givezy+.2,V.sorted-.1,'Your s18A receipts,|*made* *for* *you.*',V.givezy+.2,el=>{
+    const card=mk('div','abs card',el,'width:860px;padding:50px 52px 44px');mk('div','ct',card,'','s18A receipts');
+    mk('div','note',card,'','One for each donor who asked, for the tax year 01/03/2026 to 28/02/2027.');
+    const rows=[['Sarah L.','R3 240'],['Michael B.','R1 200'],['Thandi M.','R500']].map(([n,a])=>{const r=mk('div','row',card);mk('div','',r,'flex:1;font-weight:700',n);
+      const st=mk('div','tag',r,`background:${B.peach};color:${B.ink}`,'To approve');mk('div','',r,'font-weight:700;width:150px;text-align:right',a);return st});
+    const file=mk('div','abs pill',el,`display:flex;align-items:center;gap:22px;padding:24px 40px 24px 26px;font-size:40px;background:#fff;color:${B.ink};box-shadow:0 8px 0 ${B.hair},0 24px 50px rgba(14,27,61,.25)`,`${ic('down',64,B.blue,'#fff')}<span>SARS IT3(d) file</span><span style="color:${B.sage};font-size:32px">Ready</span>`);
+    const sent=mk('div','abs pill',el,'padding:16px 30px;font-size:32px;background:rgba(255,255,255,.16);color:#fff','Each donor gets theirs');return {card,rows,file,sent}},
+  (t,x)=>{rise(x.card,t,V.givezy+.5,CX,1000);x.rows.forEach((st,i)=>{const s=V.approve+.15+i*.28;
+      if(t>=s){st.innerHTML=tick(32)+'<span style="margin-left:10px">Approved</span>';st.style.cssText=`background:${B.sageSoft};color:${B.sage};display:flex;align-items:center;transform:scale(${lerp(1.25,1,eo(p(t,s,s+.25)))})`}
+      else{st.innerHTML='To approve';st.style.cssText=`background:${B.peach};color:${B.ink}`}});
+    rise(x.sent,t,V.gets+.1,CX,1395,1,.4);slam(x.file,t,V.sars+.05,CX,1520)});
+  sortedScene(V.sorted-.1,V.reply-.05,'e1c',1.6,V.sorted+.02);
+  endScene(V.reply-.05,DUR,'receipts',V.reply,'Which Smith?')};
+
+// ================= EP 2: Which Smith? (who gave, how, when) =================
+EPS[2]=()=>{const V=cues({says:0,smith:1.72,which:3.37,four:4.24,givezy:5.71,how:8.72,when:9.78,sorted:10.71,reply:11.67,end:13.71});
+  DUR=V.end+2.4;
+  openScene(0,V.four,'e2a',0,[{t:'Your bank statement says:',s:74,y:400,at:V.says,out:V.which},{t:'Which *Smith?*',s:118,y:390,at:V.which}],V.which+.6);
+  scene(V.smith,V.which,null,null,el=>({s:mk('div','abs pill mono',el,`padding:24px 44px;font-size:60px;background:#fff;color:${B.ink};box-shadow:0 20px 40px rgba(14,27,61,.25)`,'DONATION SMITH  R500')}),(t,c)=>slam(c.s,t,V.smith,CX,560,1,-2));
+  punchScene(V.four,V.givezy,'e2b',3.0,[{t:'You know four of them.',at:V.four+.1,y:520,r:-2,kind:'orange',s:60}]);
+  fixScene(V.givezy,V.sorted-.1,'Every gift, with|*who,* *how* *and* *when.*',V.givezy,el=>{
+    const card=mk('div','abs card',el,'width:900px;padding:46px 44px 34px');mk('div','ct',card,'','Donations');
+    const data=[['Thabo N.','App','02/02','R350'],['Pieter M.','WhatsApp','03/02','R180'],['Lerato S.','QR poster','05/02','R1 000'],['Anne Smith','Website','06/02','R500']];
+    const cols=[];const rows=data.map(d=>{const r=mk('div','row',card,'font-size:34px');mk('div','',r,'flex:1;font-weight:700',d[0]);const how=mk('div','tag',r,`background:${B.lilac};color:${B.ink}`,d[1]);const w=mk('div','',r,`width:96px;color:${B.slate};font-weight:600`,d[2]);mk('div','',r,'width:120px;text-align:right;font-weight:700',d[3]);cols.push([how,w]);return r});
+    return {card,rows,cols}},
+  (t,x)=>{rise(x.card,t,V.givezy+.4,CX,1050);x.rows.forEach((r,i)=>fadeIn(r,t,V.givezy+.6+i*.2));
+    x.cols.forEach(([how,w])=>{how.style.background=t>=V.how?B.orange:B.lilac;w.style.color=t>=V.when?B.blue:B.slate;w.style.fontWeight=t>=V.when?800:600})});
+  sortedScene(V.sorted-.1,V.reply-.05,'e2c',1.5,V.sorted+.02);
+  endScene(V.reply-.05,DUR,'Smith',V.reply,'The quiet donor')};
+
+// ================= EP 3: The quiet donor (who to win back) =================
+EPS[3]=()=>{const V=cues({remember:0,june:2.55,nobody:3.92,givezy:5.32,last:7.46,since:8.79,monthly:9.9,sorted:11.91,reply:12.87,end:15.07});
+  DUR=V.end+2.4;
+  openScene(0,V.nobody,'e3a',0,[{t:'Remember the donor who|gave *every* *month?*',s:74,y:440,at:V.remember,out:V.june},{t:'She stopped|*in* *June.*',s:110,y:470,at:V.june+.05}],V.june+.5);
+  punchScene(V.nobody,V.givezy,'e3b',1.6,[{t:'Nobody noticed.',at:V.nobody+.05,y:520,r:-3,kind:'orange',s:72}]);
+  fixScene(V.givezy,V.sorted-.1,'See who to|*win* *back.*',V.givezy,el=>{
+    const card=mk('div','abs card',el,'width:880px;padding:46px 48px 36px');mk('div','ct',card,'','Donors to win back');
+    const g1=mk('div','',card,`font-size:28px;font-weight:700;color:${B.slate};margin-top:6px`,'Gave last year, but not since');
+    const r1=[['Nomsa D.','Last gift 14/11/2025'],['Greg P.','Last gift 02/12/2025']].map(([n,s])=>{const r=mk('div','row',card,'font-size:32px');mk('div','',r,'flex:1;font-weight:700',n);mk('div','',r,`color:${B.slate};font-size:27px`,s);return r});
+    const g2=mk('div','',card,`font-size:28px;font-weight:700;color:${B.slate};margin-top:18px`,'Monthly donors who stopped');
+    const r2=[['Ayesha K.','Stopped 06/2026']].map(([n,s])=>{const r=mk('div','row',card,'font-size:32px');mk('div','',r,'flex:1;font-weight:700',n);mk('div','',r,`color:${B.slate};font-size:27px`,s);return r});
+    const hi=mk('div','abs pill',el,`display:flex;align-items:center;gap:18px;padding:22px 40px 22px 24px;font-size:38px;background:${B.orange};color:${B.ink};box-shadow:0 8px 0 ${B.orangeEdge}`,`${ic('mail',56,'#fff',B.ink)}<span>Say hello</span>`);
+    return {card,g1,r1,g2,r2,hi}},
+  (t,x)=>{rise(x.card,t,V.givezy+.4,CX,1020);fadeIn(x.g1,t,V.last);x.r1.forEach((r,i)=>fadeIn(r,t,V.last+.2+i*.2));fadeIn(x.g2,t,V.monthly);x.r2.forEach(r=>fadeIn(r,t,V.monthly+.25));slam(x.hi,t,V.monthly+.9,CX,1480)});
+  sortedScene(V.sorted-.1,V.reply-.05,'e3c',2.7,V.sorted+.02);
+  endScene(V.reply-.05,DUR,'quiet',V.reply,'Thank-you mountain')};
+
+// ================= EP 4: Thank-you mountain =================
+EPS[4]=()=>{const V=cues({every:0,writing:2.4,givezy:5.59,words:6.47,personal:9.41,sorted:11.43,reply:12.49,end:14.84});
+  DUR=V.end+2.4;
+  openScene(0,V.writing,'e4a',0,[{t:'Every gift deserves|a *thank-you.*',s:92,y:450,at:V.every}],1.6);
+  punchScene(V.writing,V.givezy,'e4b',.3,[{t:'By hand.',at:V.writing+.5,x:CX-160,y:560,r:-4},{t:'Your whole Saturday.',at:V.writing+1.6,y:720,r:2,kind:'orange',s:62}]);
+  fixScene(V.givezy,V.sorted-.1,'Thank-yous in|*your* *words.*',V.givezy,el=>{
+    const card=mk('div','abs card',el,'width:880px;padding:46px 48px 40px');mk('div','ct',card,'','Your thank-you note');
+    mk('div','note',card,'font-size:31px;color:#0E1B3D;background:#F4F1FF','Thank you for standing with us. Your gift keeps our kitchen open this month. From all of us at Sample Meals Fund.');
+    const w=mk('div','',card,`display:flex;align-items:center;gap:16px;font-size:30px;font-weight:700;color:${B.sage};margin-top:14px`,`${tick(36)}<span>Goes with every gift</span>`);
+    const btn=mk('div','abs pill',el,`display:flex;align-items:center;gap:18px;padding:22px 40px 22px 24px;font-size:38px;background:#fff;color:${B.ink};box-shadow:0 8px 0 ${B.hair},0 24px 50px rgba(14,27,61,.25)`,`${ic('heart',56,B.orange,B.ink)}<span>Send a personal thank-you</span>`);
+    const tp=tapper(el);return {card,w,btn,tp}},
+  (t,x)=>{rise(x.card,t,V.givezy+.4,CX,980);fadeIn(x.w,t,V.words+1);slam(x.btn,t,V.personal,CX,1380);doTap(x.tp,t,V.personal+1,CX+300,1380,B.orange)});
+  sortedScene(V.sorted-.1,V.reply-.05,'e4c',1.5,V.sorted+.02);
+  endScene(V.reply-.05,DUR,'thanks',V.reply,'Who holds the money?')};
+
+// ================= EP 5: Who holds the money? =================
+EPS[5]=()=>{const V=cues({big:0.12,who:1.74,notus:3.03,givezy:4.16,never:7.8,sorted:9.67,reply:10.66,end:12.75});
+  DUR=V.end+2.4;
+  openScene(0,V.notus,'e5a',0,[{t:'The big question:',s:80,y:420,at:V.big,out:V.who},{t:'Who holds|the money?',s:116,y:460,at:V.who}],V.who+.7);
+  punchScene(V.notus,V.givezy,'e5b',1.9,[{t:'Not us.',at:V.notus+.05,y:520,r:-3,kind:'orange',s:96}]);
+  fixScene(V.givezy,V.sorted-.1,'Straight to|*your* *bank* *account.*',V.givezy,el=>{
+    const mkBox=(icon,title,sub,bg)=>{const b=mk('div','abs card',el,'width:860px;padding:32px 40px;display:flex;align-items:center;gap:28px');b.innerHTML=`${ic(icon,96,bg,'#fff')}<div><div style="font-weight:800;font-size:42px;font-family:Bricolage;letter-spacing:-.01em;line-height:1.1;white-space:normal">${title}</div><div style="font-size:31px;color:${B.slate};margin-top:6px">${sub}</div></div>`;return b};
+    const a=mkBox('heart','A donor gives','In a few taps',B.orange);const m=mkBox('lock','A licensed South African payment provider','Takes the card. Givezy never sees it.',B.slate);const z=mkBox('bank','Your own bank account','Where every donation lands',B.blue);
+    const ar=[0,1].map(()=>mk('div','abs',el,`width:10px;height:56px;border-radius:5px;background:${B.lav}`));
+    const never=mk('div','abs pill',el,`padding:22px 40px;font-size:40px;background:${B.orange};color:${B.ink};box-shadow:0 8px 0 ${B.orangeEdge}`,'Givezy never holds a cent');return {a,m,z,ar,never}},
+  (t,x)=>{rise(x.a,t,V.givezy+.4,CX,730);rise(x.ar[0],t,V.givezy+.8,CX,860);rise(x.m,t,V.givezy+1.1,CX,1000);rise(x.ar[1],t,V.givezy+1.6,CX,1140);rise(x.z,t,V.givezy+1.9,CX,1270);slam(x.never,t,V.never+.05,CX,1470,1,-2)},'');
+  sortedScene(V.sorted-.1,V.reply-.05,'e5c',2.6,V.sorted+.02);
+  endScene(V.reply-.05,DUR,'money',V.reply,'The QR poster')};
+
+// ================= EP 6: The QR poster =================
+EPS[6]=()=>{const V=cues({event:0,asks:1.07,read:2.97,slowly:5.23,twice:6.34,givezy:7.47,page:8.3,link:9.65,qr:10.3,scan:12.09,sorted:14.67,reply:15.61,end:17.79});
+  DUR=V.end+2.4;
+  openScene(0,V.slowly,'e6a',0,[{t:'Someone asks|how to *give.*',s:76,y:335,at:V.event+.2,out:V.read},{t:'So you read out|your *bank* *details.*',s:72,y:335,at:V.read}],V.asks+.6);
+  punchScene(V.slowly,V.givezy,'e6b',.4,[{t:'Slowly.',at:V.slowly+.05,x:CX-140,y:560,r:-4},{t:'Twice.',at:V.twice+.05,x:CX+150,y:700,r:3,kind:'orange'}]);
+  fixScene(V.givezy,V.sorted-.1,'Your page, a link|*and* *a* *QR* *poster.*',V.givezy,el=>{
+    const poster=mk('div','abs card',el,'width:600px;padding:44px 44px 36px;text-align:center');
+    mk('div','',poster,`font-family:Bricolage;font-weight:800;font-size:44px;letter-spacing:-.02em`,'Sample Meals Fund');
+    mk('div','',poster,`font-size:28px;color:${B.slate};margin:8px 0 22px`,'Scan to give with Givezy');
+    const q=mk('div','',poster,`width:330px;height:330px;margin:0 auto;border-radius:24px;background:${B.lilac};display:grid;grid-template-columns:repeat(11,1fr);gap:4px;padding:18px;box-sizing:border-box`);
+    let s=7;const R=()=>(s=(s*9301+49297)%233280)/233280;for(let i=0;i<121;i++){const r=Math.floor(i/11),c=i%11;const corner=(r<3&&c<3)||(r<3&&c>7)||(r>7&&c<3);mk('div','',q,`border-radius:4px;background:${corner||R()>.5?B.ink:'transparent'}`)}
+    const ph=mk('div','abs',el,`width:320px;height:640px;border-radius:52px;background:${B.ink};padding:12px;box-sizing:border-box;box-shadow:0 30px 60px rgba(0,0,0,.3)`);
+    const scr=mk('div','',ph,'width:100%;height:100%;border-radius:34px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px');
+    const done=mk('div','',scr,'display:flex;flex-direction:column;align-items:center;gap:12px',`${tick(70)}<div style="font-weight:800;font-family:Bricolage;font-size:40px;text-align:center;color:${B.ink}">Gift sent</div>`);
+    return {poster,ph,done}},
+  (t,x)=>{rise(x.poster,t,V.givezy+.4,CX-120,1020);rise(x.ph,t,V.scan,CX+300,1230,1,.5);fadeIn(x.done,t,V.scan+1.1)});
+  sortedScene(V.sorted-.1,V.reply-.05,'e6c',2.0,V.sorted+.02);
+  endScene(V.reply-.05,DUR,'poster',V.reply,'Every month')};
+
+// ================= EP 7: Every month (meet Drip) =================
+EPS[7]=()=>{const V=cues({month:0,who:2.57,didnt:3.36,givezy:4.59,see:5.42,gives:8.12,totals:9.5,drip:11.43,drop:12.62,sorted:14.14,reply:15.13,end:17.48});
+  DUR=V.end+2.4;
+  openScene(0,V.who,'e7a',1.8,[{t:'Every month,|the *same* *question.*',s:90,y:400,at:V.month}],1.6);
+  punchScene(V.who,V.givezy,'e7b',2.0,[{t:'Who gave?',at:V.who+.05,x:CX-150,y:560,r:-4},{t:'Who didn’t?',at:V.didnt+.05,x:CX+130,y:700,r:3,kind:'orange'}]);
+  fixScene(V.givezy,V.drip-.1,'Your monthly donors,|*in* *one* *place.*',V.givezy,el=>{
+    const card=mk('div','abs card',el,'width:880px;padding:46px 48px 36px');mk('div','ct',card,'','Monthly donors');
+    const rows=[['Thabo N.','R350'],['Michael K.','R200'],['David N.','R250']].map(([n,a])=>{const r=mk('div','row',card,'font-size:32px');mk('div','',r,'flex:1;font-weight:700',n);mk('div','tag',r,`background:${B.lilac};color:${B.ink}`,'Monthly donation');mk('div','',r,'width:120px;text-align:right;font-weight:700',a);return r});
+    const tot=mk('div','abs card',el,`width:560px;padding:30px 40px;display:flex;align-items:center;gap:24px;background:${B.orange}`,`${ic('repeat',70,'#fff',B.ink)}<div><div style="font-size:27px;font-weight:700;color:${B.ink}">This month</div><div style="font-family:Bricolage;font-weight:800;font-size:56px;color:${B.ink};letter-spacing:-.02em">R800</div></div>`);
+    return {card,rows,tot}},
+  (t,x)=>{rise(x.card,t,V.givezy+.4,CX,960);x.rows.forEach((r,i)=>fadeIn(r,t,V.gives+i*.2));slam(x.tot,t,V.totals+.1,CX,1400,1,-2)});
+  scene(V.drip-.1,V.reply-.05,'#000',null,el=>{const v=full(el,'e7c');
+    const nm=mk('div','abs pill',el,`padding:22px 44px;font-size:56px;background:${B.blue};color:#fff;font-family:Bricolage;font-weight:800;letter-spacing:-.02em;box-shadow:0 20px 40px rgba(14,27,61,.25)`,'Meet Drip.');
+    const sub=mk('div','abs pill',el,`padding:16px 34px;font-size:38px;background:#fff;color:${B.ink}`,'Every drop counts.');
+    const st=stamp(el);return {v,nm,sub,st}},
+  (t,c)=>{c.v.show(t-(V.drip-.1));slam(c.nm,t,V.drip,CX,470,1,-3);rise(c.sub,t,V.drop,CX,590,1,.4);
+    const out=1-p(t,V.sorted-.25,V.sorted-.05);c.nm.style.opacity*=out;c.sub.style.opacity*=out;slam(c.st,t,V.sorted+.02,CX,430,1,-6)});
+  endScene(V.reply-.05,DUR,'monthly',V.reply,'The spreadsheet')};
+
+// ================= EP 8: The spreadsheet (import) =================
+EPS[8]=()=>{const V=cues({live:0,big:2.21,tabs:3.51,bring:5.74,imports:7.07,sorted:11.27,reply:12.26,end:14.68});
+  DUR=V.end+2.4;
+  openScene(0,V.tabs,'e8a',0,[{t:'Your donors live|in a *spreadsheet.*',s:92,y:440,at:V.live,out:V.big},{t:'A big one.',s:116,y:450,at:V.big}],1.8);
+  punchScene(V.tabs,V.bring,'e8b',.5,[{t:'With tabs nobody<br>understands.',at:V.tabs+.05,y:580,r:-3,kind:'orange',s:60}]);
+  fixScene(V.bring,V.sorted-.1,'Bring your donors|*with* *you.*',V.bring,el=>{
+    const file=mk('div','abs card',el,`width:600px;padding:28px 34px;display:flex;align-items:center;gap:24px`,`${ic('sheet',80,B.sage,'#fff')}<div><div style="font-weight:800;font-size:36px;font-family:Bricolage">Your spreadsheet</div><div style="font-size:27px;color:${B.slate}">The donors you already have</div></div>`);
+    const card=mk('div','abs card',el,'width:880px;padding:42px 48px 34px');mk('div','ct',card,'','Import donors');
+    const bar=mk('div','',card,`height:22px;border-radius:11px;background:${B.hair};overflow:hidden;margin:6px 0 14px`);const fill=mk('div','',bar,`height:100%;width:0;background:${B.blue};border-radius:11px`);
+    const rows=['Nomsa D.','Greg P.','Ayesha K.'].map(n=>{const r=mk('div','row',card,'font-size:32px');mk('div','',r,'flex:1;font-weight:700',n);mk('div','',r,'display:flex;align-items:center;gap:10px;color:'+B.sage+';font-weight:700;font-size:28px',tick(30)+'Imported');return r});
+    return {file,card,fill,rows}},
+  (t,x)=>{rise(x.file,t,V.bring+.4,CX,760);rise(x.card,t,V.imports,CX,1150);x.fill.style.width=(100*soft(p(t,V.imports+.4,V.imports+2.2)))+'%';x.rows.forEach((r,i)=>fadeIn(r,t,V.imports+.9+i*.45))});
+  sortedScene(V.sorted-.1,V.reply-.05,'e8c',2.9,V.sorted+.02);
+  endScene(V.reply-.05,DUR,'import',V.reply,'Too many cooks')};
+
+// ================= EP 9: Too many cooks (team roles, with Ubu) =================
+EPS[9]=()=>{const V=cues({login:0.12,note:2.3,givezy:4.53,own:5.49,finance:8.64,fund:10.34,nobody:12.22,sorted:14.29,reply:15.3,end:17.4});
+  DUR=V.end+2.4;
+  openScene(0,V.note,'e9a',0,[{t:'One login for|the *whole* *team.*',s:84,y:370,at:V.login}],1.6);
+  punchScene(V.note,V.givezy,'e9b',1.6,[{t:'The password?',at:V.note+.4,x:CX-120,y:540,r:-4},{t:'On a sticky note.',at:V.note+1.2,x:CX+60,y:690,r:3,kind:'orange'}]);
+  fixScene(V.givezy,V.sorted-.1,'Everyone gets|*their* *own* *role.*',V.givezy,el=>{
+    const card=mk('div','abs card',el,'width:900px;padding:44px 46px 32px');mk('div','ct',card,'','Team');
+    const data=[['Naledi K.','Owner','Everything, including the team, roles and the bank account.'],['Pieter V.','Finance','s18A receipts, downloads, the bank account and payouts (view only).'],['Ayesha D.','Fundraiser','Thanking and emailing donors. No receipts, downloads or bank details.']];
+    const rows=data.map(([n,r,s],i)=>{const row=mk('div','',card,`padding:20px 0;${i<2?'border-bottom:2px solid '+B.hair:''}`);const top=mk('div','',row,'display:flex;align-items:center;gap:16px;font-size:32px');mk('div','',top,'flex:1;font-weight:700',n);mk('div','tag',top,`background:${B.lilac};color:${B.ink}`,r);mk('div','',row,`font-size:28px;color:${B.slate};margin-top:6px;line-height:1.3;white-space:normal`,s);return row});
+    const lock=mk('div','abs pill',el,`display:flex;align-items:center;gap:18px;padding:20px 38px 20px 22px;font-size:36px;background:#fff;color:${B.ink};box-shadow:0 8px 0 ${B.hair}`,`${ic('lock',54,B.blue,'#fff')}<span>Their own sign-in</span>`);
+    return {card,rows,lock}},
+  (t,x)=>{rise(x.card,t,V.givezy+.4,CX,1000);fadeIn(x.rows[0],t,V.own);fadeIn(x.rows[1],t,V.finance);fadeIn(x.rows[2],t,V.fund);slam(x.lock,t,V.nobody,CX,1470,1,-2)},'Sample team shown');
+  sortedScene(V.sorted-.1,V.reply-.05,'e9c',1.4,V.sorted+.02,{t:'With Ubu',bg:B.lav,fg:B.ink});
+  endScene(V.reply-.05,DUR,'team',V.reply,'Your turn')};
+
+// ================= EP 10: Your turn (founding charities) =================
+EPS[10]=()=>{const V=cues({ten:0,all:1.29,feb:2.53,first:4.38,life:7.91,pct:8.9,reply:10.57,setup:11.4,end:13.01});
+  DUR=V.end+2.6;
+  openScene(0,V.feb,'e10a',0,[{t:'Ten headaches.',s:92,y:330,at:V.ten},{t:'*All* *sorted.*',s:92,y:430,at:V.all}],V.all+.5);
+  fixScene(V.feb,V.reply-.05,'Givezy launches|*in* *February.*',V.feb,el=>{
+    const card=mk('div','abs card',el,'width:860px;padding:50px 54px 44px;text-align:center');
+    mk('div','',card,`font-size:32px;font-weight:700;color:${B.slate}`,'The first 10 charities');
+    mk('div','',card,`font-family:Bricolage;font-weight:800;font-size:150px;letter-spacing:-.04em;line-height:1.05;color:${B.ink}`,'R200');
+    mk('div','',card,`font-size:36px;font-weight:700;color:${B.ink};margin-top:-4px`,'a month');
+    const l1=mk('div','pill',card,`display:inline-flex;align-items:center;gap:12px;margin:26px 8px 0;padding:14px 28px;font-size:32px;background:${B.sageSoft};color:${B.sage}`,`${tick(34)}For life`);
+    const l2=mk('div','pill',card,`display:inline-flex;align-items:center;gap:12px;margin:26px 8px 0;padding:14px 28px;font-size:32px;background:${B.sageSoft};color:${B.sage}`,`${tick(34)}No percentage from us`);
+    const fine=mk('div','',card,`font-size:25px;color:${B.slate};margin-top:24px;line-height:1.35`,'No increases. Card fees belong to the payment provider and are shown plainly.');
+    return {card,l1,l2,fine}},
+  (t,x)=>{rise(x.card,t,V.feb+.7,CX,1080);fadeIn(x.l1,t,V.life);fadeIn(x.l2,t,V.pct);fadeIn(x.fine,t,V.pct+.8)},'');
+    END_X=10;END_Y=-215;END_S=.5;END_OFF=2.3;END_RATE=.6;
+  endScene(V.reply-.05,DUR,'call',V.reply,'',"and we’ll set yours up with you.",'e10b')};
+
+(EPS[EP]||EPS[1])();
+function seek(t){t=C(t,0,DUR);scenes.forEach(s=>{const on=t>=s.a&&t<s.b||(s.b===DUR&&t>=s.a);s.el.style.display=on?'block':'none';if(on)s.draw(t)});
+  document.getElementById('fade').style.opacity=p(t,DUR-.35,DUR)}
+window.seek=seek;window.DURATION=DUR;
+const stage=document.getElementById('stage');function fit(){const s=Math.min(innerWidth/1080,innerHeight/1920);stage.style.transform=`scale(${s})`}
+addEventListener('resize',fit);fit();
+if(Q.has('guide'))document.getElementById('guide').style.display='block';
+if(Q.has('render'))seek(0);else if(Q.has('t'))seek(+Q.get('t'));else{let t0=performance.now();(function loop(){seek(((performance.now()-t0)/1000)%DUR);requestAnimationFrame(loop)})()}
+</script>
+</body>
+</html>
