@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { sendCrash } from "@/lib/crash-send";
 import { useEffect } from "react";
 import "./globals.css";
 import { ErrorPanel, errorPanelPrimary, errorPanelSecondary } from "@/components/error-panel";
@@ -13,6 +14,8 @@ import { ErrorPanel, errorPanelPrimary, errorPanelSecondary } from "@/components
 export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error(error);
+    // Into our own crash reports (10/12/2026); server errors are skipped there, the server already has them.
+    sendCrash(error);
   }, [error]);
   return (
     <html lang="en-ZA">

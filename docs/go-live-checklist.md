@@ -67,6 +67,14 @@ Five read-only reviews (sign-in and access, money, web and uploads, personal dat
 - [ ] **Payout checks**: the deposit report's lines have no checks that the amounts are not negative or add up. Left until we see real payout data from the payment provider (the sign of a refund line isn't known yet).
 - [ ] **Backup restore test**: waiting on Yehuda's choice (a paid "restore to a new project" on Supabase, or a free copy of TEST into the local database).
 
+## Our own crash reports (built 10/12/2026, hardening weeks 3-4; see decisions.md)
+
+- [ ] **Crash reports table on TEST** (`20261210000002_error_reports.sql`): apply with Yehuda's go. Until then the website runs as before: each report is dropped with one log line.
+- [ ] **ADMIN_NOTIFY_EMAIL** set on TEST and live, so "something new broke" emails reach the team.
+- [ ] **Paid for later (pinned 10/12/2026, Yehuda: free work first, then talk to Yossi):** the Supabase backup restore test (a "restore to a new project", billed by Supabase); an outside "is the site up" checker (our own reports can't say the whole site is down, because nothing runs to report it; some checkers have free plans, but Yehuda signs up himself).
+- [ ] **Crash reports on the holding address**: while givezy.co.za shows the holding page, `/api/errors` answers "not found" there, like every other address under /api, so browser errors from charity sign-up on that address aren't kept (the server's own errors still are). Fine for now; it opens with the rest at launch. The app sends to the test site while `EXPO_PUBLIC_SITE_URL` points there.
+- [ ] **Phone app crashes below the app's own code** (the phone closing the app outright) show only in Apple's and Google's own crash reports: look there after each store release.
+
 ## Path to launch (04/12/2026)
 
 The lists below are the full record; this is the order. Launch is planned for February 2027 (moved from January by Yehuda, 08/12/2026; no day is set). Live is built last (Yehuda, 17/11 and 19/11/2026): until then everything is tested on TEST. Each line names the detailed item below.

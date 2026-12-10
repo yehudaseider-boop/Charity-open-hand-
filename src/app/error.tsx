@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { sendCrash } from "@/lib/crash-send";
 import { useEffect, useState } from "react";
 import { PetalStill } from "@/components/petal-moments/petal-still";
 import { ErrorPanel, errorPanelPrimary, errorPanelSecondary } from "@/components/error-panel";
@@ -13,6 +14,8 @@ import { ErrorPanel, errorPanelPrimary, errorPanelSecondary } from "@/components
 export default function ErrorPage({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error(error);
+    // Into our own crash reports (10/12/2026); server errors are skipped there, the server already has them.
+    sendCrash(error);
   }, [error]);
   // One answer for the picture and the words, kept up to date by the browser's online and offline events
   // (review 07/12/2026: they could disagree after the connection came back).

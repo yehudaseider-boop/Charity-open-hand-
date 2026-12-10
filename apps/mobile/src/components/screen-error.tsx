@@ -1,7 +1,8 @@
 import { router, usePathname, type ErrorBoundaryProps } from "expo-router";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-context";
+import { sendAppCrash } from "@/lib/crash-send";
 import { helpLine } from "@/lib/help";
 import { useOffline } from "@/lib/network";
 import { colors, space } from "@/theme/tokens";
@@ -18,6 +19,8 @@ import { Text } from "./text";
  */
 export function ScreenError(props: ErrorBoundaryProps) {
   const path = usePathname();
+  // Into Givezy's own crash reports (10/12/2026), with the screen's address.
+  useEffect(() => sendAppCrash(props.error, path), [props.error, path]);
   return <ErrorView {...props} offerHome={offerHome(path)} />;
 }
 
@@ -74,6 +77,7 @@ function goHome() {
  * because the root layout's one is above it and may be what failed.
  */
 export function AppError(props: ErrorBoundaryProps) {
+  useEffect(() => sendAppCrash(props.error, "app outer layer"), [props.error]);
   return (
     <SafeAreaProvider>
       <ErrorView {...props} offerHome={false} />

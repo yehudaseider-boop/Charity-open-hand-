@@ -14,6 +14,7 @@ import { PreviewChrome } from "@/components/preview-chrome";
 import { SetupMissing } from "@/components/setup-missing";
 import { SignedOutNotice } from "@/components/signed-out-notice";
 import { AccountProvider } from "@/lib/account";
+import { installAppCrashHandler } from "@/lib/crash-send";
 import { SETUP_MISSING } from "@/lib/give-entry";
 import { ReminderProvider } from "@/lib/reminder";
 import { SavedProvider } from "@/lib/saved";
@@ -21,6 +22,9 @@ import { secureStorage } from "@/lib/secure-storage";
 import { colors } from "@/theme/tokens";
 
 SplashScreen.preventAutoHideAsync();
+
+// Errors no screen catches go to Givezy's own crash reports too (10/12/2026).
+installAppCrashHandler();
 
 // A preference from an older version that no longer exists (removed 30/10/2026). It said something
 // personal about the person, so it is cleared from the phone rather than left behind. Best effort.

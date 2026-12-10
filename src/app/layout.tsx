@@ -4,6 +4,7 @@ import { platformConfig } from "@/config/platform";
 import { PageFooter } from "@/components/page-footer";
 import { SmoothSectionLinks } from "@/components/smooth-section-links";
 import { RouteMemory } from "@/components/route-memory";
+import { CrashListener } from "@/components/crash-listener";
 import { SiteHeader } from "@/components/site-header";
 import { siteIndexable } from "@/lib/seo/indexing";
 import "./globals.css";
@@ -66,6 +67,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans">
         <a href="#main" className="skip-link">Skip to main content</a>
         <RouteMemory />
+        <CrashListener />
         <SmoothSectionLinks />
         <SiteHeader />
         {/* tabIndex -1: the skip link moves keyboard focus here, so the next Tab lands on the first thing in the page. */}

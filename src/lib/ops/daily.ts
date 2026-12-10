@@ -96,6 +96,8 @@ export type DailyChecks = {
    * withdrawn), found more than an hour after the change (data audit 10/12/2026). A count only.
    */
   receiptsOutOfStep?: number;
+  /** Our own crash reports (10/12/2026): kinds of error seen in the last day, and how many of them were new. */
+  errors?: { seen: number; fresh: number; full?: boolean };
 };
 
 const HOUR = 3_600_000;
@@ -330,6 +332,25 @@ export async function runDailyChecks(now = new Date(), deadline = Infinity, opts
     out.receiptsOutOfStep = Number(data ?? 0);
   } catch (e) {
     console.error("[daily] could not check s18A receipts against their gifts", e instanceof Error ? e.message : e);
+  }
+
+  // 11. Our own crash reports (10/12/2026): what broke in the last day, and kinds not seen for 90 days removed.
+  try {
+    const since = new Date(now.getTime() - 24 * HOUR).toISOString();
+    const old = await db.from("error_reports").delete().lt("last_seen_at", new Date(now.getTime() - 90 * 24 * HOUR).toISOString());
+    const [seen, fresh, server, outside] = await Promise.all([
+      db.from("error_reports").select("id", { count: "exact", head: true }).gte("last_seen_at", since),
+      db.from("error_reports").select("id", { count: "exact", head: true }).gte("first_seen_at", since),
+      db.from("error_reports").select("id", { count: "exact", head: true }).eq("source", "server"),
+      db.from("error_reports").select("id", { count: "exact", head: true }).neq("source", "server"),
+    ]);
+    const failed = old.error ?? seen.error ?? fresh.error ?? server.error ?? outside.error;
+    if (failed) throw new Error(failed.message);
+    // The caps in record_error_report: 2 000 kinds from the server, 500 from browsers and the app.
+    const full = (server.count ?? 0) >= 2000 || (outside.count ?? 0) >= 500;
+    out.errors = { seen: seen.count ?? 0, fresh: fresh.count ?? 0, ...(full ? { full } : {}) };
+  } catch (e) {
+    console.error("[daily] could not read the error reports", e instanceof Error ? e.message : e);
   }
   return out;
 }
@@ -567,6 +588,15 @@ export function dailyDigest(c: DailyChecks, jobs: JobProblems): string[] {
   }
   lines.push(...(c.profileChangesOutsideWebsite ?? []));
   lines.push(...reconcileLines(c.reconciliation));
+  if (c.errors?.seen) {
+    const { seen, fresh } = c.errors;
+    lines.push(
+      `Errors: ${seen} ${seen === 1 ? "kind" : "kinds"} of error in the last day${fresh ? `, ${fresh} of them new` : ""}. See which and how often in Admin, Errors.`,
+    );
+  }
+  if (c.errors?.full) {
+    lines.push("The error list is full, so new kinds of error aren't being kept. Known ones are still counted. Check Admin, Errors for junk sent from outside; kinds not seen for 90 days are removed.");
+  }
   if (c.receiptsOutOfStep) {
     const k = c.receiptsOutOfStep;
     lines.push(

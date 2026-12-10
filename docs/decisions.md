@@ -2618,3 +2618,25 @@ Two fresh-eyes audits, money and data, found nothing blocking. Fixed the same da
 - **Left for Yehuda** (on the go-live checklist): marking a lost chargeback automatically, checking the split amount on
   each payment, and whether older monthly donations keep the contribution now that contributions are off.
 
+## 10/12/2026: our own crash reports built; paid items pinned
+
+Yehuda (10/12/2026): free work first; anything that costs (the backup restore test) waits until he has spoken to Yossi.
+No local copy test for the backup: it is done properly, on Supabase, once paid for.
+
+Built (local; the table needs Yehuda's go for TEST): one table, `error_reports`, with no browser access. Each kind of
+error is one row with a count. Three sources: the server's own request errors (`onRequestError` in
+`src/instrumentation.ts`), the website's error pages and a listener for errors no page catches (`src/lib/crash-send.ts`,
+skipping errors the server already reported), and the phone app's error screens and uncaught errors
+(`apps/mobile/src/lib/crash-send.ts`). Browsers and the app send to `/api/errors` (small bodies, 30 per address in 10
+minutes). Before anything is kept, emails, phone, ID, tax, card and account numbers, ids, tokens, query strings and
+database rows are taken out (`src/lib/crash-clean.ts`). A kind never seen before emails Givezy at once (at most 10 an
+hour); everything shows in Admin, Errors; the daily email says how many kinds broke that day. Kinds not seen for 90
+days are deleted. Not covered, said plainly: a whole-site outage (nothing runs to report it; needs an outside checker,
+pinned) and app crashes below the app's own code (Apple's and Google's own reports).
+
+Review of the same day: outside reports (browsers, the app) have their own room, 500 kinds and 10 emails an hour, apart
+from the server's 2 000 and 10, so junk sent from outside can never hide a real server error; the daily email says
+when a list is full. Web addresses inside the words lose their query strings, typed text quoted back by the database is
+hidden, link codes in page addresses become "[token]", and the alert marks a device's words as possibly made up.
+Known limit: many phones can share one internet address, so during a big crash some app reports past 30 in 10
+minutes from one address are dropped; the first ones always get through.

@@ -93,7 +93,8 @@ describe("Givy's expired drafts (review 24/11/2026)", () => {
   it("are deleted by the daily checks, whoever kept them", async () => {
     deletes.length = 0;
     await runDailyChecks(NOW, Infinity, { retries });
-    expect(deletes).toEqual([`assistant_drafts|expires_at<${NOW.toISOString()}`]);
+    // The error reports are tidied in the same run (10/12/2026), so only the drafts line is checked here.
+    expect(deletes.filter((d) => d.startsWith("assistant_drafts"))).toEqual([`assistant_drafts|expires_at<${NOW.toISOString()}`]);
   });
 
   it("are skipped quietly before the table exists, and a failure never stops the checks", async () => {

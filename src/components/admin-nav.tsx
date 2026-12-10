@@ -25,7 +25,7 @@ const groups = [
       { href: "/admin/charity-requests", label: "Charity requests" },
     ],
   },
-  { title: "Setup", tabs: [{ href: "/admin/settings", label: "Settings check" }] },
+  { title: "Setup", tabs: [{ href: "/admin/settings", label: "Settings check" }, { href: "/admin/errors", label: "Errors" }] },
 ];
 
 /**
