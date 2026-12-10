@@ -2593,4 +2593,7 @@ s security test we got the best tech guys at givezy". Decided:
 - **Security test: in-house** (weeks 5-6), no outside company and no paid tool such as Strix. Done by a fresh session
   that didn't build the code, with an attack checklist (sign-in, other people's data, money and receipts, uploads,
   forged links, rate limits), each finding proved on the local copy, never on TEST's real accounts or the live site.
+  Fresh eyes from other companies too (Yehuda has ChatGPT and Gemini Business): each gets the same brief
+  (`docs/security-test-outside-ai-brief.md`) separately, plus decoy bugs planted to grade every tester, plus free
+  scanners (OWASP ZAP, Semgrep).
   Noted for the record: an outside tester would bring people who didn't build it; Yehuda chose in-house.
