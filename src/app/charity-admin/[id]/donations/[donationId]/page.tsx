@@ -7,6 +7,7 @@ import { requireViewer } from "@/lib/auth";
 import { addressLine, donationStatus, donorName, shownEmail } from "@/lib/charity/dashboard";
 import { DONATION_FIELDS, type DonationRow } from "@/lib/charity/dashboard-queries";
 import { loadCharityForManager } from "@/lib/charity/queries";
+import { viewerCan } from "@/lib/charity/team";
 import { formatDate, formatDateTime, taxYearName } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { leftCents, partRefundNote } from "@/lib/donations/what-is-left";
@@ -138,7 +139,7 @@ export default async function DonationPage({ params }: PageProps<"/charity-admin
         )}
       </Card>
 
-      {d.recorded_method && receipts.length === 0 ? (
+      {d.recorded_method && receipts.length === 0 && (await viewerCan(id, "gifts")) ? (
         <Card title="A mistake?">
           <p className="mb-3 text-sm text-muted">You recorded this gift, so you can remove it until it is on an s18A receipt. Then record it again with the right details.</p>
           <RemoveImportForm action={removeRecordedGifts.bind(null, id, { donationId: d.id })} gifts={1} noEmail={noEmail} />

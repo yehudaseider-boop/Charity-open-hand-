@@ -35,12 +35,18 @@ export function ImportContactsForm({
     setReadError(null);
     setText("");
     if (!file) return;
+    if (file.size === 0) return setReadError("This file is empty. Choose the CSV you saved from your spreadsheet.");
     if (file.size > MAX_IMPORT_BYTES) return setReadError("This file is over 1 MB. Split it into smaller files and import them one at a time.");
     if (!/\.(csv|txt)$/i.test(file.name)) return setReadError("Choose a CSV file. In Excel: File, Save as, CSV (comma delimited).");
     setFileName(file.name);
     const reader = new FileReader();
     // Read as bytes: a CSV from Excel on Windows is often Windows-1252, not UTF-8 (André, Zoë). decodeCsvBytes picks.
-    reader.onload = () => setText(reader.result instanceof ArrayBuffer ? decodeCsvBytes(reader.result) : "");
+    reader.onload = () => {
+      const text = reader.result instanceof ArrayBuffer ? decodeCsvBytes(reader.result) : "";
+      // An empty sheet saved as "CSV UTF-8" is 3 invisible bytes, not 0: say so the same way.
+      if (!text.replace(/^\uFEFF/, "").trim()) return setReadError("This file is empty. Choose the CSV you saved from your spreadsheet.");
+      setText(text);
+    };
     reader.onerror = () => setReadError("We couldn't read this file. Save it again as CSV and choose it again.");
     reader.readAsArrayBuffer(file);
   };

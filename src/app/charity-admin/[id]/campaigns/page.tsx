@@ -25,7 +25,7 @@ export default async function CampaignsPage({ params, searchParams }: PageProps<
   const sp = await searchParams;
   await requireViewer(`/charity-admin/${id}/campaigns`);
   const { charity } = await loadCharityForManager(id);
-  const campaigns = await loadCampaigns(id);
+  const [campaigns, canCampaign] = await Promise.all([loadCampaigns(id), viewerCan(id, "profile")]);
   const now = new Date();
   const active = campaigns.filter((c) => isRunning(c, now));
   // Ended by hand, or past its last day.
@@ -54,13 +54,15 @@ export default async function CampaignsPage({ params, searchParams }: PageProps<
       {sp.refused === "profile" ? <Notice>{refusedFor("profile")}</Notice> : null}
       {sp.refused === "gone" ? <Notice>That campaign had already ended or been removed, perhaps by someone else on your team. Nothing else was changed.</Notice> : null}
 
-      {!(await viewerCan(id, "profile")) ? <Notice>Your role doesn&apos;t include starting or ending campaigns. You can see them here.</Notice> : null}
+      {!canCampaign ? <Notice>Your role doesn&apos;t include starting or ending campaigns. You can see them here, but the forms are switched off. Ask your charity&apos;s owner if you need it.</Notice> : null}
 
       {charity.status !== "approved" ? <Notice tone="warning">Campaigns appear to donors once your application is approved.</Notice> : null}
 
       {active.length < 3 ? (
         <Card title="Start a campaign">
+          <fieldset disabled={!canCampaign} className="m-0 min-w-0 border-0 p-0">
           <CampaignForm key={formKey(sp)} action={startCampaign.bind(null, id)} />
+          </fieldset>
         </Card>
       ) : null}
 
@@ -71,9 +73,11 @@ export default async function CampaignsPage({ params, searchParams }: PageProps<
               <li key={c.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 font-semibold text-indigo [overflow-wrap:anywhere]">{c.title}</p>
-                  <SafeForm nothingTyped action={endCampaign.bind(null, id, c.id)}>
-                    <RemoveButton label="End" what={c.title} ask={false} />
-                  </SafeForm>
+                  {canCampaign ? (
+                    <SafeForm nothingTyped action={endCampaign.bind(null, id, c.id)}>
+                      <RemoveButton label="End" what={c.title} ask={false} />
+                    </SafeForm>
+                  ) : null}
                 </div>
                 <CampaignBar raised={c.raisedCents} target={c.targetCents} gifts={c.giftCount} endsAt={c.endsAt} />
                 {c.giftCount || journeys ? (

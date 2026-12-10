@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card } from "@/components/card";
+import { Card, Notice } from "@/components/card";
 import { ActionLink, PageHeader } from "@/components/dash";
 import { requireViewer } from "@/lib/auth";
 import { loadCharityForManager } from "@/lib/charity/queries";
-import { GIVEZY_PROOF_NOTE_RECORDING, viewerAddsProof } from "@/lib/charity/team";
+import { GIVEZY_PROOF_NOTE_RECORDING, viewerAddsProof, viewerCan } from "@/lib/charity/team";
 import { giftsWithoutEmail, listImports } from "@/lib/charity/recorded-gifts-store";
 import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
@@ -18,7 +18,7 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
   const { id } = await params;
   await requireViewer(`/charity-admin/${id}/donations/import`);
   await loadCharityForManager(id);
-  const [imports, adds] = await Promise.all([listImports(id), viewerAddsProof(id)]);
+  const [imports, adds, canRecord] = await Promise.all([listImports(id), viewerAddsProof(id), viewerCan(id, "gifts")]);
   // Gifts from donors recorded without an email: removing them takes those donors' records too, and "Remove" says so.
   const noEmail = imports.length
     ? await giftsWithoutEmail(id, { importIds: imports.map((i) => i.id) }).catch((e: unknown) => {
@@ -38,6 +38,7 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
           </>
         }
       />
+      {!canRecord ? <Notice>Your role doesn&apos;t include recording gifts. You can see this page, but the forms are switched off. Ask your charity&apos;s owner if you need it.</Notice> : null}
       <Card title="What the file needs">
         <ul className="list-disc space-y-1 pl-5 text-sm">
           <li><span className="font-medium">Date</span> (dd/mm/yyyy) and <span className="font-medium">Amount</span> (1250 or 1250.00) on every row.</li>
@@ -50,7 +51,9 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
         </div>
       </Card>
       <Card title="Check and import">
+        <fieldset disabled={!canRecord} className="m-0 min-w-0 border-0 p-0">
         <ImportGiftsForm check={checkImport.bind(null, id)} importAction={importGifts.bind(null, id)} proofNote={adds.givezy ? GIVEZY_PROOF_NOTE_RECORDING : null} />
+        </fieldset>
       </Card>
       {imports.length ? (
         <Card title="Earlier imports">
@@ -61,7 +64,7 @@ export default async function ImportGiftsPage({ params }: PageProps<"/charity-ad
                   <p className="truncate font-semibold text-indigo">{im.file_name}</p>
                   <p className="text-muted">{formatDate(im.created_at)}: {im.gifts} {im.gifts === 1 ? "gift" : "gifts"}, {formatRand(im.total_cents)}</p>
                 </div>
-                <RemoveImportForm action={removeRecordedGifts.bind(null, id, { importId: im.id })} gifts={im.gifts} noEmail={noEmail.get(im.id) ?? 0} />
+                {canRecord ? <RemoveImportForm action={removeRecordedGifts.bind(null, id, { importId: im.id })} gifts={im.gifts} noEmail={noEmail.get(im.id) ?? 0} /> : null}
               </li>
             ))}
           </ul>

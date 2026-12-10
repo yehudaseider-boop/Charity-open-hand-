@@ -244,3 +244,37 @@ describe("spaces in an amount (review 30/11/2026)", () => {
     for (const x of ["12 50", "1 25", "12 500 00", "1 2 3"]) expect(parseGiftAmount(x)).toMatchObject({ error: expect.stringMatching(/read two ways/) });
   });
 });
+
+describe("a cell a spreadsheet would run (break-it, 10/12/2026)", () => {
+  const gift = { date: "20/10/2026", amount: "250", method: "cash", donor_type: "individual", first_name: "Lerato", last_name: "Khumalo" };
+  it("refuses a name or email starting with =, with the donor import's words", () => {
+    const r = checkGift({ ...gift, first_name: '=HYPERLINK("http://x","Click")', last_name: "=1+1" }, { today });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.first_name).toBe('First name starts with "=", which a spreadsheet reads as a formula. Type it as plain text');
+      expect(r.errors.last_name).toMatch(/^Surname starts with "="/);
+    }
+    const org = checkGift({ ...gift, donor_type: "company", first_name: "", last_name: "", organisation_name: "=cmd" }, { today });
+    expect(!org.ok && org.errors.organisation_name).toMatch(/^Organisation name starts with "="/);
+    const mail = checkGift({ ...gift, email: "=a@b.co" }, { today });
+    expect(!mail.ok && mail.errors.email).toMatch(/^Email starts with "="/);
+  });
+  it("refuses an address, reference or registration number starting with =, and says formula before email format", () => {
+    const r = checkGift({ ...gift, address_line1: "=1+1", address_line2: "=A1", suburb: "=x", city: "=y", reference: "=SUM(A1)" }, { today });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.address_line1).toMatch(/^Address starts with "="/);
+      expect(r.errors.address_line2).toMatch(/^Address line 2 starts with "="/);
+      expect(r.errors.suburb).toMatch(/^Suburb starts with "="/);
+      expect(r.errors.city).toMatch(/^City starts with "="/);
+      expect(r.errors.reference).toMatch(/^Reference starts with "="/);
+    }
+    const trust = checkGift({ ...gift, donor_type: "trust", first_name: "", last_name: "", organisation_name: "Hope Trust", registration_number: "=IT1" }, { today });
+    expect(!trust.ok && trust.errors.registration_number).toMatch(/^Registration number starts with "="/);
+    const mail = checkGift({ ...gift, email: '=HYPERLINK("x")' }, { today });
+    expect(!mail.ok && mail.errors.email).toMatch(/^Email starts with "="/);
+  });
+  it("still takes an ordinary name with = inside it", () => {
+    expect(checkGift({ ...gift, first_name: "Ann=Marie" }, { today }).ok).toBe(true);
+  });
+});

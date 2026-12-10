@@ -11,7 +11,7 @@
  * doesn't ask for or keep them (POPIA: only what is used). A column of them is listed under "Columns we didn't use".
  */
 import { normaliseSaPhone, SA_PHONE } from "@/lib/phone";
-import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, parseCsv } from "./recorded-gifts";
+import { FORMULA, formulaProblem, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, parseCsv } from "./recorded-gifts";
 
 export { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS };
 
@@ -88,9 +88,6 @@ function textCell(v: string | undefined): string {
   return /^="[^"]*"$/.test(s) ? s.slice(2, -1).trim() : s;
 }
 
-/** A cell that starts with = is a formula a spreadsheet saved as text, never a name, an address or an email. */
-const FORMULA = /^=/;
-const formulaProblem = (label: string) => `${label} starts with "=", which a spreadsheet reads as a formula. Type it as plain text`;
 
 /**
  * A South African phone number without spaces, brackets, dots or dashes, as the rest of the site keeps it:

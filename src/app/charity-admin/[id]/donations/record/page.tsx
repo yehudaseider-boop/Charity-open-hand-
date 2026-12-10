@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/dash";
 import { requireViewer } from "@/lib/auth";
 import { canIssue18a } from "@/lib/charities";
 import { loadCharityForManager } from "@/lib/charity/queries";
-import { GIVEZY_PROOF_NOTE_RECORDING, viewerAddsProof } from "@/lib/charity/team";
+import { GIVEZY_PROOF_NOTE_RECORDING, viewerAddsProof, viewerCan } from "@/lib/charity/team";
 import { isoDateInJhb } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordOneGift } from "../record-actions";
@@ -18,9 +18,10 @@ export default async function RecordGiftPage({ params }: PageProps<"/charity-adm
   const { id } = await params;
   await requireViewer(`/charity-admin/${id}/donations/record`);
   const { charity } = await loadCharityForManager(id);
-  const [{ data: campaigns }, adds] = await Promise.all([
+  const [{ data: campaigns }, adds, canRecord] = await Promise.all([
     createAdminClient().from("campaigns").select("id, title").eq("charity_id", id).order("created_at", { ascending: false }),
     viewerAddsProof(id),
+    viewerCan(id, "gifts"),
   ]);
   return (
     <div className="space-y-5">
@@ -35,9 +36,12 @@ export default async function RecordGiftPage({ params }: PageProps<"/charity-adm
           </>
         }
       />
+      {!canRecord ? <Notice>Your role doesn&apos;t include recording gifts. You can see this page, but the form is switched off. Ask your charity&apos;s owner if you need it.</Notice> : null}
       <Notice>Only record money that has reached your bank account or your hands. You can remove a gift you recorded until it is on an s18A receipt.</Notice>
       <Card>
+      <fieldset disabled={!canRecord} className="m-0 min-w-0 border-0 p-0">
       <RecordGiftForm action={recordOneGift.bind(null, id)} today={isoDateInJhb()} campaigns={(campaigns ?? []).map((c) => ({ value: c.id as string, label: c.title as string }))} canReceipt={canIssue18a(charity)} proofNote={adds.givezy ? GIVEZY_PROOF_NOTE_RECORDING : null} />
+      </fieldset>
       </Card>
     </div>
   );

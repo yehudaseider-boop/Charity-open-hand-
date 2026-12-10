@@ -145,6 +145,10 @@ function parseMethod(raw: string | undefined, fallback: RecordedMethod | null): 
   return words[s] ?? null;
 }
 
+/** A cell that starts with = is a formula a spreadsheet saved as text, never a name, an address or an email. */
+export const FORMULA = /^=/;
+export const formulaProblem = (label: string) => `${label} starts with "=", which a spreadsheet reads as a formula. Type it as plain text`;
+
 /**
  * Check one gift. `fallbackMethod` is the method chosen for the whole file, used where a row leaves it out.
  * `today` is yyyy-mm-dd in Johannesburg time.
@@ -178,7 +182,8 @@ export function checkGift(f: GiftFields, opts: { today: string; fallbackMethod?:
   const email = (f.email ?? "").trim().toLowerCase();
   if (!email) {
     if (wants18a) e.email = "Email missing (we send the s18A receipt there)";
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) e.email = `"${f.email?.trim()}" isn't an email address`;
+  } else if (FORMULA.test(email)) e.email = formulaProblem("Email");
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) e.email = `"${f.email?.trim()}" isn't an email address`;
 
   // The same phone rule as the donor import and the donate form (src/lib/phone.ts).
   const phone = normaliseSaPhone(f.phone ?? "") || null;
@@ -206,6 +211,16 @@ export function checkGift(f: GiftFields, opts: { today: string; fallbackMethod?:
       e.registration_number = "Use the company's CIPC number, for example 2015/123456/07";
     }
   }
+
+  // The same rule as the donor import (break-it, 10/12/2026: the gift import took "=HYPERLINK(...)" as a first name).
+  // Every text that is kept and shown again (the s18A receipt, the dashboard, downloads) is checked.
+  const texts: [GiftField, string | null | undefined, string][] = [
+    ["first_name", firstName, "First name"], ["last_name", lastName, "Surname"], ["organisation_name", organisationName, "Organisation name"],
+    ["registration_number", registrationNumber, "Registration number"], ["address_line1", addressLine1, "Address"],
+    ["address_line2", oneLine(f.address_line2, 200), "Address line 2"], ["suburb", oneLine(f.suburb, 80), "Suburb"], ["city", city, "City"],
+    ["reference", oneLine(f.reference, 100), "Reference"],
+  ];
+  for (const [field, value, label] of texts) if (value && FORMULA.test(value)) e[field] = formulaProblem(label);
 
   if (Object.keys(e).length) return { ok: false, errors: e };
   return {

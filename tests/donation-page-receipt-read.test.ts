@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("not-found
 vi.mock("@/lib/auth", () => ({ requireViewer: async () => ({ userId: "u1", email: "admin@x.co" }) }));
 vi.mock("@/lib/charity/queries", () => ({ loadCharityForManager: async () => ({ charity: { id: "c1" } }) }));
 vi.mock("@/app/charity-admin/[id]/donations/record-actions", () => ({ removeRecordedGifts: async () => ({ ok: true }) }));
+vi.mock("@/lib/charity/team", () => ({ viewerCan: async () => true }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {
