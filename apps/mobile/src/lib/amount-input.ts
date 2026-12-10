@@ -1,4 +1,4 @@
-import { COMMA_THOUSANDS_MESSAGE, parseRandToCents, usesCommaThousands } from "@shared/money";
+import { COMMA_THOUSANDS_MESSAGE, formatRand, parseRandToCents, usesCommaThousands } from "@shared/money";
 
 /** Longest Rand amount a box takes ("99999999.99"): stops a stray long number breaking the layout. */
 export const AMOUNT_MAX_LENGTH = 11;
@@ -16,10 +16,12 @@ export function keepAmountLength(next: string, previous: string): string {
 
 /**
  * The same words for a bad amount in every box in the app (give, goals, income, given elsewhere):
- * null when it reads as more than R0.
+ * null when it reads as more than R0 (and, given `maxCents`, no more than that).
  */
-export function amountProblem(input: string, example: string): string | null {
+export function amountProblem(input: string, example: string, maxCents?: { cents: number; what: string }): string | null {
   const cents = parseRandToCents(input);
+  // Far more than makes sense is a typo, said kindly (break-it, 10/12/2026: R99 999 999 999 was saved as given elsewhere).
+  if (cents !== null && maxCents && cents > maxCents.cents) return `That looks like a typo. ${maxCents.what} can be up to ${formatRand(maxCents.cents)}`;
   if (cents !== null && cents > 0) return null;
   if (usesCommaThousands(input)) return COMMA_THOUSANDS_MESSAGE;
   return `Enter an amount in Rand, for example ${example}`;

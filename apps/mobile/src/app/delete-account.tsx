@@ -364,7 +364,7 @@ export default function DeleteAccount() {
                     <Button label="Back to Account" onPress={leave} />
                   </View>
                 ) : (
-                  <Intro onContinue={() => setStage("confirm")} onKeep={leave} />
+                  <Intro onContinue={problem ? null : () => setStage("confirm")} onKeep={leave} />
                 )}
               </>
             )}
@@ -389,7 +389,8 @@ function Bullets({ lines, tone = "blue" }: { lines: readonly string[]; tone?: "b
   );
 }
 
-function Intro({ onContinue, onKeep }: { onContinue: () => void; onKeep: () => void }) {
+/** `onContinue` is null while the account check failed: then "Try again" above is the one next step (break-it, 10/12/2026). */
+function Intro({ onContinue, onKeep }: { onContinue: (() => void) | null; onKeep: () => void }) {
   return (
     <>
       <View style={[styles.card, styles.soft]}>
@@ -413,7 +414,7 @@ function Intro({ onContinue, onKeep }: { onContinue: () => void; onKeep: () => v
       </View>
 
       <View style={{ gap: 6 }}>
-        <Button label="Continue" onPress={onContinue} />
+        {onContinue ? <Button label="Continue" onPress={onContinue} /> : null}
         <TextLink label="Keep my account" onPress={onKeep} />
       </View>
       <Text variant="label" style={{ textAlign: "center" }}>{helpLine()}</Text>

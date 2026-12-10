@@ -4,6 +4,7 @@ import { useLabelSuggestions } from "@/lib/use-labels";
 import { ddmmyyyy, jhbToday } from "@/lib/format";
 import { dateToIso, parseDdMmYyyy } from "@/lib/ledger";
 import { parseRandToCents } from "@shared/money";
+import { GOAL_CEILING_PER_MONTH_CENTS } from "@/lib/goals";
 import { AMOUNT_MAX_LENGTH, amountProblem } from "@/lib/amount-input";
 import { colors } from "@/theme/tokens";
 import { Button, TextLink } from "./button";
@@ -82,7 +83,8 @@ export function ElsewhereForm({ onSave, onCancel, onGuard }: { onSave: (e: { cen
           const iso = parseDdMmYyyy(date, dateToIso(jhbToday()));
           const who = recipient.trim();
           const e = {
-            amount: amountProblem(amount, "180 or 180.50") ?? undefined,
+            // Up to the largest gift Givezy takes: more is far more likely a typo, and it would swamp every total and goal.
+            amount: amountProblem(amount, "180 or 180.50", { cents: GOAL_CEILING_PER_MONTH_CENTS, what: "One gift" }) ?? undefined,
             date: iso ? undefined : "Use a real date that is not in the future, like 09/10/2026.",
             recipient: who ? undefined : "Say who you gave to.",
           };
