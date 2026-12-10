@@ -60,7 +60,8 @@ export function countDonorGroups(donors: DonorFacts[], now: Date, lapsedDays: nu
 /** The donors who have given the most in total, highest first (ties: most gifts, then most recent). */
 export function topDonors<T extends DonorFacts & { total_cents: number }>(donors: T[], n = 5): T[] {
   return [...donors]
-    .sort((a, b) => b.total_cents - a.total_cents || b.donation_count - a.donation_count || b.last_paid_at.localeCompare(a.last_paid_at))
+    // Times compared as moments, not text, so this breaks ties exactly as the database does (review 10/12/2026).
+    .sort((a, b) => b.total_cents - a.total_cents || b.donation_count - a.donation_count || Date.parse(b.last_paid_at) - Date.parse(a.last_paid_at))
     .slice(0, n);
 }
 

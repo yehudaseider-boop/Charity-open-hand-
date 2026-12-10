@@ -10,6 +10,7 @@ import { isMissingFunctionNamed } from "./keeping-donors-queries";
 import { taxYearWithinTotal } from "./donor-view";
 import { receiptCounts } from "./insights";
 import { giftSourcesFromDatabase, type GiftSourceRow } from "./overview";
+import { donorSummaryArgs, donorSummaryFromDatabase, summariseDonors, type DonorSummary } from "./donor-summary";
 
 /** Everything here is read as the signed-in person, so row-level security decides what comes back. */
 
@@ -127,6 +128,19 @@ export async function loadDonors(charityId: string): Promise<DonorRow[]> {
       .range(from, to) as unknown as PromiseLike<{ data: DonorRow[] | null; error: { message: string } | null; count?: number | null }>,
   );
   return rows.map((d) => ({ ...d, donation_count: n(d.donation_count), total_cents: n(d.total_cents) }));
+}
+
+/**
+ * The Overview's donor figures (10/12/2026): counts, groups, the top donors and the donors new enough to thank, worked
+ * out in the database (charity_donor_summary) from the same list, with the same access and contact rules. Until that
+ * function exists on a database, the whole list is read and the figures worked out here, as before.
+ */
+export async function loadDonorSummary(charityId: string, now: Date, lapsedDays: number, recentSince: Date): Promise<DonorSummary> {
+  const supabase = await createClient();
+  const r = await supabase.rpc("charity_donor_summary", donorSummaryArgs(charityId, now, lapsedDays, recentSince));
+  if (!r.error) return donorSummaryFromDatabase(r.data);
+  if (!isMissingFunctionNamed(r.error, "charity_donor_summary")) throw new Error(r.error.message);
+  return summariseDonors(await loadDonors(charityId), now, lapsedDays, recentSince);
 }
 
 /** The charity's monthly donations, read through `charity_monthly_list` (no card or gateway details). */

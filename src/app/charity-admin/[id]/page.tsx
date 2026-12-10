@@ -12,18 +12,18 @@ import { can } from "@/lib/charity/permissions";
 import { viewerRole } from "@/lib/charity/team";
 import { loadCharityForManager, loadStories } from "@/lib/charity/queries";
 import { allTime, lastMonth, monthlySummary, saDate, thisMonth, thisTaxYear } from "@/lib/charity/dashboard";
-import { countDonorGroups, donorGroupsFor, endsWithinAWeek, giftsPerDonor, lapsedPeriodText, lastMonths, monthlyAttention, topDonors } from "@/lib/charity/insights";
+import { donorGroupsFor, endsWithinAWeek, giftsPerDonor, lapsedPeriodText, lastMonths, monthlyAttention } from "@/lib/charity/insights";
 import { dueReminders, lapsedDaysFor } from "@/lib/charity/donor-care";
 import { loadCampaigns } from "@/lib/charity/campaign-queries";
 import { isRunning } from "@/lib/charity/campaigns";
-import { loadDonors, loadGiftSources, loadInsights, loadMonthlyDonations, loadMonthlyTotals, loadOverview, loadRecentDonations, loadReversalsSince } from "@/lib/charity/dashboard-queries";
+import { loadDonorSummary, loadGiftSources, loadInsights, loadMonthlyDonations, loadMonthlyTotals, loadOverview, loadRecentDonations, loadReversalsSince } from "@/lib/charity/dashboard-queries";
 import { isoDateInJhb } from "@/lib/dates";
 import { impactUnitFrom } from "@/lib/charity/impact";
 import { keepingWindow } from "@/lib/charity/keeping-donors";
 import { lapsedPeriod } from "@/lib/charity/lapsed-monthly";
 import { loadLapsedMonthly } from "@/lib/charity/lapsed-monthly-queries";
 import { loadS18aMissing } from "@/lib/charity/s18a-reminder-send";
-import { recentReversals, reversalsSince, thisWeek } from "@/lib/charity/this-week";
+import { recentReversals, reversalsSince, thisWeek, TO_THANK_DAYS } from "@/lib/charity/this-week";
 import { newDonorsToThank } from "@/lib/charity/this-week-store";
 import { KeepingNotSetUp, loadKeepingSummary } from "@/lib/charity/keeping-donors-queries";
 
@@ -116,6 +116,8 @@ export default async function CharityDashboardPage({ params }: PageProps<"/chari
 
   const now = new Date();
   const taxYear = thisTaxYear(now);
+  // The donor groups need the charity's own lapsed period (one small row), so the donor figures wait for it alone.
+  const lapsedRead = lapsedDaysFor(id);
   const [month, prev, year, all, monthly, recurring, insights, campaigns, stories, donors, recent, sources] = await Promise.all([
     loadOverview(id, thisMonth(now)),
     loadOverview(id, lastMonth(now)),
@@ -126,7 +128,8 @@ export default async function CharityDashboardPage({ params }: PageProps<"/chari
     loadInsights(id, thisMonth(now)),
     loadCampaigns(id),
     loadStories(id, 1),
-    loadDonors(id),
+    // The donor figures, worked out in the database from the same list (10/12/2026), not the whole list.
+    lapsedRead.then((days) => loadDonorSummary(id, now, days, new Date(now.getTime() - TO_THANK_DAYS * 86_400_000))),
     loadRecentDonations(id, 7),
     loadGiftSources(id, taxYear),
   ]);
@@ -134,11 +137,11 @@ export default async function CharityDashboardPage({ params }: PageProps<"/chari
   // "Needs you this week" (CRM step 17): each line links to the page where the charity acts on it. Unpaid attempts
   // are not shown to charities. A part that can't be read is named on the card; the rest still shows.
   const [lapsedDays, due, keepingRows, toThank, stopped, s18aMissing, reversals] = await Promise.all([
-    lapsedDaysFor(id),
+    lapsedRead,
     dueReminders(id, isoDateInJhb(now)),
     // A bonus panel: if it can't load, the overview still shows, with a plain line instead. Not set up yet: no panel.
     loadKeepingSummary(id, keepingYear).catch((e) => (e instanceof KeepingNotSetUp ? undefined : null)),
-    newDonorsToThank(id, donors, now).catch((e: unknown) => quiet("new donors to thank", e)),
+    newDonorsToThank(id, donors.recent, now).catch((e: unknown) => quiet("new donors to thank", e)),
     loadLapsedMonthly(id, lapsedPeriod("30-days", now)).then(
       (rows) => ({ count: rows.length, centsPerMonth: rows.reduce((t, r) => t + Number(r.amount_cents), 0) }),
       (e: unknown) => quiet("stopped monthly donors", e),
@@ -159,11 +162,11 @@ export default async function CharityDashboardPage({ params }: PageProps<"/chari
   const receipts = canIssue18a(charity);
   const today = saDate(now);
   const chart = lastMonths(monthly, today, 12);
-  const groups = countDonorGroups(donors, now, lapsedDays);
+  const groups = donors.groups;
   const unit = impactUnitFrom(charity);
-  const top = topDonors(donors, 5);
-  const giftsTotal = donors.reduce((t, d) => t + d.donation_count, 0);
-  const perDonor = giftsPerDonor(giftsTotal, donors.length);
+  const top = donors.top;
+  const giftsTotal = donors.giftCount;
+  const perDonor = giftsPerDonor(giftsTotal, donors.donorCount);
   const needs = monthlyAttention(recurring, now);
   const endingSoon = activeCampaigns.filter((c) => endsWithinAWeek(c.endsAt, now));
   const week = thisWeek({
@@ -202,7 +205,7 @@ export default async function CharityDashboardPage({ params }: PageProps<"/chari
       groups={groups}
       donorGroups={donorGroups}
       insights={insights}
-      donorCount={donors.length}
+      donorCount={donors.donorCount}
       top={top}
       giftsTotal={giftsTotal}
       perDonor={perDonor}
