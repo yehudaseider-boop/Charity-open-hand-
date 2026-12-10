@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
 import { labelOf } from "@/lib/donations/labels";
 import { APP_RETURN_LINK, donationReference } from "@/lib/donations/reference";
-import { cameFromApp } from "@/lib/donations/return-actions";
+import { cameFromApp, returnActions } from "@/lib/donations/return-actions";
 import { confirmationAccess } from "@/lib/donations/confirmation-access";
 import { platformConfig } from "@/config/platform";
 import { FreshLinkForm } from "./fresh-link-form";
@@ -51,6 +51,8 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
   // The payment provider adds its own "reference" (the same value) to our address, so a key
   // can arrive twice: take the first.
   const fromParam = first(params.from) === "app";
+  // Only the app's own in-app payment sheet adds this (10/12/2026): there the app handles trying again.
+  const sheetParam = first(params.sheet) === "1";
   // Only for the "signed in" wording and whose link it is: an account that can't be read right now counts as signed
   // out, so the donor still sees what happened to their payment (review 08/12/2026), never the error page.
   const viewer = await getViewer().catch((e) => {
@@ -123,6 +125,8 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
 
   // The gift's own saved source decides; the address mark is only an extra hint.
   const fromApp = cameFromApp({ cameFrom: d?.came_from, fromParam });
+  // A gift the store app opened in the phone's browser keeps "Try again"; only the in-app sheet hides it.
+  const canRetry = returnActions({ cameFrom: d?.came_from, fromParam, sheetParam, status: "failed" }).tryAgain;
 
   // Trying again from the phone app's sheet keeps the way back to the app and the donor's label.
   const retryParams = new URLSearchParams();
@@ -141,7 +145,8 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
   // A new card for a monthly donation ("Update my card"): trying again goes back there, not to a new gift.
   // Only for the donor holding this payment's credential, who is the one the update link was for.
   const cardUpdate = holdsToken && d ? await cardUpdateFor(d.id).catch(() => null) : null;
-  const retryHref = cardUpdate ? newCardPath(cardUpdate.recurringId, new Date()) : charity ? `/c/${charity.slug}/donate${retryQuery}` : elsewhere.href;
+  // From the app, trying the card again keeps the way back to the app (review 10/12/2026).
+  const retryHref = cardUpdate ? `${newCardPath(cardUpdate.recurringId, new Date())}${fromApp ? "&from=app" : ""}` : charity ? `/c/${charity.slug}/donate${retryQuery}` : elsewhere.href;
 
   if (outcome === "paid" && d && charity) {
     // What this gift pays for, worked out from the charity's own figure (none when it set no figure).
@@ -281,7 +286,7 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
         <p>
           <strong className="font-semibold text-navy">Nothing was charged{cardUpdate ? " and your monthly donation is unchanged" : ""}.</strong> This usually means the card was declined or the payment page was closed. You can try again with the same card or a different one.
         </p>
-        {fromApp ? (
+        {!canRetry ? (
           <a href={APP_RETURN_LINK} className="pressable mt-5 block rounded-control bg-brand px-4 py-3.5 text-center font-bold text-brand-contrast">
             Back to the Givezy app
           </a>
@@ -290,8 +295,12 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
             <Link href={retryHref} className="pressable inline-block rounded-control bg-brand px-6 py-3 font-bold text-brand-contrast">
               Try again
             </Link>
-            {/* A way back that isn't paying again (design review 09/12/2026). */}
-            {charity && !cardUpdate ? <Link href={`/c/${charity.slug}`} className="inline-flex min-h-11 max-w-full items-center font-semibold text-brand underline underline-offset-4"><span className="break-words">Back to <bdi>{charity.name_en}</bdi></span></Link> : null}
+            {/* A way back that isn't paying again (design review 09/12/2026); from the app, back to the app. */}
+            {fromApp ? (
+              <a href={APP_RETURN_LINK} className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4">Back to the Givezy app</a>
+            ) : charity && !cardUpdate ? (
+              <Link href={`/c/${charity.slug}`} className="inline-flex min-h-11 max-w-full items-center font-semibold text-brand underline underline-offset-4"><span className="break-words">Back to <bdi>{charity.name_en}</bdi></span></Link>
+            ) : null}
           </div>
         )}
         <p className="mt-4 text-sm text-muted">Need help: <HelpLine /></p>
@@ -325,7 +334,7 @@ export default async function DonateReturnPage({ searchParams }: PageProps<"/don
       <Result tone="wait" title="We're confirming your payment">
         <p>This can take a minute. Please don&apos;t pay again.</p>
         {/* The reference only for whoever may see the gift (d is read only for the donor). */}
-        <KeepChecking retryHref={retryHref} fromApp={fromApp} reference={d ? donationReference(d.id) : undefined} />
+        <KeepChecking retryHref={retryHref} fromApp={fromApp} canRetry={canRetry} reference={d ? donationReference(d.id) : undefined} />
         {d ? <p className="mt-4 text-sm text-muted">Your reference: <span className="font-mono">{donationReference(d.id)}</span></p> : null}
         <p className={`${d ? "mt-2" : "mt-4"} text-sm text-muted`}>Need help: <HelpLine /></p>
       </Result>

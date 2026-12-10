@@ -371,9 +371,9 @@ export async function completeS18aDetails(args: { donationId: string; who: Compl
   const when = closed ? `for ${taxYearName(gift.tax_year as number)}` : `after the tax year closes on ${taxYearRange(window.taxYear).end.split("-").reverse().join("/")}`;
   const parts = [`Saved. This gift will be on your s18A receipt ${when}.`];
   if (gift.recurring_id && stillMonthly) {
-    if (futureCovered) parts.push("Your future monthly gifts will carry these details too.");
-    else if (firstFailed) parts.push(`We couldn't add them to your future monthly gifts just now, so those don't have them yet. Please ${contactUs()} and we'll sort it out.`);
-    else parts.push(`Your future monthly gifts don't have them yet. Please ${contactUs()} and we'll add them.`);
+    if (futureCovered) parts.push("Your future monthly donations will carry these details too.");
+    else if (firstFailed) parts.push(`We couldn't add them to your future monthly donations just now, so those don't have them yet. Please ${contactUs()} and we'll sort it out.`);
+    else parts.push(`Your future monthly donations don't have them yet. Please ${contactUs()} and we'll add them.`);
   }
   if (othersFailed && !firstFailed) {
     parts.push(`Some of this monthly donation's other gifts weren't updated. Please ${contactUs()} and we'll sort it out.`);

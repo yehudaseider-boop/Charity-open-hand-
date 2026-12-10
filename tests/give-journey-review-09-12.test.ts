@@ -16,7 +16,16 @@ describe("the declined page", () => {
   });
 
   it("offers a way back to the charity beside Try again, but not when updating a card", () => {
-    expect(src).toMatch(/charity && !cardUpdate \? <Link href=\{`\/c\/\$\{charity\.slug\}`\}/);
+    expect(src).toMatch(/charity && !cardUpdate \? \(\s*<Link href=\{`\/c\/\$\{charity\.slug\}`\}/);
+  });
+
+  it("a gift from the app opened in the phone's browser gets Try again and a way back to the app (10/12/2026)", () => {
+    expect(src).toContain("returnActions({ cameFrom: d?.came_from, fromParam, sheetParam, status: \"failed\" }).tryAgain");
+    expect(src).toMatch(/\{fromApp \? \(\s*<a href=\{APP_RETURN_LINK\}[^>]*>Back to the Givezy app<\/a>/);
+  });
+
+  it("trying a new card again from the app keeps the way back to the app", () => {
+    expect(src).toContain('cardUpdate ? `${newCardPath(cardUpdate.recurringId, new Date())}${fromApp ? "&from=app" : ""}`');
   });
 });
 

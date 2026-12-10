@@ -11,7 +11,7 @@ import { saIdDigits, saIdProblem } from "@/lib/sa-id";
 
 export const NUDGE_TEXT =
   "Add your SA ID number so your s18A receipts for this monthly donation can be reported to SARS. Your income tax number alone is no longer enough.";
-export const SAVED_TEXT = "Saved. From now on your monthly gifts carry your ID number, and this tax year's gifts have been updated.";
+export const SAVED_TEXT = "Saved. From now on your monthly donations carry your ID number, and this tax year's gifts have been updated.";
 export const CONFIRM_TEXT = "This replaces the details on your monthly donation. Continue?";
 
 export type MonthlyForNudge = {

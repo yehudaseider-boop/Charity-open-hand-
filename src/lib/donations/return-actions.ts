@@ -1,8 +1,9 @@
 /**
- * Which buttons the payment return page shows. A gift started in the phone app is paid in the app's sheet, so
- * the page offers only the way back: the app's own screen handles trying again, and a retry started from the
- * website's page would be a second gift the app doesn't know about. Website donors keep their normal retry.
- * No imports, so it is easy to test.
+ * Which buttons the payment return page shows (10/12/2026). A gift paid in the phone app's in-app payment sheet
+ * offers only the way back: the app's own give screen handles trying again, and a retry started inside the sheet would
+ * be a second gift the app doesn't know about. Every other gift keeps "Try again", including one the store app opened
+ * in the phone's browser (in-app giving is off there, so the browser is where the donor gives): that donor also gets
+ * a way back to the app. No imports, so it is easy to test.
  */
 
 export type ReturnStatus = "paid" | "failed" | "pending";
@@ -15,7 +16,12 @@ export function cameFromApp(args: { cameFrom?: string | null; fromParam?: boolea
   return args.cameFrom === "app" || args.fromParam === true;
 }
 
-export function returnActions(args: { cameFrom?: string | null; fromParam?: boolean; status: ReturnStatus }): { backToApp: boolean; tryAgain: boolean } {
+/**
+ * `sheetParam`: the address's `sheet=1` mark, which only the app's own checkout adds to its return link. It only
+ * changes which buttons show, so a mark added by hand can at most hide "Try again" for that person.
+ */
+export function returnActions(args: { cameFrom?: string | null; fromParam?: boolean; sheetParam?: boolean; status: ReturnStatus }): { backToApp: boolean; tryAgain: boolean } {
   const app = cameFromApp(args);
-  return { backToApp: app, tryAgain: !app && args.status !== "paid" };
+  const inSheet = app && args.sheetParam === true;
+  return { backToApp: app, tryAgain: !inSheet && args.status !== "paid" };
 }

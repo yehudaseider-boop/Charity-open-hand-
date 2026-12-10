@@ -1,5 +1,6 @@
 import "server-only";
 import { platformConfig } from "@/config/platform";
+import { legalConfig } from "@/config/legal";
 import { logAudit } from "@/lib/audit";
 import { getEmailTransport, isErasedAddress } from "@/lib/email";
 import { safeErrorText, wasCutOff } from "@/lib/email/retry-plan";
@@ -174,7 +175,7 @@ async function attempt(receiptId: string, claim: (db: Db, token: string) => Prom
   try {
     const { data: r, error } = await db
       .from("s18a_receipts")
-      .select("details, s18a_receipt_donations(donations(paid_at, donation_checkout_details(email)))")
+      .select("details, charity_id, s18a_receipt_donations(donations(paid_at, donation_checkout_details(email)))")
       .eq("id", receiptId)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -189,9 +190,16 @@ async function attempt(receiptId: string, claim: (db: Db, token: string) => Prom
     if (!to || isErasedAddress(to)) return await finish("skipped", "no email address to send to (none given, or the donor's details were erased)");
     const siteUrl = process.env.SITE_URL;
     if (!siteUrl) return await finish("failed", "SITE_URL is not set, so the email can't link to the donor's account");
-    const mail = buildWithdrawalEmail({ details, reference: details.receipt_reference, why: claimed.why, siteUrl, platformName: platformConfig.appName });
+    // The charity's own contact details, so the donor can ask it (10/12/2026). A failed read still sends the email,
+    // with Givezy's help address instead: telling the donor matters more than the extra line.
+    const priv = await Promise.resolve(db.from("charity_private").select("contact_phone, contact_email").eq("charity_id", r.charity_id as string).maybeSingle()).catch(
+      (e: unknown) => ({ data: null, error: { message: safeErrorText(e) } }),
+    );
+    if (priv.error) console.error(`[receipts] could not read the charity's contact details for receipt ${receiptId}: ${priv.error.message}`);
+    const contact = { phone: (priv.data?.contact_phone as string | null) ?? null, email: (priv.data?.contact_email as string | null) ?? null };
+    const mail = buildWithdrawalEmail({ details, reference: details.receipt_reference, why: claimed.why, siteUrl, platformName: platformConfig.appName, contact, supportEmail: legalConfig.supportEmail });
     sending = true;
-    const outcome = await getEmailTransport().send({ to, ...mail, signal: AbortSignal.timeout(SEND_LIMIT_MS) });
+    const outcome = await getEmailTransport().send({ to, ...mail, ...(contact.email?.trim() ? { replyTo: contact.email.trim() } : {}), signal: AbortSignal.timeout(SEND_LIMIT_MS) });
     return await finish(outcome === "sent" ? "sent" : "skipped", outcome === "sent" ? null : EMAIL_SWITCHED_OFF);
   } catch (e) {
     // Only a send cut off on its way may have gone; anything before the send, or a refusal, surely didn't.

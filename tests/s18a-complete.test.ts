@@ -366,7 +366,7 @@ describe("a monthly donation", () => {
     const written = detailWrites().flatMap((w) => w.ids);
     expect(written.slice(0, 2)).toEqual([ID, FIRST]);
     expect(written.sort()).toEqual([FIRST, ID, "sibling-paid", "sibling-pending"].sort());
-    expect(r.message).toBe("Saved. This gift will be on your s18A receipt after the tax year closes on 28/02/2027. Your future monthly gifts will carry these details too.");
+    expect(r.message).toBe("Saved. This gift will be on your s18A receipt after the tax year closes on 28/02/2027. Your future monthly donations will carry these details too.");
   });
   it("a first gift from an older tax year is left as it is, and the donor is not told future gifts are covered", async () => {
     Object.assign(tables.donations.find((d) => d.id === FIRST)!, { tax_year: 2025 });
@@ -374,7 +374,7 @@ describe("a monthly donation", () => {
     expect(r.ok).toBe(true);
     expect(detailWrites().flatMap((w) => w.ids)).not.toContain(FIRST);
     expect(r.message).not.toMatch(/will carry these details/);
-    expect(r.message).toMatch(/Your future monthly gifts don't have them yet\. Please .* and we'll add them\./);
+    expect(r.message).toMatch(/Your future monthly donations don't have them yet\. Please .* and we'll add them\./);
   });
   it("a failed write to the first gift, after this gift was saved, is said plainly", async () => {
     failures = [{ op: "update", table: "donation_checkout_details", nth: 2 }];
@@ -382,7 +382,7 @@ describe("a monthly donation", () => {
     expect(r.ok).toBe(true);
     expect(details(ID).id_number_encrypted).toBe("enc(8001015009087)");
     expect(details(FIRST).id_number_encrypted).toBeNull();
-    expect(r.message).toMatch(/We couldn't add them to your future monthly gifts just now/);
+    expect(r.message).toMatch(/We couldn't add them to your future monthly donations just now/);
     expect(r.message).not.toMatch(/will carry these details/);
   });
   it("a gift the receipt run issued since the first look is not changed", async () => {
@@ -485,7 +485,7 @@ describe("a tax number added once counts for all of that donor's gifts (Yehuda, 
     const r = await run(undefined, { tax_reference: TAX });
     expect(r.ok).toBe(true);
     expect(details(FIRST).tax_reference_encrypted).toBeNull();
-    expect(r.message).toMatch(/Your future monthly gifts will carry these details too\./);
+    expect(r.message).toMatch(/Your future monthly donations will carry these details too\./);
   });
 });
 

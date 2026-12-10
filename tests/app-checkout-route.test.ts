@@ -111,7 +111,7 @@ describe("app checkout endpoint", () => {
     const consents = ops.filter((o) => o.table === "consents").map((o) => o.row?.kind);
     expect(consents).toEqual(["donation", "monthly_authorisation"]);
     expect(checkouts[0]).toMatchObject({ saveCard: true, totalCents: 10_000 });
-    expect(String(checkouts[0].returnUrl)).toMatch(/&from=app$/);
+    expect(String(checkouts[0].returnUrl)).toMatch(/&from=app&sheet=1$/);
   });
 
   it("refuses a contribution to Givezy, once-off or monthly, and records nothing (Yehuda, 04/12/2026)", async () => {

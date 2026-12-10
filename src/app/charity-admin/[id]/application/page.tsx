@@ -225,7 +225,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           <Card title="Contact person">
             {owner ? (
               <>
-                <p className="mb-3 text-sm text-muted">Who we email about your charity. If you change the email or phone number, we let the old address know too.</p>
+                <p className="mb-3 text-sm text-muted">Who we email about your charity. If you change the email or phone number, we let the old address know too. This email and phone number are also given to your own donors in s18A receipt emails that ask them to contact you (a declined or withdrawn s18A receipt), and replies to those emails come to this address.</p>
                 <ContactForm action={saveContact.bind(null, id)} priv={priv} />
               </>
             ) : (

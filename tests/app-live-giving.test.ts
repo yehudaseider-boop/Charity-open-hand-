@@ -43,7 +43,7 @@ describe("toGifts", () => {
 });
 
 describe("toRecurring and toReceipts", () => {
-  it("shows active and paused monthly donations, and issued receipts only", () => {
+  it("shows active and paused monthly donations, and issued receipts with withdrawn ones marked", () => {
     const rec = toRecurring([
       { id: "r1", amount_cents: 50_000, status: "active", next_charge_at: "2026-11-01T00:00:00Z", charities: charity },
       { id: "r2", amount_cents: 1_000, status: "cancelled", next_charge_at: null, charities: charity },
@@ -55,8 +55,14 @@ describe("toRecurring and toReceipts", () => {
       { id: "x", tax_year: 2026, amount_cents: "100000", issued_at: "2026-03-09T00:00:00Z", status: "issued", reference: "NMF-2026-0001", charity_name: "Meals NPC" },
       { id: "y", tax_year: 2026, amount_cents: "5000", issued_at: "2026-03-09T00:00:00Z", status: "void", reference: "NMF-2026-0002", charity_name: "Meals NPC" },
     ]);
-    expect(rcp).toHaveLength(1);
+    expect(rcp).toHaveLength(2);
     expect(rcp[0]).toMatchObject({ cents: 100_000, number: "NMF-2026-0001", charityName: "Meals NPC" });
+    expect(rcp[0].withdrawn).toBeUndefined();
+    // A withdrawn receipt stays in the list, marked, as on the website (10/12/2026).
+    expect(rcp[1]).toMatchObject({ number: "NMF-2026-0002", withdrawn: true });
+    // And survives the saved copy for offline.
+    const live = { gifts: [], recurring: [], receipts: rcp, elsewhere: [], loadedAt: new Date("2026-12-10T10:00:00Z") };
+    expect(fromCache(toCache(live as never))?.receipts.map((r) => r.withdrawn ?? false)).toEqual([false, true]);
   });
 });
 

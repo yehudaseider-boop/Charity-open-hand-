@@ -2777,3 +2777,25 @@ minutes from one address are dropped; the first ones always get through.
 - **What this does not prove:** that the data itself can be brought back. There is no TEST database password here, so
   no full data copy was made. That needs the paid Supabase restore (pinned, talk to Yossi) or a data copy with the
   password, and must be done once on the live project before real donors (go-live checklist).
+
+## 10/12/2026: joined-up journeys checked; four gaps fixed
+
+A check of where the parts join (app to website payment and back, every email link, s18A receipts through refunds,
+monthly donations from both sides, the dashboard after a refund). Every email link goes to a page that exists, the way
+back into the app works, and the dashboard's figures agree after a refund. Fixed:
+
+- **A store-app donor whose card was declined had no "Try again".** The app's "Give on our website" opens the phone's
+  browser with the app mark, and the declined and still-confirming pages hid "Try again" for every gift from the app,
+  a rule meant for the in-app payment sheet. Now only a gift started through the sheet (`/api/app/checkout`, which
+  adds `sheet=1` to its return link) hides it; others show "Try again" with "Back to the Givezy app" beside it. A card
+  update from the app keeps the way back when tried again. A mark added by hand can only hide the button for that person.
+- **The s18A receipt withdrawal email said "contact the charity" with no way to.** It now gives the charity's contact
+  phone and email (as the declined-receipt email already did), replies go to the charity, and with no details on
+  record it gives Givezy's help address. The charity's Contact person box now says its details go to its own donors in
+  these emails.
+- **A withdrawn s18A receipt vanished in the app.** It now stays in the list marked "Withdrawn", with plain words and
+  no download or share, as on the website. The Home tile counts only receipts that can be downloaded.
+- **"monthly gifts"** in four donor messages is now "monthly donations", as everywhere else.
+
+Left for Yehuda (go-live checklist, refunds decision): an email when a gift is refunded or charged back before any
+s18A receipt was issued, and when a chargeback stops a monthly donation.

@@ -47,7 +47,8 @@ export const recurring: Recurring[] = [
 ];
 
 /** Annual s18A receipts already issued (closed tax years only). Amounts are the sum of that year's s18A gifts. */
-export type Receipt = { id: string; taxYear: number; charityName: string; number: string; cents: number; issued: Date };
+/** `withdrawn`: the receipt was withdrawn (a refund, a chargeback or a correction): shown, never downloaded (10/12/2026). */
+export type Receipt = { id: string; taxYear: number; charityName: string; number: string; cents: number; issued: Date; withdrawn?: boolean };
 
 export const receipts: Receipt[] = [
   { id: "x1", taxYear: 2026, charityName: "Linksfield Evening Learning Centre", number: "LTC-2026-0042", cents: 180_000, issued: d(2026, 3, 9) },

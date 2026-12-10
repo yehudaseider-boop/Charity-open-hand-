@@ -9,28 +9,42 @@ const DOTS = 28;
 
 /**
  * One issued s18A receipt, drawn as a paper slip: the charity, the amount and the receipt number on
- * top, a torn-ticket line (two notches and a dotted rule), then Download and Share underneath.
+ * top, a torn-ticket line (two notches and a dotted rule), then Download and Share underneath. A withdrawn receipt
+ * (10/12/2026) says so in plain words and offers neither: it no longer counts for tax.
  */
 export function ReceiptSlip({ receipt, onDownload, onShare, downloading = false }: { receipt: Receipt; onDownload: () => void; onShare: () => void; downloading?: boolean }) {
   return (
     <View style={styles.slip}>
-      <View style={styles.top} accessible accessibilityLabel={`s18A receipt from ${receipt.charityName}, ${rand(receipt.cents)}, issued ${ddmmyyyy(receipt.issued)}`}>
+      <View style={styles.top} accessible accessibilityLabel={`${receipt.withdrawn ? "Withdrawn " : ""}s18A receipt from ${receipt.charityName}, ${rand(receipt.cents)}, issued ${ddmmyyyy(receipt.issued)}${receipt.withdrawn ? ". It no longer counts for tax" : ""}`}>
         {/* A lavender ring and an orange dot at the corner, as on the For charities page. */}
         <View style={styles.corner} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <View style={styles.cornerRing} />
           <View style={styles.cornerDot} />
         </View>
-        <View style={styles.kicker}>
-          <CheckIcon size={14} color={colors.sage} />
-          <Text style={styles.kickerText}>s18A receipt</Text>
-        </View>
+        {receipt.withdrawn ? (
+          <View style={styles.kicker}>
+            <Text style={[styles.kickerText, { color: colors.muted }]}>Withdrawn</Text>
+          </View>
+        ) : (
+          <View style={styles.kicker}>
+            <CheckIcon size={14} color={colors.sage} />
+            <Text style={styles.kickerText}>s18A receipt</Text>
+          </View>
+        )}
         <Text style={styles.name}>{receipt.charityName}</Text>
-        <Text style={styles.amount}>{rand(receipt.cents)}</Text>
+        <Text style={[styles.amount, receipt.withdrawn && { color: colors.muted, textDecorationLine: "line-through" }]}>{rand(receipt.cents)}</Text>
         <Text variant="label">
           {receipt.number ? `No. ${receipt.number} · ` : ""}issued {ddmmyyyy(receipt.issued)}
         </Text>
+        {receipt.withdrawn ? (
+          <Text variant="bodyMuted" style={{ marginTop: 8 }}>
+            This s18A receipt was withdrawn and no longer counts for tax. Please don&apos;t use it for your tax return. If a corrected one is due, it appears here once it is issued.
+          </Text>
+        ) : null}
       </View>
 
+      {receipt.withdrawn ? null : (
+      <>
       {/* The tear line: a notch cut into each side and a dotted rule between them. */}
       <View style={styles.tear} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={[styles.notch, { left: -11 }]} />
@@ -50,6 +64,8 @@ export function ReceiptSlip({ receipt, onDownload, onShare, downloading = false 
           <Text style={[styles.btnText, { color: colors.blue }]}>Share</Text>
         </Pressable>
       </View>
+      </>
+      )}
     </View>
   );
 }

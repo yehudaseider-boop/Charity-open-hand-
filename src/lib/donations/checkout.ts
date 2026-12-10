@@ -56,6 +56,8 @@ export async function startDonation(args: {
   shownTotalCents: number;
   /** Came from the phone app: the confirmation page then offers a way back. */
   fromApp?: boolean;
+  /** Paid in the app's own in-app payment sheet (`/api/app/checkout`): the return page then offers only the way back. */
+  inAppSheet?: boolean;
   /** Given to one of this charity's active campaigns (once-off gifts only). */
   campaignId?: string;
   /** The `?src=` tag of the link the donor followed (whatsapp, link, qr); anything else counts as the website. */
@@ -128,7 +130,7 @@ export async function startDonation(args: {
   if (cardAccount) {
     if (!savedCardsOpen()) return { ok: false, message: "Saving a card isn't switched on yet. Please pay on the payment page." };
     if (args.saveCardFor && args.useSavedCardOf) return { ok: false, message: "Choose either a new card or your saved card." };
-    if (input.monthly === "on") return { ok: false, message: "Monthly gifts are set up on the payment page. Switch off saved cards for this gift." };
+    if (input.monthly === "on") return { ok: false, message: "Monthly donations are set up on the payment page. Switch off saved cards for this gift." };
     if (cardAccount.email.trim().toLowerCase() !== input.email.trim().toLowerCase()) {
       return { ok: false, message: "Your card goes with your account's email address. Give with that email, or use the payment page.", fieldErrors: { email: "Use your account's email address" } };
     }
@@ -465,7 +467,7 @@ export async function startDonation(args: {
       feeBearer: platformConfig.fees.gatewayChargePaidBy,
       email: v.email,
       saveCard: monthly || Boolean(args.saveCardFor),
-      returnUrl: `${site}/donate/return?reference=${donationId}&t=${confirmationToken}${args.fromApp ? "&from=app" : ""}`,
+      returnUrl: `${site}/donate/return?reference=${donationId}&t=${confirmationToken}${args.fromApp ? "&from=app" : ""}${args.fromApp && args.inAppSheet ? "&sheet=1" : ""}`,
       description: `Donation to ${charity.name_en}`,
     });
     return { ok: true, redirectUrl, reference: donationId, token: confirmationToken };

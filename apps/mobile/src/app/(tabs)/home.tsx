@@ -87,7 +87,8 @@ export default function Home() {
   // Each row opens the exact place it is about: its section on Progress, or the Receipts page.
   // "Through Givezy" because the goal above also counts giving logged elsewhere, so the two totals can differ.
   const monthlyList = preview ? sampleRecurring : (account.live?.recurring ?? []);
-  const receiptList = preview ? sampleReceipts : (account.live?.receipts ?? []);
+  // Only receipts that can be downloaded count here; a withdrawn one still shows on the Receipts page.
+  const receiptList = (preview ? sampleReceipts : (account.live?.receipts ?? [])).filter((r) => !r.withdrawn);
   const thisYear = taxYearFor(jhbToday());
   const yearGifts = gifts.filter((g) => taxYearFor(g.date) === thisYear);
   const yearCents = yearGifts.reduce((n, g) => n + g.cents, 0);

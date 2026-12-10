@@ -277,9 +277,13 @@ export function monthlyChargeChangedNote(r: Pick<Recurring, "cents" | "cardCharg
   return cardChargeChangedWords(named ? rand(r.cents + (r.cardChargeCents ?? 0)) : null);
 }
 
+/**
+ * Issued receipts, and withdrawn ones marked as such (10/12/2026): the website lists a withdrawn receipt with a
+ * "Withdrawn" badge and the donor's email points here, so it must not simply vanish from the app.
+ */
 export function toReceipts(rows: ReceiptRow[]): Receipt[] {
   return rows
-    .filter((r) => r.status === "issued")
+    .filter((r) => r.status === "issued" || r.status === "void")
     .map((r) => ({
       id: r.id,
       taxYear: r.tax_year,
@@ -287,6 +291,7 @@ export function toReceipts(rows: ReceiptRow[]): Receipt[] {
       number: r.reference ?? "",
       cents: Number(r.amount_cents),
       issued: jhbDay(new Date(r.issued_at)),
+      ...(r.status === "void" ? { withdrawn: true } : {}),
     }));
 }
 
@@ -404,6 +409,7 @@ export function fromCache(raw: string | null): Cached | null {
         number: str(r.number),
         cents: cents(r.cents),
         issued: date(r.issued),
+        ...(r.withdrawn === true ? { withdrawn: true } : {}),
       })),
       elsewhere: list(o.elsewhere).map((e) => ({ id: str(e.id), date: date(e.date), recipient: str(e.recipient), cents: cents(e.cents), label: label(e) })),
       loadedAt: date(o.loadedAt),

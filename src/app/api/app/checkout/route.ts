@@ -64,6 +64,7 @@ export async function POST(request: NextRequest) {
       coverCardCharge: body.data.coverCardCharge === true,
       shownTotalCents: body.data.shownTotalCents,
       fromApp: true,
+      inAppSheet: true,
       campaignId: body.data.campaignId,
       input: details.input,
       ip: clientIp(request.headers),

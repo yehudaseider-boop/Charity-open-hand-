@@ -10,7 +10,7 @@ import { CHECK_EVERY_MS, checkingState, stillChecking } from "./checking";
  * While a payment is still being confirmed, check again every few seconds (up to about a minute).
  * After that, say plainly that closing the payment page without paying charged nothing, and offer to try again.
  */
-export function KeepChecking({ retryHref, fromApp = false, reference }: { retryHref: string; fromApp?: boolean; reference?: string }) {
+export function KeepChecking({ retryHref, fromApp = false, canRetry = !fromApp, reference }: { retryHref: string; fromApp?: boolean; canRetry?: boolean; reference?: string }) {
   const router = useRouter();
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -39,14 +39,17 @@ export function KeepChecking({ retryHref, fromApp = false, reference }: { retryH
           <>If money left your account and no confirmation email comes, send us the date and the amount and we&apos;ll find it.</>
         )}
       </p>
-      {fromApp ? (
+      {!canRetry ? (
         <a href={APP_RETURN_LINK} className="pressable block rounded-control bg-brand px-4 py-3.5 text-center font-bold text-brand-contrast">
           Back to the Givezy app
         </a>
       ) : (
-        <Link href={retryHref} className="inline-block rounded-control border-2 border-outline px-5 py-2.5 font-bold text-brand hover:border-brand">
-          I didn&apos;t pay: try again
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Link href={retryHref} className="inline-block rounded-control border-2 border-outline px-5 py-2.5 font-bold text-brand hover:border-brand">
+            I didn&apos;t pay: try again
+          </Link>
+          {fromApp ? <a href={APP_RETURN_LINK} className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4">Back to the Givezy app</a> : null}
+        </div>
       )}
     </div>
   )}</div>;

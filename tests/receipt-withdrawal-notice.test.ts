@@ -45,6 +45,25 @@ describe("the email", () => {
     }
   });
 
+  it("gives the charity's phone and email so the donor can ask (10/12/2026)", () => {
+    const m = buildWithdrawalEmail({ details, reference: "R", why: "refunded", siteUrl: "https://x", platformName: "Givezy", contact: { phone: "011 555 0100", email: "info@northcliff.example" }, supportEmail: "hello@givezy.co.za" });
+    expect(m.text).toContain("please contact Northcliff Meals Fund NPC:\nPhone: 011 555 0100\nEmail: info@northcliff.example");
+    expect(m.text).not.toContain("hello@givezy.co.za");
+    expect(m.html).toContain("011 555 0100");
+    expect(m.html).toContain("info@northcliff.example");
+  });
+
+  it("with only one of the charity's details, shows that one", () => {
+    const m = buildWithdrawalEmail({ details, reference: "R", why: "refunded", siteUrl: "https://x", platformName: "Givezy", contact: { phone: "  ", email: "info@northcliff.example" }, supportEmail: "hello@givezy.co.za" });
+    expect(m.text).toContain("Email: info@northcliff.example");
+    expect(m.text).not.toContain("Phone:");
+  });
+
+  it("without the charity's details, offers Givezy's help address instead", () => {
+    const m = buildWithdrawalEmail({ details, reference: "R", why: "refunded", siteUrl: "https://x", platformName: "Givezy", contact: { phone: null, email: null }, supportEmail: "hello@givezy.co.za" });
+    expect(m.text).toContain("please contact Northcliff Meals Fund NPC, or write to us at hello@givezy.co.za and we'll put you in touch.");
+  });
+
   it("greets a company by its name", () => {
     const company = { ...details, donor: { ...details.donor, donor_type: "company", name: "Acme (Pty) Ltd" } } as typeof details;
     expect(buildWithdrawalEmail({ details: company, reference: "R", why: "refunded", siteUrl: "https://x", platformName: "Givezy" }).text).toContain("Dear Acme (Pty) Ltd,");
@@ -60,7 +79,9 @@ let tableMissing: boolean;
 /** The withdrawn receipt itself, as s18a_receipts holds it. */
 let receipt: { status: string; voided_at: string | null; void_reason: string | null; emailed_at?: string | null; email_claimed_at?: string | null };
 const audits: string[] = [];
-const sent: { to: string; subject: string }[] = [];
+const sent: { to: string; subject: string; replyTo?: string; text?: string }[] = [];
+/** The charity's contact details, as charity_private holds them. */
+let charityContact: { contact_phone: string | null; contact_email: string | null } | null | "throws";
 let sendAnswer: "sent" | "skipped" | Error;
 
 class FakeEmailError extends Error {}
@@ -70,9 +91,9 @@ vi.mock("@/lib/email", () => ({
   isErasedAddress: (a: string) => a.startsWith("erased+"),
   getEmailTransport: () => ({
     name: "fake",
-    send: async (m: { to: string; subject: string }) => {
+    send: async (m: { to: string; subject: string; replyTo?: string; text?: string }) => {
       if (sendAnswer instanceof Error) throw sendAnswer;
-      if (sendAnswer === "sent") sent.push({ to: m.to, subject: m.subject });
+      if (sendAnswer === "sent") sent.push({ to: m.to, subject: m.subject, replyTo: m.replyTo, text: m.text });
       return sendAnswer;
     },
   }),
@@ -95,7 +116,11 @@ vi.mock("@/lib/supabase/admin", () => ({
         lt: (c: string, v: unknown) => ((f[`${c}:lt`] = v), q),
         maybeSingle: async () => {
           if (table === "s18a_receipts") {
-            return { data: { emailed_at: "2027-03-02T08:00:00Z", email_claimed_at: null, ...receipt, details, s18a_receipt_donations: [{ donations: { paid_at: "2026-10-01T10:00:00Z", donation_checkout_details: email === null ? null : { email } } }] }, error: null };
+            return { data: { emailed_at: "2027-03-02T08:00:00Z", email_claimed_at: null, ...receipt, details, charity_id: "c1", s18a_receipt_donations: [{ donations: { paid_at: "2026-10-01T10:00:00Z", donation_checkout_details: email === null ? null : { email } } }] }, error: null };
+          }
+          if (table === "charity_private") {
+            if (charityContact === "throws") throw new Error("connection reset");
+            return { data: f.charity_id === "c1" ? charityContact : null, error: null };
           }
           if (tableMissing) return missing;
           return { data: notices.get(String(f.receipt_id)) ?? null, error: null };
@@ -135,6 +160,7 @@ beforeEach(() => {
   audits.length = 0;
   sent.length = 0;
   sendAnswer = "sent";
+  charityContact = { contact_phone: "011 555 0100", contact_email: "info@northcliff.example" };
   process.env.SITE_URL = "https://givezy.co.za";
 });
 
@@ -142,10 +168,30 @@ describe("telling the donor", () => {
   it("sends once: a second call for the same receipt sends nothing", async () => {
     expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("sent");
     expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("already");
-    expect(sent).toEqual([{ to: "thandi@example.co.za", subject: "Your s18A receipt NMF-2027-0001 from Northcliff Meals Fund NPC has been withdrawn" }]);
+    expect(sent).toMatchObject([{ to: "thandi@example.co.za", subject: "Your s18A receipt NMF-2027-0001 from Northcliff Meals Fund NPC has been withdrawn" }]);
+    expect(sent).toHaveLength(1);
     expect(notices.get("r1")).toMatchObject({ status: "sent", claimed_at: null });
     expect(notices.get("r1")?.sent_at).toBeTruthy();
     expect(audits).toEqual(["receipt.withdrawal_notice_sent"]);
+  });
+
+  it("includes the charity's contact details, and a reply goes to the charity (10/12/2026)", async () => {
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("sent");
+    expect(sent[0].replyTo).toBe("info@northcliff.example");
+    expect(sent[0].text).toContain("Phone: 011 555 0100");
+  });
+
+  it("a charity with no contact details on record: still sent, with Givezy's help address and no reply-to", async () => {
+    charityContact = null;
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("sent");
+    expect(sent[0].replyTo).toBeUndefined();
+    expect(sent[0].text).toContain("write to us at");
+  });
+
+  it("reading the charity's details throwing still sends, with Givezy's help address", async () => {
+    charityContact = "throws";
+    expect(await notifyReceiptWithdrawn("r1", "refunded")).toBe("sent");
+    expect(sent[0].text).toContain("write to us at");
   });
 
   it("a refused send is recorded as failed, never throws, and can be sent again by a person", async () => {

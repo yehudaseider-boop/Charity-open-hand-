@@ -96,7 +96,7 @@ describe("an ID number kept on the monthly donation (first gift already receipte
   });
 });
 
-describe("a tax number added later reaches future monthly gifts (03/12/2026)", () => {
+describe("a tax number added later reaches future monthly donations (03/12/2026)", () => {
   const copied = { donor_type: "individual", id_number_encrypted: "v1.id", receipt_identity: "fp-id", tax_reference_encrypted: null, tax_reference_last4: null, erased_at: null };
   const source = { donor_type: "individual", receipt_identity: "fp-id", tax_reference_encrypted: "v1.tax", tax_reference_last4: "9050", erased_at: null };
   it("takes the number from this donation's newest gift that has it, with the same ID number", () => {
