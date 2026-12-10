@@ -4,15 +4,18 @@ import { GIFT_SOURCES, isGiftSource } from "@/lib/donations/source";
 
 export type SourceCount = { key: string; label: string; count: number; percent: number };
 
+/** One gift (no count), or the number of gifts from one source as the database counts them (charity_gift_sources). */
+export type GiftSourceRow = { came_from: string | null; count?: number };
+
 /**
  * Where paid gifts came from, most first. A gift with no source (older than 21/10/2026) is counted as
  * "Not known" so the list always adds up to every gift. Percentages are whole numbers that add up to 100.
  */
-export function giftSourceCounts(rows: { came_from: string | null }[]): SourceCount[] {
+export function giftSourceCounts(rows: GiftSourceRow[]): SourceCount[] {
   const counts = new Map<string, number>();
   for (const r of rows) {
     const key = isGiftSource(r.came_from) ? r.came_from : "unknown";
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    counts.set(key, (counts.get(key) ?? 0) + (r.count ?? 1));
   }
   const sorted = [...counts.entries()]
     .map(([key, count]) => ({
@@ -72,4 +75,21 @@ export function chartScale(maxCents: number): { top: number; ticks: number[] } {
   const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= quarter) ?? 10 * magnitude;
   const stepCents = Math.round(step * 100);
   return { top: stepCents * 4, ticks: [0, 1, 2, 3, 4].map((i) => stepCents * i) };
+}
+
+/**
+ * charity_gift_sources' answer, checked: a list of { came_from, count } with a source name or null and a whole count
+ * above zero. Anything else is refused, so a wrong answer never shows as a wrong split.
+ */
+export function giftSourcesFromDatabase(data: unknown): GiftSourceRow[] {
+  if (!Array.isArray(data)) throw new Error("Where gifts came from came back unreadable.");
+  return data.map((row) => {
+    const r = row as { came_from?: unknown; count?: unknown } | null;
+    const count = Number(r?.count);
+    const from = r?.came_from;
+    if (!r || !(from === null || typeof from === "string") || !Number.isSafeInteger(count) || count <= 0) {
+      throw new Error("Where gifts came from came back unreadable.");
+    }
+    return { came_from: from, count };
+  });
 }

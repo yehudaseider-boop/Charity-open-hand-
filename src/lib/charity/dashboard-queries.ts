@@ -9,6 +9,7 @@ import { annualReport, pickReportYear, reportFromSummary, reportYears, toReportS
 import { isMissingFunctionNamed } from "./keeping-donors-queries";
 import { taxYearWithinTotal } from "./donor-view";
 import { receiptCounts } from "./insights";
+import { giftSourcesFromDatabase, type GiftSourceRow } from "./overview";
 
 /** Everything here is read as the signed-in person, so row-level security decides what comes back. */
 
@@ -356,10 +357,15 @@ export async function loadRecentDonations(charityId: string, limit = 7): Promise
 }
 
 /**
- * Where the paid gifts of a period came from (website, app, shared link and so on): one row per gift. A gift refunded
- * in full in parts is not one (code review 20/11/2026).
+ * Where the paid gifts of a period came from (website, app, shared link and so on). A gift refunded in full in parts is
+ * not one (code review 20/11/2026). Counted in the database since 10/12/2026 (charity_gift_sources, one row per
+ * source); until that function exists on a database, one row per gift is read as before.
  */
-export async function loadGiftSources(charityId: string, period: Period): Promise<{ came_from: string | null }[]> {
+export async function loadGiftSources(charityId: string, period: Period): Promise<GiftSourceRow[]> {
+  const supabase = await createClient();
+  const r = await supabase.rpc("charity_gift_sources", { p_charity_id: charityId, p_from: period.from, p_to: period.to });
+  if (!r.error) return giftSourcesFromDatabase(r.data);
+  if (!isMissingFunctionNamed(r.error, "charity_gift_sources")) throw new Error(r.error.message);
   const rows = await allCharityDonations<{ came_from: string | null; amount_cents: number | string; refunded_cents: number | string | null }>(
     charityId,
     "came_from, amount_cents, refunded_cents",

@@ -2724,3 +2724,12 @@ minutes from one address are dropped; the first ones always get through.
 - **Order:** the code works before and after the migration (it reads the gifts as before until the function is there). TEST with Yehuda's go; live with the other migrations at setup.
 - **Still to do:** the overview page's whole-list reads (the donor list and the monthly donations).
 
+## 10/12/2026: the Overview's "where gifts came from" counted in the database
+
+- **Why:** the Overview's box showing where this tax year's paid gifts came from (website, app, shared link and so on) read one row per paid gift of the tax year, 1 000 at a time, on every view: about 19 000 rows for the load-test charity.
+- **What:** a new database function, `charity_gift_sources` (migration `20261210000006_gift_sources.sql`), gives one count per source for the same gifts (paid in the tax year, with something left after part refunds). The website checks the answer (`giftSourcesFromDatabase` in `src/lib/charity/overview.ts`) and works out the percentages as before (`giftSourceCounts`, which now also takes counts).
+- **Access:** like `charity_donation_totals`, it runs as the person asking and reads `charity_donations`, so it adds no new access rule. A team member without the second step, or another charity's owner, gets an empty list; a visitor who isn't signed in is refused (`tests/gift-sources-db.test.ts`).
+- **Speed (local, 10/12/2026):** about 63 ms for a made-up charity with 100 000 paid gifts (rolled back afterwards).
+- **Order:** the code works before and after the migration. TEST with Yehuda's go; live with the other migrations at setup.
+- **Still to do:** the overview's donor list and monthly donations.
+

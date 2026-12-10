@@ -16,7 +16,7 @@ import { progressPercent } from "@/lib/charity/campaigns";
 import { initials } from "@/lib/charity/initials";
 import type { impactUnitFrom } from "@/lib/charity/impact";
 import { impactTotal } from "@/lib/charity/impact";
-import { changeSince, giftSourceCounts, monthsFrom } from "@/lib/charity/overview";
+import { changeSince, giftSourceCounts, monthsFrom, type GiftSourceRow } from "@/lib/charity/overview";
 import { giftSourceLabel } from "@/lib/donations/source";
 import { formatDate, taxYearLabel, taxYearName, taxYearRange } from "@/lib/dates";
 import { formatRand } from "@/lib/money";
@@ -38,7 +38,7 @@ export type OverviewProps = {
   chart: ReturnType<typeof lastMonths>;
   recurring: MonthlyRow[];
   regular: ReturnType<typeof monthlySummary>;
-  sources: { came_from: string | null }[];
+  sources: GiftSourceRow[];
   recent: DonationRow[];
   campaigns: CampaignRow[];
   activeCampaigns: CampaignRow[];
