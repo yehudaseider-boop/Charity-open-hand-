@@ -37,7 +37,9 @@ an s18A receipt, the mandate dated 01/09/2025; every address at example.invalid;
   database (`charity_receipt_progress`, migration `20261210000004`; the page reads the gifts as before until it is
   applied). Locally it answers in about 60 ms for 100 000 made-up gifts (33 000 asking for a receipt). On a closer read, the overview and Donations pages don't count s18A gifts; their slowness comes from other
   whole-list reads (every gift's status and amount, and every monthly gift's donor). Those are the next to move into
-  the database, and the local run should be repeated after both.
+  the database, and the local run should be repeated after both. **Update 10/12/2026 (later):** the Donations page's
+  totals now add up in the database too (`charity_donation_totals`, migration `20261210000005`; about 140 ms locally
+  for 100 000 made-up gifts). The overview's donor list and monthly donations are next.
 - **Our own crash reports worked under load:** each new kind of error was recorded once, counted after that, and an alert
   was written for it (printed on this machine, which sends no email).
 

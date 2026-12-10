@@ -6,7 +6,6 @@ import { NoMatch } from "@/components/no-match";
 import { Badge } from "@/components/badge";
 import { requireViewer } from "@/lib/auth";
 import { timed } from "@/lib/timing";
-import { readAllPages } from "@/lib/charity/read-pages";
 import { loadCharityForManager } from "@/lib/charity/queries";
 import { donationStatus, donorName } from "@/lib/charity/dashboard";
 import { applyDonationFilters, filtersToQuery, parseDonationFilters, periodOptions, periodText, type PeriodKey } from "@/lib/charity/donation-filters";
@@ -16,13 +15,14 @@ import { formatDate } from "@/lib/dates";
 import { DonePanel } from "@/components/done-panel";
 import { RECORDED_METHODS, type RecordedMethod } from "@/lib/charity/recorded-gifts";
 import { formatRand } from "@/lib/money";
-import { countsAsGift, leftCents, partRefundNote, partRefundedCents, refundedInParts } from "@/lib/donations/what-is-left";
+import { leftCents, partRefundNote, partRefundedCents, refundedInParts } from "@/lib/donations/what-is-left";
 import { Card } from "@/components/card";
 import { ActionLink, blueAction, EmptyState, field, PageHeader, rowLink, secondaryAction, Tabs } from "@/components/dash";
 import { showDay } from "@/lib/typed-date";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/charity/permissions";
 import { viewerRole } from "@/lib/charity/team";
+import { loadTotals } from "@/lib/charity/donation-totals";
 import { ProofWaitingNotice } from "./proof-notice";
 
 export const metadata: Metadata = { title: "Donations" };
@@ -239,47 +239,4 @@ export default async function DonationsPage({ params, searchParams }: PageProps<
       ) : null}
     </div>
   );
-}
-
-type Totals = { paidCents: number; paidCount: number; reversedCents: number; reversedCount: number; donorCount: number };
-
-/**
- * Totals of every donation the filters match, read in pages (whole cents, no floats). A paid gift counts what is
- * left after part refunds, and part refunds count as refunded; a gift refunded in full in parts is a refund, not a
- * gift (code review 20/11/2026).
- */
-async function loadTotals(supabase: Awaited<ReturnType<typeof createClient>>, charityId: string, filters: ReturnType<typeof parseDonationFilters>): Promise<Totals> {
-  const t: Totals = { paidCents: 0, paidCount: 0, reversedCents: 0, reversedCount: 0, donorCount: 0 };
-  const donors = new Set<string>();
-  // Read four batches of 1 000 side by side (23/11/2026: one after another, 20 000 gifts took 1.5 to 2.2 seconds).
-  type Row = { id: string; donor_id: string; status: string; amount_cents: number | string; refunded_cents: number | string | null };
-  const rows = await readAllPages<Row>((from, to, count) =>
-    applyDonationFilters(
-      supabase
-        .from("charity_donations")
-        .select("id, donor_id, status, amount_cents, refunded_cents", count ? { count: "exact" } : undefined)
-        .eq("charity_id", charityId)
-        .order("id")
-        .range(from, to),
-      filters,
-    ) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null; count?: number | null }>,
-  );
-  {
-    for (const r of rows) {
-      if (countsAsGift(r)) {
-        t.paidCents += leftCents(r);
-        t.paidCount++;
-        donors.add(r.donor_id as string);
-        if (partRefundedCents(r) > 0) t.reversedCents += partRefundedCents(r);
-      } else if (refundedInParts(r)) {
-        t.reversedCents += partRefundedCents(r);
-        t.reversedCount++;
-      } else if (r.status === "refunded" || r.status === "charged_back") {
-        t.reversedCents += Number(r.amount_cents);
-        t.reversedCount++;
-      }
-    }
-  }
-  t.donorCount = donors.size;
-  return t;
 }

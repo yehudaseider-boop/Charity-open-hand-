@@ -129,11 +129,18 @@ type Filterable<T> = {
   is(column: string, value: null): T;
 };
 
+/** The moments a period runs from (inclusive) and to (not included), Johannesburg days. Null for "any time". */
+export function paidBetween(f: DonationFilters): { from: string; before: string } | null {
+  if (!f.fromDate || !f.toDate) return null;
+  return { from: `${f.fromDate}T00:00:00+02:00`, before: `${dayAfter(f.toDate)}T00:00:00+02:00` };
+}
+
 /** Apply the filters to a charity_donations query. Dates go by when the payment went through. */
 export function applyDonationFilters<T extends Filterable<T>>(query: T, f: DonationFilters): T {
   let q = query;
   if (f.status !== "all") q = q.eq("status", f.status);
-  if (f.fromDate && f.toDate) q = q.gte("paid_at", `${f.fromDate}T00:00:00+02:00`).lt("paid_at", `${dayAfter(f.toDate)}T00:00:00+02:00`);
+  const between = paidBetween(f);
+  if (between) q = q.gte("paid_at", between.from).lt("paid_at", between.before);
   if (f.campaign === "none") q = q.is("campaign_id", null);
   else if (f.campaign) q = q.eq("campaign_id", f.campaign);
   if (f.source === "unknown") q = q.is("came_from", null);
@@ -143,4 +150,21 @@ export function applyDonationFilters<T extends Filterable<T>>(query: T, f: Donat
     q = q.or(`first_name.ilike.${like},last_name.ilike.${like},organisation_name.ilike.${like},email.ilike.${like}`);
   }
   return q;
+}
+
+/**
+ * The same filters as arguments for the database's `charity_donation_totals` (10/12/2026), which adds up the matching
+ * gifts itself. The search goes as the cleaned words; the database makes them plain text inside its own pattern.
+ */
+export function donationTotalsArgs(charityId: string, f: DonationFilters) {
+  const between = paidBetween(f);
+  return {
+    p_charity_id: charityId,
+    p_status: f.status === "all" ? null : f.status,
+    p_from: between?.from ?? null,
+    p_before: between?.before ?? null,
+    p_campaign: f.campaign || null,
+    p_source: f.source || null,
+    p_search: f.q ? safeSearch(f.q) : null,
+  };
 }
