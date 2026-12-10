@@ -82,8 +82,10 @@ export const platformConfig = {
 
   /**
    * Whether the give form offers a contribution to Givezy. Off (Yehuda, 09/12/2026: "We not taking contributions
-   * anymore", for now): the form shows no contribution and the server refuses one. Existing monthly donations keep
-   * what the donor agreed to. The settings below stay for when it comes back.
+   * anymore", for now): the form shows no contribution and the server refuses one. Monthly donations set up before
+   * then stop carrying one from their next collection (Yehuda, 10/12/2026; migration 20261210000003, which sets them
+   * to 0 and logs each). If it comes back, it is for new gifts only. If it is ever switched off again while monthly
+   * donations carry one, run the same change again. The settings below stay for when it comes back.
    */
   contributionsOpen: false as boolean,
 

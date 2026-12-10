@@ -2669,3 +2669,20 @@ minutes from one address are dropped; the first ones always get through.
 - **Follow-up:** the s18A receipts "to approve" list shows every donor's receipt (the charity checks each one). Fine at
   3 000 donors; a charity with tens of thousands would need search and pages there.
 
+## 10/12/2026: older monthly donations stop carrying a contribution
+
+- **Decided (Yehuda, 10/12/2026: "I approve", "build it"):** contributions to Givezy are off (09/12/2026), so monthly
+  donations set up before then stop carrying one from their next collection. If contributions come back, they are for
+  new gifts only.
+- **How:** a one-off database change (`20261210000003_monthly_contributions_stopped.sql`) sets the contribution to 0 on
+  every monthly donation that can still be collected (including one cancelled only because its first payment failed,
+  which can still start if that payment comes in late), logging each with the amount it had. Run away from the hourly
+  monthly run, so no run in progress collects one last contribution. Done in the data, not the code, so
+  the monthly run, "Update my card", the account page, the app, admin totals and emails all read the same amount
+  without a second rule to keep in step. Donors are only charged less, so no email.
+- **Card charge:** a monthly donation that also covers the card charge keeps the charge it agreed to (never more than
+  agreed; it goes to the charity). None existed when this was written.
+- **Why stop rather than keep:** nobody pays Givezy while contributions are off, which keeps the app review note true
+  (nothing started from the app pays Givezy), and there are no real monthly donors yet, so nobody loses a choice they
+  made.
+
