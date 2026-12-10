@@ -1,6 +1,8 @@
 # Asking Apple and Google about giving inside the app (draft, updated 10/12/2026)
 
-Draft for Yehuda to check and send. Not sent. First drafted 22/11/2026; updated 10/12/2026 to ask the exact
+Draft for Yehuda to check and send. Not sent. **Only the Apple letter is to be sent:** Google already answered on
+08/12/2026 (see `docs/go-live-checklist.md`, "Google Play's answer on donations"), so the Google letter below is kept
+only for the record (Yehuda, 10/12/2026). First drafted 22/11/2026; updated 10/12/2026 to ask the exact
 question (details in the app, card on the payment provider's page) and to drop the contribution to Givezy,
 which is switched off (09/12/2026) and never offered in the app (04/12/2026).
 

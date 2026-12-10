@@ -2730,6 +2730,6 @@ minutes from one address are dropped; the first ones always get through.
 - **What:** a new database function, `charity_gift_sources` (migration `20261210000006_gift_sources.sql`), gives one count per source for the same gifts (paid in the tax year, with something left after part refunds). The website checks the answer (`giftSourcesFromDatabase` in `src/lib/charity/overview.ts`) and works out the percentages as before (`giftSourceCounts`, which now also takes counts).
 - **Access:** like `charity_donation_totals`, it runs as the person asking and reads `charity_donations`, so it adds no new access rule. A team member without the second step, or another charity's owner, gets an empty list; a visitor who isn't signed in is refused (`tests/gift-sources-db.test.ts`).
 - **Speed (local, 10/12/2026):** about 63 ms for a made-up charity with 100 000 paid gifts (rolled back afterwards).
-- **Order:** the code works before and after the migration. TEST with Yehuda's go; live with the other migrations at setup.
+- **Order:** the code works before and after the migration. **On TEST since 10/12/2026** with Yehuda's go ("Yes, both"): runs as the person asking, signed-out visitors can't call it, the security advisor unchanged (3 signed-out and 22 signed-in warnings, as before), and on the load-test charity it matches a direct count for all six sources. Live with the other migrations at setup.
 - **Still to do:** the overview's donor list and monthly donations.
 
