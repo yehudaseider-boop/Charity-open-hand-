@@ -2870,3 +2870,32 @@ Fixed: CSV cells defuse a formula behind quote marks after a separator (`src/lib
 shortened tag (`src/lib/crypto.ts`); logo and cover changes are limited to 20 a day per charity (like news updates; only real pictures
 count, and a refused try is not counted). The open items (authenticator guesses and sign-in emails through Supabase directly, sessions that never
 end, crash-report flooding, stricter script rules on charity pages) are on the go-live checklist for Yehuda.
+
+## 11/12/2026: legal research online, and two decisions
+
+Yehuda asked for the open legal items to be looked up online. This environment cannot open SARS's site, the gazette
+or acts.co.za (network rules), so everything below comes from summaries by SARS's own pages as quoted in search
+results and by BDO, KPMG, Michalsons, CMS, DLA Piper, Cliffe Dekker Hofmeyr and Inyathelo. None of it is checked
+against the official text, and none of it replaces Yosef.
+
+- **s18A receipt particulars.** On top of the Act's own list (s18A(2)(a)), Notice 3082 (GG 48104, 24/02/2023, from
+  01/03/2023) added the donor's nature (person, company, trust), ID type and country, ID or registration number,
+  income tax number "if available", contact number, email, a unique receipt number and the donor's trading name where
+  different. Notice 6762 (GG 53589, 24/10/2025) replaces it for receipts issued from 01/03/2026; summaries say it
+  makes more items compulsory, including the tax number, but sources disagree on whether "if available" went.
+  Notice 3631 (cited on the checklist) is the IT3(d) third-party data notice, not the receipt one. No source allows a
+  shortened ID number; none says whether a signature is needed. BDO: a receipt missing these items can cost the donor
+  the deduction.
+- **IT3(d):** interim window 1 September to 31 October, annual 1 April to 31 May, a nil declaration when no receipts
+  were issued, and the IT3-02 declaration on eFiling whichever way the file is sent.
+- **Platform-issued receipts:** no SARS guidance found; other platforms word them as issued by the charity.
+- **POPIA:** the Information Officer is registered free on the Regulator's eServices portal, by someone with an SA
+  ID, and may act only once registered. For data in Germany, firms disagree on whether EU law counts as "adequate"
+  (s72); their advice is a signed data agreement with each host. Asking for donations counts as direct marketing, so
+  charity news by email needs consent unless donors count as "customers" (s69(3)), which no source settles.
+
+**Decided by Yehuda (11/12/2026), to build on 13/12/2026:** (1) s18A receipts print the donor's full ID or
+registration number, income tax number, phone and email, all kept encrypted with the issued receipt (today only the ID and tax numbers are encrypted; phone and email join them in this build) (it can't be changed
+later, so these stay after an account is deleted); (2) charity news emails go only to donors who tick yes (unticked
+by default), on the website and in the app. Still for Yosef: signature, whether the tax number is compulsory, the
+wording of a receipt Givezy issues for a charity, and whether donors are "customers" for emails.
