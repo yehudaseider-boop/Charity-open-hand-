@@ -26,6 +26,7 @@ import { checkFocus } from "@/lib/charity/focus-check";
 import { checkThankYouNote } from "@/lib/charity/thank-you-note";
 import { focusDay, focusStatus, jhbToday } from "@/lib/charity/focus";
 import { refusal } from "@/lib/charity/team";
+import { hitRateLimit } from "@/lib/rate-limit";
 import { siteChanges } from "@/lib/charity/profile-changes";
 import { revalidateCharitySlugs } from "@/lib/charity/public-cache";
 
@@ -172,6 +173,12 @@ export async function uploadImage(
     return { ok: false, fieldErrors: { file: "Upload a JPG, PNG or WebP image" } };
   }
   if (!(await isRealImage(file))) return { ok: false, fieldErrors: { file: "That file isn't a JPG, PNG or WebP image" } };
+  // Each old picture is kept for Undo, so a script submitting this in a loop would fill the public folder: 20 logo and
+  // cover changes a day per charity is plenty for a person, like news updates (security test 11/12/2026). Counted only
+  // for a real picture, and a refused try isn't counted, so pressing again after the limit doesn't push it further.
+  if (await hitRateLimit("charity-picture", [`charity:${charityId}`], 20, 24 * 60, { forgetRefused: true })) {
+    return { ok: false, message: "You've changed your logo and cover image 20 times today, the most for one day. Nothing was uploaded. Please try again tomorrow." };
+  }
 
   const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.type];
   const supabase = await createClient();

@@ -68,6 +68,34 @@ Five read-only reviews (sign-in and access, money, web and uploads, personal dat
 - [ ] **Payout checks**: the deposit report's lines have no checks that the amounts are not negative or add up. Left until we see real payout data from the payment provider (the sign of a refund line isn't known yet).
 - [ ] **Backup restore test**: free part done 10/12/2026: the database rebuilt from our migration files matches TEST exactly (tables, access rules, functions, grants, triggers, indexes; only `launch_list` differs, on purpose). Details in decisions.md, 10/12/2026. Still to do: a restore of the data itself (the paid Supabase restore, pinned below, or a copy with the database password), once on the live project before real donors.
 
+## Security test, first round (hardening week 5, 11/12/2026; see decisions.md)
+
+Four fresh testers (data and roles; money and receipts; sign-in and flooding; uploads and scripts) on a copy of the
+code with three bugs planted on purpose, plus the free Semgrep scanner. All three planted bugs were caught (two of
+them by two testers each). Nothing Critical or High was found in the real code. Fixed the same day: a formula hidden
+behind a quote mark in CSV downloads, a full-length check on encrypted bank, ID and tax numbers and saved-card codes, and a daily limit of 20
+logo and cover changes per charity. Open, for Yehuda:
+
+- [ ] **Authenticator codes can be guessed past our limits through Supabase directly** (suspected, not run against
+  Supabase). Our 10-per-15-minutes and 30-a-day limits, the audit line and the alert sit in the website; someone who
+  already has the person's emailed code can call Supabase's own address and face only Supabase's limit. Options:
+  Supabase's "MFA verification attempt" hook (which plans include it is not confirmed: check before choosing), or
+  lower Supabase's own limits in its dashboard. Needs a choice, then a TEST change with Yehuda's go.
+- [ ] **Sign-in emails can be sent without the website's bot check** by calling Supabase directly, as the app does.
+  Fix: the app signs in through our own server (so the same limits apply), then Supabase's captcha is switched on.
+  A build of about a day; the app needs a new store build.
+- [ ] **Sessions don't end by themselves, and resetting a second step doesn't sign the person out.** Set Supabase's
+  session time limits (dashboard setting; plan not checked), add "sign out everywhere", and end a person's sessions
+  when Admin resets their second step (needs a database change with Yehuda's go).
+- [ ] **Junk crash reports can fill the browser and app reports** (500 kinds), after which new ones are dropped until
+  cleared. Fix: a cap per sending address in the database function (database change with Yehuda's go).
+- [ ] **Stricter script rules on charity pages:** `CSP_PUBLIC_PAGES=enforce` once the report-only warnings on the test
+  site are checked.
+- [ ] **Hand the code to ChatGPT and Gemini** (`docs/security-test-outside-ai-brief.md`), with the planted bugs in, to
+  grade them the same way. Accepted for now (low): the app's "Request a charity" has no bot check (limited to 5 an
+  hour per address); app tokens work for up to an hour after sign-out on news-choice routes only; the demo assistant's
+  shared daily allowance can be used up (demo only); a very long message takes a moment to check (at most about 0.2 s).
+
 ## Our own crash reports (built 10/12/2026, hardening weeks 3-4; see decisions.md)
 
 - [ ] **Crash reports table** (`20261210000002_error_reports.sql`): **applied on TEST 10/12/2026 (Yehuda: "I approve")**; row-level security on with no policies and no browser grants (server only; the advisor lists it as information, like the other server-only tables). Live needs its own yes. Until then the website runs as before: each report is dropped with one log line.

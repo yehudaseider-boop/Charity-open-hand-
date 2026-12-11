@@ -2859,3 +2859,14 @@ before this change); starting each page after the last id read would close that,
 Left for later (Yehuda): Next.js 16.5.1 (not confirmed to exist), the contribution limit in the database
 (contributions are off), and the sign-in limits (kept as they are, 07/12/2026). Still needs Yehuda's wording: the app's
 sign-in line "We never sell your information or send you marketing".
+
+## 11/12/2026: security test, first round (hardening week 5)
+
+Four fresh testers, each given two of the eight attack areas in `docs/security-test-outside-ai-brief.md`, worked on a
+copy of the code with three bugs planted on purpose (a receipt download with no owner check, a Paystack message
+accepted without a signature, a charity download checked against one charity and read for another), plus Semgrep's
+public rules. Every planted bug was caught; the copy is never committed. Nothing Critical or High in the real code.
+Fixed: CSV cells defuse a formula behind quote marks after a separator (`src/lib/csv.ts`); decrypting refuses a
+shortened tag (`src/lib/crypto.ts`); logo and cover changes are limited to 20 a day per charity (like news updates; only real pictures
+count, and a refused try is not counted). The open items (authenticator guesses and sign-in emails through Supabase directly, sessions that never
+end, crash-report flooding, stricter script rules on charity pages) are on the go-live checklist for Yehuda.

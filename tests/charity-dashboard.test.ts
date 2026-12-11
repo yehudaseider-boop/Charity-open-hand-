@@ -7,6 +7,9 @@ describe("csv export", () => {
     expect(csvCell('Levin, "Sarah"')).toBe('"Levin, ""Sarah"""');
     expect(csvCell("line one\nline two")).toBe('"line one\nline two"');
     expect(csvCell(null)).toBe("");
+    // A formula behind a separator and quote marks is defused too (security test 11/12/2026).
+    expect(csvCell('x;"=1+41')).toBe(`"x;""'=1+41"`);
+    expect(csvCell('x, ""@SUM(A1)')).toBe(`"x, """"'@SUM(A1)"`);
     expect(csvCell(1250)).toBe("1250");
     // South African Excel splits on semicolons: a formula hidden after one is defused, and the cell is quoted.
     expect(csvCell("Thanks;=cmd|'/C calc'!A0;x")).toBe(`"Thanks;'=cmd|'/C calc'!A0;x"`);

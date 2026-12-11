@@ -13,7 +13,9 @@ const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 export function csvCell(value: string | number | null | undefined): string {
   let s = value === null || value === undefined ? "" : String(value);
   if (/^[\s\u00a0]*[=+\-@\t\r]/.test(s) && !PLAIN_NUMBER.test(s.trim())) s = `'${s}`;
-  s = s.replace(/([;,])(\s*)([=+\-@])/g, "$1$2'$3");
+  // Quote marks between the separator and the sign too ("x;\"=1+41"): read on semicolons, that cell would start
+  // with the formula (security test 11/12/2026).
+  s = s.replace(/([;,])([\s"]*)([=+\-@])/g, "$1$2'$3");
   if (/[",;\n\r]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
   return s;
 }

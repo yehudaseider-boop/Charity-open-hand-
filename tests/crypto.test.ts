@@ -27,6 +27,13 @@ describe("field encryption", () => {
     expect(() => decrypt(parts.join("."))).toThrow();
   });
 
+  it("refuses a shortened tag, even one that is the start of the real tag (11/12/2026)", async () => {
+    const { encrypt, decrypt } = await import("@/lib/crypto");
+    const parts = encrypt("62812345678").split(".");
+    parts[2] = Buffer.from(parts[2], "base64url").subarray(0, 4).toString("base64url");
+    expect(() => decrypt(parts.join("."))).toThrow();
+  });
+
   it("masks to last 4", async () => {
     const { last4 } = await import("@/lib/crypto");
     expect(last4("6281 2345 678")).toBe("5678");
