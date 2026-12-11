@@ -28,6 +28,8 @@ const writes: { table: string; op: string }[] = [];
 let run: Record<string, unknown> | null = null;
 /** Signed-off ("done") runs of the year, by what each still has to issue. */
 let doneRuns: { remaining?: number }[] = [];
+/** How many times the separate names read (donations by id) was made. */
+let nameReads = 0;
 
 vi.mock("@/lib/receipts/store", () => ({
   supabaseReceiptStore: () => ({
@@ -53,7 +55,7 @@ function query(table: string) {
   const b: Record<string, unknown> = {};
   for (const m of ["eq", "is", "order", "range", "lt", "gte", "limit"]) b[m] = () => b;
   b.select = (c = "") => ((columns = c), b);
-  b.in = (_c: string, v: string[]) => ((ids = v), b);
+  b.in = (_c: string, v: string[]) => ((ids = v), table === "donations" && (nameReads += 1), b);
   for (const m of ["update", "insert", "upsert", "delete"]) b[m] = () => (writes.push({ table, op: m }), b);
   b.maybeSingle = async () => answer();
   b.single = async () => answer();
@@ -73,6 +75,7 @@ beforeEach(() => {
   writes.length = 0;
   run = null;
   doneRuns = [];
+  nameReads = 0;
 });
 
 describe("gifts left off the list, as the charity sees them", () => {
@@ -97,6 +100,25 @@ describe("gifts left off the list, as the charity sees them", () => {
     expect(plan.leftOut[2].lines).toEqual([{ donorName: "Lerato Khumalo", paidAt: "2026-06-01T10:00:00Z", amountCents: 50_000 }]);
     expect(JSON.stringify(plan.leftOut)).not.toMatch(/@|email|phone|address/i);
     expect(plan.charityMissing).toEqual([]);
+  });
+
+  it("uses the names read with the gifts, with no second read, and a blank one shows as Name missing (11/12/2026)", async () => {
+    donations = [
+      gift("g1", { donorName: "Read With Gift" }),
+      gift("g2", { donorName: "Held Person", receiptHold: "dispute open" }),
+      gift("g3", { donorName: "", receiptHold: "refund being reviewed" }),
+    ];
+    const plan = await loadPlan("c1", 2027);
+    expect(plan.lines.map((l) => l.donorName)).toEqual(["Read With Gift"]);
+    expect(plan.leftOut[0].lines.map((l) => l.donorName)).toEqual(["Held Person", "Name missing"]);
+    expect(nameReads).toBe(0);
+  });
+
+  it("falls back to the separate names read only for gifts read without a name", async () => {
+    donations = [gift("g1", { donorName: "Read With Gift" }), gift("g2")];
+    const plan = await loadPlan("c1", 2027);
+    expect(plan.lines.map((l) => l.donorName).sort()).toEqual(["Read With Gift", "Sipho Ndlovu"]);
+    expect(nameReads).toBe(1);
   });
 
   it("says nothing when every gift is on the list", async () => {

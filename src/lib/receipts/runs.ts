@@ -141,7 +141,7 @@ export async function loadPlan(charityId: string, taxYear: number, now: Date = n
   const held = skipped.filter((k) => k.reason === "details_missing").map((k) => k.donationId);
   const window = completionWindow(now);
   const left = groupLeftOut(skipped, donations);
-  const names = await namesByDonation([...receipts.flatMap((r) => r.donationIds), ...held, ...left.flatMap((g) => g.donationIds)]);
+  const names = await namesFor([...receipts.flatMap((r) => r.donationIds), ...held, ...left.flatMap((g) => g.donationIds)], donations);
   const byId = new Map(donations.map((d) => [d.id, d]));
   const charity = charities.find((c) => c.id === charityId);
   const leftOut: LeftOutGroupLines[] = left.map((g) => ({
@@ -224,6 +224,18 @@ export async function decidedPlan(charityId: string, taxYear: number): Promise<{
   const charities = await s.listCharities([...new Set(donations.map((d) => d.charityId))]);
   const { receipts, skipped } = planReceipts({ taxYear, donations, charities, alreadyReceipted: receipted });
   return { receipts: applyDecisions(receipts, decisions), skipped, donations, charities };
+}
+
+/**
+ * The donor name typed with each donation, and when it was paid: from the gifts already read when they carry the name
+ * (11/12/2026: a large charity's page made about 60 reads in a row for names it already had), the rest read here.
+ */
+async function namesFor(ids: string[], donations: PlanDonation[]): Promise<Map<string, { paidAt: string; name: string }>> {
+  const known = new Map<string, { paidAt: string; name: string }>();
+  for (const d of donations) if (d.donorName !== undefined) known.set(d.id, { paidAt: String(d.paidAt ?? ""), name: d.donorName });
+  const rest = ids.filter((id) => !known.has(id));
+  if (rest.length) for (const [id, n] of await namesByDonation(rest)) known.set(id, n);
+  return known;
 }
 
 /** The donor name typed with each donation, and when it was paid. */

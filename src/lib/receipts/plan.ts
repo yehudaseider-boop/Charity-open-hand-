@@ -42,6 +42,11 @@ export type PlanDonation = {
    * not receiptable until the charity adds proof. Always false for a gift paid online.
    */
   proofMissing?: boolean;
+  /**
+   * The donor's name as typed with this gift, as a receipt prints it (receiptDonorName), read with the gift so the
+   * receipts page needs no second read for names (11/12/2026). Left out when the store didn't read it.
+   */
+  donorName?: string;
 };
 
 /**

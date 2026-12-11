@@ -2850,6 +2850,12 @@ with the plan" (11/12/2026) for four of the rest:
   isn't https, or giving in the app isn't "no" (`apps/mobile/build-guard.js`). Until the production build's three
   settings are set in EAS (go-live checklist), every store build will stop here: that is intended.
 
+**Speed, 11/12/2026:** the charity's s18A receipts page reads the donors' names with the gifts (the same name rule as
+the receipt itself) and reads the gift list four pages at a time, so it opens in about 0.9 s instead of 2.3 s on a
+charity with 100 000 gifts (local). Nothing on the page changed. The Donors page (about 1 s) is left as it is for now.
+The gift list is still read in pages ordered by the gift's id, so a gift paid during the read can move a page edge (as
+before this change); starting each page after the last id read would close that, if it ever matters.
+
 Left for later (Yehuda): Next.js 16.5.1 (not confirmed to exist), the contribution limit in the database
 (contributions are off), and the sign-in limits (kept as they are, 07/12/2026). Still needs Yehuda's wording: the app's
 sign-in line "We never sell your information or send you marketing".

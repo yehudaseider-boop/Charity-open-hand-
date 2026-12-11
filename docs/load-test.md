@@ -27,6 +27,13 @@ migrations `20261210000004` to `07` and the one-donor read. Local database only,
 - **Still the slowest:** the s18A receipts page (about 2.5 s for one person) and the Donors page (about 1 s; its donor
   list read took about 0.8 s, up to 2.2 s under load). The Donors page filters and pages the whole list on the website;
   moving that into the database is a larger change, for later. Not tried: three pages a second or more.
+- **Update 11/12/2026: the s18A receipts page now takes about 0.9 s** (0.84 to 1.17 s over several loads, was 2.3 s),
+  same made-up charity, one person, local. It read the donors' names in a second pass, 200 gifts at a time one after
+  another (about 60 reads for 12 000 gifts), and read each tax year's gifts 1 000 at a time one after another. Names now
+  come with the gifts, and the pages are read four at a time. The page shows exactly the same as before (compared
+  line for line). The Donors page stays at about 1 s on purpose: about half of that is the database building the donor
+  list, and moving the filtering into the database is a bigger change than the gain is worth before launch. One more
+  step if needed later: an index for paid gifts asking for an s18A receipt (a database change, needs Yehuda's go).
 
 ## Local run, 10/12/2026 (my own copy again, after fixes)
 

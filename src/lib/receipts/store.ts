@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isErasedAddress } from "@/lib/email";
-import type { CharityRow, DonorRow, ReceiptDetails } from "./details";
+import { receiptDonorName, type CharityRow, type DonorRow, type ReceiptDetails } from "./details";
 import type { IssuedReceipt, ReceiptStore } from "./issue";
 import { receiptableCents, type PlanCharity, type PlanDonation, type PlannedReceipt } from "./plan";
 import type { StoredDecision } from "./review";
@@ -8,14 +8,26 @@ import { s18aDetailsMissing, type S18aDetailsRow } from "@/lib/donations/s18a-de
 
 const PAGE = 1000;
 
-/** Read every row of a query, a page at a time (the API returns at most 1000 at once). */
-async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+/** After a full first page, how many pages are asked for side by side (11/12/2026). */
+const PAGES_AT_ONCE = 4;
+
+/**
+ * Read every row of a query, a page at a time (the API returns at most 1000 at once). The first page is read alone, so
+ * a small read is still one trip; after a full one the next pages are asked for a few at a time, in order (11/12/2026:
+ * a very large charity's receipts page read 13 pages of gifts one after another per tax year). The rows come back in
+ * the same order as before, and any page that fails fails the whole read.
+ */
+export async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
-    if (!data || data.length < PAGE) return out;
+  const take = (r: { data: T[] | null; error: { message: string } | null }): boolean => {
+    if (r.error) throw new Error(r.error.message);
+    out.push(...(r.data ?? []));
+    return Boolean(r.data && r.data.length === PAGE);
+  };
+  if (!take(await page(0, PAGE - 1))) return out;
+  for (let from = PAGE; ; from += PAGE * PAGES_AT_ONCE) {
+    const wave = await Promise.all(Array.from({ length: PAGES_AT_ONCE }, (_, i) => page(from + i * PAGE, from + (i + 1) * PAGE - 1)));
+    for (const r of wave) if (!take(r)) return out;
   }
 }
 
@@ -23,6 +35,12 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[
 function identityOf(embed: unknown): string {
   const row = Array.isArray(embed) ? embed[0] : embed;
   return ((row as { receipt_identity?: string | null } | null | undefined)?.receipt_identity ?? "") || "";
+}
+
+/** The donor's name as a receipt prints it, from the embedded checkout details ("" when there are none). */
+function nameOf(embed: unknown): string {
+  const row = (Array.isArray(embed) ? embed[0] : embed) as Parameters<typeof receiptDonorName>[0] | null | undefined;
+  return row ? receiptDonorName(row) : "";
 }
 
 /** What a gift's s18A particulars still lack ("Add my details after paying", not yet added). */
@@ -81,7 +99,7 @@ export function supabaseReceiptStore(db: SupabaseClient): ReceiptStore {
         const q = db
           .from("donations")
           // A donor whose information was erased can no longer be given a receipt (their details are gone), so they are left out.
-          .select("id, charity_id, donor_id, tax_year, amount_cents, refunded_cents, receipt_hold, status, wants_18a, paid_at, recorded_method, recorded_by, donation_checkout_details!inner(receipt_identity, erased_at, donor_type, id_number_encrypted, tax_reference_encrypted, registration_number, address_line1)")
+          .select("id, charity_id, donor_id, tax_year, amount_cents, refunded_cents, receipt_hold, status, wants_18a, paid_at, recorded_method, recorded_by, donation_checkout_details!inner(receipt_identity, erased_at, donor_type, first_name, last_name, organisation_name, id_number_encrypted, tax_reference_encrypted, registration_number, address_line1)")
           .is("donation_checkout_details.erased_at", null)
           .eq("tax_year", taxYear)
           .eq("status", "paid")
@@ -109,6 +127,7 @@ export function supabaseReceiptStore(db: SupabaseClient): ReceiptStore {
           recordedMethod: (r.recorded_method as string | null) ?? null,
           recordedBy: (r.recorded_by as string | null) ?? null,
           proofMissing: Boolean(r.recorded_method) && !proven.has(r.id as string),
+          donorName: nameOf(r.donation_checkout_details),
         }),
       );
     },
