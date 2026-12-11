@@ -89,6 +89,9 @@ export const consoleTransport: EmailTransport = {
  * network blocks it. Written to Resend's published API (POST /emails with a
  * Bearer key; attachments as base64; extra headers as a "headers" object). Check in Resend's test mode before use.
  */
+/** How long one send to the email service may take when the caller sets no limit of its own. */
+export const DEFAULT_SEND_LIMIT_MS = 15_000;
+
 export function resendTransport(env: { RESEND_API_KEY?: string; EMAIL_FROM?: string }): EmailTransport {
   const key = env.RESEND_API_KEY;
   const from = env.EMAIL_FROM;
@@ -98,11 +101,14 @@ export function resendTransport(env: { RESEND_API_KEY?: string; EMAIL_FROM?: str
     async send(m) {
       // Already given up before anything left: nothing was sent, so this is an ordinary failure.
       if (m.signal?.aborted) throw new Error("The email was not sent: its time limit had already passed.");
+      // A caller that gives no time limit gets one (review 29/10/2026, built 11/12/2026): a hung email service must
+      // never hold a page, an admin action or a job until the platform kills it.
+      const signal = m.signal ?? AbortSignal.timeout(DEFAULT_SEND_LIMIT_MS);
       let res: Response;
       try {
         res = await fetch("https://api.resend.com/emails", {
           method: "POST",
-          ...(m.signal ? { signal: m.signal } : {}),
+          signal,
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             from,

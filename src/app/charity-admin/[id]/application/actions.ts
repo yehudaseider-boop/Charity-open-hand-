@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { TYPED_DAY_MESSAGE, typedDay } from "@/lib/typed-date";
 import { recordAction } from "@/lib/charity/charity-actions";
 import { logAudit } from "@/lib/audit";
+import { hitRateLimit } from "@/lib/rate-limit";
 import { legalConfig } from "@/config/legal";
 import { requireViewer } from "@/lib/auth";
 import { applicationChecklist, isComplete } from "@/lib/charity/checklist";
@@ -35,6 +36,9 @@ import { isOwner, refusal as roleRefusal } from "@/lib/charity/team";
 function pick(row: unknown, cols: string[]): Record<string, unknown> {
   return Object.fromEntries(cols.map((c) => [c, (row as Record<string, unknown> | null)?.[c] ?? null]));
 }
+
+/** Contact detail saves per charity per day: plenty for fixing typos, too few to flood the old contact with emails. */
+const CONTACT_SAVES_PER_DAY = 10;
 
 const back = (charityId: string, step: string, done: string) => `/charity-admin/${charityId}/application?step=${step}&done=${done}`;
 
@@ -126,6 +130,11 @@ export async function saveContact(charityId: string, _prev: FormState, formData:
   const parsed = contactSchema.safeParse(raw);
   if (!parsed.success) return zodErrors(parsed.error);
   const v = parsed.data;
+  // Each save can email the old contact, and these are the details Givezy uses to check who someone is: a limit
+  // per charity stops a flood of changes or emails (review 29/10/2026, built 11/12/2026). A refused try isn't counted.
+  if (await hitRateLimit("contact-save", [`charity:${charityId}`], CONTACT_SAVES_PER_DAY, 24 * 60, { forgetRefused: true })) {
+    return { ok: false, message: "The contact details have been changed many times today, so this change wasn't saved. Please try again in 24 hours, or contact Givezy if something is wrong." };
+  }
 
   const supabase = await createClient();
   const after = { contact_name: v.contact_name, contact_email: v.contact_email, contact_phone: v.contact_phone ?? null };
@@ -135,16 +144,19 @@ export async function saveContact(charityId: string, _prev: FormState, formData:
   if (fail) return fail;
   // Our emails about bank changes and approval go to this address: tell the old one when it moves.
   const oldEmail = before?.contact_email ?? null;
+  // Only once the application has been sent to Givezy (review 29/10/2026, built 11/12/2026): before that the details
+  // are still being filled in, nothing depends on them, and a typo fixed in a draft shouldn't email anyone.
+  const submitted = charity.status !== "draft";
   if (oldEmail && oldEmail.toLowerCase() !== v.contact_email.toLowerCase()) {
     await logAudit({ actorUserId: viewer.userId, action: "charity.contact_email_changed", entityType: "charity", entityId: charityId });
-    await notifyCharity(contactChangedEmail(oldEmail, charity.name_en, v.contact_email));
+    if (submitted) await notifyCharity(contactChangedEmail(oldEmail, charity.name_en, v.contact_email));
   }
   // The number we call to check who someone is: tell the old address when it changes, too.
   const newPhone = v.contact_phone ?? null;
   if ((normalisePhone(before?.contact_phone ?? undefined) ?? "") !== (newPhone ?? "")) {
     await logAudit({ actorUserId: viewer.userId, action: "charity.contact_phone_changed", entityType: "charity", entityId: charityId });
     // Only a real change: the first number a charity types is not "changed" (walkthrough, 01/12/2026).
-    if (oldEmail && before?.contact_phone) await notifyCharity(contactPhoneChangedEmail(oldEmail, charity.name_en, newPhone));
+    if (submitted && oldEmail && before?.contact_phone) await notifyCharity(contactPhoneChangedEmail(oldEmail, charity.name_en, newPhone));
   }
   const done = await recordAction(charityId, viewer.userId, "contact_saved", { email: v.contact_email }, { type: "restore", table: "charity_private", before: contactBefore, after });
   revalidatePath(`/charity-admin/${charityId}/application`);

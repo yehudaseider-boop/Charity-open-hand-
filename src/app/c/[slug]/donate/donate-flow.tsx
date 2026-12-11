@@ -175,7 +175,9 @@ export function DonateFlow({
 
   // A signed-in donor can reuse the ID number from their last s18A gift. Only its last four digits
   // reach the browser; the server fills in the number.
-  const [useSavedId, setUseSavedId] = useState(Boolean(account?.savedIdLast4));
+  // Never chosen for the donor (review 29/10/2026, Yehuda 11/12/2026): reusing the ID number kept from an earlier
+  // gift is something they pick each time.
+  const [useSavedId, setUseSavedId] = useState(false);
   // When this form opened in the browser (set after the page loads, never on the server).
   const openedAt = useRef<number | null>(null);
   useEffect(() => {
@@ -239,8 +241,9 @@ export function DonateFlow({
   // for that answer: the next press of Give starts afresh.
   const [rechecked, setRechecked] = useState<{ answer: CheckoutState; errors: Record<string, string | null> } | null>(null);
   const [want18a, setWant18a] = useState(false);
-  // Take the gift first, the s18A details after (decided 04/11/2026). With a saved ID number, "now" is one tap less.
-  const [s18aWhen, setS18aWhen] = useState<"now" | "later">(account?.savedIdLast4 ? "now" : "later");
+  // Take the gift first, the s18A details after (decided 04/11/2026), for everyone: since the saved ID is no longer
+  // chosen for the donor (11/12/2026), "now" would open on an empty ID form.
+  const [s18aWhen, setS18aWhen] = useState<"now" | "later">("later");
   const [monthly, setMonthly] = useState(initialMonthly && !campaign);
   const org = donorType !== "individual";
   const monthlyOn = monthly && !campaign;

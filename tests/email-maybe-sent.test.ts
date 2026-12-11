@@ -45,6 +45,26 @@ describe("the email transport", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(wasCutOff(e)).toBe(false);
   });
+
+  it("a send with no time limit of its own still gets one, so a hung email service can't hold the page", async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    expect(await transport.send(mail)).toBe("sent");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("the caller's own time limit is used when it gives one", async () => {
+    const c = new AbortController();
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBe(c.signal);
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    expect(await transport.send({ ...mail, signal: c.signal })).toBe("sent");
+  });
 });
 
 describe("an email already dealt with through the retry list", () => {

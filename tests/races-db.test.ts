@@ -178,8 +178,12 @@ describe("the monthly collection run twice at the same moment", () => {
   it("three runs at once charge a monthly donor once, with one gift and one email", async () => {
     const { encrypt } = await import("@/lib/crypto");
     const { runMonthlyGiving } = await import("@/lib/donations/monthly-store");
-    const { periodOf, addMonths, chargeDayOf } = await import("@/lib/donations/schedule");
-    const now = new Date();
+    const { periodOf, addMonths, chargeDayOf, chargeTime } = await import("@/lib/donations/schedule");
+    // Monthly gifts are collected from 08:00 Johannesburg on the charge day; before that the job rightly waits,
+    // so a run early in the morning acts as if it were an hour after collection time (same day, same month).
+    const real = new Date();
+    const due = chargeTime(periodOf(real), chargeDayOf(real));
+    const now = due.getTime() > real.getTime() ? new Date(due.getTime() + 60 * 60_000) : real;
     const first = await gift("paid");
     const r = (
       await run(

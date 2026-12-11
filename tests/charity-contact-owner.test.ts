@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 let owner = true;
+let status = "approved";
+let limited = false;
+const limits: unknown[][] = [];
 let priv: Record<string, string | null> | null = null;
 const audits: { action: string; details?: unknown }[] = [];
 const mails: { to: string; subject: string; text: string }[] = [];
@@ -14,12 +17,13 @@ const updates: Record<string, unknown>[] = [];
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
 vi.mock("@/lib/auth", () => ({ requireViewer: async () => ({ userId: "u1", email: "admin@x.co" }) }));
-vi.mock("@/lib/charity/queries", () => ({ loadCharityForManager: async () => ({ charity: { id: "c1", name_en: "Meals Fund", status: "approved" }, priv, documents: [] }) }));
+vi.mock("@/lib/charity/queries", () => ({ loadCharityForManager: async () => ({ charity: { id: "c1", name_en: "Meals Fund", status }, priv, documents: [] }) }));
 vi.mock("@/lib/charity/team", () => ({ isOwner: async () => owner }));
 vi.mock("@/lib/charity/charity-actions", () => ({ recordAction: async () => "a1" }));
 vi.mock("@/lib/charity/bank-check", () => ({ checkCharityBank: async () => {} }));
 vi.mock("@/lib/audit", () => ({ logAudit: async (a: { action: string; details?: unknown }) => void audits.push(a) }));
 vi.mock("@/lib/charity/emails", async (orig) => ({ ...(await orig<object>()), notifyCharity: async (m: { to: string; subject: string; text: string }) => void mails.push(m) }));
+vi.mock("@/lib/rate-limit", () => ({ hitRateLimit: async (...a: unknown[]) => (limits.push(a), limited) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -43,6 +47,9 @@ const same = { contact_name: "Thandi Mokoena", contact_email: "old@charity.co.za
 
 beforeEach(() => {
   owner = true;
+  status = "approved";
+  limited = false;
+  limits.length = 0;
   priv = { ...same };
   audits.length = mails.length = updates.length = 0;
 });
@@ -86,5 +93,37 @@ describe("changing the charity's contact details", () => {
     await expect(saveContact("c1", { ok: false }, form({ ...same, contact_phone: "" }))).rejects.toThrow(/redirect:/);
     expect(audits.map((a) => a.action)).toEqual(["charity.contact_phone_changed"]);
     expect(mails[0].text).toContain("was removed");
+  });
+
+  it("in a draft application a change is recorded, but nobody is emailed (nothing has been sent to Givezy yet)", async () => {
+    status = "draft";
+    await expect(saveContact("c1", { ok: false }, form({ ...same, contact_email: "new@charity.co.za", contact_phone: "0839998877" }))).rejects.toThrow(/redirect:/);
+    expect(updates).toHaveLength(1);
+    expect(audits.map((a) => a.action)).toEqual(["charity.contact_email_changed", "charity.contact_phone_changed"]);
+    expect(mails).toEqual([]);
+  });
+
+  it("a rejected application was sent once, so the old address is still told", async () => {
+    status = "rejected";
+    await expect(saveContact("c1", { ok: false }, form({ ...same, contact_email: "new@charity.co.za" }))).rejects.toThrow(/redirect:/);
+    expect(mails.map((m) => m.to)).toEqual(["old@charity.co.za"]);
+  });
+
+  it("saves are limited per charity per day; over the limit nothing is saved, logged or sent", async () => {
+    limited = true;
+    const r = await saveContact("c1", { ok: false }, form({ ...same, contact_email: "new@charity.co.za" }));
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("wasn't saved") });
+    expect(limits[0]).toEqual(["contact-save", ["charity:c1"], 10, 1440, { forgetRefused: true }]);
+    expect(updates).toEqual([]);
+    expect(audits).toEqual([]);
+    expect(mails).toEqual([]);
+  });
+
+  it("the owner check and a form error come before the limit, so they never use up a save", async () => {
+    owner = false;
+    await saveContact("c1", { ok: false }, form({ ...same, contact_phone: "0839998877" }));
+    owner = true;
+    await saveContact("c1", { ok: false }, form({ ...same, contact_email: "not an email" }));
+    expect(limits).toEqual([]);
   });
 });

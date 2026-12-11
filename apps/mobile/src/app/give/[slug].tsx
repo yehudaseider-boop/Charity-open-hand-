@@ -228,7 +228,8 @@ export default function Give() {
   const [town, setTown] = useState("");
   const [postal, setPostal] = useState("");
   // Signed in with an earlier s18A gift: reuse that ID number (the server fills it in; only the last four digits reach the phone).
-  const [useSavedId, setUseSavedId] = useState(true);
+  // Never chosen for the donor (review 29/10/2026, Yehuda 11/12/2026): they pick it each time, as on the website.
+  const [useSavedId, setUseSavedId] = useState(false);
   // Saved card (switched off until SAVED_CARDS is on in the app and on the server): pay with the one kept, or a new card.
   const [useSavedCard, setUseSavedCard] = useState(true);
   const [saveCard, setSaveCard] = useState(false);
@@ -376,7 +377,7 @@ export default function Give() {
       setSuburb("");
       setTown("");
       setPostal("");
-      setUseSavedId(true);
+      setUseSavedId(false);
       setNote("");
       setNoNews(false);
       setDedicating(false);
@@ -734,7 +735,8 @@ export default function Give() {
   const authorised = isMonthly && total !== null && authorisedTotal === total;
   const s18aAvailable = server ? server.receiptsAvailable : charity.issues18a;
   const savedLast4 = server?.savedIdLast4 ?? null;
-  const detailsLater = s18aAvailable && want18a && (s18aWhen ?? (savedLast4 ? "now" : "later")) === "later";
+  // "After paying" unless the donor picks "now", saved ID or not (11/12/2026, as on the website).
+  const detailsLater = s18aAvailable && want18a && (s18aWhen ?? "later") === "later";
   const usingSavedId = s18aAvailable && want18a && !detailsLater && Boolean(savedLast4) && useSavedId;
   const showDetailFields = !remembered || editingDetails;
   // Saved cards need a signed-in donor giving with their account's own email, and a once-off gift (monthly gifts are set up on the payment page).

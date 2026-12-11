@@ -2831,3 +2831,25 @@ chargeback vanished, with nothing said.
   a database, nothing is sent and nothing breaks.
 - Migration `20261210000008_donation_reversal_notices.sql` needs Yehuda's go for TEST; live with its own yes. The code
   works before it (sends nothing).
+
+## 11/12/2026: four open items from the 29/10/2026 review
+
+The 29/10/2026 review's 13 items were checked against today's code (10/12/2026): 6 were already done (bank details
+server-only and locked after submission, card fee on Givezy's contribution, the daily job's order and heartbeat,
+real card declines only, the s18A approval date, withdrawn-receipt emails and thank-you opt-outs). Yehuda: "Go ahead
+with the plan" (11/12/2026) for four of the rest:
+
+- **Contact details:** a charity can save its contact details at most 10 times a day (a refused try isn't counted),
+  and the old contact is emailed about a changed email or phone only once the application has been sent to Givezy,
+  not while it is a draft.
+- **Emails always have a time limit:** a send with no limit of its own stops waiting after 15 seconds.
+- **"Use my saved ID" is never chosen for the donor,** on the website and in the app: they pick it each time. So
+  "Add my s18A details" now starts on "after paying" for everyone (it used to start on "now" for donors with a saved
+  ID, which would now open on an empty ID form).
+- **A store build of the app stops before it starts** if the database or website address is missing, the address
+  isn't https, or giving in the app isn't "no" (`apps/mobile/build-guard.js`). Until the production build's three
+  settings are set in EAS (go-live checklist), every store build will stop here: that is intended.
+
+Left for later (Yehuda): Next.js 16.5.1 (not confirmed to exist), the contribution limit in the database
+(contributions are off), and the sign-in limits (kept as they are, 07/12/2026). Still needs Yehuda's wording: the app's
+sign-in line "We never sell your information or send you marketing".

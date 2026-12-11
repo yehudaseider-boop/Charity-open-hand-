@@ -31,6 +31,9 @@ const notices: [string, string][] = [];
 const alerts: { subject: string; lines: string[] }[] = [];
 vi.mock("@/lib/ops/alert", () => ({ alertGivezy: async (subject: string, lines: string[]) => (alerts.push({ subject, lines }), "sent") }));
 vi.mock("@/lib/receipts/withdrawal-notice", () => ({ notifyReceiptWithdrawn: async (id: string, why: string) => void notices.push([id, why]) }));
+// The donor's refund email has its own tests on the real database (refund-email-db.test.ts): here only what it is told.
+const reversalEmails: unknown[][] = [];
+vi.mock("@/lib/donations/reversal-notice", () => ({ notifyReversal: async (...a: unknown[]) => (reversalEmails.push(a), "sent") }));
 
 /** record_partial_refund (migration 20261201000002), as the database answers it. */
 function recordPartialRefundInDb(a: { p_donation_id: string; p_amount_cents: number; p_source: string; p_same_amount?: string }): string {
@@ -166,6 +169,7 @@ const gift = (over: Partial<Donation> = {}): Donation => ({
 });
 
 beforeEach(() => {
+  reversalEmails.length = 0;
   donations = [gift()];
   refundSources = new Map();
   providerSays = "pending";
@@ -265,6 +269,8 @@ describe("refunds", () => {
     expect(donations[0].status).toBe("charged_back");
     expect(voided).toEqual(["rcpt-1"]);
     expect(audits.map((a) => [a.action, a.entityId])).toEqual([["donation.charged_back", "d1"], ["receipt.voided", "rcpt-1"], ["receipt.needs_reissue", "rcpt-1"]]);
+    // The withdrawal email already told the donor: the refund email is told so, and holds back.
+    expect(reversalEmails.at(-1)).toEqual(["d1", "charged_back", { receiptWithdrawn: true }]);
   });
 
   it("a retry after a failed first try still flags the receipt", async () => {
